@@ -172,6 +172,34 @@ impl System {
         names.iter().map(|n| (n.clone(), self.backup_one(n, actor, client))).collect()
     }
 
+    /// How long the backups that end a rotation wait for another backup, verification or prune of the same database (30 minutes).
+    pub const FINISH_WAIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+    /// As `backup_many`, for the backups that END a rotation: when another backup, verification or prune of a database is running (its lock is
+    /// held), it WAITS for that to end (polling, at most `max_wait`) and then makes its own; after that long the answer is the Busy one.
+    pub fn backup_many_waiting(&self, names: &[String], actor: &str, client: &str, max_wait: std::time::Duration) -> Vec<(String, Result<Made, BackupError>)> {
+        let start = std::time::Instant::now();
+        names
+            .iter()
+            .map(|n| {
+                loop {
+                    // look first without making: a refused attempt would be one more failed backup in the audit
+                    if let Err(e) = db::backup::lock(&self.backups_root(), n) {
+                        if e.kind == Kind::Busy && start.elapsed() < max_wait {
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                            continue;
+                        }
+                    }
+                    let r = self.backup_one(n, actor, client);
+                    match &r {
+                        Err(e) if e.kind == Kind::Busy && start.elapsed() < max_wait => std::thread::sleep(std::time::Duration::from_millis(100)),
+                        _ => return (n.clone(), r),
+                    }
+                }
+            })
+            .collect()
+    }
+
     /// The backups, optionally of one database, newest first within each database.
     pub fn backup_entries(&self, db: Option<&str>) -> Vec<Entry> {
         match db {
@@ -476,6 +504,8 @@ impl System {
         g.extend(self.drill_health_global());
         // the recovery key (stage 5): installation-wide, from the first status, also while backups are open once a sealed one is held
         g.extend(self.kit_health(now_ms));
+        // a rotation that waits and the after-theft checklist (rows 63-65): each stands until tfmd sees the thing done
+        g.extend(self.after_theft_health(now_ms));
         // off-site (stage 6): the disk the copies are on, and whether the folder is mounted
         g.extend(self.offsite_health_global());
         if let Some(free) = std::fs::create_dir_all(&root).ok().and_then(|_| oslayer::free_bytes(&root)) {

@@ -168,6 +168,43 @@ fn a_value_of_a_retired_generation_answers_key_generation_retired_not_a_masked_v
     assert_eq!(val(&clin.get(&format!("{}/pat/records/p2", FILES)), "DX"), "other");
 }
 
+/// R2b fix 4: a read that BEGAN in phase 2 of a rekey and ran past its end (a list, a query: its snapshot holds values of the older
+/// generation, presented a moment after `done` took the kept root from the live path) is served, never answered `key.generation_retired`;
+/// a value the database STILL holds of a retired generation is refused as ever.
+#[test]
+fn a_read_that_began_in_phase_two_and_ran_past_its_end_is_served_and_a_value_still_held_is_refused() {
+    let (env, _clin, _clerk, _admin) = pat_env();
+    let dbh = env.server.as_ref().unwrap().api().dbs.get("main").unwrap().unwrap();
+    let ks = dbh.file("pat").unwrap().unwrap().ks;
+    let old = store::Reader::get(dbh.db.store().as_ref(), ks, b"p1").unwrap().unwrap();
+    // phase 1 done, phase 2 begun and nothing sealed again yet
+    let stopped = env.sys().rekey_database_stopping("main", "test", "local", "values");
+    assert!(stopped.is_err());
+    let dbh = env.server.as_ref().unwrap().api().dbs.get("main").unwrap().unwrap();
+    let snap = dbh.db.store().snapshot().unwrap();
+    let in_the_snapshot = store::Reader::get(snap.as_ref(), ks, b"p1").unwrap().unwrap();
+    assert!(in_the_snapshot.windows(4).any(|w| w == b"\x01e2:"), "the snapshot holds the value of generation 1");
+    // phase 2 ends while the reader still holds its snapshot: the kept root is no longer offered to the live path
+    assert!(db::rekey::finish_phase2(&dbh.db, &mut |_| {}).unwrap());
+    assert!(!dbh.db.crypt().accept_kept());
+    let file = dbh.file("pat").unwrap().unwrap();
+    let mut decrypt = std::collections::BTreeMap::new();
+    decrypt.insert("pat".to_string(), vec![2u32]);
+    let clinician = auth::Principal { user: "clin".into(), level: Level::Developer, files: Default::default(), decrypt, token: None, ai: false, os: false, elevated: false, raw_read: false };
+    let _ = record::enc::take_retired();
+    let (shown, masked, clear) = dbh.present(&clinician, &file, b"p1", &in_the_snapshot);
+    assert_eq!((masked, clear), (Vec::<u32>::new(), vec![2]), "the value of the snapshot opens with the kept root it was sealed under");
+    assert!(shown.windows(9).any(|w| w == b"diagnosis"), "{:?}", String::from_utf8_lossy(&shown));
+    assert_eq!(record::enc::take_retired(), None, "nothing is retired: the database holds no value of generation 1 any more");
+    // the same value PUT BACK (data kept from before the finish) is held, and is refused
+    let mut b = store::Batch::new();
+    b.put(ks, b"p1", &old);
+    dbh.db.commit(b, &[]).unwrap();
+    let (_, masked, clear) = dbh.present(&clinician, &file, b"p1", &old);
+    assert_eq!((masked, clear), (vec![2], Vec::<u32>::new()));
+    assert_eq!(record::enc::take_retired(), Some(1), "a value the database still holds of generation 1 is retired");
+}
+
 #[test]
 fn reads_that_would_write_an_audit_entry_are_refused_with_backup_busy_while_the_files_are_rebuilt() {
     let (env, clin, _clerk, admin) = pat_env();

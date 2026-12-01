@@ -53,7 +53,13 @@ const KEY_USAGE: &str = "Usage:
                                            the same, with a NEW recovery key as well (the stricter choice): it is made first, written to
                                            FILE (or shown on the terminal) and, at the kit levels passphrase and paper, typed back; the old
                                            paper is void and the backups made before need it until they age out
-  tfmd key rotate --resume                 finishes a rotation that stopped part way
+  tfmd key rotate --after-theft [--pause] [--revoke-tokens] [--kit-out FILE [--passphrase]] [--format json|text]
+                                           the remedy after a theft: a NEW master key, a NEW recovery key, a new database key and field root
+                                           for every database, new system keys, every encrypted value sealed again; nothing written after
+                                           it opens with what was stolen. Type ROTATE when asked. --pause waits at the first database
+                                           boundary; --revoke-tokens also ends every token, refresh token, code and OAuth client secret
+  tfmd key rotate --pause                  asks a rotation after a theft that is running to wait at its next database boundary
+  tfmd key rotate --resume                 finishes a rotation that stopped part way, or goes on with one that waits
   tfmd key rekey DB [--format json|text]   a NEW database key and a NEW field root for one database (its master key and the kit do not
                                            change): its files are rebuilt under them and every encrypted value is sealed again. Type REKEY
                                            when asked (at a terminal, or as the first line of standard input)
@@ -996,7 +1002,7 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
     if let Err(c) = scan_options(raw, "key") {
         return c;
     }
-    let a = match Args::parse(raw, &["data-dir", "key-file", "format", "socket", "kit-file", "kit-out"], &["recovery-key-stdin", "help", "passphrase", "new-kit", "resume"]) {
+    let a = match Args::parse(raw, &["data-dir", "key-file", "format", "socket", "kit-file", "kit-out"], &["recovery-key-stdin", "help", "passphrase", "new-kit", "resume", "after-theft", "pause", "revoke-tokens"]) {
         Ok(a) => a,
         Err(m) => return usage("key", &format!("{}\n{}", m, KEY_USAGE)),
     };

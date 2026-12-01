@@ -47,7 +47,7 @@ A file inside a backup is never opened as a database: every command refuses it, 
 tfmd backup now DB... | --all [--format json|text]     make backups (--all: every database, the system one last)
 tfmd backup list [--db DB] [--format json|text]        newest first: state, time, archive position, records, sealed or open
 tfmd backup verify DB [STAMP]                          check them the way a restore will open them
-tfmd backup prune [DB...] [--keep-days N --keep-min M] [--dry-run [--as-of TIME]] [--open]
+tfmd backup prune [DB...] [--keep-days N --keep-min M] [--dry-run [--as-of TIME]] [--open | --retired]
 tfmd backup schedule [--format json|text]              when the nightly run is, and its rules
 tfmd backup status [--format json|text]                what needs attention, each with its remedy
 tfmd backup security [sealed|open]                     see, or set, how backups are protected
@@ -426,6 +426,36 @@ and the field root, and short check values of the master key and the database ke
 recovery kit that this installation no longer holds is `needs kit N` (N is the kit's number): only its `SHA256SUMS` can be checked,
 it is never `FAILED-`, never counted, and ages out with the days. A routine rotation of the master key keeps the kit, so after one
 nothing is in that state; `tfmd key rotate --new-kit` makes a new kit and the backups made before it then need the old paper.
+`tfmd key rotate --after-theft` always makes a new kit, so every backup made before it is `needs kit N` and needs the OLD paper to
+restore. For example, after an after-theft `tfmd backup list` shows:
+
+```
+main	20261201-141047	verified	2026-12-01T14:10:47Z	position 2	0 records	sealed
+main	20261201-141043	needs kit 1	2026-12-01T14:10:43Z	position 0	0 records	sealed
+```
+
+Backups of an old **database key** are a different case. After `tfmd key rekey DB` (and after an after-theft, for the backups of a
+database made before its new key) a backup that the kit you hold still opens stays `verified`, but it is **retired**: its
+database key is not the live one. A retired backup is never lost silently - it keeps its state word, `backup restore` of it still
+works (the prepared copy is brought to the live keys before it can be swapped in) - but whoever holds the old keys can read it.
+
+### Removing retired backups: `backup prune --retired`
+
+`tfmd backup prune --retired [DB...] [--dry-run]` removes what is retired: backups with `needs kit` or under an old database key,
+the transaction archives a rekey closed (`NAME.wal-archive.G`, kept in the data directory, under the old key), the
+`NAME.before-restore-*` folders of the old keys, and - with off-site copies on - the far copies. It removes them **only while a verified
+backup of the current keys stands in** for each database (and, with the off-site setting on, its off-site copy); with the off-site folder
+not mounted nothing goes, and the answer says why. Run it with `--dry-run` first:
+
+```
+tfmd backup prune --retired --dry-run
+main	20261201-141043	would remove: a backup of a retired key generation
+main	main.wal-archive.1	would remove: the archive a rekey closed (under the old database key)
+```
+
+After an after-theft this is the last item of the checklist (`after_theft_old_backups`, shown by `tfmd backup status`; see
+[security.md](security.md)). Until you run it, old backups need the old paper; after it the old paper is not needed. After a rekey
+alone there is no health entry, but `--retired` removes the rekeyed database's retired backups and closed archive just the same.
 
 ## Changing the master key
 

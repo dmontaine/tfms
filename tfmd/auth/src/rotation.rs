@@ -36,7 +36,9 @@ pub const PREFIX: &str = "rotation/";
 impl System {
     /// True from the moment a rotation is journaled `starting` in this system until the next start: a backup answers `backup.busy`.
     pub fn rotation_busy(&self) -> bool {
-        self.rotating.load(Ordering::SeqCst)
+        // an after-theft rotation writes no backup until its new kit is in the system database (D1: a lock made before that would seal the
+        // new master under a key of the stolen generation)
+        self.rotating.load(Ordering::SeqCst) || self.rotation_active().is_some_and(|r| r.after_theft() && matches!(r.state.as_str(), "starting" | "wrapping" | "kit"))
     }
 }
 
@@ -59,6 +61,20 @@ pub struct Rotation {
     pub new_kit_no: Option<u32>,
     /// The verified backups the finish made: `(db, stamp)`.
     pub backups: Vec<(String, String)>,
+    /// `--after-theft` only (s15, s16): the rotation waits at the next database boundary (`--pause`), the tokens end at the start
+    /// (`--revoke-tokens`), each database's `(name, database key generation, field root generation)` as the rotation began (a database is done
+    /// when its generations are above these and nothing is owed), when the record last changed, and what the checklist still waits for:
+    /// the people whose second factor was made before the start and has not been made again, the people who have not changed their password
+    /// since, the providers whose key has not been replaced.
+    pub paused: bool,
+    pub revoke_tokens: bool,
+    pub starts: Vec<(String, u32, u32)>,
+    pub updated_ms: u64,
+    pub owed_factors: Vec<String>,
+    pub owed_passwords: Vec<String>,
+    pub owed_providers: Vec<String>,
+    /// The audit row `key.rotate_waiting` for the present wait was written (so one stop is told once, however many times the runner meets it).
+    pub wait_noted: bool,
 }
 
 impl Rotation {
@@ -66,7 +82,18 @@ impl Rotation {
         !matches!(self.state.as_str(), "finished" | "abandoned")
     }
 
+    pub fn after_theft(&self) -> bool {
+        self.kind == "after_theft"
+    }
+
+    /// A routine rotation's record, nothing after-theft in it.
+    #[cfg(test)]
+    fn plain(id: u32, kind: &str, state: &str) -> Rotation {
+        Rotation { id, kind: kind.into(), from: id - 1, to: id, state: state.into(), started_ms: 0, finished_ms: None, key_id: String::new(), old_key_id: String::new(), databases: Vec::new(), new_kit_id: None, new_kit_no: None, backups: Vec::new(), paused: false, revoke_tokens: false, starts: Vec::new(), updated_ms: 0, owed_factors: Vec::new(), owed_passwords: Vec::new(), owed_providers: Vec::new(), wait_noted: false }
+    }
+
     fn to_json(&self) -> Json {
+        let strs = |v: &[String]| Json::Arr(v.iter().map(|d| jx::s(d)).collect());
         jx::obj(vec![
             ("kind", jx::s("rotation/1")),
             ("id", jx::n(self.id as u64)),
@@ -74,18 +101,25 @@ impl Rotation {
             ("from", jx::n(self.from as u64)),
             ("to", jx::n(self.to as u64)),
             ("state", jx::s(&self.state)),
-            ("paused", jx::b(false)),
+            ("paused", jx::b(self.paused)),
             ("started_at", jx::s(&names::iso(self.started_ms))),
             ("started_ms", jx::n(self.started_ms)),
             ("finished_at", self.finished_ms.map_or(Json::Null, |m| jx::s(&names::iso(m)))),
             ("finished_ms", self.finished_ms.map_or(Json::Null, jx::n)),
             ("key_id", jx::s(&self.key_id)),
             ("old_key_id", jx::s(&self.old_key_id)),
-            ("databases", Json::Arr(self.databases.iter().map(|d| jx::s(d)).collect())),
+            ("databases", strs(&self.databases)),
             ("checklist", Json::Arr(Vec::new())),
             ("new_kit_id", self.new_kit_id.as_deref().map_or(Json::Null, jx::s)),
             ("new_kit_no", self.new_kit_no.map_or(Json::Null, |n| jx::n(n as u64))),
             ("backups", Json::Arr(self.backups.iter().map(|(d, s)| jx::obj(vec![("db", jx::s(d)), ("stamp", jx::s(s))])).collect())),
+            ("revoke_tokens", jx::b(self.revoke_tokens)),
+            ("starts", Json::Arr(self.starts.iter().map(|(d, k, r)| jx::obj(vec![("db", jx::s(d)), ("db_key", jx::n(*k as u64)), ("field_root", jx::n(*r as u64))])).collect())),
+            ("updated_ms", jx::n(now_ms())),
+            ("owed_factors", strs(&self.owed_factors)),
+            ("owed_passwords", strs(&self.owed_passwords)),
+            ("owed_providers", strs(&self.owed_providers)),
+            ("wait_noted", jx::b(self.wait_noted)),
         ])
     }
 
@@ -113,8 +147,20 @@ impl Rotation {
             new_kit_id: j.str("new_kit_id").map(str::to_string),
             new_kit_no: j.num("new_kit_no").map(|n| n as u32),
             backups: list("backups").iter().filter_map(|b| Some((b.str("db")?.to_string(), b.str("stamp")?.to_string()))).collect(),
+            paused: j.boolean("paused").unwrap_or(false),
+            revoke_tokens: j.boolean("revoke_tokens").unwrap_or(false),
+            starts: list("starts").iter().filter_map(|s| Some((s.str("db")?.to_string(), s.num("db_key")? as u32, s.num("field_root")? as u32))).collect(),
+            updated_ms: j.num("updated_ms").unwrap_or(0),
+            owed_factors: strs_of(&list("owed_factors")),
+            owed_passwords: strs_of(&list("owed_passwords")),
+            owed_providers: strs_of(&list("owed_providers")),
+            wait_noted: j.boolean("wait_noted").unwrap_or(false),
         })
     }
+}
+
+fn strs_of(v: &[Json]) -> Vec<String> {
+    v.iter().filter_map(|d| if let Json::Str(s) = d { Some(s.clone()) } else { None }).collect()
 }
 
 // ---- the key files of a data directory --------------------------------------------------------------------------------------------------
@@ -298,13 +344,13 @@ impl System {
         self.rotations().into_iter().rev().find(Rotation::active)
     }
 
-    fn rotation_put(&self, r: &Rotation, entries: &[journal::audit::Entry]) -> Result<(), String> {
+    pub(crate) fn rotation_put(&self, r: &Rotation, entries: &[journal::audit::Entry]) -> Result<(), String> {
         let mut b = store::Batch::new();
         b.put(ks::ACTION_CONFIRMATIONS, format!("{}{}", PREFIX, r.id).as_bytes(), r.to_json().to_text().as_bytes());
         self.db.commit(b, entries).map_err(|e| format!("system database: {}", e))
     }
 
-    fn rotation_entry(&self, actor: &str, client: &str, outcome: Outcome, note: &Note) -> journal::audit::Entry {
+    pub(crate) fn rotation_entry(&self, actor: &str, client: &str, outcome: Outcome, note: &Note) -> journal::audit::Entry {
         System::event_entry(actor, client, Action::KeyEvent, outcome, crate::SYSTEM_NAME, &note.to_json().to_text())
     }
 
@@ -329,6 +375,18 @@ impl System {
     /// Journals the start (`starting`): the new master's id and generation only - never the key.  The refusals are the caller's (the
     /// command line's); this one refuses a rotation already running.  `new_kit` is the id and number of the kit `--new-kit` made.
     pub fn rotation_begin(&self, kind: &str, to: u32, key_id: &str, new_kit: Option<(String, u32)>, actor: &str, client: &str) -> Result<Rotation, String> {
+        self.rotation_begin_with(kind, to, key_id, new_kit, None, actor, client)
+    }
+
+    /// `tfmd key rotate --after-theft` (s15): the start, journaled.  `new_kit` is the id and number of the kit the command line made;
+    /// `revoke_tokens` and `pause` are the options of the same names.  Never carries a key.
+    #[allow(clippy::too_many_arguments)]
+    pub fn rotation_begin_after_theft(&self, to: u32, key_id: &str, new_kit: (String, u32), revoke_tokens: bool, pause: bool, actor: &str, client: &str) -> Result<Rotation, String> {
+        self.rotation_begin_with("after_theft", to, key_id, Some(new_kit), Some((revoke_tokens, pause)), actor, client)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn rotation_begin_with(&self, kind: &str, to: u32, key_id: &str, new_kit: Option<(String, u32)>, theft: Option<(bool, bool)>, actor: &str, client: &str) -> Result<Rotation, String> {
         if let Some(a) = self.rotation_active() {
             return Err(format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", a.to, a.state));
         }
@@ -340,14 +398,45 @@ impl System {
         dbs.sort();
         dbs.insert(0, crate::SYSTEM_NAME.to_string());
         let needed = if new_kit.is_some() { self.kit_current_id().map_or(0, |id| self.backups_of_kit(&id)) } else { 0 };
-        let r = Rotation { id: to, kind: kind.to_string(), from, to, state: "starting".into(), started_ms: now_ms(), finished_ms: None, key_id: key_id.to_ascii_uppercase(), old_key_id: id_text(&self.master), databases: dbs.clone(), new_kit_id: new_kit.as_ref().map(|k| k.0.clone()), new_kit_no: new_kit.map(|k| k.1), backups: Vec::new() };
+        let mut r = Rotation {
+            id: to,
+            kind: kind.to_string(),
+            from,
+            to,
+            state: "starting".into(),
+            started_ms: now_ms(),
+            finished_ms: None,
+            key_id: key_id.to_ascii_uppercase(),
+            old_key_id: id_text(&self.master),
+            databases: dbs.clone(),
+            new_kit_id: new_kit.as_ref().map(|k| k.0.clone()),
+            new_kit_no: new_kit.map(|k| k.1),
+            backups: Vec::new(),
+            paused: false,
+            revoke_tokens: false,
+            starts: Vec::new(),
+            updated_ms: 0,
+            owed_factors: Vec::new(),
+            owed_passwords: Vec::new(),
+            owed_providers: Vec::new(),
+            wait_noted: false,
+        };
+        if let Some((revoke, pause)) = theft {
+            r.revoke_tokens = revoke;
+            r.paused = pause;
+            r.starts = dbs.iter().map(|d| self.generations_of(d)).map(|(d, dk, fr)| (d, dk, fr)).collect();
+            let (factors, passwords, providers) = self.after_theft_owed_lists();
+            r.owed_factors = factors;
+            r.owed_passwords = passwords;
+            r.owed_providers = providers;
+        }
         let note = Note::new("key.rotate_started", format!("a {} master key rotation started: generation {} to {}, new key id {}", kind, from, to, r.key_id)).s("kind", kind).n("from", from as u64).n("to", to as u64).s("key_id", &r.key_id).list("databases", &dbs).n("needed_backups", needed as u64);
         self.rotation_put(&r, &[self.rotation_entry(actor, client, Outcome::Success, &note)])?;
         self.rotating.store(true, Ordering::SeqCst);
         Ok(r)
     }
 
-    fn rotation_state(&self, r: &mut Rotation, state: &str) -> Result<(), String> {
+    pub(crate) fn rotation_state(&self, r: &mut Rotation, state: &str) -> Result<(), String> {
         r.state = state.to_string();
         self.rotation_put(r, &[])
     }
@@ -366,7 +455,7 @@ impl System {
     }
 
     /// The rotation was abandoned (nothing was wrapped): one audit entry.
-    fn rotation_abandon(&self, r: &mut Rotation, why: &str, actor: &str, client: &str) -> Result<(), String> {
+    pub(crate) fn rotation_abandon(&self, r: &mut Rotation, why: &str, actor: &str, client: &str) -> Result<(), String> {
         r.state = "abandoned".into();
         r.finished_ms = Some(now_ms());
         let note = Note::new("key.rotate_abandoned", format!("the rotation to generation {} was abandoned before any key file was re-sealed: {}", r.to, why)).n("from", r.from as u64).n("to", r.to as u64);
@@ -409,13 +498,19 @@ impl System {
             let kf = keyfile::read_v2(&paths, &self.master).ok();
             let (dk, fr) = kf.as_ref().map(|f| (f.db_key_gen(), f.field_root_gen())).unwrap_or((0, 0));
             // a rekey's place (row 25): `files` while its intent stands, `next` once the next slots are written, `values` while phase 2 runs
-            let state = if k.fp != me {
+            let state = if let Some(r) = active.as_ref().filter(|r| r.after_theft()) {
+                self.after_theft_phase(r, &k.name).0
+            } else if k.fp != me {
                 "waiting"
             } else if db::rekey::intent_path(&paths).exists() {
                 "files"
             } else if kf.as_ref().is_some_and(|f| f.db_key.next.is_some()) {
                 "next"
             } else if rekeying.as_ref().is_some_and(|r| r.db == k.name) {
+                "values"
+            } else if kf.as_ref().is_some_and(|f| db::rekey::owed_on_disk(&paths, f) != db::rekey::Owed::No) {
+                // (the generations are raised and no record says a rekey runs - a record lost, an older crash - but the data file says phase 2
+                // is still owed: the rekey is not finished, whatever else is shown)
                 "values"
             } else {
                 "current"
@@ -430,6 +525,10 @@ impl System {
                     .databases
                     .iter()
                     .map(|d| {
+                        if r.after_theft() {
+                            let (phase, done, total) = self.after_theft_phase(r, d);
+                            return jx::obj(vec![("db", jx::s(d)), ("phase", jx::s(phase)), ("done", jx::n(done)), ("total", jx::n(total))]);
+                        }
                         let wrapped = files.iter().any(|k| k.live && &k.name == d && k.id() == new_id);
                         jx::obj(vec![("db", jx::s(d)), ("phase", jx::s(if wrapped { "wrapped" } else { "current" })), ("done", jx::n(wrapped as u64)), ("total", jx::n(1))])
                     })
@@ -440,10 +539,10 @@ impl System {
                     ("from", jx::n(r.from as u64)),
                     ("to", jx::n(r.to as u64)),
                     ("state", jx::s(&r.state)),
-                    ("paused", jx::b(false)),
+                    ("paused", jx::b(r.paused)),
                     ("started_at", jx::s(&names::iso(r.started_ms))),
                     ("databases", Json::Arr(per)),
-                    ("checklist", Json::Arr(Vec::new())),
+                    ("checklist", if r.after_theft() { self.after_theft_checklist(Some(r)) } else { Json::Arr(Vec::new()) }),
                 ])
             }
         };
@@ -468,8 +567,11 @@ impl System {
     pub fn rotation_answer_json(&self, r: &Rotation, credential: bool) -> Json {
         let done = matches!(r.state.as_str(), "finished" | "removing");
         let state = match r.state.as_str() {
-            "finished" | "removing" => "finished",
+            "finished" => "finished",
+            "removing" if !r.after_theft() => "finished",
             "abandoned" => "abandoned",
+            // an after-theft that was handed to the server (it runs there: `started`, whether or not it waits at a boundary)
+            _ if r.after_theft() => "started",
             _ => "waiting",
         };
         let kit = {
@@ -492,7 +594,14 @@ impl System {
             ("old_key_id", jx::s(&r.old_key_id)),
             ("credential", jx::b(credential)),
             ("kit", kit),
-            ("databases", Json::Arr(r.databases.iter().map(|d| jx::obj(vec![("db", jx::s(d)), ("state", jx::s(if done { "done" } else { "current" })), ("master_generation", jx::n(if done { r.to } else { r.from } as u64))])).collect())),
+            ("databases", Json::Arr(r.databases.iter().map(|d| {
+                if r.after_theft() && r.active() {
+                    let phase = self.after_theft_phase(r, d).0;
+                    return jx::obj(vec![("db", jx::s(d)), ("state", jx::s(phase)), ("master_generation", jx::n(if phase == "current" { r.from } else { r.to } as u64))]);
+                }
+                let done = done || r.state == "finished";
+                jx::obj(vec![("db", jx::s(d)), ("state", jx::s(if done { "done" } else { "current" })), ("master_generation", jx::n(if done { r.to } else { r.from } as u64))])
+            }).collect())),
             ("backups", Json::Arr(r.backups.iter().map(|(d, s)| jx::obj(vec![("db", jx::s(d)), ("stamp", jx::s(s))])).collect())),
             ("needed", self.needed_json()),
         ])
@@ -510,7 +619,7 @@ impl System {
             None => {} // an installation with no kit has no lock to keep
         }
         r.backups.clear();
-        for (db, res) in self.backup_many(&self.backup_all_names(), actor, client) {
+        for (db, res) in self.backup_many_waiting(&self.backup_all_names(), actor, client, System::FINISH_WAIT) {
             match res {
                 Ok(m) => r.backups.push((db, m.stamp)),
                 Err(e) => return Err(format!("the verified backup of {} that ends the rotation could not be made: {}", db, e)),
@@ -564,7 +673,7 @@ fn wrap_files(sys: &System, files: &[KeyFileInfo], old: &SecretKey, new: &Secret
             }
             return Err(format!("{} is sealed under a master key (id {}) that is neither the old one ({}) nor the new one ({}): it is not this installation's, or it is damaged", k.path.display(), k.id(), id_text(old), id_text(new)));
         }
-        let guard = if k.live && k.name != crate::SYSTEM_NAME { Some(db::backup::lock(&db::backup::root_of(&sys.dir), &k.name).map_err(|e| format!("{}: {}", k.name, e))?) } else { None };
+        let guard = if k.live && k.name != crate::SYSTEM_NAME { Some(db::backup::lock_waiting(&db::backup::root_of(&sys.dir), &k.name, System::FINISH_WAIT).map_err(|e| format!("{}: {}", k.name, e))?) } else { None };
         let paths = db::Paths::of(&k.base());
         // a `before-restore-*` folder is read-only by design (0500, files 0400) and a prepared copy may be: made writable for the re-seal,
         // modes put back after, whatever happens (section 11 item 12)
@@ -605,6 +714,9 @@ pub fn drive(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], 
     let Some(mut r) = sys.rotation_active() else { return Ok(Driven::Idle(sys, opened)) };
     let actor = "tfmd key rotate";
     let client = "local";
+    if r.after_theft() {
+        return drive_after_theft(dir, sys, opened, masters, cfg, r);
+    }
     let files = scan_key_files(dir);
     let new_key = by_id(masters, &r.key_id).cloned();
     let old_key = by_id(masters, &r.old_key_id).cloned();
@@ -668,15 +780,102 @@ pub fn drive(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], 
     Ok(Driven::Moved(sys, opened_now))
 }
 
+/// An after-theft rotation's part of the restart (s15 order step 3; D1, D2): every key file re-sealed under the new master (R1's pass), then
+/// the SYSTEM database's phases 1 and 2 - its new database key and field root, new token / TOTP / provider keys, every system row sealed
+/// again, the old kit's secret removed - all before anything listens.  The record ends at `kit`: the command line hands the new kit's secret
+/// over (sealed under the NEW system root) and finishes the credential; the other databases are the runner's (`theft.rs`).  Every step can be
+/// done again, so a kill anywhere is gone on from by the next open, forward.
+fn drive_after_theft(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], cfg: &Config, mut r: Rotation) -> Result<Driven, String> {
+    let actor = "tfmd key rotate";
+    let client = "local";
+    let files = scan_key_files(dir);
+    let new_key = by_id(masters, &r.key_id).cloned();
+    let old_key = by_id(masters, &r.old_key_id).cloned();
+    let names_new = files.iter().any(|k| !k.v1 && k.id().eq_ignore_ascii_case(&r.key_id));
+    if r.state == "starting" && !names_new && new_key.is_none() {
+        sys.rotation_abandon(&mut r, "the new master key was not found at the next start", actor, client)?;
+        // the lock the command line wrote for the new kit names a master nothing uses: the lock of the kit in use goes back
+        let _ = std::fs::remove_file(dir.join(crate::kit::LOCK_FILE));
+        let _ = sys.recovery_lock_current();
+        return Ok(Driven::Abandoned(sys, opened));
+    }
+    // past `wrapping` the master key files are all under the new key and the system database is done: nothing here but the runner's work
+    if !matches!(r.state.as_str(), "starting" | "wrapping") {
+        return Ok(Driven::Idle(sys, opened));
+    }
+    let Some(new) = new_key else {
+        return Err(format!("the rotation to generation {} is {}, and the new master key (id {}) cannot be loaded: it is waiting; `tfmd key status` says where it stands", r.to, r.state, r.key_id));
+    };
+    let note = Note::new("key.rotate_resumed", format!("a start picked the rotation to generation {} up at {}", r.to, r.state)).n("from", r.from as u64).n("to", r.to as u64).s("state", &r.state);
+    let _ = sys.audit_note(actor, client, Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);
+    let old = match old_key {
+        Some(o) => o,
+        None if files.iter().all(|k| k.v1 || k.id().eq_ignore_ascii_case(&r.key_id)) => opened.clone(),
+        None => return Err(format!("the rotation to generation {} needs the old master key (id {}) to re-seal the key files still under it, and it cannot be loaded", r.to, r.old_key_id)),
+    };
+    let mut sys = sys;
+    if r.state == "starting" {
+        sys.rotation_state(&mut r, "wrapping")?;
+    }
+    // one pass over every key file, the system database's last; a file already under the new key is left
+    wrap_files(&sys, &files, &old, &new, r.to, false)?;
+    wrap_files(&sys, &files, &old, &new, r.to, true)?;
+    // what the pass left of the old keys: each `.key.prev` is a copy of a key file sealed under the OLD master
+    for k in scan_key_files(dir).iter().filter(|k| !k.v1) {
+        keyfile::drop_prev(&db::Paths::of(&k.base()));
+    }
+    if keyfile::fingerprint(&opened) != keyfile::fingerprint(&new) {
+        drop(sys);
+        db::share::forget_dir(dir);
+        sys = System::open(dir, &new, cfg.clone())?;
+    }
+    let sys = system_after_theft(dir, sys, &new, cfg, actor, client)?;
+    let mut r = sys.after_theft_active().ok_or("the rotation record is gone")?;
+    sys.rotation_state(&mut r, "kit")?;
+    Ok(Driven::Moved(sys, new))
+}
+
+/// The system database's phases 1 and 2 of an after-theft (D1, D2, s15 item 7, D6), under the NEW master: its files rebuilt under a new
+/// database key, its field root and its token / TOTP / provider keys changed; every TOTP secret and provider key sealed again; the old kit's
+/// secret removed; every token ended when `--revoke-tokens` says so; the older TOTP and provider keys dropped once the scan proves no row
+/// is under them.  The older token key is kept for reading (`syskeys.rs`).
+fn system_after_theft(dir: &Path, mut sys: System, new: &SecretKey, cfg: &Config, actor: &str, client: &str) -> Result<System, String> {
+    let r = sys.after_theft_active().ok_or("the rotation record is gone")?;
+    let (sdk, _) = r.starts.iter().find(|s| s.0 == crate::SYSTEM_NAME).map_or((0, 0), |s| (s.1, s.2));
+    let (_, dk, _) = sys.database().generations();
+    if dk <= sdk {
+        db::rekey::rekey_system_files(sys.database(), new).map_err(|e| format!("the system database could not be rekeyed: {}", e.message))?;
+        drop(sys);
+        db::share::forget_dir(dir);
+        sys = System::open(dir, new, cfg.clone())?;
+    }
+    // phase 2 (nothing in the system database's files holds an encrypted value; the engine marks it done), then the system's own rows
+    db::rekey::finish_phase2(sys.database(), &mut |_| {}).map_err(|e| format!("the system database: {}", e.message))?;
+    sys.reseal_system_secrets(actor)?;
+    sys.recovery_strip_secrets()?;
+    if r.revoke_tokens {
+        sys.revoke_every_token(actor)?;
+    }
+    sys.drop_kept_sealing_keys()?;
+    let (_, dk, fr) = sys.database().generations();
+    let note = Note::new("key.rekeyed", format!("the system database was rekeyed: database key generation {}, field root generation {}", dk, fr)).s("db", crate::SYSTEM_NAME).n("db_key_generation", dk as u64).n("field_root_generation", fr as u64);
+    let _ = sys.audit_note(actor, client, Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);
+    Ok(sys)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_rotation_record_reads_back_as_written() {
-        let r = Rotation { id: 3, kind: "routine".into(), from: 2, to: 3, state: "finishing".into(), started_ms: 1_700_000_000_000, finished_ms: None, key_id: "34FD2A9A".into(), old_key_id: "3FBB03B0".into(), databases: vec!["system".into(), "main".into()], new_kit_id: Some("8FA4A992".into()), new_kit_no: Some(2), backups: vec![("main".into(), "20260101-000000".into())] };
+        let r = Rotation { id: 3, kind: "routine".into(), from: 2, to: 3, state: "finishing".into(), started_ms: 1_700_000_000_000, finished_ms: None, key_id: "34FD2A9A".into(), old_key_id: "3FBB03B0".into(), databases: vec!["system".into(), "main".into()], new_kit_id: Some("8FA4A992".into()), new_kit_no: Some(2), backups: vec![("main".into(), "20260101-000000".into())], ..Rotation::plain(3, "routine", "finishing") };
         let back = Rotation::from_json(&json::parse(&r.to_json().to_text()).unwrap()).unwrap();
-        assert_eq!(back, r);
+        // (`updated_ms` is the time of the write)
+        assert_eq!(Rotation { updated_ms: 0, ..back }, r);
+        let t = Rotation { kind: "after_theft".into(), paused: true, revoke_tokens: true, starts: vec![("system".into(), 1, 1), ("main".into(), 2, 3)], owed_factors: vec!["ann".into()], owed_passwords: vec!["ann".into(), "bob".into()], owed_providers: vec!["deepseek".into()], ..r.clone() };
+        assert_eq!(Rotation { updated_ms: 0, ..Rotation::from_json(&json::parse(&t.to_json().to_text()).unwrap()).unwrap() }, t);
+        assert!(t.after_theft() && !r.after_theft());
         assert!(r.active());
         assert!(!Rotation { state: "finished".into(), ..r.clone() }.active());
         assert!(!Rotation { state: "abandoned".into(), ..r }.active());

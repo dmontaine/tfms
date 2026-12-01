@@ -46,7 +46,7 @@ pub fn field_key_v2(root: &SecretKey, db_id: &str, file_id: &str, fid: u32) -> S
 }
 
 /// The purposes a database has a key for.  The table is fixed: a key for another label is a bug.
-pub const PURPOSE_LABELS: &[&str] = &["apps-etag", "bulk-plan", "kit-wrap"];
+pub const PURPOSE_LABELS: &[&str] = &["apps-etag", "bulk-plan", "kit-wrap", "approvals-mac"];
 
 /// The key of a purpose of the database (`label` is one of `PURPOSE_LABELS`).
 ///

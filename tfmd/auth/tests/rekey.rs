@@ -6,6 +6,7 @@
 //! before anything is made, the record `rekey/DB/N`, the whole of phases 1 and 2, the backup after it, the audit rows, the retired backups and
 //! `backup prune --retired`, and what a restore does while a rekey is active.
 
+use auth::jx::Get;
 use auth::{Config, System};
 use crypto::SecretKey;
 use std::path::PathBuf;
@@ -346,6 +347,95 @@ fn a_crash_at_every_step_from_the_next_slots_to_the_end_of_phase_two_ends_one_ge
         assert_rekeyed_once_more(&dir, &master, stop, records, (1, 3, 3));
         let _ = db::backup::make::remove_tree(&dir);
     }
+}
+
+/// Every value of ORDERS of `d` is read as each reader reads it - the handle's ring (the server's presentation), the query path
+/// (`note_retired_values`, which the command line and a serving `tfmd query` use) - and none is answered `key.generation_retired`.
+fn assert_no_reader_is_refused(d: &db::Database, records: u32, why: &str) {
+    let st = d.catalog().state();
+    let row = &st.files["ORDERS"].row;
+    let ring = d.crypt().field_ring(&row.id, row.key_fid(2));
+    let _ = record::enc::take_retired();
+    for i in 1..=records {
+        let id = format!("A{:04}", i);
+        let v = d.store().get(row.ks, id.as_bytes()).unwrap().unwrap();
+        let sealed = catalog::rec::field_slice(&v, 2);
+        let plain = record::enc::open_value(&ring, record::enc::Bound { file_id: &row.id, fid: row.key_fid(2) }, id.as_bytes(), sealed).unwrap_or_else(|e| panic!("{}: {} does not open: {:?}", why, id, e));
+        assert_eq!(plain, format!("S-{}", i).into_bytes(), "{}", why);
+        db::rekey::note_retired_values(d, row.ks, id.as_bytes(), &v, &[2]);
+    }
+    assert_eq!(record::enc::take_retired(), None, "{}: a reader was answered key.generation_retired", why);
+}
+
+/// R2b fix 4: whatever state a kill leaves - after the promote, at `owed`, in the middle of phase 2 - a reader that comes BEFORE phase 2 is
+/// resumed is not refused: the system's handle after a start, a fresh `Database::open`, the query path.  Then phase 2 is resumed and
+/// every reader reads again.
+#[test]
+fn no_reader_is_refused_in_any_state_a_kill_leaves_before_phase_two_is_resumed() {
+    let records = 120;
+    for stop in ["building", "built", "swapping", "data", "archive", "owed", "promoted", "values", "commits:1", "commits:2"] {
+        let (sys, dir, master) = sample_n(&format!("readers{}", stop.replace(':', "-")), records);
+        for _ in 0..2 {
+            sys.rekey_database("main", "tester", "local").unwrap();
+        }
+        let err = sys.rekey_database_stopping("main", "tester", "local", Box::leak(stop.to_string().into_boxed_str())).err().unwrap_or_else(|| panic!("{} should stop", stop));
+        assert!(matches!(err, auth::rekey::RekeyError::Stopped(_)), "{}", stop);
+        drop(sys);
+        // a fresh open of the files (another process, the command line)
+        {
+            let d = db::Database::open(&dir.join("main"), &master).unwrap();
+            assert_no_reader_is_refused(&d, records, &format!("{}: a fresh open", stop));
+        }
+        // the system's handle after a start, before `rekey_resume`
+        let sys = System::open(&dir, &master, Config { moderate_hash: false, ..Config::default() }).unwrap();
+        {
+            let d = sys.open_database("main").unwrap().unwrap();
+            assert_no_reader_is_refused(&d, records, &format!("{}: the system's handle after a start", stop));
+            // what the key status says: the generations may be raised, and then the rekey is not finished
+            let json = sys.key_status_json().to_text();
+            assert!(sys.rekey_active().is_some(), "{}: the record says the rekey is not finished", stop);
+            let promoted = d.generations().1 == 4;
+            assert!(!promoted || json.contains("\"values\""), "{}: the database is promoted and phase 2 is owed, key status says: {}", stop, json);
+        }
+        sys.rekey_resume("system", "local");
+        let d = sys.open_database("main").unwrap().unwrap();
+        assert_no_reader_is_refused(&d, records, &format!("{}: after the resume", stop));
+        let _ = db::backup::make::remove_tree(&dir);
+    }
+}
+
+/// R2b fix 4: `key status` does not show a database whose generations are raised as `current` while phase 2 is still owed, even when no
+/// record says a rekey runs (a record lost, an older crash): the data file is asked.
+#[test]
+fn key_status_says_values_while_phase_two_is_owed_even_with_no_record_of_a_rekey() {
+    let (sys, dir, master) = sample_n("statusowed", 40);
+    for _ in 0..2 {
+        sys.rekey_database("main", "tester", "local").unwrap();
+    }
+    let _ = sys.rekey_database_stopping("main", "tester", "local", "promoted").err().expect("stops");
+    drop(sys);
+    // the next open finishes the swap (phase 2 is owed from it) and nothing runs phase 2
+    drop(db::Database::open(&dir.join("main"), &master).unwrap());
+    let sys = System::open(&dir, &master, Config { moderate_hash: false, ..Config::default() }).unwrap();
+    let mut rec = sys.rekey_active().expect("started");
+    rec.state = "finished".into();
+    sys.rekey_record(&rec).unwrap();
+    assert!(sys.rekey_active().is_none());
+    let main_state = |sys: &System| {
+        let j = sys.key_status_json();
+        let dbs = match j.get("databases") {
+            Some(text::json::Json::Arr(a)) => a.clone(),
+            other => panic!("no databases: {:?}", other),
+        };
+        let m = dbs.iter().find(|d| d.str("db") == Some("main")).expect("main is listed").clone();
+        (m.num("db_key_generation"), m.str("state").unwrap_or("").to_string())
+    };
+    assert_eq!(main_state(&sys), (Some(4), "values".to_string()), "raised generations, phase 2 owed: not `current`");
+    sys.rekey_resume("system", "local");
+    drop(sys.open_database("main").unwrap());
+    drop(sys);
+    let sys = System::open(&dir, &master, Config { moderate_hash: false, ..Config::default() }).unwrap();
+    assert_eq!(main_state(&sys), (Some(4), "current".to_string()), "phase 2 done");
 }
 
 #[test]

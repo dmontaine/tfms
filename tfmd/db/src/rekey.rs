@@ -329,6 +329,20 @@ pub fn finish_phase2_with(db: &Database, on_progress: &mut dyn FnMut(&RotState),
     }
 }
 
+/// What phase 2 owes the database whose files are `paths` and whose key file is `kf`, read from the data file WITHOUT opening the database
+/// (no lock is taken: `tfmd key status` asks while a server holds it).  A data file that cannot be read this way (a swap in the middle, the
+/// file busy) is read as owing nothing: the caller has other words for those moments (`files`, `next`).
+pub fn owed_on_disk(paths: &Paths, kf: &KeyFile) -> Owed {
+    // (a write-ahead log with content must be read through a shared-memory file this asker may have to make - as root it would be root's, in
+    // the service's directory: not touched; the record of the rekey says what runs then)
+    if std::fs::metadata(with_suffix(&paths.data, "-wal")).is_ok_and(|m| m.len() > 0) {
+        return Owed::No;
+    }
+    let Ok(raw) = store::RawFile::open(&paths.data, kf.db_key.key(), store::Access::ReadOnly) else { return Owed::No };
+    let state = raw.get(ks::ACTION_CONFIRMATIONS, STATE_KEY).ok().flatten().and_then(|v| RotState::from_json(&json::parse(std::str::from_utf8(&v).ok()?).ok()?));
+    owed_from(state.as_ref(), kf.field_root_gen(), kf.db_key_gen(), !kf.field_root.kept.is_empty())
+}
+
 /// Written by the swap BEFORE the key file's slots are promoted: the data file in `paths` (already the new one, under `key`) says phase 2 is
 /// owed - a state `values` of the generations the intent names, the cursor empty, `started_ms` 0 (not begun: `begin_values` sets the real
 /// start).  Nothing then promotes the root without a state that owes phase 2.  Done again, it changes nothing.
@@ -373,13 +387,26 @@ pub fn retired_on(db: &Database, _gen: u32) -> String {
     }
 }
 
+/// True when the database, as it stands NOW (the live store, not the reader's snapshot), still holds a value of generation `gen` at field
+/// `pos` (1-based) of record `id` of keyspace `ks`.  This is what makes a generation RETIRED for a reader (`key.generation_retired`): a
+/// value that was read before phase 2 ended (a query or a list that began in phase 2 and ran past its end) is of a generation the live read
+/// path stopped offering a moment later, but the database holds no such value any more - the re-seal replaced it - so the read is served,
+/// never refused (R2b fix 4).  A record that is gone, or cannot be read now, is not held.
+pub fn live_value_is_of(db: &Database, ks: u32, id: &[u8], pos: u32, gen: u32) -> bool {
+    match store::Reader::get(db.store().as_ref(), ks, id) {
+        Ok(Some(live)) => record::enc::value_generation(catalog::rec::field_slice(&live, pos)) == Some(gen),
+        _ => false,
+    }
+}
+
 /// A reader that shows no value in clear (the command line) still meets values it cannot open: notes each encrypted value of `stored` (the
-/// fields at `encrypted`, 1-based) whose generation no key of the database reads, for `take_retired_message`.
-pub fn note_retired_values(crypt: &crate::keys::Crypt, stored: &[u8], encrypted: &[u32]) {
+/// fields at `encrypted`, 1-based) of record `id` of keyspace `ks` whose generation no key of the database reads AND which the database
+/// still holds (`live_value_is_of`), for `take_retired_message`.
+pub fn note_retired_values(db: &Database, ks: u32, id: &[u8], stored: &[u8], encrypted: &[u32]) {
     for pos in encrypted {
         let v = catalog::rec::field_slice(stored, *pos);
         if let Some(g) = record::enc::value_generation(v) {
-            if !crypt.reads_generation(g) {
+            if !db.crypt().reads_generation(g) && live_value_is_of(db, ks, id, *pos, g) {
                 record::enc::note_retired(g);
             }
         }
@@ -451,6 +478,12 @@ pub struct Phase1 {
 /// A `next` slot once written is only ever promoted: when the file has one it is used as it is, never regenerated.  Returns the new database
 /// key and the new field root.
 pub fn write_next_slots(paths: &Paths, master: &SecretKey, kf: &mut KeyFile) -> Result<(SecretKey, SecretKey), BackupError> {
+    write_next_slots_with(paths, master, kf, false)
+}
+
+/// As `write_next_slots`; with `system_keys` the SYSTEM database's key file also gets a new token key, TOTP seal key and provider seal key in
+/// their `next` slots, in the same write (an after-theft rotation, s15 item 7).
+pub fn write_next_slots_with(paths: &Paths, master: &SecretKey, kf: &mut KeyFile, system_keys: bool) -> Result<(SecretKey, SecretKey), BackupError> {
     if kf.master_fp != keyfile::fingerprint(master) {
         return Err(BackupError::failed("the key file names another master key than the one in use: the new slots are written only into a key file sealed under the current master key"));
     }
@@ -460,6 +493,11 @@ pub fn write_next_slots(paths: &Paths, master: &SecretKey, kf: &mut KeyFile) -> 
             let (nd, nr) = (SecretKey::generate(), SecretKey::generate());
             kf.db_key.next = Some(Slot { gen: kf.db_key.current.gen + 1, key: nd.clone() });
             kf.field_root.next = Some(Slot { gen: kf.field_root.current.gen + 1, key: nr.clone() });
+            if system_keys {
+                if let Some(s) = kf.system.as_mut() {
+                    s.make_next();
+                }
+            }
             keyfile::rewrite(paths, master, kf)?;
             Ok((nd, nr))
         }
@@ -548,10 +586,24 @@ pub fn rekey_files(live: &Database, master: &SecretKey) -> Result<Phase1, Backup
 /// (the intent says so, nothing is renamed), `data` (data and audit are in place), `archive` (the old archive is closed and the new one in
 /// place), `promoted` (the key file's slots are promoted, the intent is not removed).  Always None outside tests.
 pub fn rekey_files_with(live: &Database, master: &SecretKey, stop_after: Option<&'static str>) -> Result<Phase1, BackupError> {
+    rekey_files_inner(live, master, stop_after, false)
+}
+
+/// Phase 1 of the SYSTEM database, run only by `tfmd key rotate --after-theft` (inside the one restart, before the server listens): as
+/// `rekey_files`, and the system key file's token, TOTP and provider keys get new `next` slots in the same write, promoted by the same swap
+/// (the keys they replace move to `kept`).
+pub fn rekey_system_files(live: &Database, master: &SecretKey) -> Result<Phase1, BackupError> {
+    if live.name() != names::SYSTEM {
+        return Err(BackupError::new(Kind::Refused, "only the system database is rekeyed with the system keys"));
+    }
+    rekey_files_inner(live, master, None, true)
+}
+
+fn rekey_files_inner(live: &Database, master: &SecretKey, stop_after: Option<&'static str>, system_keys: bool) -> Result<Phase1, BackupError> {
     let stopped = |at: &str| BackupError::failed(format!("stopped after {} (a test)", at));
     let paths = live.paths().clone();
     let name = live.name().to_string();
-    if name == names::SYSTEM {
+    if name == names::SYSTEM && !system_keys {
         return Err(BackupError::new(Kind::Refused, "the system database is rekeyed with the whole installation (`tfmd key rotate --after-theft`), not alone"));
     }
     let data_dir = paths.base.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| Path::new(".")).to_path_buf();
@@ -569,7 +621,7 @@ pub fn rekey_files_with(live: &Database, master: &SecretKey, stop_after: Option<
     // from here until it returns, a write to this database is refused (`409 backup.busy`, `Retry-After`): the copy is proportional to its size
     let _hold = hold(&paths.base);
     let mut kf = keyfile::read_v2(&paths, master)?;
-    let (new_key, _new_root) = write_next_slots(&paths, master, &mut kf)?;
+    let (new_key, _new_root) = write_next_slots_with(&paths, master, &mut kf, system_keys)?;
     let (Some(nd), Some(nr)) = (kf.db_key.next.clone(), kf.field_root.next.clone()) else { return Err(BackupError::failed("the key file holds no next slots")) };
     let mut intent = Intent {
         db: name.clone(),
@@ -593,6 +645,11 @@ pub fn rekey_files_with(live: &Database, master: &SecretKey, stop_after: Option<
             remove_with_side_files(&next_path(p));
         }
         it.write(&ipath).map_err(io)?;
+        // (a debug build's test seam: a real process told to wait here is killed by the test with the intent saying `building`)
+        #[cfg(debug_assertions)]
+        if std::env::var("TFMD_TEST_REKEY_PAUSE").is_ok_and(|v| v == "building") {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        }
         if stop_after == Some("building") {
             return Err(stopped("the intent was written"));
         }
@@ -728,6 +785,10 @@ fn finish_swap_stop(paths: &Paths, it: &Intent, master: &SecretKey, stop_after: 
         kf.field_root.kept.sort_by_key(|k| k.gen);
         kf.db_key.current = nd;
         kf.db_key.kept.clear();
+        // the system keys of an after-theft rotation come in with the same write
+        if let Some(s) = kf.system.as_mut() {
+            s.promote_next();
+        }
         keyfile::rewrite(paths, master, &kf)?;
     }
     if stop_after == Some("promoted") {

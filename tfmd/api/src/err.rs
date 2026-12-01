@@ -138,6 +138,26 @@ pub fn gate_error(r: auth::TokenRefusal) -> ApiError {
     ApiError::gate(switch, r.detail)
 }
 
+/// True for the internal error of a request that was in flight when the files under it were swapped (a rekey's phase 1, a restore's swap):
+/// the handle it held was closed, so nothing it did was committed.  Such a request is answered `409 backup.busy`, never a 500.
+pub fn met_replaced_files(e: &ApiError) -> bool {
+    e.status == 500 && e.code == "server.internal" && (e.detail.contains(journal::RETIRED_MESSAGE) || e.detail.contains("the handle is closed"))
+}
+
+#[cfg(test)]
+mod replaced_tests {
+    use super::*;
+
+    #[test]
+    fn a_request_that_met_a_closed_handle_is_not_a_500_and_another_internal_error_is_left_alone() {
+        // the two sentences of the store and of the journal that a rekey's swap leaves behind a request in flight
+        assert!(met_replaced_files(&ApiError::internal("journal failure: transaction archive: i/o error: this database was replaced by a restore a moment ago: this handle is closed; try the request again")));
+        assert!(met_replaced_files(&ApiError::internal(store::Error::Io("this database's files were replaced by a restore: the handle is closed, open the database again".into()))));
+        assert!(!met_replaced_files(&ApiError::internal("disk full")));
+        assert!(!met_replaced_files(&ApiError::new(404, "record.not_found", "the handle is closed")));
+    }
+}
+
 impl From<store::Error> for ApiError {
     fn from(e: store::Error) -> ApiError {
         ApiError::internal(e)

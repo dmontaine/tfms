@@ -231,6 +231,10 @@ impl System {
 
     /// While a rekey is running no database is restored, swapped or copied (`backup.busy`): its files are being rebuilt under new keys.
     fn rekey_blocks_restore(&self) -> Option<BackupError> {
+        // an after-theft rotation rebuilds every database under new keys: no database is restored, swapped or copied until it has finished
+        if let Some(r) = self.after_theft_active() {
+            return Some(BackupError::new(Kind::Busy, format!("a master key rotation after a theft (to generation {}) is {}: no restore or swap is made until it has finished; `tfmd key rotate --resume` goes on with it", r.to, r.state)));
+        }
         self.rekey_active().map(|r| BackupError::new(Kind::Busy, format!("a rekey of {} is running: no restore or swap is made until it has finished; `tfmd key rekey {}` goes on with it", r.db, r.db)))
     }
 
@@ -545,7 +549,7 @@ impl System {
             batch.put(ks::SYS_SETTINGS, settings::KEY, &merged.encode(Scope::System));
         }
         // the rotation records: the live ones are newer and win - a rotation's history never goes back with a restore (section 12 item 4)
-        for prefix in [crate::rotation::PREFIX, crate::rekey::PREFIX] {
+        for prefix in [crate::rotation::PREFIX, crate::rekey::PREFIX, "after_theft/"] {
             let end = store::prefix_end(prefix.as_bytes());
             for (key, _) in st.range(ks::ACTION_CONFIRMATIONS, Some(prefix.as_bytes()), end.as_deref(), store::Direction::Forward, None).map_err(|e| e.to_string())? {
                 batch.delete(ks::ACTION_CONFIRMATIONS, &key);

@@ -187,7 +187,7 @@ fn grant_code(api: &Api, req_id: &str, addr: &str, client: &Client, form: &Form)
     let (Some(code), Some(redirect), Some(verifier)) = (crate::oauth_util::get(form, "code"), crate::oauth_util::get(form, "redirect_uri"), crate::oauth_util::get(form, "code_verifier")) else {
         return json_error(api, 400, "invalid_request", "code, redirect_uri and code_verifier are required.");
     };
-    let key = format!("{}{}", auth::oauth::CODES, sys.oauth_hash(code));
+    let key = sys.oauth_key_for(auth::oauth::CODES, code);
     let now = Api::now();
     let step = {
         let _g = sys.oauth_guard();
@@ -306,7 +306,7 @@ pub(crate) fn revoke(api: &Api, req: &Request, req_id: &str, addr: &str) -> Resp
     };
     let sys = &api.sys;
     if value.starts_with("tfmdr_") {
-        let key = format!("{}{}", auth::oauth::REFRESH, sys.oauth_hash(value));
+        let key = sys.oauth_key_for(auth::oauth::REFRESH, value);
         if let Ok(Some(rec)) = sys.oauth_get(&key) {
             // only the client the token was issued to may revoke it (a refresh token of another client is quietly not revoked)
             if rec.str("client") == Some(client.id.as_str()) {

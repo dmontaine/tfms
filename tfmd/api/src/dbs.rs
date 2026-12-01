@@ -123,6 +123,12 @@ impl DbHandle {
         ApiError::new(409, "backup.busy", format!("The database {} is being rekeyed: its files are rebuilt under a new key and it takes writes and audited reads again when that is done. Try again in a few seconds.", self.name)).header("Retry-After", "5")
     }
 
+    /// The answer to a request that was in flight while the files of this database were swapped under it (a rekey, a restore): it did not
+    /// commit; the same request a moment later is made on the new files.
+    pub fn replaced_busy(&self) -> ApiError {
+        ApiError::new(409, "backup.busy", format!("The files of the database {} were replaced a moment ago (a rekey or a restore) while this request ran, and it was not made. Try the same request again.", self.name)).header("Retry-After", "5")
+    }
+
     /// The catalog as it stands now: read again when a file record was made or changed behind
     /// its back (`tfmd conv` writes them too).
     pub fn catalog_state(&self) -> ApiResult<Arc<catalog::State>> {
@@ -204,6 +210,20 @@ impl DbHandle {
                     // a value of a generation no key of this database opens (retired): the request is answered `key.generation_retired`
                     // (row 30) by the layer that answers it, not shown masked
                     Err(record::enc::FieldError::Retired(g)) => {
+                        // (a value this read took before phase 2 of a rekey ended, and the database no longer holds - the re-seal replaced
+                        // it - is not retired: it opens with the kept root it was sealed under, R2b fix 4)
+                        let seen_before_the_end_of_phase_2 = if db::rekey::live_value_is_of(&self.db, file.ks, id, f, g) {
+                            None
+                        } else {
+                            let mut ring = self.field_ring(file, f);
+                            ring.accept_kept = true;
+                            record::enc::decrypt_field_ring(&ring, self.bound(file, f), id, f as usize, &data).ok()
+                        };
+                        if let Some(d) = seen_before_the_end_of_phase_2 {
+                            data = d;
+                            clear.push(f);
+                            continue;
+                        }
                         record::enc::note_retired(g);
                         if let Ok(d) = record::enc::mask_field(f as usize, &data, MASK) {
                             data = d;

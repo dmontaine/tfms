@@ -298,3 +298,136 @@ fn a_serving_tfmd_killed_at_swapping_is_finished_forward_by_the_next_start_and_e
         assert_eq!(plain, format!("S-{}", i).into_bytes());
     }
 }
+
+/// Every value of ORDERS of `d` opens, and none is of a generation the live read path does not read (`key.generation_retired`).
+fn assert_every_value_reads(d: &db::Database, records: u32, why: &str) {
+    let st = d.catalog().state();
+    let row = &st.files["ORDERS"].row;
+    let ring = d.crypt().field_ring(&row.id, row.key_fid(2));
+    for i in 1..=records {
+        let id = format!("A{:04}", i);
+        let v = store::Reader::get(d.store().as_ref(), row.ks, id.as_bytes()).unwrap().unwrap();
+        let sealed = catalog::rec::field_slice(&v, 2);
+        let g = record::enc::value_generation(sealed).expect("an encrypted value");
+        assert!(d.crypt().reads_generation(g), "{}: {} is of generation {}, which the handle does not read (key.generation_retired)", why, id, g);
+        let plain = record::enc::open_value(&ring, record::enc::Bound { file_id: &row.id, fid: row.key_fid(2) }, id.as_bytes(), sealed).unwrap_or_else(|e| panic!("{}: {} does not open: {:?}", why, id, e));
+        assert_eq!(plain, format!("S-{}", i).into_bytes(), "{}", why);
+    }
+}
+
+fn sigterm(child: &std::process::Child) {
+    unsafe {
+        extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        kill(child.id() as i32, 15);
+    }
+}
+
+/// Fix round 4 (candidate r2b4): a read during a recovered phase 2 answered `key.generation_retired`.  A real `tfmd serve` is killed
+/// (SIGKILL) while a rekey runs - with the intent at `building`, at `swapping`, or after a pause that lands anywhere - and started again;
+/// readers (`tfmd query run`, which a serving tfmd carries out on its own open handle) never stop from the restart until the rekey is
+/// finished.  Not one of them is refused with `key.generation_retired`, and on every other round a fresh `Database::open` in this process
+/// reads every value in the state the kill left, before phase 2 is resumed.  Twenty-one rounds.
+#[test]
+fn a_serving_tfmd_killed_again_and_again_during_a_rekey_never_answers_retired_to_a_reader_before_or_after_the_restart() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+    let e = Env::new();
+    let master = crypto::SecretKey::from_bytes(&[0xcd; 32]);
+    let records = 150u32;
+    {
+        let d = db::Database::open(&e.data().join("other"), &master).unwrap();
+        for op in [
+            r#"{"op":"create_file","file":"ORDERS"}"#,
+            r#"{"op":"define_field","file":"ORDERS","name":"CUST","pos":1,"type":"text"}"#,
+            r#"{"op":"define_field","file":"ORDERS","name":"SECRET","pos":2,"type":"text","encrypted":true}"#,
+            r#"{"op":"index","file":"ORDERS","field":"SECRET"}"#,
+        ] {
+            d.catalog().apply("tester", "local", &text::json::parse(op).unwrap()).unwrap();
+        }
+        let row = d.catalog().state().files["ORDERS"].row.clone();
+        for i in 1..=records {
+            let id = format!("A{:04}", i);
+            let sealed = d.crypt().seal_field_value(&row.id, row.key_fid(2), id.as_bytes(), format!("S-{}", i).as_bytes());
+            let data = catalog::rec::set_field(&catalog::rec::set_field(b"", 1, format!("C{}", i).as_bytes()), 2, &sealed);
+            d.session().write(row.ks, id.as_bytes(), &data).unwrap();
+        }
+    }
+    // one complete rekey first: generation 2 (an earlier rekey's finished state is in the database)
+    let (c, out, err) = e.run(&["key", "rekey", "other"], Some("REKEY\n"), None);
+    assert_eq!(c, 0, "{}{}", out, err);
+    let intent = e.data().join("other.rotate.intent");
+    for round in 0..21u32 {
+        let pause = match round % 3 {
+            0 => Some("building"),
+            1 => Some("swapping"),
+            _ => None,
+        };
+        let mut server = serve(&e, pause);
+        let mut cmd = Command::new(BIN);
+        cmd.args(["key", "rekey", "other"]).arg("--data-dir").arg(e.data()).arg("--key-file").arg(e.root.join("master.key"));
+        let mut client = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        client.stdin.take().unwrap().write_all(b"REKEY\n").unwrap();
+        let t0 = Instant::now();
+        match pause {
+            Some(p) => loop {
+                if std::fs::read_to_string(&intent).is_ok_and(|t| t.contains(&format!("\"state\": \"{}\"", p))) {
+                    break;
+                }
+                assert!(t0.elapsed() < Duration::from_secs(60), "round {}: the intent never said {}", round, p);
+                std::thread::sleep(Duration::from_millis(20));
+            },
+            // a kill that lands anywhere in the rekey (or before it began, or after it ended)
+            None => std::thread::sleep(Duration::from_millis(15 + (round as u64 * 53) % 400)),
+        }
+        server.kill().unwrap();
+        let _ = server.wait();
+        let _ = client.kill();
+        let _ = client.wait();
+        // every other round: a fresh open of the files, in the state the kill left, reads every value before phase 2 is resumed
+        if round % 2 == 1 {
+            let d = db::Database::open(&e.data().join("other"), &master).unwrap();
+            assert_every_value_reads(&d, records, &format!("round {} (a fresh open after the kill)", round));
+        }
+        let mut server = serve(&e, None);
+        let stop = Arc::new(AtomicBool::new(false));
+        let bad: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let readers: Vec<_> = (0..3)
+            .map(|_| {
+                let (stop, bad, data, key) = (stop.clone(), bad.clone(), e.data(), e.root.join("master.key"));
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let o = Command::new(BIN).args(["query", "run", "LIST ORDERS", "--db", "other"]).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stdin(Stdio::null()).output().unwrap();
+                        let (out, err) = (String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned());
+                        if out.contains("retired") || err.contains("retired") {
+                            bad.lock().unwrap().push(format!("exit {:?}: {}{}", o.status.code(), out.lines().take(2).collect::<Vec<_>>().join(" | "), err));
+                        }
+                    }
+                })
+            })
+            .collect();
+        let t0 = Instant::now();
+        loop {
+            let (c, out, err) = e.run(&["key", "status", "--format", "json"], None, None);
+            assert_eq!(c, 0, "{}{}", out, err);
+            if !out.contains("\"values\"") && !out.contains("\"files\"") && !out.contains("\"next\"") && !intent.exists() {
+                break;
+            }
+            assert!(t0.elapsed() < Duration::from_secs(90), "round {}: the rekey never finished: {}", round, out);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        stop.store(true, Ordering::Relaxed);
+        for r in readers {
+            r.join().unwrap();
+        }
+        sigterm(&server);
+        let _ = server.wait();
+        let bad = bad.lock().unwrap();
+        assert!(bad.is_empty(), "round {}: a reader was refused: {:?}", round, *bad);
+        let d = db::Database::open(&e.data().join("other"), &master).unwrap();
+        assert_eq!(db::rekey::phase2_owed(&d), db::rekey::Owed::No, "round {}", round);
+        assert_every_value_reads(&d, records, &format!("round {} (after the restart)", round));
+    }
+}

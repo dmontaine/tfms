@@ -340,8 +340,14 @@ impl Database {
     /// Makes a new database (see `create_files`); with sharing on (`share::enable`) the new
     /// database is the process's open one from then on.
     pub fn create(base: &Path, master: &SecretKey) -> Result<Database> {
+        Database::create_at(base, master, keyfile::MASTER_GEN)
+    }
+
+    /// As `create`, for a master key that is generation `master_gen` (the number the key file's header names: a database made after a
+    /// master key rotation, or while one runs, is made under the master in use and carries its number).
+    pub fn create_at(base: &Path, master: &SecretKey, master_gen: u32) -> Result<Database> {
         let mut g = share::gate();
-        let d = Database::create_files(base, master)?;
+        let d = Database::create_files(base, master, master_gen)?;
         g.publish(base, &d);
         Ok(d)
     }
@@ -361,7 +367,7 @@ impl Database {
     /// Makes a new database: a fresh random database key wrapped by `master` into the key
     /// file, the data file, the audit journal and the archive. Refuses if any of the four
     /// files exists; if making one fails, the ones made are removed.
-    fn create_files(base: &Path, master: &SecretKey) -> Result<Database> {
+    fn create_files(base: &Path, master: &SecretKey, master_gen: u32) -> Result<Database> {
         refuse_backup(base)?;
         let paths = Paths::of(base);
         if let Some(p) = paths.all().into_iter().find(|p| std::fs::symlink_metadata(p).is_ok()) {
@@ -377,7 +383,7 @@ impl Database {
         // The database's id is a recorded fact: 128 random bits, written once in the key file, the data file and
         // the header of every archive file - never derived again.
         let db_id = keys::new_db_id();
-        let kf = KeyFile::create(&name, master, &db_id, name == migrate::SYSTEM_NAME);
+        let kf = KeyFile::create_at(&name, master, &db_id, name == migrate::SYSTEM_NAME, master_gen);
         let db_key = kf.db_key.key().clone();
         let made = (|| -> Result<Database> {
             keyfile::write_new(&paths, master, &kf)?;

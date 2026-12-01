@@ -219,6 +219,29 @@ pub fn is_retired(live: &Database, e: &Entry) -> bool {
     matches!(e.state, State::NeedsKit(_)) || (e.manifest.db_id == live.db_id() && !is_current(live, e) && e.manifest.data_format != 0)
 }
 
+/// What `Removal::reason` says of a folder a restore's swap kept beside the database (`NAME.before-restore-STAMP`).
+pub const KEPT_FOLDER_REASON: &str = "the folder a restore kept (under the old database key)";
+
+/// The folders `NAME.before-restore-STAMP` beside the live database that are RETIRED (s16 item 5): their key file (re-sealed under the master
+/// in use by a rotation) is of this database (the same `db_id`) under another database key than the live one - a rekey changed it since.
+/// A kept folder under the live database key is not retired, and one whose key file does not open is left alone.
+pub fn retired_kept_folders(live: &Database, name: &str, master: &SecretKey) -> Vec<PathBuf> {
+    let Some(dir) = live.paths().base.parent().map(|d| if d.as_os_str().is_empty() { Path::new(".").to_path_buf() } else { d.to_path_buf() }) else { return Vec::new() };
+    let prefix = format!("{}{}", name, super::swap::KEPT_INFIX);
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut v: Vec<PathBuf> = rd
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .filter(|p| match crate::keyfile::read_v2(&crate::Paths::of(&p.join(name)), master) {
+            Ok(kf) => kf.db_id == live.db_id() && kf.db_key.key().as_bytes() != live.key_file().db_key.key().as_bytes(),
+            Err(_) => false,
+        })
+        .collect();
+    v.sort();
+    v
+}
+
 /// As `prune_retired`; `offsite_block` is the reason a retired backup may not be removed even though a verified backup under the current
 /// keys exists here: the off-site setting is on and its off-site copy does not exist (or cannot be looked at).  None: nothing holds it.
 pub fn prune_retired_with(root: &Path, name: &str, live: &Database, master: &SecretKey, dry_run: bool, offsite_block: Option<&str>) -> Result<Report, BackupError> {
@@ -275,9 +298,21 @@ pub fn prune_retired_with(root: &Path, name: &str, live: &Database, master: &Sec
             rep.keep.push(format!("{} (a closed archive, kept until a verified backup under the current keys exists)", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
         }
     }
+    // the folders a restore's swap kept beside the database, of a key that was changed (s16 item 5)
+    for p in retired_kept_folders(live, name, master) {
+        let f = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if stands_in || entries.is_empty() {
+            rep.removed.push(Removal { stamp: String::new(), folder: f, reason: KEPT_FOLDER_REASON.into() });
+        } else {
+            rep.keep.push(format!("{} (a folder a restore kept, kept until a verified backup under the current keys exists)", f));
+        }
+    }
     if !dry_run {
         for r in &rep.removed {
-            if r.stamp.is_empty() {
+            if r.reason == KEPT_FOLDER_REASON {
+                let dir = paths.base.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+                super::make::remove_tree(&dir.join(&r.folder))?;
+            } else if r.stamp.is_empty() {
                 let p = paths.archive.with_file_name(&r.folder);
                 std::fs::remove_file(&p).map_err(BackupError::from)?;
             } else {

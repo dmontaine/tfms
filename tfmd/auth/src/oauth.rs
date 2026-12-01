@@ -46,6 +46,9 @@ pub struct Client {
     /// `secret` clients authenticate; `none` ones are public.
     pub has_secret: bool,
     pub secret_hash: Option<String>,
+    /// The generation of the token key each stored secret hash was made under (1 when the row says none).
+    pub secret_gen: u32,
+    pub old_secret_gen: u32,
     /// A secret that is being retired but still works until the time (ms).
     pub old_secret: Option<(String, u64)>,
     pub flows: Vec<String>,
@@ -98,6 +101,8 @@ impl Client {
             name: j.str("name")?.to_string(),
             has_secret: j.boolean("has_secret").unwrap_or(false),
             secret_hash: j.str("secret_hash").map(str::to_string),
+            secret_gen: j.num("secret_gen").map_or(1, |g| (g as u32).max(1)),
+            old_secret_gen: j.num("old_secret_gen").map_or(1, |g| (g as u32).max(1)),
             old_secret: match (j.str("old_secret_hash"), j.num("old_secret_until")) {
                 (Some(h), Some(u)) => Some((h.to_string(), u)),
                 _ => None,
@@ -138,10 +143,16 @@ impl Client {
         ];
         if let Some(h) = &self.secret_hash {
             m.push(("secret_hash", jx::s(h)));
+            if self.secret_gen >= 2 {
+                m.push(("secret_gen", jx::n(self.secret_gen as u64)));
+            }
         }
         if let Some((h, u)) = &self.old_secret {
             m.push(("old_secret_hash", jx::s(h)));
             m.push(("old_secret_until", jx::n(*u)));
+            if self.old_secret_gen >= 2 {
+                m.push(("old_secret_gen", jx::n(self.old_secret_gen as u64)));
+            }
         }
         jx::obj(m)
     }
@@ -413,12 +424,51 @@ impl System {
         }
     }
 
+    /// The record as it is stored: a record whose KEY is a hash under the token key (a code, a refresh token, a device code) names the
+    /// generation of that key in `key_gen` once the key in use is of generation 2 or more (absent = 1), so the older token key can be
+    /// dropped when no record names it.
+    fn oauth_stamped(&self, key: &str, j: &Json) -> String {
+        let hashed = [CODES, REFRESH, DEVICES].iter().any(|p| key.starts_with(p));
+        match j {
+            Json::Obj(m) if hashed && self.token_gen >= 2 && !m.iter().any(|(k, _)| k == "key_gen") => {
+                let mut m = m.clone();
+                m.push(("key_gen".to_string(), jx::n(self.token_gen as u64)));
+                Json::Obj(m).to_text()
+            }
+            _ => j.to_text(),
+        }
+    }
+
     /// Writes one OAuth record (a JSON object).
     pub fn oauth_put(&self, key: &str, j: &Json) -> Result<(), String> {
         debug_assert!(key.starts_with(PREFIX));
         let mut b = store::Batch::new();
-        b.put(KS, key.as_bytes(), j.to_text().as_bytes());
+        b.put(KS, key.as_bytes(), self.oauth_stamped(key, j).as_bytes());
         self.db.commit(b, &[]).map_err(|e| e.to_string())
+    }
+
+    /// The key of the record `value` (a code, a refresh token, a device code) is stored under, below `prefix`: the hash under the token
+    /// key in use; a record made under an older token key (kept after an after-theft rotation) is found there and moved to the key in
+    /// use, so the older key can go.  When no record exists, the key in use.
+    pub fn oauth_key_for(&self, prefix: &str, value: &str) -> String {
+        let current = format!("{}{}", prefix, self.oauth_hash(value));
+        if self.oauth_get(&current).ok().flatten().is_some() {
+            return current;
+        }
+        let kept: Vec<u32> = self.token_kept.read().unwrap_or_else(|e| e.into_inner()).iter().map(|(g, _)| *g).collect();
+        for g in kept.into_iter().rev() {
+            let Some(h) = self.token_hash_of_gen(g, value) else { continue };
+            let old = format!("{}{}", prefix, h);
+            if let Ok(Some(mut j)) = self.oauth_get(&old) {
+                if let Json::Obj(m) = &mut j {
+                    m.retain(|(k, _)| k != "key_gen");
+                }
+                if self.oauth_commit(&[(current.clone(), j)], &[old]).is_ok() {
+                    return current;
+                }
+            }
+        }
+        current
     }
 
     /// Writes and deletes several OAuth records in one commit.
@@ -426,7 +476,7 @@ impl System {
         let mut b = store::Batch::new();
         for (k, j) in puts {
             debug_assert!(k.starts_with(PREFIX));
-            b.put(KS, k.as_bytes(), j.to_text().as_bytes());
+            b.put(KS, k.as_bytes(), self.oauth_stamped(k, j).as_bytes());
         }
         for k in deletes {
             b.delete(KS, k.as_bytes());
@@ -485,6 +535,61 @@ impl System {
 
     fn put_client(&self, c: &Client) -> Result<(), String> {
         self.oauth_put(&format!("{}{}", CLIENTS, c.id), &c.to_json())
+    }
+
+    /// `tfmd key rotate --after-theft --revoke-tokens` (s15 item 7): every refresh token, code, device code and user code ends (is deleted)
+    /// and every client's secret ends (an app sets a new one: `tfmd oauth client rotate-secret`).  Returns `(refresh tokens, codes and
+    /// device codes, client secrets)` ended.  Access tokens are token rows: the caller revokes those.
+    pub fn oauth_end_secret_values(&self) -> Result<(usize, usize, usize), String> {
+        let _g = self.oauth_guard();
+        let (mut refresh, mut codes, mut secrets) = (0, 0, 0);
+        let mut deletes: Vec<String> = Vec::new();
+        for (prefix, is_refresh) in [(CODES, false), (REFRESH, true), (DEVICES, false), (USER_CODES, false)] {
+            for (k, _) in self.oauth_scan(prefix)? {
+                deletes.push(k);
+                if is_refresh {
+                    refresh += 1;
+                } else {
+                    codes += 1;
+                }
+            }
+        }
+        let mut puts: Vec<(String, Json)> = Vec::new();
+        for mut c in self.oauth_clients()? {
+            if c.secret_hash.is_some() || c.old_secret.is_some() {
+                c.secret_hash = None;
+                c.old_secret = None;
+                c.secret_gen = 1;
+                c.old_secret_gen = 1;
+                puts.push((format!("{}{}", CLIENTS, c.id), c.to_json()));
+                secrets += 1;
+            }
+        }
+        self.oauth_commit(&puts, &deletes)?;
+        Ok((refresh, codes, secrets))
+    }
+
+    /// The token-key generations the OAuth records name: a code, refresh token or device code that has not ended (`key_gen`, 1 when absent),
+    /// and the secret hash of every client (its `secret_gen`, and the retiring one's while it still works).
+    pub(crate) fn oauth_named_token_gens(&self) -> Result<std::collections::BTreeSet<u32>, String> {
+        let now = audit::now_ms();
+        let mut gens = std::collections::BTreeSet::new();
+        for prefix in [CODES, REFRESH, DEVICES] {
+            for (_, j) in self.oauth_scan(prefix)? {
+                if j.num("exp").is_none_or(|e| e > now) {
+                    gens.insert(j.num("key_gen").map_or(1, |g| (g as u32).max(1)));
+                }
+            }
+        }
+        for c in self.oauth_clients()? {
+            if c.secret_hash.is_some() {
+                gens.insert(c.secret_gen);
+            }
+            if c.old_secret.as_ref().is_some_and(|(_, until)| *until > now) {
+                gens.insert(c.old_secret_gen);
+            }
+        }
+        Ok(gens)
     }
 
     fn check_client_name(name: &str) -> Result<(), String> {
@@ -586,6 +691,8 @@ impl System {
             name: spec.name.clone(),
             has_secret: spec.secret,
             secret_hash: secret.as_deref().map(|s| self.oauth_hash(s)),
+            secret_gen: self.token_gen,
+            old_secret_gen: 1,
             old_secret: None,
             flows,
             redirects,
@@ -667,7 +774,9 @@ impl System {
             (0, _) | (_, None) => None,
             (h, Some(old)) => Some((old, now + h * 3_600_000)),
         };
+        c.old_secret_gen = c.secret_gen;
         c.secret_hash = Some(self.oauth_hash(&secret));
+        c.secret_gen = self.token_gen;
         self.put_client(&c)?;
         let note = Note::new("oauth.client_rekeyed", format!("OAuth client {} given a new secret{}", c.name, if overlap_hours > 0 { format!("; the old one works {} more hours", overlap_hours) } else { "; the old one ended at once".to_string() })).s("oauth", "client_rekeyed").s("client", &c.id).s("name", &c.name).n("overlap_hours", overlap_hours);
         self.audit_note(actor, client_addr, Action::PermissionChange, Outcome::Success, &c.id, &note)?;
@@ -676,10 +785,23 @@ impl System {
 
     /// True when `presented` is the client's secret (or its retiring one, within its time).  Constant time.
     pub fn oauth_client_secret_ok(&self, c: &Client, presented: &str) -> bool {
-        let h = self.oauth_hash(presented);
+        // each stored hash is checked under the key its own generation names (the older token key is kept after an after-theft rotation)
         let now = audit::now_ms();
-        let current = c.secret_hash.as_deref().is_some_and(|s| crypto::ct_eq(s.as_bytes(), h.as_bytes()));
-        let old = c.old_secret.as_ref().is_some_and(|(s, until)| *until > now && crypto::ct_eq(s.as_bytes(), h.as_bytes()));
+        let hash_of = |gen: u32| self.token_hash_of_gen(gen, presented).unwrap_or_default();
+        let (h, h_old) = (hash_of(c.secret_gen), hash_of(c.old_secret_gen));
+        let current = c.secret_hash.as_deref().is_some_and(|s| !h.is_empty() && crypto::ct_eq(s.as_bytes(), h.as_bytes()));
+        let old = c.old_secret.as_ref().is_some_and(|(s, until)| *until > now && !h_old.is_empty() && crypto::ct_eq(s.as_bytes(), h_old.as_bytes()));
+        // a hit under an older key is hashed again under the key in use, so the older key can go (best effort; the caller holds no OAuth lock)
+        if current && c.secret_gen != self.token_gen {
+            let _g = self.oauth_guard();
+            if let Ok(Some(mut cur)) = self.oauth_client_by_id(&c.id) {
+                if cur.secret_hash == c.secret_hash && cur.secret_gen == c.secret_gen {
+                    cur.secret_hash = Some(self.oauth_hash(presented));
+                    cur.secret_gen = self.token_gen;
+                    let _ = self.put_client(&cur);
+                }
+            }
+        }
         current | old
     }
 
@@ -845,6 +967,7 @@ impl System {
             expires,
             revoked: false,
             hash: self.token_hash(&secret),
+            key_gen: self.token_gen,
             scopes: scopes.to_vec(),
             oauth: Some(OauthRef { authorization: a.id.clone(), audience: a.audience.clone(), client: c.id.clone() }),
         };

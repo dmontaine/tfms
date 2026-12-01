@@ -15,7 +15,6 @@
 
 use crate::jx::{self, Get};
 use crate::system::{Note, System};
-use crate::totp;
 use journal::audit::{Action, Outcome};
 use settings::{Overrides, Value};
 use store::{ks, Reader};
@@ -482,6 +481,35 @@ impl System {
         self.db.commit(b, &[]).map_err(|e| AiError::Internal(format!("system database: {}", e)))
     }
 
+    /// The provider seal key of generation `gen`: the one in use or a kept one (an after-theft rotation keeps the older until every provider's
+    /// key is sealed under the new).
+    pub(crate) fn ai_key_of(&self, gen: u32) -> Option<crypto::SecretKey> {
+        if gen == self.ai_gen {
+            return Some(self.ai_key.clone());
+        }
+        self.ai_kept.iter().find(|(g, _)| *g == gen).map(|(_, k)| k.clone())
+    }
+
+    /// How many providers' keys are sealed under an older generation than the one in use.
+    pub(crate) fn ai_rows_below_current(&self) -> usize {
+        self.ai_providers().iter().filter(|p| p.sealed.as_deref().is_some_and(|s| crate::sysseal::generation_of(s) != self.ai_gen)).count()
+    }
+
+    /// Seals every provider's key again under the key in use (an after-theft rotation's phase 2 of the system database): each is opened
+    /// with the key of the generation its text names and written back.  Returns how many were sealed again.
+    pub(crate) fn ai_reseal_all(&self) -> Result<usize, String> {
+        let mut n = 0;
+        for p in self.ai_providers() {
+            let Some(old) = p.sealed.as_deref().filter(|s| crate::sysseal::generation_of(s) != self.ai_gen) else { continue };
+            let plain = crate::sysseal::open(old, &p.name, |g| self.ai_key_of(g)).ok_or_else(|| format!("the key of provider {} cannot be opened with any key this installation holds", p.name))?;
+            let mut p2 = p.clone();
+            p2.sealed = Some(crate::sysseal::seal(&self.ai_key, self.ai_gen, &p.name, &plain));
+            self.ai_put(&format!("provider.{}", p.name), p2.to_json().to_text().as_bytes()).map_err(|e| format!("{:?}", e))?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
     fn ai_del(&self, key: &str) -> Result<(), AiError> {
         let (space, stored) = slot(key).ok_or_else(|| AiError::Internal(format!("{} is not a record of the AI helper", key)))?;
         let mut b = store::Batch::new();
@@ -523,8 +551,7 @@ impl System {
     /// put its result in a response, a log line or an audit entry.
     pub fn ai_provider_key(&self, name: &str) -> Option<String> {
         let p = self.ai_provider(name)?;
-        let sealed = totp::b64_decode(p.sealed.as_deref()?)?;
-        String::from_utf8(crypto::open(&self.ai_key, name.as_bytes(), &sealed).ok()?).ok()
+        String::from_utf8(crate::sysseal::open(p.sealed.as_deref()?, name, |g| self.ai_key_of(g))?).ok()
     }
 
     /// Makes or replaces a provider (an elevated admin's act; the caller checks that).  The key is
@@ -579,7 +606,7 @@ impl System {
                     return Err(AiError::Invalid("The key is 8 to 512 printable characters with no spaces. Send the key as the provider gave it.".into()));
                 }
                 let chars: Vec<char> = k.chars().collect();
-                (Some(totp::b64_encode(&crypto::seal(&self.ai_key, name.as_bytes(), k.as_bytes()))), Some(chars[chars.len() - 4..].iter().collect::<String>()))
+                (Some(crate::sysseal::seal(&self.ai_key, self.ai_gen, name, k.as_bytes())), Some(chars[chars.len() - 4..].iter().collect::<String>()))
             }
         };
         let p = Provider { name: name.to_string(), kind: input.kind.clone(), address, model, processed, training, scope: scope.to_string(), key_last4: last4, sealed, updated_ms: journal::audit::now_ms() };
@@ -597,6 +624,10 @@ impl System {
             .s("scope", &p.scope)
             .s("key", key_word)
             .b("new", old.is_none());
+        // a provider key replaced (or taken away) after an after-theft rotation started: the checklist sees it done
+        if matches!(&input.key, KeyChange::Set(_) | KeyChange::Clear) {
+            self.after_theft_done("providers", name);
+        }
         self.ai_note(actor, client, Outcome::Success, &format!("ai provider {}", name), note)?;
         Ok(p)
     }
@@ -611,6 +642,7 @@ impl System {
             }
         }
         self.ai_del(&format!("provider.{}", name))?;
+        self.after_theft_done("providers", name);
         self.ai_note(actor, client, Outcome::Success, &format!("ai provider {}", name), Note::new("ai.provider_removed", format!("AI provider {} removed with its key", name)).s("provider", name))
     }
 

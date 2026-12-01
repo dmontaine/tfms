@@ -180,6 +180,10 @@ impl System {
     /// Goes on with a rekey the record says started (`rekey_active`), from wherever its database stands: its key file holds the next slots
     /// (phase 1), or its files are swapped and its values are being sealed again (phase 2).  A start calls it for every database.
     pub fn rekey_resume(&self, actor: &str, client: &str) {
+        // a rotation after a theft owns every database's phases: it goes on with whatever stands half done, in its own order
+        if self.after_theft_active().is_some() {
+            return;
+        }
         if let Some(mut r) = self.rekey_active() {
             if let Err(e) = self.rekey_drive(&mut r, false, actor, client, None) {
                 eprintln!("tfmd: the rekey of {} could not go on and is waiting: {}", r.db, e.message());
@@ -225,7 +229,7 @@ impl System {
         // record was written - starts phase 1 here too)
         if fresh || db::rekey::rekey_waiting(&d) || d.generations().1 < rec.n {
             // (phase 1 is the one thing that runs with the database's backup lock held: a backup waits for the swap)
-            let _lock = db::backup::lock(&self.backups_root(), &name).map_err(|e| stopped(e.message))?;
+            let _lock = db::backup::lock_waiting(&self.backups_root(), &name, System::FINISH_WAIT).map_err(|e| stopped(e.message))?;
             let phase1_stop = stop.filter(|s| !s.starts_with("commits:") && *s != "values");
             let p1 = db::rekey::rekey_files_with(&d, &self.master, phase1_stop).map_err(|e| stopped(e.message))?;
             d = p1.db.clone();
@@ -255,6 +259,11 @@ impl System {
         let note = Note::new("key.rekeyed", format!("{} was rekeyed: database key generation {}, field root generation {}", name, dk, fr)).s("db", &name).n("db_key_generation", dk as u64).n("field_root_generation", fr as u64);
         self.rekey_put(rec, &[System::event_entry(actor, client, Action::KeyEvent, Outcome::Success, &name, &note.to_json().to_text())]).map_err(&stopped)?;
         // a verified backup under the new keys: the first backup after the swap starts from the new archive's base (best effort)
+        // it waits (at most 30 minutes) for another backup, verification or prune of the database to end, then makes its own
+        let start = std::time::Instant::now();
+        while db::backup::lock(&self.backups_root(), &name).is_err_and(|e| e.kind == db::backup::Kind::Busy) && start.elapsed() < System::FINISH_WAIT {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         let _ = self.backup_handle(&d, actor, client);
         Ok(())
     }

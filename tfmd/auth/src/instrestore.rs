@@ -55,6 +55,9 @@ pub enum KeyTarget<'a> {
 struct Chosen {
     db: String,
     stamp: String,
+    /// The folder holds a backup of this same database under NEWER keys (a later database key or master key) than the one chosen: what is
+    /// brought back is under keys from before a rotation, perhaps one after a theft (s15 "Restores").
+    older_keys: bool,
 }
 
 fn io(path: &Path, e: std::io::Error) -> String {
@@ -118,7 +121,8 @@ fn choose_all(backups: &Path, key: &SecretKey) -> Result<Vec<Chosen>, String> {
             verify::Check::Unchecked(why) => return Err(format!("the backup {} of {} could not be checked: {}", newest.stamp, name, why)),
             verify::Check::NeedsKit(m) => return Err(format!("the backup {} of {} was made under the master key {}, which is not the recovery key's (id {})", newest.stamp, name, m.master_id, kit_id.to_ascii_uppercase())),
         }
-        chosen.push(Chosen { db: name, stamp: newest.stamp.clone() });
+        let older_keys = entries.iter().any(|e| e.state != State::Failed && !e.abandoned && e.manifest.db_id == newest.manifest.db_id && (e.manifest.db_key_gen > newest.manifest.db_key_gen || e.manifest.master_gen > newest.manifest.master_gen));
+        chosen.push(Chosen { db: name, stamp: newest.stamp.clone(), older_keys });
     }
     Ok(chosen)
 }
@@ -237,6 +241,11 @@ pub fn restore_from(data_dir: &Path, backups: &Path, kit: &Adopted<'_>, key_targ
             // no system backup in the folder: the new system database learns the secret from the typed paper and the lock's header (K15)
             if system_new {
                 sys.recovery_adopt(kit.secret, &kit.unlocked.k, &kit.unlocked.params, kit.unlocked.kit_no, actor, "local")?;
+            }
+            // what came back is under keys from before a rotation (the folder holds newer ones that were not used): `tfmd key rotate
+            // --after-theft` is owed, and the health page says so until it has been done
+            if chosen.iter().any(|c| c.older_keys) {
+                sys.after_theft_mark_owed()?;
             }
         }
         let mut all: Vec<RestoredDb> = out;

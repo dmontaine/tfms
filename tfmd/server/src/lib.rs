@@ -225,6 +225,20 @@ impl Server {
             let api = api.clone();
             bg.push(std::thread::spawn(move || api.sys.rekey_resume("system", "local")));
         }
+        {
+            // a rotation after a theft that was running (and is not waiting at a boundary) goes on at every start, forward, from where its
+            // record and its databases say it stands; the older token keys that nothing names any more are dropped
+            let api = api.clone();
+            bg.push(std::thread::spawn(move || {
+                if api.sys.after_theft_active().is_some_and(|r| !r.paused) {
+                    match api.sys.after_theft_run("tfmd (start)", "local") {
+                        auth::theft::Run::Stopped(m) => eprintln!("tfmd: the rotation after a theft stopped and is waiting: {}", m),
+                        _ => {}
+                    }
+                }
+                let _ = api.sys.drop_unused_kept_token_keys();
+            }));
+        }
         api.set_ready(true);
         api.log("info", "listening", vec![("socket", socket.as_ref().map_or(text::json::Json::Null, |p| auth::jx::s(&p.display().to_string()))), ("port", tcp.map_or(text::json::Json::Null, |a| auth::jx::n(a.port() as u64)))]);
         Ok(Server { running: Some(running), api, bg, quit, socket, tcp, admin_socket: cfg.admin_socket.clone(), data_dir: cfg.data_dir.clone() })

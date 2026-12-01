@@ -51,8 +51,8 @@ inside the encryption, not only the record values. There is no unencrypted mode.
   convenience: the kit may be kept on any storage off this machine, whoever can read it can read every backup; no reminder, and a lost
   machine with no kit leaves sealed backups unreadable), `passphrase` and `paper` (the tightest) - see [backups.md](backups.md).
 - **The routine master key rotation is built** (`tfmd key rotate`, `tfmd key status`; [backups.md](backups.md)): a new master key, every key
-  file sealed again under it, the recovery kit kept, or replaced with `--new-kit`. The after-theft rotation for the whole installation is
-  not built.
+  file sealed again under it, the recovery kit kept, or replaced with `--new-kit`. A routine rotation does not help after a theft: the
+  database keys and field roots stay the same. For a theft use `tfmd key rotate --after-theft` (next section).
 - **One database can be given new keys** (`tfmd key rekey DB`, type `REKEY`): a new database key and a new field root, its data file, audit
   journal and transaction archive rebuilt under them and every encrypted value sealed again (stored `e3:2:`, the number being the field root's
   generation, bound into the value; a value of generation 1 stays `e2:`). The master key and the recovery kit do not change. While the files
@@ -61,7 +61,75 @@ inside the encryption, not only the record values. There is no unencrypted mode.
   as `NAME.wal-archive.G` (it is under the old key) and the backups made before stay `verified` - a current kit opens them - until
   `tfmd backup prune --retired` removes them with it. The data file then declares storage format 4: an older build refuses it rather than
   read an `e3:` value as plain text.
-- **Not yet built:** key rotation from the console, the after-theft rotation and key escrow. The passphrase-sealed kit file and off-site copies are built
+
+### After a theft: `tfmd key rotate --after-theft`
+
+Use this when the machine, its disk, a backup or the recovery kit has been stolen or copied by someone you do not trust. A routine
+rotation is not enough: the thief's copy also holds the database keys. The after-theft rotation changes **everything**: a new master
+key, a new recovery kit, a new database key and field root for every database, new keys for the system's tokens, second factors and AI
+providers, and every encrypted value sealed again. It does not hide what the thief already took. It makes sure that **nothing written
+after the finish can be read with what was stolen**: a copy of the disk, the old master key, the old paper and an old backup open no
+value, audit entry or archive frame made afterwards.
+
+Steps:
+
+1. Run it at the machine's terminal, as root when tfmd is installed. It tells you in plain words what will happen, then asks for the
+   word `ROTATE` (or take it as the first line of standard input; `--format json` answers a script):
+
+   ```
+   tfmd key rotate --after-theft --revoke-tokens --kit-out FILE
+   ```
+
+   The new recovery key is made first. It is shown on the terminal, or written to `--kit-out FILE` (add `--passphrase` to seal the file
+   under a passphrase), and at the kit levels `passphrase` and `paper` you type it back before anything changes. **Keep the new paper
+   and destroy the old one**: the old paper is void from the finish.
+2. The server stops and starts **once**, in seconds. In that one restart every key file is sealed under the new master key and the
+   system database gets its new keys; nothing listens before that is done. The old master key leaves the machine at once after it
+   (installed: `tfmd.master` is replaced by the new key). Every **session ends** at that restart - people sign in again - but
+   **API tokens live on**, unless you gave `--revoke-tokens`.
+3. Then each database is given its new database key and field root, **one at a time**: its data file, audit journal and transaction
+   archive are rebuilt, and every encrypted value is sealed again. While one database's files are rebuilt (seconds; longer for a big
+   one) writes to it, and reads that would write an audit entry, are refused with `backup.busy` and a `Retry-After`; reads go on, and
+   the other databases are untouched. Its bulk undo records, pending bulk plans, approvals and record ETags lapse (the answer is `410
+   bulk.undo_expired` for an old undo; ask again). A backup, a restore or a swap of any database is refused while this runs. The
+   rotation needs free space for the largest database's data and audit and the archive's growth, and says how many bytes if it has too
+   little.
+4. A verified backup of every database is made under the new keys, the old kit is made void, and the rotation is finished. A second
+   after-theft (or `key rekey`) is refused until this one is finished: `tfmd key rotate --resume` first.
+
+Other switches:
+
+- `--pause` starts the rotation and waits at the first database boundary after the system database (the answer says `started`), so
+  you can choose a quiet hour for the long rebuilds. `tfmd key rotate --pause` alone asks a running after-theft to wait at its next database boundary
+  (never inside a database); `tfmd key rotate --resume` goes on. A rotation that stopped part way (a kill, a power cut) is finished by
+  the next start or by `--resume`. `--pause` is refused (exit 2) on a routine rotation, `--new-kit` and `key rekey`; with nothing
+  running, `--pause` exits 1.
+- `--revoke-tokens` ends every API token, refresh token, authorization code, device code **and OAuth client secret** at the start; an
+  app then needs a new secret. Without it, tokens live on: they are stored only as keyed hashes under a token key, the old token key is
+  kept only for them, and it goes when no token names it any more. The tighter choice after a theft is `--revoke-tokens`.
+- `tfmd key status` shows the rotation as it goes (phase and counts per database) and `tfmd backup status` lists the checklist.
+
+**The checklist.** Some things only a person can do, because the secrets themselves were exposed with the old keys. Until tfmd sees
+each one done, `tfmd backup status` shows an entry in its health (the studio reminds; nothing is cleared by pressing a button, and none
+can be dismissed):
+
+| Entry | What to do | It clears when |
+|---|---|---|
+| `after_theft_second_factors` | Every person with a second factor made one before the theft: they make a new one | each such person has enrolled again |
+| `after_theft_provider_keys` | Every AI provider key that was stored: replace it at the provider and set the new key here | each is replaced |
+| `after_theft_passwords` | Every person signs in and changes the password | each has signed in and changed it since the start |
+| `after_theft_old_backups` | The backups and closed archives of before the theft are under the stolen keys: `tfmd backup prune --retired` once the new verified backups exist | none is left, local or in the off-site folder |
+
+(A fifth entry, `after_theft_peer_identity`, stays absent until peers exist.) If you restore a folder of old backups onto a new machine
+with `tfmd install --restore`, the health entry `after_theft_owed` stands until you run `tfmd key rotate --after-theft` there.
+
+**What an old paper or an old backup can still read.** The thief's copy still reads everything that existed before the finish: it was
+under the old keys. It reads **nothing** written after the finish. An old backup (kept in `backups`, in the off-site folder or in a
+`main.before-restore-*` folder) is **readable only with the old paper** - the old kit is void, and the backup is `needs kit N` (see
+[backups.md](backups.md)); a backup of a database that was rekeyed stays `verified` but is retired. So keep the old paper only as
+long as you need an old backup, and remove those backups with `tfmd backup prune --retired` - that is the way the last checklist entry
+is done, and with it the old paper is no longer needed for anything.
+- **Not yet built:** key rotation from the console and key escrow. The passphrase-sealed kit file and off-site copies are built
   ([backups.md](backups.md)): the passphrase is never an option, argument, variable or log; the sealed file's cost is bounded before any
   key is derived; off-site copies are off as delivered, need the recovery key proven kept, and trust only the ledger the system keeps.
 
@@ -421,6 +489,6 @@ as its terms say; a model can be talked into repeating its instructions; a perso
 
 ## Not yet built, in one list
 
-Audit export and retention settings; the after-theft key rotation and escrow (the recovery key itself, the routine master key rotation, its passphrase-sealed file and off-site copies are built); object-storage copies;
+Audit export and retention settings; key escrow (the recovery key itself, the master key rotation, the rotation after a theft, its passphrase-sealed file and off-site copies are built); object-storage copies;
 scheduled encrypted backups and point-in-time recovery; passkeys; the studio page for agent approvals (the routes and the event are
 built; a client can use them now); the real-machine tests of signing in for apps with a browser and named MCP clients (the checks drive it with made-up clients over HTTP); a real-machine test of the installer, `systemd-creds` sealing and Caddy.

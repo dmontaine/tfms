@@ -167,7 +167,9 @@ fn open(arg: &str, a: &Args) -> Result<Database, String> {
 
 /// The command line sees every file; it holds no field keys, so encrypted fields are masked.
 /// A value of a generation no key of the database reads (retired) is noted: the run ends with `key.generation_retired`.
-struct CliHost<'a>(&'a db::Crypt);
+/// (A value counts as retired only while the database still holds it: a run that began in phase 2 of a rekey and ran past its end reads
+/// values the re-seal has replaced since - see `db::rekey::live_value_is_of`.)
+struct CliHost<'a>(&'a Database);
 
 impl Host for CliHost<'_> {
     fn may_read(&self, _file: &str) -> bool {
@@ -176,8 +178,8 @@ impl Host for CliHost<'_> {
     fn may_decrypt(&self, _file: &str, _pos: u32) -> bool {
         false
     }
-    fn present(&self, _file: &str, _ks: u32, _id: &[u8], stored: &[u8], encrypted: &[u32]) -> Vec<u8> {
-        db::rekey::note_retired_values(self.0, stored, encrypted);
+    fn present(&self, _file: &str, ks: u32, id: &[u8], stored: &[u8], encrypted: &[u32]) -> Vec<u8> {
+        db::rekey::note_retired_values(self.0, ks, id, stored, encrypted);
         let mut fields: Vec<Vec<u8>> = stored.split(|&b| b == 0x1d).map(|f| f.to_vec()).collect();
         for p in encrypted {
             if let Some(f) = fields.get_mut(*p as usize - 1) {
@@ -436,7 +438,7 @@ pub fn run_query(raw: &[Vec<u8>]) -> i32 {
     };
     let eng = Engine::new();
     if a.flag("explain") {
-        return match eng.explain(&snap.as_ref(), &st, &CliHost(database.crypt()), "command line", input, &params, &RunCtx::default()) {
+        return match eng.explain(&snap.as_ref(), &st, &CliHost(&database), "command line", input, &params, &RunCtx::default()) {
             Ok(p) => {
                 if json {
                     oslayer::outln!("{}", p.to_text());
@@ -453,7 +455,7 @@ pub fn run_query(raw: &[Vec<u8>]) -> i32 {
     }
     let mut ctx = RunCtx { no_indexes: a.flag("no-index"), ..RunCtx::default() };
     let _ = db::rekey::take_retired_message(&database);
-    match eng.run(&snap.as_ref(), &st, &CliHost(database.crypt()), "command line", input, &params, &mut ctx) {
+    match eng.run(&snap.as_ref(), &st, &CliHost(&database), "command line", input, &params, &mut ctx) {
         Ok(out) => {
             drop(snap);
             // a value of a retired generation is an error (row 30), never a masked cell

@@ -48,9 +48,25 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
                     ("key", sys.key_status_json()),
                     ("next_generation", jx::n(sys.rotation_next_generation() as u64)),
                     ("new_kit_backups", jx::n(sys.rotation_new_kit_backups() as u64)),
+                    ("new_kit_no", jx::n(sys.recovery_next_kit_no() as u64)),
+                    ("databases", jx::n(sys.database_names().len() as u64 + 1)),
                     (
                         "active",
-                        active.as_ref().map_or(Json::Null, |r| jx::obj(vec![("state", jx::s(&r.state)), ("kind", jx::s(&r.kind)), ("from", jx::n(r.from as u64)), ("to", jx::n(r.to as u64)), ("key_id", jx::s(&r.key_id)), ("old_key_id", jx::s(&r.old_key_id))]))
+                        active.as_ref().map_or(Json::Null, |r| {
+                            // `kit_pending`: the new kit of an after-theft has not been handed over sealed yet (the command line must do it)
+                            let pending = r.after_theft() && r.new_kit_id.as_deref().is_some_and(|id| !sys.kit_current_id().is_some_and(|c| c.eq_ignore_ascii_case(id)));
+                            jx::obj(vec![
+                                ("state", jx::s(&r.state)),
+                                ("kind", jx::s(&r.kind)),
+                                ("from", jx::n(r.from as u64)),
+                                ("to", jx::n(r.to as u64)),
+                                ("key_id", jx::s(&r.key_id)),
+                                ("old_key_id", jx::s(&r.old_key_id)),
+                                ("paused", jx::b(r.paused)),
+                                ("new_kit_id", r.new_kit_id.as_deref().map_or(Json::Null, jx::s)),
+                                ("kit_pending", jx::b(pending)),
+                            ])
+                        })
                     ),
                     ("latest", latest.as_ref().map_or(Json::Null, |r| sys.rotation_answer_json(r, false))),
                     ("level", jx::s(&sys.kit_level())),
@@ -76,14 +92,19 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
         "begin" => {
             let to: u32 = need("to")?.parse().map_err(|_| uerr("--to is a whole number"))?;
             let kind = a.opt("kind").unwrap_or("routine");
-            if kind != "routine" {
-                return Err(uerr("only the routine rotation is built: --after-theft and rekey come later"));
+            if kind != "routine" && kind != "after_theft" {
+                return Err(uerr("rotate-note begin: the kind is routine or after_theft"));
             }
             let new_kit = match (a.opt("new-kit-id"), a.opt("new-kit-no")) {
                 (Some(i), Some(n)) => Some((i.to_ascii_uppercase(), n.parse::<u32>().map_err(|_| uerr("--new-kit-no is a whole number"))?)),
                 _ => None,
             };
-            let r = sys.rotation_begin(kind, to, need("key-id")?, new_kit, who, client)?;
+            let r = if kind == "after_theft" {
+                let kit = new_kit.ok_or_else(|| uerr("an after-theft rotation always makes a new kit: --new-kit-id and --new-kit-no are needed"))?;
+                sys.rotation_begin_after_theft(to, need("key-id")?, kit, a.opt("revoke") == Some("true"), a.opt("pause") == Some("true"), who, client)?
+            } else {
+                sys.rotation_begin(kind, to, need("key-id")?, new_kit, who, client)?
+            };
             // a server holds the system database open: it stops and starts again in its own process to load the new key
             // (installed, the CLI restarts the unit instead: only a new start of the unit sees a new credential)
             let restart = crate::local::context_for(&a.data_dir()).is_some() && a.opt("where") != Some("unit");
@@ -108,7 +129,57 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
             };
             oslayer::outln!("{}", answer.to_text());
         }
-        _ => return Err(uerr("rotate-note: status, kit-new, kit-made, kit-kept, begin, finish or rekey")),
+        // ---- `tfmd key rotate --after-theft` (R2b) ----
+        // the reasons it cannot start, for every database (row 16): `{"refused": MESSAGE | null}`
+        "refusals" => {
+            let hook = a.opt("free-bytes").and_then(|v| v.trim().parse::<u64>().ok());
+            let m = sys.after_theft_refusal(hook, who, client);
+            oslayer::outln!("{}", jx::obj(vec![("refused", m.as_deref().map_or(Json::Null, jx::s))]).to_text());
+        }
+        // D1 step 4: the new kit's secret, sealed by the command line under the NEW system root, handed over
+        "kit-handoff" => {
+            let salt = need("salt")?;
+            let salt: [u8; 16] = (0..salt.len() / 2).map(|i| u8::from_str_radix(&salt[i * 2..i * 2 + 2], 16).unwrap_or(0)).collect::<Vec<u8>>().try_into().map_err(|_| uerr("--salt is 32 hexadecimal digits"))?;
+            let sealed = text::encode::base64url_decode(need("sealed-b64")?).map_err(|_| uerr("--sealed-b64 is base64url"))?;
+            let rec = auth::kit::RecoveryRecord {
+                kit_id: need("kit-id")?.to_ascii_uppercase(),
+                kit_no: need("kit-no")?.parse().map_err(|_| uerr("--kit-no is a whole number"))?,
+                params: db::recovery::Params { salt, ops: need("ops")?.parse().map_err(|_| uerr("--ops is a whole number"))?, memory: need("memory")?.parse().map_err(|_| uerr("--memory is a whole number"))? },
+                sealed,
+                made_ms: db::backup::names::ms_now(),
+                void_ms: None,
+            };
+            sys.after_theft_kit_handoff(&rec, need("where")?, a.opt("sealed-file") == Some("true"), who, client)?;
+            oslayer::outln!("{}", jx::obj(vec![("kit_id", jx::s(&rec.kit_id)), ("kit_no", jx::n(rec.kit_no as u64))]).to_text());
+        }
+        // step 5: the credential is finished; the long phases may begin
+        "credential-done" => {
+            let r = sys.after_theft_credential_done()?;
+            oslayer::outln!("{}", jx::obj(vec![("state", jx::s(&r.state)), ("paused", jx::b(r.paused))]).to_text());
+        }
+        // the long phases, run here (in the server when one runs, else in this process) until they end or wait at a database boundary
+        "continue" => {
+            use auth::theft::Run;
+            let (word, why) = match sys.after_theft_run(who, client) {
+                Run::Finished => ("finished", String::new()),
+                Run::Paused => ("paused", String::new()),
+                Run::Waiting(m) => ("waiting", m),
+                Run::Running => ("running", String::new()),
+                Run::Stopped(m) => ("stopped", m),
+                Run::Idle => ("idle", String::new()),
+            };
+            oslayer::outln!("{}", jx::obj(vec![("run", jx::s(word)), ("message", jx::s(&why))]).to_text());
+        }
+        "pause" | "resume" => {
+            let r = sys.after_theft_set_paused(verb == "pause", who, client)?;
+            oslayer::outln!("{}", jx::obj(vec![("state", jx::s(&r.state)), ("paused", jx::b(r.paused))]).to_text());
+        }
+        // an after-theft that never began: the lock goes back to the kit in use
+        "restore-lock" => {
+            sys.recovery_lock_current()?;
+            oslayer::outln!("{}", jx::obj(vec![("done", jx::b(true))]).to_text());
+        }
+        _ => return Err(uerr("rotate-note: status, kit-new, kit-made, kit-kept, begin, finish, rekey, refusals, kit-handoff, credential-done, continue, pause, resume or restore-lock")),
     }
     Ok(0)
 }
@@ -128,7 +199,7 @@ pub(crate) fn run_status(a: &Args) -> i32 {
             return usage("key", &format!("--{} is not an option of `status`", o));
         }
     }
-    for f in ["new-kit", "passphrase", "resume", "recovery-key-stdin"] {
+    for f in ["new-kit", "passphrase", "resume", "recovery-key-stdin", "pause", "after-theft", "revoke-tokens"] {
         if a.flag(f) {
             return usage("key", &format!("--{} is not an option of `status`", f));
         }
@@ -187,7 +258,7 @@ pub(crate) fn run_rekey(a: &Args) -> i32 {
             return usage("key", &format!("--{} is not an option of `rekey`: the master key and the kit do not change", o));
         }
     }
-    for f in ["new-kit", "passphrase", "resume", "recovery-key-stdin"] {
+    for f in ["new-kit", "passphrase", "resume", "recovery-key-stdin", "pause", "after-theft", "revoke-tokens"] {
         if a.flag(f) {
             return usage("key", &format!("--{} is not an option of `rekey`", f));
         }
@@ -267,9 +338,9 @@ fn read_word() -> Option<String> {
 
 fn sentence(n_dbs: usize, new_kit: bool, needed: u64) -> String {
     if new_kit {
-        format!("This makes a NEW master key for everything tfmd keeps ({} databases, every key file sealed again under it) and a NEW recovery key first, which you must keep. Type ROTATE to go on: the paper you hold now is void, and the {} retained backups made before this need the OLD kit, kept off this machine, until they age out. The server stops and starts once, a few seconds.", n_dbs, needed)
+        format!("This makes a NEW master key for everything tfmd keeps ({} databases, every key file sealed again under it) and a NEW recovery key first, which you must keep. Type ROTATE to go on: the paper you hold now is void, and the {} retained backups made before this need the OLD kit, kept off this machine, until they age out. The server stops and starts once, a few seconds, and people sign in again.", n_dbs, needed)
     } else {
-        format!("This makes a NEW master key for everything tfmd keeps ({} databases, every key file sealed again under it). The recovery kit you hold still opens every backup, old and new; nothing is asked of you but the word. The server stops and starts once, a few seconds.", n_dbs)
+        format!("This makes a NEW master key for everything tfmd keeps ({} databases, every key file sealed again under it). The recovery kit you hold still opens every backup, old and new; nothing is asked of you but the word. The server stops and starts once, a few seconds, and people sign in again.", n_dbs)
     }
 }
 
@@ -662,15 +733,34 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
     if installed && !may_seal() {
         return fail("key", "rotating the master key of an installed machine needs root (the credential is sealed and replaced): run it with sudo, naming `root`");
     }
-    // usage errors (section 11 item 9) come before anything is read from standard input
+    // usage errors (section 11 item 9; s16 item 1) come before anything is read from standard input
+    let after_theft = a.flag("after-theft");
+    let (pause, resume) = (a.flag("pause"), a.flag("resume"));
+    if a.flag("revoke-tokens") && !after_theft {
+        return usage("key", "--revoke-tokens ends every token, refresh token, code, device code and OAuth client secret: it goes with --after-theft only. Nothing was made");
+    }
+    if after_theft && resume {
+        return usage("key", "--after-theft starts the remedy and --resume goes on with one that waits: they are not said together. Nothing was made");
+    }
+    if pause && resume {
+        return usage("key", "--pause asks a rotation to wait and --resume lets it go on: they are not said together. Nothing was made");
+    }
+    if pause && !after_theft && (a.flag("new-kit") || a.opt("kit-out").is_some() || a.flag("passphrase")) {
+        return usage("key", "--pause goes with --after-theft (start, and wait at the first database boundary) or stands alone (asks a running rotation after a theft to wait at its next boundary); a routine rotation or --new-kit is not made in steps. Nothing was made");
+    }
     if a.flag("passphrase") && a.opt("kit-out").is_none() {
         return usage("key", "--passphrase seals the kit file that --kit-out writes: say `--new-kit --kit-out FILE --passphrase`. Nothing was made");
     }
-    if (a.opt("kit-out").is_some() || a.flag("passphrase")) && !a.flag("new-kit") {
+    if (a.opt("kit-out").is_some() || a.flag("passphrase")) && !a.flag("new-kit") && !after_theft && !pause {
         return usage("key", "--kit-out and --passphrase write the NEW recovery key that `--new-kit` makes: a routine rotation keeps the kit you hold, so there is no kit to write. Nothing was made");
     }
-    if a.flag("new-kit") && a.opt("kit-out").is_none() && json {
+    if (a.flag("new-kit") || after_theft) && a.opt("kit-out").is_none() && json {
         return usage("key", "--format json is not offered with the terminal print of the new recovery key (a key is not data): use --kit-out FILE. Nothing was made");
+    }
+    // `--pause` alone (s16 item 1) starts nothing: it only ASKS a running after-theft to wait, so it does not take the one-at-a-time lock of the
+    // rotation it asks (nor does `key status`)
+    if pause && !after_theft {
+        return theft_pause_alone(a);
     }
     // section 12 item 2: one `tfmd key rotate` at a time - an exclusive, non-blocking lock on the data directory itself (opened read-only;
     // no file is made), taken before the status is read or a word is, and held until this command ends
@@ -678,8 +768,11 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
         Ok(l) => l,
         Err(m) => return fail("key", &m),
     };
-    if a.flag("resume") {
-        return finish_run(a, json, installed, None, None);
+    if resume {
+        return resume_run(a, json, installed);
+    }
+    if after_theft {
+        return run_after_theft(a, json, installed);
     }
     if installed && !server_up(&data) {
         return fail("key", "the service is not running: an installed machine rotates its master key through the running service, which loads the new credential when the unit restarts. Start it (`systemctl start tfmd`) and run this again. Nothing was made");
@@ -966,6 +1059,576 @@ fn finish_run(a: &Args, json: bool, installed: bool, kit: Option<NewKit>, to: Op
     0
 }
 
+// ---- tfmd key rotate --after-theft (R2b) ----------------------------------------------------------------------------------------------
+//
+// The order (s15 "Order of an after-theft", D1) - a wrong order is a total defect:
+//  1. the refusals (row 16, every database), the word, the new master in memory, the NEW KIT made HERE (its secret, K and lock), the kit per the
+//     owner's level, `DATA/recovery.lock` written under the NEW master and the NEW K;
+//  2. the new credential (`F.next` / `tfmd.master.next`), read back; the server is told the generation, id and kind only;
+//  3. ONE restart: every key file re-sealed and the system database's phases 1 and 2 - before the server listens (the system's `drive`);
+//  4. only then the secret and K are sealed under the NEW system root's `kit-wrap` and handed over;
+//  5. the credential finish: the old master leaves the machine;
+//  6. the long phases (`continue`), `--pause` stopping only between databases; 7. the finish.
+
+/// What the new kit is, kept in this process until it is handed over.
+struct TheftKit {
+    secret: Secret,
+    k: SecretKey,
+    params: db::recovery::Params,
+    id: String,
+    no: u32,
+    /// How it was proven kept (`paper` / `sealed_file`), None when it was not asked (the level `stick`).
+    proved: Option<&'static str>,
+    written: Option<PathBuf>,
+    sealed_file: bool,
+    lock: Vec<u8>,
+}
+
+fn theft_sentence(n_dbs: usize, retained: u64, revoke: bool) -> String {
+    format!(
+        "This is the remedy after a theft: it makes a NEW master key for everything tfmd keeps and a NEW recovery key first (which you must keep: the paper you hold now becomes void), then a new database key and a new field root for each of {} databases - their files are rebuilt, one database at a time, and every encrypted value is sealed again - and new keys for tokens, second factors and AI providers. While a database's files are rebuilt (seconds; longer for a big one) writes to it are refused with a request to try again, and its bulk undos, pending bulk plans, approvals and record ETags lapse. The server stops and starts once, and people sign in again. The {} retained backups made before this are under the keys that were stolen: they stay until you remove them with `tfmd backup prune --retired`.{} The checklist of what you must do by hand (second factors, provider keys, passwords, the old backups) is kept by tfmd until it sees each done.",
+        n_dbs,
+        retained,
+        if revoke { " Every token, refresh token, code, device code and OAuth client secret also ends now: an app sets a new secret." } else { "" }
+    )
+}
+
+/// `DATA/recovery.lock` (K12): written new (0600), fsynced, renamed over the old, the directory fsynced.
+fn write_lock_file(data: &Path, lock: &[u8]) -> Result<(), String> {
+    write_lock_file_for(data, lock, crate::admin::data_owner_of(data))
+}
+
+/// As `write_lock_file`, the file given to `owner` (uid, gid) BEFORE it is renamed into place (section 13 item 12: run by root in an
+/// installed data directory the file belongs to the service's user, who reads it at the kit handoff).
+fn write_lock_file_for(data: &Path, lock: &[u8], owner: Option<(u32, u32)>) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = data.join(auth::kit::LOCK_FILE);
+    let tmp = data.join(format!("{}.new", auth::kit::LOCK_FILE));
+    let _ = std::fs::remove_file(&tmp);
+    let io = |e: std::io::Error| format!("{}: {}", path.display(), db::master::reason(&e));
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).map_err(io)?;
+    f.write_all(lock).and_then(|_| f.sync_all()).map_err(io)?;
+    if let Some((uid, gid)) = owner {
+        oslayer::set_owner(&tmp, uid, gid).map_err(io)?;
+    }
+    std::fs::rename(&tmp, &path).map_err(io)?;
+    kitcli::sync_dir(data);
+    Ok(())
+}
+
+/// The new kit, made HERE (K14, D1): a new secret, a new salt, K, the kit id; the kit written or shown; at the levels `passphrase` and `paper`
+/// typed back; the lock that opens `new` under it.  Any refusal leaves the old kit and key untouched and makes nothing.
+#[allow(clippy::too_many_arguments)]
+fn make_theft_kit(a: &Args, new: &SecretKey, new_id: &str, to: u32, kit_no: u32, level: &str, json: bool) -> Result<TheftKit, (i32, String)> {
+    let out = a.opt("kit-out");
+    let sealed = a.flag("passphrase");
+    let terminal_out = out.is_none();
+    if terminal_out && (json || !oslayer::is_terminal(1)) {
+        return Err((if json { 2 } else { 1 }, "the new recovery key is shown only on a terminal, and standard output is not one (or --format json was asked): use --kit-out FILE to write it to a new file. Nothing was made".to_string()));
+    }
+    let pass = if sealed { Some(db::sealedkit::entry::making().map_err(|m| (1, format!("{}. Nothing was made", m)))?) } else { None };
+    let offsite = kitcli::note_verb(a, "kit-note", "level", &[]).ok().and_then(|j| j.str("offsite_folder").map(PathBuf::from));
+    let relaxed = level == "stick" || level == "open";
+    let kit_file = match out {
+        Some(o) => Some(kitcli::create_kit_file(a, o, relaxed, offsite).map_err(|m| (1, format!("{}. Nothing was made", m)))?),
+        None => None,
+    };
+    let named = kit_file.as_ref().map(|k| k.named.clone());
+    let cleanup = |named: &Option<PathBuf>| {
+        if let Some(n) = named {
+            let _ = std::fs::remove_file(n);
+        }
+    };
+    let secret = Secret::generate();
+    let params = db::recovery::Params::fresh();
+    let k = recovery::derive(&secret, &params).map_err(|mib| {
+        cleanup(&named);
+        (1, format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had. Nothing was made", mib))
+    })?;
+    let id = recovery::kit_id_text(&k);
+    let made_ms = db::backup::names::ms_now();
+    let p = secret.paper();
+    let text = kit_text(&p, &id, kit_no, new_id, made_ms, terminal_out);
+    drop(p);
+    if let Some(kf) = kit_file {
+        let written = match &pass {
+            Some(pass) => match db::sealedkit::seal(pass, text.as_bytes()) {
+                Ok(bytes) => kf.write_bytes(&bytes, true),
+                Err(r) => {
+                    kf.remove();
+                    wipe_string(text);
+                    return Err((1, format!("{}. Nothing was made", r.message())));
+                }
+            },
+            None => kf.write_bytes(text.as_bytes(), true),
+        };
+        wipe_string(text);
+        if let Err(m) = written {
+            return Err((1, format!("{}. Nothing was made", m)));
+        }
+    } else {
+        print!("\x1b[?1049h\x1b[H\x1b[2J{}\nPress Enter when you have copied it to paper (the screen is then cleared): ", text);
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        wipe_string(text);
+        print!("\x1b[2J\x1b[3J\x1b[H\x1b[?1049l");
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        println!("The new recovery key (kit id {}, kit {}) was shown once.", id, kit_no);
+    }
+    // typed back as written at the levels that ask (the key line is the line after the word and the passphrase)
+    let mut proved = None;
+    if level == "passphrase" || level == "paper" {
+        let tries = if oslayer::is_terminal(0) { 3 } else { 1 };
+        let mut ok = false;
+        for _ in 0..tries {
+            match read_key() {
+                Got::Key(typed) => {
+                    if recovery::derive(&typed, &params).is_ok_and(|kk| crypto::ct_eq(kk.as_bytes(), k.as_bytes())) {
+                        ok = true;
+                        break;
+                    }
+                    oslayer::errln!("tfmd key: that is not the new recovery key as it was made");
+                }
+                Got::Bad(_, m) => oslayer::errln!("tfmd key: {}", m),
+            }
+        }
+        if !ok {
+            cleanup(&named);
+            return Err((1, "the new recovery key was not typed back: nothing was rotated and the master key is unchanged (the paper just made is void)".to_string()));
+        }
+        proved = Some(if sealed { "sealed_file" } else { "paper" });
+    }
+    let lock = recovery::make_lock(&k, &params, kit_no, new, to);
+    Ok(TheftKit { secret, k, params, id, no: kit_no, proved, written: named, sealed_file: sealed, lock })
+}
+
+/// Step 4 (D1): the secret and K sealed under the NEW system root's `kit-wrap` - read from the system key file with the NEW master, in this
+/// process - and handed over; then, when the kit was typed back, proven kept.
+fn theft_handoff(a: &Args, new: &SecretKey, kit: &TheftKit) -> Result<(), String> {
+    let kf = db::keyfile::read_v2(&db::Paths::of(&a.data_dir().join(auth::SYSTEM_NAME)), new).map_err(|e| format!("the system key file (under the new master key): {}", e))?;
+    let purpose = db::purpose_key(kf.field_root.key(), &kf.db_id, "kit-wrap");
+    let sealed = recovery::wrap_secret(&purpose, &kit.id, &kit.secret, &kit.k);
+    let (no, ops, memory) = (kit.no.to_string(), kit.params.ops.to_string(), kit.params.memory.to_string());
+    let (salt, b64) = (crypto::to_hex(&kit.params.salt), text::encode::base64url_encode(&sealed));
+    note(
+        a,
+        "kit-handoff",
+        &[("kit-id", &kit.id), ("kit-no", &no), ("salt", &salt), ("ops", &ops), ("memory", &memory), ("sealed-b64", &b64), ("where", if kit.written.is_some() { "file" } else { "terminal" }), ("sealed-file", if kit.sealed_file { "true" } else { "false" })],
+    )?;
+    if let Some(via) = kit.proved {
+        let nonce = kitcli::note_verb(a, "kit-note", "nonce", &[]).ok().and_then(|n| n.str("nonce").map(str::to_string)).ok_or("no nonce was given")?;
+        let bytes: Vec<u8> = (0..nonce.len() / 2).map(|i| u8::from_str_radix(&nonce[i * 2..i * 2 + 2], 16).unwrap_or(0)).collect();
+        let proof = crypto::to_hex(&recovery::proof(&kit.k, &kit.id, &bytes));
+        note(a, "kit-kept", &[("kit-id", &kit.id), ("nonce", &nonce), ("proof", &proof), ("source", via)])?;
+    }
+    Ok(())
+}
+
+/// Step 5: the old master leaves the machine - `F.next` renamed over `F` (development), `tfmd.master.next` sealed again as `tfmd.master`
+/// (installed) - and only when the key that lands is the rotation's new key.
+fn theft_credential_finish(a: &Args, installed: bool, new_id: &str) -> Result<(), String> {
+    if installed {
+        return finish_installed(new_id);
+    }
+    let f = key_file_path(a);
+    let next = next_key_path(&f);
+    if next.exists() && rotation::key_file_is(&next, new_id) {
+        std::fs::rename(&next, &f).map_err(|e| format!("{}: {}", f.display(), db::master::reason(&e)))?;
+        if let Some(d) = f.parent() {
+            kitcli::sync_dir(&if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() });
+        }
+    }
+    if !rotation::key_file_is(&f, new_id) {
+        return Err(format!("the key file {} does not hold the new master key (id {})", f.display(), new_id));
+    }
+    Ok(())
+}
+
+/// The new master key of a rotation under way, loaded from where it waits (`F.next`, or the credential `tfmd.master.next`) or, once the credential
+/// was finished, from where it is in use.
+fn theft_load_new(a: &Args, installed: bool, key_id: &str) -> Result<SecretKey, String> {
+    let candidates: Vec<Result<SecretKey, String>> = if installed {
+        vec![open_credential(true), open_credential(false)]
+    } else {
+        let f = key_file_path(a);
+        vec![db::master::load(&next_key_path(&f)), db::master::load(&f)]
+    };
+    candidates.into_iter().flatten().find(|k| rotation::id_text(k).eq_ignore_ascii_case(key_id)).ok_or_else(|| format!("the new master key (id {}) is not where it should be: neither the incoming key nor the key in use is it", key_id))
+}
+
+/// Waits (polling the status) until the rotation is at `kit`, or is no longer running.  Ok(Some(status)) at `kit` or later, Ok(None) when it
+/// ended without getting there (abandoned).
+fn wait_for_state(a: &Args, want: &[&str]) -> Result<Option<Json>, String> {
+    for _ in 0..4800 {
+        let j = note(a, "status", &[])?;
+        match j.get("active").filter(|r| !matches!(r, Json::Null)) {
+            None => return Ok(None),
+            Some(r) => {
+                if r.str("state").is_some_and(|s| want.contains(&s)) {
+                    return Ok(Some(j.clone()));
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    Err("the rotation has not reached the next step in time: `tfmd key status` says where it stands; `tfmd key rotate --resume` goes on".to_string())
+}
+
+/// `tfmd key rotate --pause` alone: asks a running after-theft to wait at its next database boundary (exit 1 when none runs or it waits).
+fn theft_pause_alone(a: &Args) -> i32 {
+    match note(a, "pause", &[]) {
+        Ok(_) => {
+            oslayer::errln!("tfmd key: the rotation will wait at its next database boundary (never inside a database); `tfmd key rotate --resume` lets it go on");
+            0
+        }
+        Err(m) => fail("key", &m),
+    }
+}
+
+/// The checklist and the closing lines of an after-theft, as text.
+fn theft_print_answer(a: &Args, json: bool, kit_via: Option<&'static str>, written: bool) -> i32 {
+    let st = match note(a, "status", &[]) {
+        Ok(j) => j,
+        Err(m) => return fail("key", &m),
+    };
+    let mut answer = st.get("latest").cloned().unwrap_or(Json::Null);
+    if let Json::Obj(members) = &mut answer {
+        for (k, v) in members.iter_mut() {
+            if k == "credential" {
+                *v = Json::Bool(installed_form(a));
+            }
+            if let (true, Json::Obj(km)) = (k == "kit", &mut *v) {
+                for (kk, vv) in km.iter_mut() {
+                    if kk == "via" {
+                        *vv = match (kit_via, written) {
+                            (Some(via), _) => jx::s(via),
+                            (None, true) => jx::s("file"),
+                            (None, false) => jx::s("paper"),
+                        };
+                    }
+                    if kk == "state" && kit_via.is_none() {
+                        *vv = jx::s("made");
+                    }
+                }
+            }
+        }
+    }
+    if json {
+        oslayer::outln!("{}", answer.to_text());
+        return 0;
+    }
+    let finished = answer.str("state") == Some("finished");
+    oslayer::outln!(
+        "master key rotated after a theft: generation {} to {} (key id {} replaced {}); {} databases; a new recovery key was made (the old paper is void)",
+        answer.num("from").unwrap_or(0),
+        answer.num("to").unwrap_or(0),
+        answer.str("key_id").unwrap_or(""),
+        answer.str("old_key_id").unwrap_or(""),
+        match answer.get("databases") {
+            Some(Json::Arr(d)) => d.len(),
+            _ => 0,
+        }
+    );
+    if !finished {
+        oslayer::outln!("The rotation is going on and waits at a database boundary: `tfmd key rotate --resume` lets it go on; `tfmd key status` says where it stands.");
+        return 0;
+    }
+    if let Some(Json::Arr(bs)) = answer.get("backups") {
+        for b in bs {
+            oslayer::outln!("  {}\tbackup {}", b.str("db").unwrap_or(""), b.str("stamp").unwrap_or(""));
+        }
+    }
+    oslayer::outln!("What is yours to do now (tfmd keeps this list and clears each item when it sees it done): every person with a second factor makes a new one; every provider key is replaced at the provider and here; every person signs in and changes the password; and the old backups are removed with `tfmd backup prune --retired` once the new ones are verified.");
+    0
+}
+
+/// The long phases, to their end or to a pause: `continue` runs them where the system is (the server, or this very process); when another
+/// runner in the server has them, this polls until the rotation ends or waits.
+fn theft_run_to_end(a: &Args, json: bool, kit_via: Option<&'static str>, written: bool) -> i32 {
+    loop {
+        let r = match note(a, "continue", &[]) {
+            Ok(r) => r,
+            Err(m) => {
+                oslayer::errln!("tfmd key: {}", m);
+                oslayer::errln!("tfmd key: the rotation stopped part way: it is journaled, `tfmd key status` says where, and the next start of the server or `tfmd key rotate --resume` goes on");
+                return 2;
+            }
+        };
+        match r.str("run").unwrap_or("") {
+            "finished" | "idle" | "paused" => return theft_print_answer(a, json, kit_via, written),
+            "running" => {
+                // a runner in the server has it: wait for the end, or for the next boundary it waits at
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    let st = match note(a, "status", &[]) {
+                        Ok(j) => j,
+                        Err(m) => {
+                            oslayer::errln!("tfmd key: {}", m);
+                            return 2;
+                        }
+                    };
+                    match st.get("active").filter(|x| !matches!(x, Json::Null)) {
+                        None => return theft_print_answer(a, json, kit_via, written),
+                        Some(x) if x.get("paused") == Some(&Json::Bool(true)) => return theft_print_answer(a, json, kit_via, written),
+                        Some(_) => {}
+                    }
+                }
+            }
+            "waiting" => {
+                oslayer::errln!("tfmd key: the rotation waits: {}: `tfmd key status` says where it stands; `tfmd key rotate --resume` goes on", r.str("message").unwrap_or(""));
+                return 2;
+            }
+            _ => {
+                oslayer::errln!("tfmd key: the rotation stopped part way: {}: it is journaled, `tfmd key status` says where, and the next start of the server or `tfmd key rotate --resume` goes on", r.str("message").unwrap_or(""));
+                return 2;
+            }
+        }
+    }
+}
+
+/// `tfmd key rotate --after-theft [--pause] [--revoke-tokens]`.
+fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
+    let data = a.data_dir();
+    let (pause, revoke) = (a.flag("pause"), a.flag("revoke-tokens"));
+    if installed && !server_up(&data) {
+        return fail("key", "the service is not running: an installed machine rotates its master key through the running service, which loads the new credential when the unit restarts. Start it (`systemctl start tfmd`) and run this again. Nothing was made");
+    }
+    if installed {
+        if let Err(m) = check_unit_imports_next() {
+            return fail("key", &m);
+        }
+    }
+    let master = match kitcli::master_key(a) {
+        Ok(k) => k,
+        Err(m) => return fail("key", &format!("could not get this installation's master key: {}", m)),
+    };
+    let st = match note(a, "status", &[]) {
+        Ok(j) => j,
+        Err(m) => return fail("key", &m),
+    };
+    if let Some(r) = st.get("active").filter(|r| !matches!(r, Json::Null)) {
+        return fail("key", &format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it. Nothing was made", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
+    }
+    // 1. the refusals, for EVERY database (row 16, s16 item 5), before the word
+    let files = rotation::scan_key_files(&data);
+    let me = rotation::id_text(&master);
+    for k in files.iter().filter(|k| !k.v1) {
+        if k.id() != me {
+            return fail("key", &format!("{} is sealed under another master key (id {}) than this installation's ({}): it cannot be opened, so nothing is rotated. Nothing was made", k.path.display(), k.id(), me));
+        }
+    }
+    match kitcli::opens_system(&data, &master) {
+        Ok(true) => {}
+        Ok(false) => return fail("key", "the master key is not the one that opens the system key file. Nothing was made"),
+        Err(m) => return fail("key", &m),
+    }
+    let hook = std::env::var(db::backup::FREE_BYTES_ENV).ok().filter(|v| v.trim().parse::<u64>().is_ok());
+    let mut kv: Vec<(&str, &str)> = Vec::new();
+    if let Some(h) = hook.as_deref() {
+        kv.push(("free-bytes", h));
+    }
+    match note(a, "refusals", &kv) {
+        Ok(j) => {
+            if let Some(m) = j.str("refused") {
+                return fail("key", &format!("{}. Nothing was made", m));
+            }
+        }
+        Err(m) => return fail("key", &m),
+    }
+    // the word (rows 9, 28)
+    let sent = theft_sentence(st.num("databases").unwrap_or(0) as usize, st.num("new_kit_backups").unwrap_or(0), revoke);
+    oslayer::errln!("{}", sent);
+    if oslayer::is_terminal(0) {
+        eprint!("Type ROTATE to go on: ");
+    }
+    match read_word() {
+        Some(w) if w == "ROTATE" => {}
+        _ => return fail("key", "the word ROTATE was not typed: nothing was made"),
+    }
+    // the status again, after the word and under the lock: a rotation that began while the word was awaited refuses this one
+    let st = match note(a, "status", &[]) {
+        Ok(j) => j,
+        Err(m) => return fail("key", &m),
+    };
+    if let Some(r) = st.get("active").filter(|r| !matches!(r, Json::Null)) {
+        return fail("key", &format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
+    }
+    let to = st.num("next_generation").unwrap_or(0) as u32;
+    if to < 2 {
+        return fail("key", "the next master key generation could not be told");
+    }
+    let kit_no = st.num("new_kit_no").unwrap_or(1) as u32;
+    let level = st.str("level").unwrap_or("stick").to_string();
+    // a stale incoming key of an earlier attempt that never began is removed (through the guard)
+    let f = key_file_path(a);
+    let next = next_key_path(&f);
+    if !installed && !rotation::remove_incoming(&data, &f, &next, false) {
+        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `tfmd key status` says where a rotation stands. Nothing was made", next.display()));
+    }
+    if installed && !remove_installed_next(&data, false) {
+        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `tfmd key status` says where a rotation stands. Nothing was made", credential_path(true)));
+    }
+    // the new master key: in this process' memory only until its credential is written
+    let new = SecretKey::generate();
+    let new_id = rotation::id_text(&new);
+    // 1. the new kit, made HERE (K14, D1), per the owner's level
+    let kit = match make_theft_kit(a, &new, &new_id, to, kit_no, &level, json) {
+        Ok(k) => k,
+        Err((c, m)) => {
+            oslayer::errln!("tfmd key: {}", m);
+            return c;
+        }
+    };
+    let undo = |note_text: &str| {
+        // nothing was rotated: the lock goes back to the kit in use FIRST (the guard keeps an incoming key that the lock names), then the
+        // incoming key goes, through the guard
+        let _ = note(a, "restore-lock", &[]);
+        if installed {
+            remove_installed_next(&data, false);
+        } else {
+            rotation::remove_incoming(&data, &f, &next, false);
+        }
+        // the paper just made is of a key nothing uses
+        if let Some(w) = &kit.written {
+            let _ = std::fs::remove_file(w);
+        }
+        note_text.to_string()
+    };
+    // the lock the new backups will carry: the NEW master under the NEW K, before the credential (a kill leaves a lock that opens to one of the two masters)
+    if let Err(m) = write_lock_file(&data, &kit.lock) {
+        if let Some(w) = &kit.written {
+            let _ = std::fs::remove_file(w);
+        }
+        return fail("key", &format!("{}: nothing was rotated", undo(&format!("the recovery lock could not be written ({})", m))));
+    }
+    // 2. the new credential, read back
+    let wrote = if installed { seal_credential(&new, true) } else { kitcli::write_key_file(&next, &new) };
+    if let Err(m) = wrote {
+        return fail("key", &format!("the new master key could not be written ({}): nothing was rotated ({})", m, undo("the lock went back")));
+    }
+    // 3. the system is told the generation, the id and the kind only
+    let toarg = to.to_string();
+    let no = kit.no.to_string();
+    let mut kv: Vec<(&str, &str)> = vec![("to", &toarg), ("key-id", &new_id), ("kind", "after_theft"), ("new-kit-id", &kit.id), ("new-kit-no", &no), ("revoke", if revoke { "true" } else { "false" }), ("pause", if pause { "true" } else { "false" })];
+    if installed {
+        kv.push(("where", "unit"));
+    }
+    let was_up = server_up(&data);
+    let began = match note(a, "begin", &kv) {
+        Ok(j) => j,
+        Err(m) => {
+            undo("");
+            return fail("key", &format!("{}: nothing was rotated", m));
+        }
+    };
+    // 4. the one restart: every key file and the system database are done before the server listens
+    let server = began.get("restart") == Some(&Json::Bool(true));
+    if installed && (was_up || server) {
+        if let Err(m) = restart_unit() {
+            oslayer::errln!("tfmd key: {}: the rotation is journaled and waits; `tfmd key rotate --resume` goes on (type the new recovery key when asked)", m);
+            return 2;
+        }
+    }
+    if (server || was_up) && (installed || server) {
+        wait_for_server(&data, installed, began.num("pid"));
+    }
+    let st = match wait_for_state(a, &["kit", "files", "values", "verifying", "backup", "removing"]) {
+        Ok(Some(j)) => j,
+        Ok(None) => {
+            let gone = if installed { remove_installed_next(&data, false) } else { rotation::remove_incoming(&data, &f, &next, false) };
+            oslayer::errln!("tfmd key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was {}", if gone { "removed" } else { "NOT removed (see above)" });
+            return 2;
+        }
+        Err(m) => {
+            oslayer::errln!("tfmd key: {}", m);
+            return 2;
+        }
+    };
+    // 4/5. the kit's secret sealed under the new system root and handed over, then the old master leaves the machine
+    if st.get("active").and_then(|r| r.str("state")) == Some("kit") {
+        if let Err(m) = theft_handoff(a, &new, &kit) {
+            oslayer::errln!("tfmd key: the new recovery key could not be handed over ({}): the rotation is journaled and waits; `tfmd key rotate --resume` goes on (type the new recovery key when asked)", m);
+            return 2;
+        }
+        if let Err(m) = theft_credential_finish(a, installed, &new_id) {
+            oslayer::errln!("tfmd key: {}: the old key is not taken away and the rotation waits: it is journaled; `tfmd key rotate --resume` goes on", m);
+            return 2;
+        }
+        if let Err(m) = note(a, "credential-done", &[]) {
+            oslayer::errln!("tfmd key: {}", m);
+            return 2;
+        }
+    }
+    // 6. the long phases
+    theft_run_to_end(a, json, kit.proved, kit.written.is_some())
+}
+
+/// `tfmd key rotate --resume`: a routine rotation that stopped is finished; an after-theft is gone on with from where it stands - at `kit` the
+/// new kit is handed over (the recovery key typed again) and the credential finished, a waiting one is let go on, then the long phases run.
+fn resume_run(a: &Args, json: bool, installed: bool) -> i32 {
+    let st = match note(a, "status", &[]) {
+        Ok(j) => j,
+        Err(m) => return fail("key", &m),
+    };
+    let active = st.get("active").filter(|r| !matches!(r, Json::Null)).cloned();
+    let Some(r) = active.filter(|r| r.str("kind") == Some("after_theft")) else {
+        // nothing waits (s16 item 1, row 28): a FINISHED after-theft with no incoming key left is not run again, nothing is made
+        let latest = st.get("latest").cloned().unwrap_or(Json::Null);
+        let none_active = matches!(st.get("active"), None | Some(Json::Null));
+        let leftover = if installed { std::fs::symlink_metadata(credential_path(true)).is_ok() } else { next_key_path(&key_file_path(a)).exists() };
+        if none_active && latest.str("kind") == Some("after_theft") && latest.str("state") == Some("finished") && !leftover {
+            return fail("key", "no rotation is waiting: the last after-theft rotation has finished, nothing was made (`tfmd key status` says where it stands)");
+        }
+        return finish_run(a, json, installed, None, None);
+    };
+    let key_id = r.str("key_id").unwrap_or("").to_string();
+    if r.str("state") == Some("kit") {
+        let new = match theft_load_new(a, installed, &key_id) {
+            Ok(k) => k,
+            Err(m) => return fail("key", &m),
+        };
+        // the new kit's secret is typed again when it was not handed over: it opens the lock this rotation wrote
+        if r.get("kit_pending") == Some(&Json::Bool(true)) {
+            let lock = match std::fs::read(a.data_dir().join(auth::kit::LOCK_FILE)).map_err(|e| e.to_string()).and_then(|b| recovery::read_lock(&b).map(|h| (b, h)).map_err(|e| e.message())) {
+                Ok(x) => x,
+                Err(m) => return fail("key", &format!("{}: {}", auth::kit::LOCK_FILE, m)),
+            };
+            oslayer::errln!("The new recovery key was not handed over before the rotation stopped: type it (the paper or the file you made) so it can be kept sealed.");
+            let secret = match read_key() {
+                Got::Key(s) => s,
+                Got::Bad(_, m) => return fail("key", &m),
+            };
+            let k = match recovery::derive(&secret, &lock.1.params) {
+                Ok(k) => k,
+                Err(mib) => return fail("key", &format!("the recovery key cannot be derived here: {} MiB of memory are needed", mib)),
+            };
+            if !r.str("new_kit_id").is_some_and(|id| id.eq_ignore_ascii_case(&recovery::kit_id_text(&k))) || !recovery::open_lock(&lock.0, &k).is_ok_and(|m| crypto::ct_eq(m.as_bytes(), new.as_bytes())) {
+                return fail("key", "that is not the new recovery key of this rotation: it does not open the lock the rotation wrote");
+            }
+            let kit = TheftKit { secret, k, params: lock.1.params, id: lock.1.kit_id_text(), no: lock.1.kit_no, proved: None, written: None, sealed_file: false, lock: lock.0 };
+            if let Err(m) = theft_handoff(a, &new, &kit) {
+                return fail("key", &format!("the new recovery key could not be handed over: {}", m));
+            }
+        }
+        if let Err(m) = theft_credential_finish(a, installed, &key_id) {
+            oslayer::errln!("tfmd key: {}: the old key is not taken away and the rotation waits: it is journaled; `tfmd key rotate --resume` goes on", m);
+            return 2;
+        }
+        if let Err(m) = note(a, "credential-done", &[]) {
+            oslayer::errln!("tfmd key: {}", m);
+            return 2;
+        }
+    }
+    if r.get("paused") == Some(&Json::Bool(true)) {
+        if let Err(m) = note(a, "resume", &[]) {
+            return fail("key", &m);
+        }
+    }
+    theft_run_to_end(a, json, None, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -974,6 +1637,40 @@ mod tests {
     fn the_installed_credential_has_two_fixed_names_never_one_per_generation() {
         assert_eq!(credential_name(false), "tfmd.master");
         assert_eq!(credential_name(true), "tfmd.master.next");
+    }
+
+    /// R2b fix 3 item 4 (section 13 item 12): `DATA/recovery.lock`, made by root's `--after-theft`, is given to the data directory's owner
+    /// BEFORE it is renamed into place - the service (another user) reads it at the kit handoff.
+    #[test]
+    fn the_recovery_lock_root_makes_is_given_to_the_data_directorys_owner_before_it_is_renamed_into_place() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::path::PathBuf::from(format!("/home/don/vs/r2b-lockown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let m = std::fs::metadata(&dir).unwrap();
+        let lock = dir.join(auth::kit::LOCK_FILE);
+        // the owner of a data directory is only given when root runs the command in a directory that is not root's
+        assert_eq!(auth::kit::owner_to_give(&dir, Some(m.uid().max(1))), None);
+        assert_eq!(auth::kit::owner_to_give(&dir, None), None);
+        if m.uid() != 0 {
+            assert_eq!(auth::kit::owner_to_give(&dir, Some(0)), Some((m.uid(), m.gid())));
+        }
+        // with the owner named, the file is theirs, 0600, and no `.new` is left
+        write_lock_file_for(&dir, b"lock-one", Some((m.uid(), m.gid()))).unwrap();
+        let f = std::fs::metadata(&lock).unwrap();
+        assert_eq!((f.uid(), f.gid(), f.mode() & 0o777), (m.uid(), m.gid(), 0o600));
+        assert!(!dir.join("recovery.lock.new").exists());
+        if oslayer::effective_uid() == Some(0) {
+            // root: really given away before the rename
+            write_lock_file_for(&dir, b"lock-two", Some((4242, 4242))).unwrap();
+            let f = std::fs::metadata(&lock).unwrap();
+            assert_eq!((f.uid(), f.gid()), (4242, 4242));
+        } else {
+            // not root: giving a file to someone else fails, and the lock in place is untouched
+            assert!(write_lock_file_for(&dir, b"lock-two", Some((m.uid() + 1, m.gid()))).is_err());
+            assert_eq!(std::fs::read(&lock).unwrap(), b"lock-one");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(debug_assertions)]
@@ -1165,5 +1862,13 @@ mod tests {
         assert!(routine.contains("still opens every backup") && routine.contains("3 databases"));
         let strict = sentence(3, true, 7);
         assert!(strict.contains("void") && strict.contains("7 retained backups"));
+    }
+
+    #[test]
+    fn every_sentence_of_row_11_says_that_people_sign_in_again_and_nothing_else_about_sessions() {
+        for s in [sentence(3, false, 0), sentence(3, true, 7), theft_sentence(3, 2, false), theft_sentence(3, 2, true)] {
+            assert!(s.contains("people sign in again"), "{}", s);
+            assert_eq!(s.matches("session").count(), 0, "{}", s);
+        }
     }
 }

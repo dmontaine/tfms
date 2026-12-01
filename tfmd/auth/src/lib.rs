@@ -20,6 +20,9 @@ pub mod restores;
 pub mod rotation;
 mod settings_io;
 mod system;
+pub mod syskeys;
+pub mod sysseal;
+pub mod theft;
 pub mod totp;
 
 pub use model::{normalise_scopes, refuse_scope, valid_tag,Grant, Level, ModelError, OauthRef, Principal, Right, Rights, State, Token, User, SCOPES, SERVICE_TOKEN_MAX_DAYS, ROLES, TOKEN_MAX_DAYS};

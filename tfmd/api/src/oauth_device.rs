@@ -438,7 +438,7 @@ pub(crate) fn grant_device(api: &Api, req_id: &str, addr: &str, client: &Client,
     let Some(code) = get(form, "device_code") else {
         return json_error(api, 400, "invalid_request", "device_code is required.");
     };
-    let key = format!("{}{}", DEVICES, sys.oauth_hash(code));
+    let key = sys.oauth_key_for(DEVICES, code);
     let now = Api::now();
     // what the poll found, decided while the lock is held
     enum Poll {

@@ -617,6 +617,13 @@ impl Api {
                 result = Err(h.rekey_busy());
             }
         }
+        // a request that was in flight when the files under it were swapped (a rekey's phase 1, a restore) met a closed handle: it did not
+        // commit, and the answer is the one every request of that moment gets - `409 backup.busy`, try again - never a 500
+        if let (Err(e), Some(h)) = (&result, &ctx.db) {
+            if err::met_replaced_files(e) {
+                result = Err(h.replaced_busy());
+            }
+        }
         // a read that met a value of a retired generation answers `key.generation_retired` (row 30), never the masked value
         if let Some(g) = record::enc::take_retired() {
             if matches!(req.method.as_str(), "GET" | "HEAD" | "POST") {

@@ -496,6 +496,9 @@ pub struct Token {
     pub expires: u64,
     pub revoked: bool,
     pub hash: String,
+    /// The generation of the token key `hash` was made under (1 when the row says none: an after-theft rotation keeps the older token key
+    /// until no token names it, `syskeys.rs`).
+    pub key_gen: u32,
     /// What the token may do: `read` always, and any of `create`, `update`, `delete`, `run`, `deploy` its maker chose.
     pub scopes: Vec<String>,
     /// Set for an access token an app got by signing a person in (OAuth): the authorization it belongs to and its audience.
@@ -524,6 +527,10 @@ impl Token {
             members.push(("authorization".to_string(), jx::s(&o.authorization)));
             members.push(("audience".to_string(), jx::s(&o.audience)));
             members.push(("client".to_string(), jx::s(&o.client)));
+        }
+        // absent = generation 1: a row made before any rotation reads as it was written
+        if self.key_gen >= 2 {
+            members.push(("key_gen".to_string(), jx::n(self.key_gen as u64)));
         }
         Json::Obj(members)
     }
@@ -577,6 +584,7 @@ impl Token {
             expires: j.num("expires").ok_or_else(inv)?,
             revoked: revoked_by_repair || j.boolean("revoked").ok_or_else(inv)?,
             hash: j.str("hash").ok_or_else(inv)?.to_string(),
+            key_gen: j.num("key_gen").map_or(1, |g| (g as u32).max(1)),
             oauth: match j.str("kind") {
                 Some("oauth") => Some(OauthRef { authorization: j.str("authorization").ok_or_else(inv)?.to_string(), audience: j.str("audience").ok_or_else(inv)?.to_string(), client: j.str("client").unwrap_or("").to_string() }),
                 _ => None,

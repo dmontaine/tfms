@@ -201,6 +201,18 @@ pub fn lock(root: &Path, name: &str) -> Result<DbLock, BackupError> {
     Ok(DbLock { _file: f })
 }
 
+/// As `lock`, but WAITS (polling, at most `max_wait`) while another backup, verification or prune of the database holds it; after that long
+/// the answer is the `Busy` one.  For the work of a key rotation, which must not stop because a nightly backup happens to be running.
+pub fn lock_waiting(root: &Path, name: &str, max_wait: std::time::Duration) -> Result<DbLock, BackupError> {
+    let start = std::time::Instant::now();
+    loop {
+        match lock(root, name) {
+            Err(e) if e.kind == Kind::Busy && start.elapsed() < max_wait => std::thread::sleep(std::time::Duration::from_millis(100)),
+            r => return r,
+        }
+    }
+}
+
 /// The `NAME/` folder of a database's backups.
 pub fn db_dir(root: &Path, name: &str) -> PathBuf {
     root.join(name)

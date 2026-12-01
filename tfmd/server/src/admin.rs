@@ -223,6 +223,11 @@ fn data_owner_to_give(data_dir: &Path, euid: Option<u32>) -> Option<(u32, u32)> 
     (m.uid() != 0).then(|| (m.uid(), m.gid()))
 }
 
+/// The owner (uid, gid) a file this process makes in `data_dir` must be given (section 13 item 12), or None.
+pub fn data_owner_of(data_dir: &Path) -> Option<(u32, u32)> {
+    data_owner_to_give(data_dir, oslayer::effective_uid())
+}
+
 /// Gives every file and folder under `path` (and `path`) that does not already belong to `uid`:`gid` to them, links not followed, modes
 /// untouched.  Returns how many it changed.
 fn give_tree_to(path: &Path, uid: u32, gid: u32) -> usize {
@@ -1142,7 +1147,7 @@ pub fn run_db(raw: &[Vec<u8>]) -> i32 {
     if let Source::Generated(p) = &source {
         oslayer::errln!("made master key file {} (a development convenience: keep it apart from the data)", p.display());
     }
-    match db::Database::create(&dir.join(name), &key) {
+    match db::Database::create_at(&dir.join(name), &key, master_generation_in_use(&dir, &key)) {
         Ok(d) => {
             oslayer::outln!("created database {}", name);
             first_backup(&a, &d);
@@ -1150,6 +1155,17 @@ pub fn run_db(raw: &[Vec<u8>]) -> i32 {
         }
         Err(e) => fail("db", &e.to_string()),
     }
+}
+
+/// The generation of the master key `key` as the system database's key file names it (a database made now is made under this master and
+/// carries its number, rotation or no rotation: key-rotation-names.md N31); the first generation when there is no system database or its key
+/// file is under another master.
+fn master_generation_in_use(dir: &Path, key: &SecretKey) -> u32 {
+    std::fs::read(db::Paths::of(&dir.join(auth::SYSTEM_NAME)).key)
+        .ok()
+        .and_then(|b| db::keyfile::header_of(&b))
+        .filter(|(_, _, fp)| *fp == db::keyfile::fingerprint(key))
+        .map_or(db::keyfile::MASTER_GEN, |(_, gen, _)| gen)
 }
 
 /// A new database gets its first backup when it is created (backup design 2), when there is a system database to hold

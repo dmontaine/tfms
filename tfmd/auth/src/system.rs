@@ -176,10 +176,19 @@ pub struct System {
     pub(crate) db: Database,
     pub(crate) dir: PathBuf,
     cfg: Config,
-    token_key: SecretKey,
-    totp_key: SecretKey,
+    pub(crate) token_key: SecretKey,
+    /// The generation of each system key in use, and the older ones kept for reading (an after-theft rotation, `syskeys.rs`): a token or an
+    /// OAuth value is checked under the key its row names; a TOTP secret or a provider key under the one its text names.  The token ring is
+    /// behind a lock: its kept keys are dropped while the server runs, once nothing names them.
+    pub(crate) token_gen: u32,
+    pub(crate) token_kept: std::sync::RwLock<Vec<(u32, SecretKey)>>,
+    pub(crate) totp_key: SecretKey,
+    pub(crate) totp_gen: u32,
+    pub(crate) totp_kept: Vec<(u32, SecretKey)>,
     /// Seals the AI providers' keys (`ai.rs`).
     pub(crate) ai_key: SecretKey,
+    pub(crate) ai_gen: u32,
+    pub(crate) ai_kept: Vec<(u32, SecretKey)>,
     field_root: SecretKey,
     dummy_hash: std::sync::OnceLock<String>,
     /// Serialises the check-and-update of the persisted second-factor steps and elevation failures
@@ -218,8 +227,14 @@ impl System {
             db,
             dir: dir.to_path_buf(),
             token_key: keys.token.key().clone(),
+            token_gen: keys.token.gen(),
+            token_kept: std::sync::RwLock::new(keys.token.kept.iter().map(|k| (k.gen, k.key.clone())).collect()),
             totp_key: keys.totp.key().clone(),
+            totp_gen: keys.totp.gen(),
+            totp_kept: keys.totp.kept.iter().map(|k| (k.gen, k.key.clone())).collect(),
             ai_key: keys.ai.key().clone(),
+            ai_gen: keys.ai.gen(),
+            ai_kept: keys.ai.kept.iter().map(|k| (k.gen, k.key.clone())).collect(),
             field_root,
             dummy_hash: std::sync::OnceLock::new(),
             cfg,
@@ -404,7 +419,7 @@ impl System {
         Ok(out)
     }
 
-    fn put_user(&self, u: &User, actor: &str) -> Result<(), String> {
+    pub(crate) fn put_user(&self, u: &User, actor: &str) -> Result<(), String> {
         let mut s = self.db.session();
         s.set_identity(actor, "local");
         s.write(ks::USERS, u.name.as_bytes(), u.to_json().to_text().as_bytes()).map_err(|e| e.to_string())
@@ -615,6 +630,10 @@ impl System {
         })?;
         // a password set again ends every app's sign-in as this person (it may have been copied with the old one)
         self.oauth_revoke_of_user(name, "password_reset", actor)?;
+        // the after-theft checklist sees a password the person chose (a temporary one the person must change still waits)
+        if !must_change {
+            self.after_theft_done("passwords", name);
+        }
         self.audit_note(actor, "local", Action::PermissionChange, Outcome::Success, name, &Note::new("credential.changed", "password changed").s("kind", "password"))
     }
 
@@ -668,6 +687,8 @@ impl System {
         }
         self.clear_elev_failures(name)?;
         self.oauth_revoke_of_user(name, "factor_reset", actor)?;
+        // the old secret is gone: the after-theft checklist sees it done
+        self.after_theft_done("factors", name);
         self.audit_note(actor, "local", Action::PermissionChange, Outcome::Success, name, &Note::new("credential.reset", "second factor reset; a new one is enrolled at the next sign-in").s("kind", "second_factor"))
     }
 
@@ -832,14 +853,24 @@ impl System {
 
     // ---- TOTP ------------------------------------------------------------------------------
 
+    /// The TOTP seal key of generation `gen`: the one in use or a kept one (an after-theft rotation keeps the older until every row is sealed
+    /// under the new, `syskeys.rs`).
+    pub(crate) fn totp_key_of(&self, gen: u32) -> Option<SecretKey> {
+        if gen == self.totp_gen {
+            return Some(self.totp_key.clone());
+        }
+        self.totp_kept.iter().find(|(g, _)| *g == gen).map(|(_, k)| k.clone())
+    }
+
+    /// A TOTP secret sealed under the key in use: generation 1 as every earlier build wrote it, a later one as `G:` + the same text, with
+    /// G after the name in the associated data (s15 D6).
     fn seal_totp(&self, name: &str, secret: &[u8]) -> String {
-        totp::b64_encode(&crypto::seal(&self.totp_key, name.as_bytes(), secret))
+        crate::sysseal::seal(&self.totp_key, self.totp_gen, name, secret)
     }
 
     /// The user's TOTP secret in the clear (for a check), None when not enrolled.
     pub fn totp_secret(&self, u: &User) -> Option<Vec<u8>> {
-        let sealed = totp::b64_decode(u.totp.as_deref()?)?;
-        crypto::open(&self.totp_key, u.name.as_bytes(), &sealed).ok()
+        crate::sysseal::open(u.totp.as_deref()?, &u.name, |g| self.totp_key_of(g))
     }
 
     /// Stores a TOTP secret for the user (enrolment); returns it as base32 for the authenticator.
@@ -863,6 +894,8 @@ impl System {
         if replaces {
             self.oauth_revoke_of_user(name, "factor_reset", actor)?;
         }
+        // a second factor made again after an after-theft rotation started: the checklist sees it done
+        self.after_theft_done("factors", name);
         self.audit_note(actor, "local", Action::PermissionChange, Outcome::Success, name, &Note::new("credential.enrolled", "second factor enrolled").s("kind", "second_factor"))?;
         Ok(totp::base32_encode(secret))
     }
@@ -1066,8 +1099,18 @@ impl System {
 
     // ---- tokens ----------------------------------------------------------------------------
 
+    /// The keyed hash of a token (or an OAuth value) under the token key in use.
     pub(crate) fn token_hash(&self, secret: &str) -> String {
         crypto::to_hex(&crypto::keyed_hash(&self.token_key, secret.as_bytes()))
+    }
+
+    /// The keyed hash under the token key of generation `gen` (the one in use or a kept one); None when no such key is held.
+    pub(crate) fn token_hash_of_gen(&self, gen: u32, secret: &str) -> Option<String> {
+        if gen == self.token_gen {
+            return Some(self.token_hash(secret));
+        }
+        let kept = self.token_kept.read().unwrap_or_else(|e| e.into_inner());
+        kept.iter().find(|(g, _)| *g == gen).map(|(_, k)| crypto::to_hex(&crypto::keyed_hash(k, secret.as_bytes())))
     }
 
     pub fn token(&self, id: &str) -> Result<Option<Token>, String> {
@@ -1123,6 +1166,7 @@ impl System {
             expires: expires_ms,
             revoked: false,
             hash: self.token_hash(&secret),
+            key_gen: self.token_gen,
             scopes,
             oauth: None,
         };
@@ -1162,9 +1206,25 @@ impl System {
         if id.len() != 12 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        let t = self.token(id).ok()??;
-        if t.oauth.is_some() != oauth || !crypto::ct_eq(t.hash.as_bytes(), self.token_hash(secret).as_bytes()) || t.revoked || t.expires <= audit::now_ms() {
+        let mut t = self.token(id).ok()??;
+        // checked under the key the row names (an after-theft rotation keeps the older token key until no token names it)
+        let hash = self.token_hash_of_gen(t.key_gen, secret)?;
+        if t.oauth.is_some() != oauth || !crypto::ct_eq(t.hash.as_bytes(), hash.as_bytes()) || t.revoked || t.expires <= audit::now_ms() {
             return None;
+        }
+        // a hit under an older key is hashed again under the key in use, so the older key can go (best effort: the next use tries again)
+        if t.key_gen != self.token_gen {
+            let _g = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut again = t.clone();
+            again.hash = self.token_hash(secret);
+            again.key_gen = self.token_gen;
+            if self.token(id).ok().flatten().is_some_and(|now| now.hash == t.hash && now.key_gen == t.key_gen) {
+                let mut s = self.db.session();
+                s.set_identity("tfmd (token key)", "local");
+                if s.write(TOKENS_KS, id.as_bytes(), again.to_json().to_text().as_bytes()).is_ok() {
+                    t = again;
+                }
+            }
         }
         Some(t)
     }
@@ -1513,8 +1573,20 @@ impl System {
 
     /// A database's settings record (empty for a database that has none).
     pub fn db_overrides(&self, db_name: &str) -> Result<Overrides, String> {
-        let d = self.open_database(db_name)?.ok_or_else(|| format!("There is no database {}. Name an existing one.", db_name))?;
-        read_db_overrides(&d)
+        // A swap (a rekey's, a restore's) closes the old handle a moment before the new lock file makes the registry open the database
+        // again: a read in that moment would say "the handle is closed", and a switch read as the delivered value (every one off) answers a
+        // closed gate it is not.  The read waits for the swap (a few milliseconds; at most five seconds) and is made on the new handle.
+        let mut waited = 0;
+        loop {
+            let d = self.open_database(db_name)?.ok_or_else(|| format!("There is no database {}. Name an existing one.", db_name))?;
+            match read_db_overrides(&d) {
+                Err(e) if waited < 200 && e.contains("the handle is closed") => {
+                    waited += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                r => return r,
+            }
+        }
     }
 
     /// The value of a database setting now: its override, else the delivered one.  A database that

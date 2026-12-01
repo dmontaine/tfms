@@ -320,6 +320,80 @@ fn a_write_whose_encrypted_value_does_not_open_is_refused_never_indexed_short() 
     assert!(e.index_sections().len() == 5, "the index holds exactly the five entries of the five records");
 }
 
+/// R2b fix 4 (candidate r2b4): a read that began in phase 2 and ran past its end met values of the older generation after `done` took the
+/// kept root from the live path, and was answered `key.generation_retired` although the database held no such value any more.
+#[test]
+fn a_retired_value_is_one_the_database_still_holds_not_one_a_reader_took_before_phase_two_ended() {
+    let mut e = Env::new();
+    let p1 = rekey::rekey_files(e.db(), &e.master).unwrap();
+    e.db = Some(p1.db.clone());
+    let intent = p1.intent.clone();
+    drop(p1);
+    rekey::begin_values(e.db(), &intent, 1).unwrap();
+    let (ks, row_id, fid) = {
+        let st = e.db().catalog().state();
+        let row = &st.files["ORDERS"].row;
+        (row.ks, row.id.clone(), row.key_fid(2))
+    };
+    // a reader begins in phase 2: its snapshot holds the five values of generation 1
+    let snap = e.db().store().snapshot().unwrap();
+    let in_snapshot: Vec<Vec<u8>> = (1..=5).map(|i| store::Reader::get(snap.as_ref(), ks, format!("A{:04}", i).as_bytes()).unwrap().unwrap()).collect();
+    assert!(in_snapshot.iter().all(|d| d.windows(4).any(|w| w == b"\x01e2:")));
+    assert!(e.db().crypt().reads_generation(1), "in phase 2 the kept root is offered");
+    // phase 2 ends under it
+    rekey::reseal_values(e.db(), &mut |_| {}).unwrap();
+    assert!(!e.db().crypt().accept_kept());
+    assert!(!e.db().crypt().reads_generation(1), "the live path no longer offers the kept root");
+    let _ = enc::take_retired();
+    for (i, d) in in_snapshot.iter().enumerate() {
+        let id = format!("A{:04}", i + 1);
+        assert!(!rekey::live_value_is_of(e.db(), ks, id.as_bytes(), 2, 1), "the database holds no value of generation 1 of {}", id);
+        rekey::note_retired_values(e.db(), ks, id.as_bytes(), d, &[2]);
+    }
+    assert_eq!(enc::take_retired(), None, "a value the snapshot took before the end of phase 2 is not retired");
+    // and it opens: the kept root is the one it was sealed under
+    let mut ring = e.db().crypt().field_ring(&row_id, fid);
+    ring.accept_kept = true;
+    let plain = enc::open_value(&ring, Bound { file_id: &row_id, fid }, b"A0003", catalog::rec::field_slice(&in_snapshot[2], 2)).unwrap();
+    assert_eq!(plain, b"S-3");
+    // the value of generation 1 PUT BACK (data kept from before the finish) is held by the database: that one is retired
+    let mut b = store::Batch::new();
+    b.put(ks, b"A0003", &in_snapshot[2]);
+    e.db().commit(b, &[]).unwrap();
+    assert!(rekey::live_value_is_of(e.db(), ks, b"A0003", 2, 1));
+    assert!(!rekey::live_value_is_of(e.db(), ks, b"A0003", 2, 2) && !rekey::live_value_is_of(e.db(), ks, b"A0004", 2, 1));
+    rekey::note_retired_values(e.db(), ks, b"A0003", &in_snapshot[2], &[2]);
+    assert_eq!(enc::take_retired(), Some(1));
+    // a record that is gone is not held
+    assert!(!rekey::live_value_is_of(e.db(), ks, b"A9999", 2, 1));
+}
+
+/// `tfmd key status` reads phase 2 from the data file when no record says a rekey runs: owed after the swap, nothing owed once done.
+#[test]
+fn what_phase_two_owes_is_read_from_the_files_without_opening_the_database() {
+    let mut e = Env::new();
+    // (read with the database closed: the write-ahead log of a database in use is never read from outside)
+    let owed = |e: &mut Env| {
+        drop(e.db.take());
+        let paths = db::Paths::of(&e.base());
+        let kf = db::keyfile::read_v2(&paths, &e.master).unwrap();
+        let owed = rekey::owed_on_disk(&paths, &kf);
+        e.reopen();
+        owed
+    };
+    assert_eq!(owed(&mut e), rekey::Owed::No, "a database never rekeyed owes nothing");
+    let p1 = rekey::rekey_files(e.db(), &e.master).unwrap();
+    e.db = Some(p1.db.clone());
+    let intent = p1.intent.clone();
+    drop(p1);
+    // the swap marked phase 2 owed in the new data file, before it promoted the root: the generations are raised and the rekey is not done
+    assert_eq!(owed(&mut e), rekey::Owed::Begin { db_key_from: 1, field_root_from: 1 });
+    rekey::begin_values(e.db(), &intent, 1).unwrap();
+    assert_eq!(owed(&mut e), rekey::Owed::Resume);
+    rekey::reseal_values(e.db(), &mut |_| {}).unwrap();
+    assert_eq!(owed(&mut e), rekey::Owed::No, "done");
+}
+
 #[test]
 fn a_rekey_is_refused_beside_a_prepared_copy_and_for_the_system_database() {
     let e = Env::new();

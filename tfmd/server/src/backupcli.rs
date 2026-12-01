@@ -24,6 +24,8 @@ const BACKUP_USAGE: &str = "Usage:
                                                            remove what the retention rule says (after a verified backup of the database);
                                                            --dry-run shows it without changing anything, --as-of TIME (RFC 3339) as of then;
                                                            --keep-min 0 is refused; --open removes the open backups early
+                                                           --retired removes the backups, off-site copies, closed archives and before-restore
+                                                           folders of retired keys, only while a verified backup under the current keys stands in
   tfmd backup schedule [--format json|text]               when the nightly backup runs, the rule for a missed run, retention and scope
   tfmd backup status [--format json|text]                 per database the newest backup and what needs attention, with its remedy
   tfmd backup security [sealed|open]                      show, or set, how backups are protected; `open` is asked for at the terminal
@@ -155,7 +157,7 @@ fn code_of(e: &BackupError) -> i32 {
 pub fn run_backup(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(
         raw,
-        &["data-dir", "key-file", "db", "format", "keep-days", "keep-min", "as-of", "to", "before", "backup", "as", "from", "key-id", "kit-id", "make", "where", "reason", "typed-id", "nonce", "proof", "ok", "marked", "key-file-written", "sealed", "source", "folder", "id", "unit", "kind", "new-kit-id", "new-kit-no", "free-bytes"],
+        &["data-dir", "key-file", "db", "format", "keep-days", "keep-min", "as-of", "to", "before", "backup", "as", "from", "key-id", "kit-id", "make", "where", "reason", "typed-id", "nonce", "proof", "ok", "marked", "key-file-written", "sealed", "source", "folder", "id", "unit", "kind", "new-kit-id", "new-kit-no", "free-bytes", "salt", "ops", "memory", "sealed-b64", "kit-no", "revoke", "pause", "sealed-file"],
         &["all", "dry-run", "open", "typed-open", "help", "latest", "swap", "yes", "exactly", "typed-swap", "show-lost", "retired"],
     ) {
         Ok(a) => a,

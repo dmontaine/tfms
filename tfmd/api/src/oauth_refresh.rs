@@ -82,8 +82,9 @@ pub(crate) fn grant_refresh(api: &Api, req_id: &str, addr: &str, client: &Client
         return json_error(api, 400, "invalid_request", "refresh_token is required.");
     };
     let issuer = public_url(api);
-    let hash = sys.oauth_hash(presented);
-    let key = format!("{}{}", auth::oauth::REFRESH, hash);
+    // (a refresh token made under an older token key is found there and moved to the key in use)
+    let key = sys.oauth_key_for(auth::oauth::REFRESH, presented);
+    let hash = key.strip_prefix(auth::oauth::REFRESH).unwrap_or_default().to_string();
     let now = Api::now();
     let step = {
         let _g = sys.oauth_guard();

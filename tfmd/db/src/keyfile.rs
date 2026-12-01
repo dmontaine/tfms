@@ -93,6 +93,47 @@ impl SystemKeys {
     pub fn random() -> SystemKeys {
         SystemKeys { token: Slots::first(SecretKey::generate()), totp: Slots::first(SecretKey::generate()), ai: Slots::first(SecretKey::generate()) }
     }
+
+    /// True when any of the three has a `next` slot (an after-theft rotation's new system keys, written and not yet promoted).
+    pub fn has_next(&self) -> bool {
+        self.token.next.is_some() || self.totp.next.is_some() || self.ai.next.is_some()
+    }
+
+    /// Writes a new random key into the `next` slot of each of the three (generation = current + 1) when none has one: an after-theft
+    /// rotation's new system keys.  A `next` slot once written is only ever promoted, so one that exists is left as it is.
+    pub fn make_next(&mut self) {
+        for s in [&mut self.token, &mut self.totp, &mut self.ai] {
+            if s.next.is_none() {
+                s.next = Some(Slot { gen: s.current.gen + 1, key: SecretKey::generate() });
+            }
+        }
+    }
+
+    /// Promotes every `next` slot: it becomes `current`, the key it replaces moves to `kept` (kept ascending and unique) - for reading what
+    /// it sealed until the rows are sealed again (TOTP, providers) or the last token that names it ends (tokens).  True when anything moved.
+    pub fn promote_next(&mut self) -> bool {
+        let mut moved = false;
+        for s in [&mut self.token, &mut self.totp, &mut self.ai] {
+            if let Some(n) = s.next.take() {
+                let old = std::mem::replace(&mut s.current, n);
+                s.kept.retain(|k| k.gen != old.gen);
+                s.kept.push(old);
+                s.kept.sort_by_key(|k| k.gen);
+                moved = true;
+            }
+        }
+        moved
+    }
+}
+
+impl Slots {
+    /// The key of generation `gen`: the current one or a kept one (never `next`: it is not in use yet).
+    pub fn key_of_gen(&self, gen: u32) -> Option<&SecretKey> {
+        if self.current.gen == gen {
+            return Some(&self.current.key);
+        }
+        self.kept.iter().find(|k| k.gen == gen).map(|k| &k.key)
+    }
 }
 
 /// A key file, version 2, as it is in memory.
@@ -127,9 +168,15 @@ impl KeyFile {
     /// A new key file for a database being made: a random database key and a random field root of generation 1
     /// (and, for the system database, random system keys).
     pub fn create(name: &str, master: &SecretKey, db_id: &str, system: bool) -> KeyFile {
+        KeyFile::create_at(name, master, db_id, system, MASTER_GEN)
+    }
+
+    /// As `create`, for a master key that is generation `master_gen` (a database made after a rotation is made under the master in use, with
+    /// the number of that master: the database key and the field root are random and new, generation 1 of their own).
+    pub fn create_at(name: &str, master: &SecretKey, db_id: &str, system: bool, master_gen: u32) -> KeyFile {
         KeyFile {
             name: name.to_string(),
-            master_gen: MASTER_GEN,
+            master_gen,
             master_fp: fingerprint(master),
             db_id: db_id.to_string(),
             db_key: Slots::first(SecretKey::generate()),
@@ -383,6 +430,27 @@ impl KeyFile {
 pub fn rewrap(paths: &Paths, old: &SecretKey, new: &SecretKey, gen: u32) -> Result<KeyFile> {
     let kf = read_v2(paths, old)?.resealed(new, gen);
     rewrite(paths, new, &kf)?;
+    Ok(kf)
+}
+
+/// Removes the kept (older) system keys of the system database's key file that nothing needs any more (`token`: no token, refresh token, code,
+/// device code or client secret names it; `totp` / `ai`: every row is sealed under the current key) and rewrites the file.  Returns the
+/// file as it is afterwards.
+pub fn drop_kept_system(paths: &Paths, master: &SecretKey, token: bool, totp: bool, ai: bool) -> Result<KeyFile> {
+    let mut kf = read_v2(paths, master)?;
+    if let Some(s) = kf.system.as_mut() {
+        if token {
+            s.token.kept.clear();
+        }
+        if totp {
+            s.totp.kept.clear();
+        }
+        if ai {
+            s.ai.kept.clear();
+        }
+    }
+    rewrite(paths, master, &kf)?;
+    drop_prev(paths);
     Ok(kf)
 }
 

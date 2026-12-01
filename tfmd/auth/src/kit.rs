@@ -52,6 +52,17 @@ const CURRENT_KEY: &str = "recovery/current";
 /// The lock's file in the data directory (K12).
 pub const LOCK_FILE: &str = "recovery.lock";
 
+/// Section 13 item 12: whom a file made in `dir` must belong to - the directory's owner and group, when `euid` is root and the directory
+/// belongs to someone else (the installed form: user `tfmd`).  None otherwise.
+pub fn owner_to_give(dir: &std::path::Path, euid: Option<u32>) -> Option<(u32, u32)> {
+    use std::os::unix::fs::MetadataExt;
+    if euid != Some(0) {
+        return None;
+    }
+    let m = std::fs::metadata(dir).ok()?;
+    (m.uid() != 0).then(|| (m.uid(), m.gid()))
+}
+
 /// One kit's state: its id and number, when it was first and last made, and when and by whom it was proven kept.  A later making never
 /// resets `kept`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -315,6 +326,10 @@ impl System {
         let io = |e: std::io::Error| format!("{}: {}", path.display(), db::master::reason(&e));
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).map_err(io)?;
         f.write_all(lock).and_then(|_| f.sync_all()).map_err(io)?;
+        // section 13 item 12: made by root in an installed data directory, it belongs to the directory's owner (the service reads it)
+        if let Some((uid, gid)) = owner_to_give(&self.dir, oslayer::effective_uid()) {
+            oslayer::set_owner(&tmp, uid, gid).map_err(io)?;
+        }
         std::fs::rename(&tmp, &path).map_err(io)?;
         if let Ok(d) = std::fs::File::open(&self.dir) {
             let _ = d.sync_all();
@@ -538,6 +553,84 @@ impl System {
             db::backup::oldmaster::forget(&o.kit_id);
         }
         Ok(())
+    }
+
+    /// An after-theft rotation's phase 2 of the system database (D1, K20): the secret and K of every kit this installation made before are
+    /// removed from its records (their public numbers stay, so an old paper is told `void`).  What they were sealed under was the stolen
+    /// generation's system root.  Returns how many records were stripped.
+    pub(crate) fn recovery_strip_secrets(&self) -> Result<usize, String> {
+        let end = store::prefix_end(RECOVERY_PREFIX.as_bytes());
+        let rows = self.db.store().range(ks::ACTION_CONFIRMATIONS, Some(RECOVERY_PREFIX.as_bytes()), end.as_deref(), store::Direction::Forward, None).unwrap_or_default();
+        let mut b = store::Batch::new();
+        let mut n = 0;
+        for (_, v) in rows {
+            let Some(mut r) = json::parse(std::str::from_utf8(&v).ok().unwrap_or("")).ok().and_then(|j| RecoveryRecord::from_json(&j)) else { continue };
+            if !r.sealed.is_empty() {
+                r.sealed = Vec::new();
+                b.put(ks::ACTION_CONFIRMATIONS, format!("{}{}", RECOVERY_PREFIX, r.kit_id).as_bytes(), r.to_json().to_text().as_bytes());
+                n += 1;
+            }
+        }
+        if n > 0 {
+            self.db.commit(b, &[]).map_err(|e| format!("system database: {}", e))?;
+        }
+        Ok(n)
+    }
+
+    /// D1: the new kit of an after-theft rotation, handed over by the command line SEALED under the NEW system root's `kit-wrap` (it made the
+    /// secret itself and never gave it to a system that held the stolen key).  The record must open with that root, name the id of the kit
+    /// the rotation says it made, and its K must open `DATA/recovery.lock` to this master key.  It becomes the kit in use.
+    pub(crate) fn recovery_adopt_sealed(&self, rec: &RecoveryRecord, actor: &str, client: &str) -> Result<(), String> {
+        let (_, k) = recovery::unwrap_secret(&self.kit_wrap_key(), &rec.kit_id, &rec.sealed).ok_or("the new recovery secret does not open with this system's key: it was not sealed for it")?;
+        if !recovery::kit_id_text(&k).eq_ignore_ascii_case(&rec.kit_id) {
+            return Err("the new recovery secret's id is not its key's".to_string());
+        }
+        let lock = std::fs::read(self.dir.join(LOCK_FILE)).map_err(|e| format!("{}: {}", LOCK_FILE, db::master::reason(&e)))?;
+        match recovery::open_lock(&lock, &k) {
+            Ok(m) if crypto::ct_eq(m.as_bytes(), self.master.as_bytes()) => {}
+            _ => return Err(format!("{} does not hold this master key under the new recovery secret", LOCK_FILE)),
+        }
+        let note = Note::new("backup.recovery_made", format!("the new recovery secret (kit id {}, kit {}) was handed over sealed under the new keys: it is kept sealed, and every backup now carries the lock that opens the master key with it", rec.kit_id, rec.kit_no)).s("kit_id", &rec.kit_id).n("kit_no", rec.kit_no as u64);
+        self.recovery_write(rec, &[self.kit_entry(actor, client, Outcome::Success, &note)])?;
+        db::backup::oldmaster::register(&rec.kit_id, &k);
+        Ok(())
+    }
+
+    /// An after-theft rotation's finish: every kit that is not the one in use is VOID (its secret was removed already; `void_ms` and one
+    /// `backup.kit_void` audit entry say so).  Done already is not an error.  Returns how many were voided.
+    pub(crate) fn recovery_void_others(&self, why: &str, actor: &str, client: &str) -> Result<usize, String> {
+        let Some(current) = self.kit_current_id() else { return Ok(0) };
+        let end = store::prefix_end(RECOVERY_PREFIX.as_bytes());
+        let rows = self.db.store().range(ks::ACTION_CONFIRMATIONS, Some(RECOVERY_PREFIX.as_bytes()), end.as_deref(), store::Direction::Forward, None).unwrap_or_default();
+        let now = now_ms();
+        let mut b = store::Batch::new();
+        let mut entries = Vec::new();
+        let mut voided = Vec::new();
+        for (_, v) in rows {
+            let Some(mut r) = json::parse(std::str::from_utf8(&v).ok().unwrap_or("")).ok().and_then(|j| RecoveryRecord::from_json(&j)) else { continue };
+            if r.kit_id.eq_ignore_ascii_case(&current) || r.void_ms.is_some() {
+                continue;
+            }
+            r.sealed = Vec::new();
+            r.void_ms = Some(now);
+            b.put(ks::ACTION_CONFIRMATIONS, format!("{}{}", RECOVERY_PREFIX, r.kit_id).as_bytes(), r.to_json().to_text().as_bytes());
+            let note = Note::new("backup.kit_void", format!("the recovery key (kit id {}, kit {}) is void: a new one was made ({})", r.kit_id, r.kit_no, why)).s("kit_id", &r.kit_id).n("kit_no", r.kit_no as u64).s("void_why", why);
+            entries.push(self.kit_entry(actor, client, Outcome::Success, &note));
+            voided.push(r.kit_id.clone());
+        }
+        if voided.is_empty() {
+            return Ok(0);
+        }
+        self.db.commit(b, &entries).map_err(|e| format!("system database: {}", e))?;
+        for id in &voided {
+            db::backup::oldmaster::forget(id);
+        }
+        Ok(voided.len())
+    }
+
+    /// The next kit number (one more than any made): what the command line gives a new kit it makes itself.
+    pub fn recovery_next_kit_no(&self) -> u32 {
+        self.recovery_next_no()
     }
 
     /// The records of the voided kits (their public numbers: salt, passes, memory), with `void_since` and `needed_until` from `retired_json`:

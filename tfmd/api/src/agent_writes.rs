@@ -642,7 +642,7 @@ mod tests {
 
     #[test]
     fn a_token_needs_the_scope_of_the_tool() {
-        let mut t = Token { id: "t".into(), name: "n".into(), user: "u".into(), db: "d".into(), role: auth::Level::Developer, created: 0, expires: 1, revoked: false, hash: String::new(), scopes: vec!["read".into()], oauth: None };
+        let mut t = Token { id: "t".into(), name: "n".into(), user: "u".into(), db: "d".into(), role: auth::Level::Developer, created: 0, expires: 1, revoked: false, hash: String::new(), key_gen: 1, scopes: vec!["read".into()], oauth: None };
         assert!(!allowed(&t, "put_record") && !allowed(&t, "get_approval"));
         t.scopes.push("update".into());
         assert!(allowed(&t, "put_record") && allowed(&t, "get_approval") && !allowed(&t, "delete_record"));

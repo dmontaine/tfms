@@ -138,7 +138,9 @@ fn digest(text: &str) -> String {
 }
 
 fn mac_key(api: &Api) -> crypto::SecretKey {
-    crypto::SecretKey::from_bytes(&crypto::keyed_hash(api.sys.field_root(), b"tfmd agent approval mac key v1"))
+    // a purpose key of the SYSTEM database's field root (`approvals-mac`, in `db::PURPOSE_LABELS`): the root changes at an after-theft
+    // rotation, so an approval made before it is asked again (s15 D3)
+    api.sys.database().crypt().purpose_key("approvals-mac")
 }
 
 /// The MAC over everything that says what will be done and for whom. The digests are computed
