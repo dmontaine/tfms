@@ -1,0 +1,1 @@
+{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["CUSTOMER","NAME"]}},{"expr":{"path":["AMOUNT"]}}],"where":{"test":{"quant":"any","expr":{"path":["STATUS"]},"op":"=","value":{"string":"OPEN"}}},"sort":[{"expr":{"path":["AMOUNT"]},"desc":true,"explode":false}]}

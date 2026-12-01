@@ -1,0 +1,34 @@
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+limits = { path = "../limits" }
+crypto = { path = "../crypto" }
+db = { path = "../db" }
+store = { path = "../store" }
+settings = { path = "../settings" }
+http = { path = "../http" }
+auth = { path = "../auth" }
+api = { path = "../api" }
+oslayer = { path = "../oslayer" }
+text = { path = "../text" }
+programs = { path = "../programs" }
+basic-check = { path = "../basic-check" }
+studio = { path = "../studio" }
+report = { path = "../report" }
+query = { path = "../query" }
+journal = { path = "../journal" }
+catalog = { path = "../catalog" }
+
+[dev-dependencies]
+api = { path = "../api", features = ["test-hooks"] }
+journal = { path = "../journal" }
+txn = { path = "../txn" }
+record = { path = "../record" }
+conv = { path = "../conv" }
+basic-vm = { path = "../basic-vm" }
+catalog = { path = "../catalog" }
+mcpcli = { path = "../mcpcli" }

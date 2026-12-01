@@ -1,0 +1,11 @@
+{
+  "name": "tfmd",
+  "displayName": "tfmd - The Free Multivalue Database",
+  "version": "1.0.0",
+  "description": "Skills for tfmd BASIC, projects (forms, apps, saved queries), queries and records, plus the tfmd MCP server over HTTP. Writes always wait for a person's approval in the studio.",
+  "author": {
+    "name": "Donald Montaine"
+  },
+  "license": "CC-BY-SA-4.0",
+  "keywords": ["tfmd", "multivalue", "database", "basic", "mcp"]
+}

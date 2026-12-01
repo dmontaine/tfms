@@ -1,0 +1,984 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The v1 API (server design section 3, interface step V1): routing from one table (which also generates the
+//! OpenAPI 3.1 document), authentication by session cookie or bearer token, CSRF, rate limits,
+//! the permission check of every endpoint, and the handlers.
+
+mod agent_writes;
+mod ai;
+mod ai_client;
+mod ai_wire;
+mod approvals;
+mod apps;
+mod audience;
+mod backups;
+mod bulk;
+mod dbs;
+mod err;
+mod files;
+mod i18n_assets;
+mod mcp;
+mod mcp_tools;
+mod batch;
+mod changes;
+mod cors;
+mod doorway;
+mod exports;
+mod idempotency;
+mod operations;
+mod ops;
+mod oauth;
+mod oauth_admin;
+mod oauth_device;
+mod oauth_flow;
+mod oauth_refresh;
+mod oauth_token;
+mod oauth_util;
+mod openapi;
+mod paging;
+mod progs;
+mod queries;
+mod recshape;
+mod records;
+mod registry;
+mod reports;
+mod route_codes;
+mod routes;
+mod sessions;
+mod settings;
+mod signin;
+mod table;
+mod users;
+
+pub use dbs::{etag, DbHandle, FileInfo, Glass, MASK};
+pub use progs::{run_job_now, tick_jobs, tick_jobs_at};
+pub use openapi::document as openapi_document;
+pub use openapi::{curation_problems, curation_problems_of, path_param_description, routes_markdown, snake_case, AGENT_CALLABLE};
+pub use err::{ApiError, ApiResult};
+#[cfg(debug_assertions)]
+pub use oauth_refresh::TEST_REFRESH_DELAY_MS;
+pub use agent_writes::write_tool_names;
+pub use mcp::{FIXED_TOOLS, PROTOCOL_VERSION, TOOL_NAMES};
+pub use registry::{Problem, ALSO, PROBLEMS, REASONS};
+pub use routes::{scope_of, scope_of_request, Access, Route, AGENT_ROUTES, ROUTES};
+pub use sessions::{ApiSession, Mfa, Pending};
+
+use auth::jx::{self, Get};
+use auth::{Level, Principal, System, Token, User};
+use dbs::Databases;
+use http::{Request, Response};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use text::json::{self, Json};
+
+/// The cookie that carries a console session.
+pub const COOKIE: &str = "__Host-tfmd";
+/// The header that carries the CSRF token of a cookie session.
+pub const CSRF_HEADER: &str = "x-csrf-token";
+
+#[derive(Clone)]
+pub struct Config {
+    /// Idle timeout of a session (design: 15 minutes).
+    pub idle: Duration,
+    /// Absolute lifetime of a session (design: 12 hours).
+    pub absolute: Duration,
+    /// Sign-in attempts per minute per client address.
+    pub signin_per_min: u32,
+    /// Requests per minute per signed-in principal.
+    pub api_per_min: u32,
+    /// Requests per minute per client address (signed in or not).
+    pub addr_per_min: u32,
+    /// How long a lock request may wait when the caller does not say (milliseconds).
+    pub lock_wait_default_ms: u64,
+    /// The longest a lock request may wait.
+    pub lock_wait_max_ms: u64,
+    /// Seconds between keep-alive comments on an event stream.
+    pub sse_ping: Duration,
+    /// Largest record accepted (the design's 64 MB).
+    pub max_record: usize,
+    /// Where the JSON log lines go (None: nowhere).
+    pub log: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    /// The executable that answers `os-helper` (the `tfmd` binary). None: no program reaches the
+    /// operating system, whatever was approved.
+    pub os_helper: Option<std::path::PathBuf>,
+    /// The longest a program run by the API may take, in milliseconds (a request may only lower it).
+    pub run_time_ms: u64,
+    /// The most output a program run by the API may print, in bytes (a request may only lower it).
+    pub run_output_bytes: usize,
+    /// Checks of program text (`/basic/check`) per minute per person: an editor checks as the
+    /// person types, so it has its own allowance.
+    pub basic_check_per_min: u32,
+    /// Requests to `/mcp` per minute per API token (each tool call is also an API request of the
+    /// token's and counts against `api_per_min`).
+    pub mcp_per_min: u32,
+    /// A directory of interface catalogs (`<lang>.json`) served beside the built-in English one, so an
+    /// operator adds a language without rebuilding (None: English only).
+    pub i18n_dir: Option<std::path::PathBuf>,
+    /// A hook the tests use to act at a named moment of a long operation ("bulk.before_write").
+    /// Not in a release build: it exists only with the `test-hooks` feature (the test crates).
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub test_hook: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    /// How long a bulk plan token lives, in milliseconds (the tests shorten it).  Not in a
+    /// release build: a plan lives 15 minutes (`BULK_PLAN_MS`).
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub bulk_plan_ms: u64,
+    /// How long an agent's pending approval lives, in milliseconds (the tests shorten it). Not in
+    /// a release build: an approval lives 15 minutes (`approvals::APPROVAL_MS`).
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub approval_ms: u64,
+}
+
+/// How long a bulk plan token lives: 15 minutes.
+pub const BULK_PLAN_MS: u64 = limits::BULK_PLAN_SECS * 1000;
+
+impl Default for Config {
+    fn default() -> Config {
+        Config {
+            idle: Duration::from_secs(limits::SESSION_IDLE_SECS),
+            absolute: Duration::from_secs(limits::SESSION_ABSOLUTE_SECS),
+            signin_per_min: limits::SIGNIN_PER_MIN,
+            api_per_min: limits::API_PER_MIN,
+            addr_per_min: limits::ADDRESS_PER_MIN,
+            lock_wait_default_ms: limits::LOCK_WAIT_DEFAULT_MS,
+            lock_wait_max_ms: limits::LOCK_WAIT_MAX_MS,
+            sse_ping: Duration::from_secs(15),
+            max_record: limits::BODY_BYTES as usize,
+            log: None,
+            os_helper: None,
+            run_time_ms: limits::RUN_SECONDS * 1000,
+            run_output_bytes: limits::RUN_OUTPUT_BYTES,
+            basic_check_per_min: limits::BASIC_CHECK_PER_MIN,
+            mcp_per_min: limits::MCP_PER_MIN,
+            i18n_dir: None,
+            #[cfg(any(test, feature = "test-hooks"))]
+            test_hook: None,
+            #[cfg(any(test, feature = "test-hooks"))]
+            bulk_plan_ms: BULK_PLAN_MS,
+            #[cfg(any(test, feature = "test-hooks"))]
+            approval_ms: approvals::APPROVAL_MS,
+        }
+    }
+}
+
+struct Rate {
+    map: Mutex<HashMap<String, (u64, u32)>>,
+}
+
+/// What the rate limit said about one request: the policy (`q`, per `w` seconds) and what is left of this window (`r`, and `t` seconds
+/// until it starts again): the `RateLimit-Policy` and `RateLimit` headers.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RateInfo {
+    pub quota: u32,
+    pub remaining: u32,
+    pub reset_seconds: u64,
+}
+
+impl RateInfo {
+    pub(crate) fn headers(&self, resp: Response) -> Response {
+        resp.header("RateLimit-Policy", &format!("\"default\";q={};w=60", self.quota)).header("RateLimit", &format!("\"default\";r={};t={}", self.remaining, self.reset_seconds))
+    }
+}
+
+impl Rate {
+    /// Counts one request against `key`; false once the minute's allowance is used up.
+    fn allow(&self, key: &str, per_min: u32, now: u64) -> bool {
+        self.check(key, per_min, now).0
+    }
+
+    /// As `allow`, and what is left of the window.
+    fn check(&self, key: &str, per_min: u32, now: u64) -> (bool, RateInfo) {
+        let mut m = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        if m.len() > 20_000 {
+            m.retain(|_, (start, _)| now.saturating_sub(*start) < 60_000);
+        }
+        let e = m.entry(key.to_string()).or_insert((now, 0));
+        if now.saturating_sub(e.0) >= 60_000 {
+            *e = (now, 0);
+        }
+        e.1 += 1;
+        let reset = (60_000u64.saturating_sub(now.saturating_sub(e.0))).div_ceil(1000);
+        (e.1 <= per_min, RateInfo { quota: per_min, remaining: per_min.saturating_sub(e.1), reset_seconds: reset })
+    }
+}
+
+pub struct Api {
+    pub sys: Arc<System>,
+    pub dbs: Databases,
+    pub sessions: sessions::Registry,
+    pub cfg: Config,
+    /// The data directory: where no program may ever be approved to reach.
+    pub dir: std::path::PathBuf,
+    /// The held results of the tables (sorted, filtered lists kept for `offset` access).
+    pub(crate) tables: table::Held,
+    rate: Rate,
+    shutdown: AtomicBool,
+    /// False while the server is starting (or held for maintenance): `GET /health/ready` answers 503.
+    ready: AtomicBool,
+    /// This object, for the work that outlives a request (an operation runs on its own thread).
+    me: std::sync::Weak<Api>,
+    /// The operations asked for with `Prefer: respond-async` (operations.rs).
+    pub(crate) operations: operations::Registry,
+    /// The `Idempotency-Key`s being worked on now.
+    pub(crate) idem: Arc<idempotency::InFlight>,
+    /// The refresh pairs of the last 30 seconds, in memory only (oauth_refresh.rs).
+    pub(crate) oauth_grace: oauth_refresh::Grace,
+}
+
+/// Who the request is from.
+pub struct Ident {
+    pub user: User,
+    pub token: Option<Token>,
+    pub session: Arc<ApiSession>,
+    /// The cookie's session id (for sign-out); None for a token.
+    pub cookie_id: Option<String>,
+    /// When admin mode ends (ms), if this request's session is in it: a cookie session of a
+    /// person who holds the admin role, within the window. Never for a token.
+    pub elevated_until: Option<u64>,
+}
+
+impl Ident {
+    pub fn elevated(&self) -> bool {
+        self.elevated_until.is_some()
+    }
+
+    /// Ok when this request is an admin's, in admin mode: `auth.forbidden` for a token or a
+    /// person without the admin role, `auth.elevation_required` for an admin not in admin mode.
+    pub fn require_admin(&self, what: &str) -> ApiResult<()> {
+        if self.token.is_some() || !self.user.admin {
+            return Err(ApiError::denied("role", if what.is_empty() { "This needs the admin role." } else { what }.to_string()));
+        }
+        if !self.elevated() {
+            return Err(ApiError::denied("admin_mode", "This is administration. Enter admin mode first with POST /api/v1/system/session/elevate."));
+        }
+        Ok(())
+    }
+}
+
+/// Everything a handler needs about one request.
+pub struct Ctx<'a> {
+    pub api: &'a Api,
+    pub req: &'a Request,
+    pub params: Vec<(String, String)>,
+    pub ident: Option<Ident>,
+    pub db: Option<Arc<DbHandle>>,
+    pub p: Option<Principal>,
+    pub file: Option<FileInfo>,
+    pub client: String,
+    /// The request's id (`X-Request-Id`, the problem's `instance`, the log line's `request_id`).
+    pub req_id: String,
+    /// True for a request the MCP server made on behalf of its caller (never set from anything a
+    /// client sends): `decrypt` and `os` grants do not apply to it, and it writes nothing.
+    pub mcp: bool,
+    /// What the per-person rate limit said about this request (set when the caller was found).
+    pub(crate) rate: Option<RateInfo>,
+    /// Set when the request runs as an operation: its progress and its cancel flag.
+    pub(crate) op: Option<Arc<operations::Handle>>,
+}
+
+impl Ctx<'_> {
+    /// True when the operation this request runs as was cancelled: work with a safe point between its steps stops there.
+    pub fn cancelled(&self) -> bool {
+        self.op.as_ref().is_some_and(|h| h.cancelled())
+    }
+
+    /// The operation's total, when the work knows it.
+    pub fn op_total(&self, n: u64) {
+        if let Some(h) = &self.op {
+            h.set_total(n);
+        }
+    }
+
+    /// One more unit of the operation's work done.
+    pub fn op_step(&self) {
+        if let Some(h) = &self.op {
+            h.step();
+        }
+    }
+
+    pub fn param(&self, name: &str) -> &str {
+        self.params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or("")
+    }
+
+    pub fn ident(&self) -> ApiResult<&Ident> {
+        self.ident.as_ref().ok_or_else(|| ApiError::new(401, "auth.required", "You are not signed in. Sign in first."))
+    }
+
+    pub fn principal(&self) -> ApiResult<&Principal> {
+        self.p.as_ref().ok_or_else(|| ApiError::internal("no principal"))
+    }
+
+    /// Ok when the caller is a session, or a token that carries `scope` (`create`, `update`, `delete`, `run`, `deploy`, `read`).
+    /// The route-level check covers a route's own scope; a handler that does several kinds of work asks for each.
+    pub fn require_scope(&self, scope: &str) -> ApiResult<()> {
+        match self.ident.as_ref().and_then(|i| i.token.as_ref()) {
+            Some(t) if !t.has_scope(scope) => Err(ApiError::denied("scope", format!("This token's scopes ({}) do not include {}, which this needs. Make a token with that scope.", t.scopes.join(", "), scope)).header("WWW-Authenticate", &format!("Bearer error=\"insufficient_scope\", scope=\"{}\"", scope))),
+            _ => Ok(()),
+        }
+    }
+
+    /// `?view=raw`: show the stored digits of dates, times and datetimes, not their ISO form.
+    /// Any other value of `view` is refused (`iso`, the default, may be named).
+    pub fn raw_view(&self) -> ApiResult<bool> {
+        match self.req.query_param("view").as_deref() {
+            None | Some("iso") => Ok(false),
+            Some("raw") => Ok(true),
+            Some(other) => Err(ApiError::bad(format!("The view must be iso (the default) or raw, not {:?}. Send one of those.", other))),
+        }
+    }
+
+    pub fn dbh(&self) -> ApiResult<&Arc<DbHandle>> {
+        self.db.as_ref().ok_or_else(|| ApiError::internal("no database"))
+    }
+
+    pub fn file(&self) -> ApiResult<&FileInfo> {
+        self.file.as_ref().ok_or_else(|| ApiError::internal("no file"))
+    }
+
+    /// The JSON body: UTF-8, `application/json`, an object.
+    pub fn json_body(&self) -> ApiResult<Json> {
+        let ct = self.req.header("content-type").unwrap_or("");
+        if !ct.to_ascii_lowercase().starts_with("application/json") {
+            return Err(ApiError::new(415, "request.unsupported_media_type", "The body must be application/json. Send it with that content type."));
+        }
+        let text = std::str::from_utf8(&self.req.body).map_err(|_| ApiError::bad("The body is not valid UTF-8. Send the body as UTF-8 text."))?;
+        let j = json::parse(text).map_err(|e| ApiError::bad(format!("The body is not valid JSON: {}. Correct it and send it again.", e)))?;
+        match j {
+            Json::Obj(_) => {
+                // a member that was renamed in V1 is refused naming its new name, whichever route it is sent to
+                err::refuse_old_members(&j, &[("tier", "role"), ("tiers", "roles")])?;
+                Ok(j)
+            }
+            _ => Err(ApiError::bad("The body must be a JSON object. Send an object in braces.")),
+        }
+    }
+
+    /// The JSON body, or an empty object when there is none.
+    pub fn json_body_or_empty(&self) -> ApiResult<Json> {
+        if self.req.body.is_empty() {
+            Ok(Json::Obj(Vec::new()))
+        } else {
+            self.json_body()
+        }
+    }
+}
+
+fn cookie_value<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
+    req.header("cookie")?.split(';').filter_map(|p| p.trim().split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v)
+}
+
+/// A new request id: `req_` and 16 hex digits.  Unique for the life of the process (a counter mixed with the clock and the
+/// process), not a secret: it names a request in the log and in the problem the caller got.
+pub fn new_request_id() -> String {
+    http::new_request_id()
+}
+
+/// The client's address: the peer's, or, behind the reverse proxy on the Unix socket, the last
+/// address in `X-Forwarded-For` (the one the proxy appended).
+pub fn client_addr(req: &Request) -> String {
+    if req.via_unix {
+        if let Some(x) = req.header("x-forwarded-for") {
+            if let Some(last) = x.split(',').next_back() {
+                let l = last.trim();
+                if !l.is_empty() && l.len() <= 64 && l.bytes().all(|b| b.is_ascii_hexdigit() || b == b'.' || b == b':') {
+                    return l.to_string();
+                }
+            }
+        }
+    }
+    req.peer.clone()
+}
+
+pub fn clear_cookie() -> String {
+    format!("{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0", COOKIE)
+}
+
+/// What a route asks of the caller in one database.
+enum Need {
+    Role(Level),
+    File(auth::Right),
+    RawRead,
+}
+
+impl Api {
+    /// `_master` is kept for the callers' sake: the databases are opened through `sys`, which holds the key.
+    pub fn new(sys: Arc<System>, dir: &std::path::Path, _master: crypto::SecretKey, cfg: Config) -> Arc<Api> {
+        let dbs = Databases::new(dir, sys.clone());
+        let sessions = sessions::Registry::new(cfg.idle, cfg.absolute);
+        let api = Arc::new_cyclic(|me| Api {
+            sys,
+            dbs,
+            sessions,
+            cfg,
+            dir: dir.to_path_buf(),
+            tables: table::Held::default(),
+            rate: Rate { map: Mutex::new(HashMap::new()) },
+            shutdown: AtomicBool::new(false),
+            ready: AtomicBool::new(true),
+            me: me.clone(),
+            operations: operations::Registry::default(),
+            idem: Arc::new(idempotency::InFlight::default()),
+            oauth_grace: oauth_refresh::Grace::default(),
+        });
+        // finished operations come back after a restart; one that was running when the server stopped is failed (operation.interrupted)
+        api.operations.restore(&api);
+        api
+    }
+
+    /// Says whether the server answers `GET /health/ready` with 200: false while it starts or is held for maintenance.
+    pub fn set_ready(&self, ready: bool) {
+        self.ready.store(ready, Ordering::SeqCst);
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::SeqCst) && !self.is_shutdown()
+    }
+
+    pub fn now() -> u64 {
+        http::timefmt::now_ms()
+    }
+
+    pub fn log(&self, level: &str, msg: &str, fields: Vec<(&str, Json)>) {
+        if let Some(f) = &self.cfg.log {
+            let mut items = vec![("ts", jx::s(&http::timefmt::iso8601(Api::now()))), ("level", jx::s(level)), ("msg", jx::s(msg))];
+            items.extend(fields);
+            f(&jx::obj(items).to_text());
+        }
+    }
+
+    /// Ends every session (every lock is released) and stops the reaper.
+    pub fn shutdown(&self) {
+        self.shutdown.store(true, Ordering::SeqCst);
+        self.sessions.end_all(None);
+        self.audit_admin_mode_ends();
+    }
+
+    /// Writes the audit entries owed for admin mode that ended without anyone leaving it.
+    fn audit_admin_mode_ends(&self) {
+        for (user, client, what) in self.sessions.admin_mode_ended(Api::now()) {
+            let how = if what == "expired" { "expired" } else { "session_ended" };
+            let _ = self.sys.audit_note(&user, &client, journal::audit::Action::SignIn, journal::audit::Outcome::Success, &user, &auth::Note::new("elevate.ended", format!("elevated: admin mode {}", what)).s("how", how));
+        }
+    }
+
+    pub fn is_shutdown(&self) -> bool {
+        self.shutdown.load(Ordering::SeqCst)
+    }
+
+    /// Starts the thread that ends expired sessions (releasing their locks); it stops with `shutdown`.
+    pub fn start_reaper(self: &Arc<Api>) -> std::thread::JoinHandle<()> {
+        let api = self.clone();
+        std::thread::spawn(move || {
+            let mut ticks = 0u32;
+            while !api.is_shutdown() {
+                std::thread::sleep(Duration::from_millis(100));
+                api.sessions.reap(Api::now());
+                api.audit_admin_mode_ends();
+                // Pending approvals whose time is up expire (and are audited) within a few seconds.
+                ticks = ticks.wrapping_add(1);
+                if ticks % 20 == 0 {
+                    approvals::sweep(&api);
+                }
+                // the kept answers of Idempotency-Keys and the finished operations are dropped when their time is over (every ten minutes)
+                if ticks % 6000 == 0 {
+                    idempotency::sweep(&api);
+                    api.operations.sweep(&api, Api::now());
+                    // codes, device codes and refresh tokens whose time is over
+                    let _ = api.sys.oauth_sweep();
+                }
+            }
+        })
+    }
+
+    /// Publishes the head of every audit journal (count and hash) to the log: the record
+    /// outside the file set that makes cutting the newest entries visible (storage design 7a.6).
+    pub fn publish_audit_heads(&self, why: &str) {
+        let mut heads: Vec<(String, u64, [u8; 32])> = Vec::new();
+        let (n, h) = self.sys.journals().audit.head();
+        heads.push((auth::SYSTEM_NAME.to_string(), n, h));
+        for name in self.dbs.names() {
+            if let Ok(Some(d)) = self.dbs.get(&name) {
+                let (n, h) = d.db.journals().audit.head();
+                heads.push((name, n, h));
+            }
+        }
+        for (name, n, h) in heads {
+            self.log("info", "audit head", vec![("why", jx::s(why)), ("database", jx::s(&name)), ("entries", jx::n(n)), ("hash", jx::s(&crypto::to_hex(&h)))]);
+        }
+    }
+
+    /// One request of the caller, made by the MCP server: through the same routing, rate limits,
+    /// authentication, scopes, permission checks and audit as a request from outside (the
+    /// Authorization header is the caller's own), with `Ctx::mcp` set.
+    pub(crate) fn route_as_mcp(&self, req: &Request) -> Response {
+        self.route_internal(req, "mcp")
+    }
+
+    /// As `route_as_mcp`, for a request the server makes for an agent's act once the person has
+    /// approved it (the person's own cookie session, the agent's limits): `via` names which.
+    pub(crate) fn route_internal(&self, req: &Request, via: &'static str) -> Response {
+        let t0 = Instant::now();
+        let (mut who, mut route_id) = (None, "-");
+        let req_id = new_request_id();
+        let mut rl = None;
+        let resp = match self.handle_request(req, &req_id, &mut who, &mut route_id, true, &mut rl, None) {
+            Ok(r) => r,
+            Err(e) => e.into_response_for(&req_id),
+        }
+        .header("X-Request-Id", &req_id);
+        let resp = match rl {
+            Some(ri) => ri.headers(resp),
+            None => resp,
+        };
+        self.log(
+            if resp.status >= 500 { "error" } else { "info" },
+            "request",
+            vec![
+                ("request_id", jx::s(&req_id)),
+                ("method", jx::s(&req.method)),
+                ("path", jx::s(&req.path)),
+                ("route", jx::s(route_id)),
+                ("status", jx::n(resp.status as u64)),
+                ("ms", jx::n(t0.elapsed().as_millis() as u64)),
+                ("client", jx::s(&client_addr(req))),
+                ("user", who.as_deref().map_or(Json::Null, jx::s)),
+                ("via", jx::s(via)),
+            ],
+        );
+        resp
+    }
+
+    /// The request of an operation, made again on its own thread as the same caller (not as an agent): the answer is the operation's.
+    pub(crate) fn route_background(&self, req: &Request, op: Arc<operations::Handle>) -> Response {
+        let t0 = Instant::now();
+        let (mut who, mut route_id) = (None, "-");
+        let req_id = new_request_id();
+        let mut rl = None;
+        let resp = match self.handle_request(req, &req_id, &mut who, &mut route_id, false, &mut rl, Some(op)) {
+            Ok(r) => r,
+            Err(e) => e.into_response_for(&req_id),
+        };
+        self.log(
+            if resp.status >= 500 { "error" } else { "info" },
+            "request",
+            vec![
+                ("request_id", jx::s(&req_id)),
+                ("method", jx::s(&req.method)),
+                ("path", jx::s(&req.path)),
+                ("route", jx::s(route_id)),
+                ("status", jx::n(resp.status as u64)),
+                ("ms", jx::n(t0.elapsed().as_millis() as u64)),
+                ("client", jx::s(&client_addr(req))),
+                ("user", who.as_deref().map_or(Json::Null, jx::s)),
+                ("via", jx::s("operation")),
+            ],
+        );
+        resp
+    }
+
+    fn handle_request(&self, req: &Request, req_id: &str, who: &mut Option<String>, route_id: &mut &'static str, mcp: bool, rl: &mut Option<RateInfo>, op: Option<Arc<operations::Handle>>) -> ApiResult<Response> {
+        let client = client_addr(req);
+        let (route, params) = routes::find(&req.method, &req.path)?;
+        *route_id = route.id;
+        if !self.rate.allow(&format!("addr:{}", client), self.cfg.addr_per_min, Api::now()) {
+            return Err(ApiError::new(429, "rate.limited", "There were too many requests from this address. Wait for the time in Retry-After and try again.").header("Retry-After", "60"));
+        }
+        let mut ctx = Ctx { api: self, req, params, ident: None, db: None, p: None, file: None, client, req_id: req_id.to_string(), mcp, rate: None, op };
+        let authorised = self.authorise(&mut ctx, route);
+        *rl = ctx.rate;
+        authorised?;
+        *who = ctx.ident.as_ref().map(|i| i.user.name.clone());
+        // a replay of a request with an Idempotency-Key answers the first answer; Prefer: respond-async starts an operation
+        let pending = match idempotency::begin(&ctx, route)? {
+            idempotency::Step::Replay(r) => return Ok(r),
+            idempotency::Step::Go(p) => p,
+        };
+        let result = match operations::maybe_start(&mut ctx, route) {
+            Ok(Some(r)) => Ok(r),
+            Ok(None) => (route.handler)(&mut ctx),
+            Err(e) => Err(e),
+        };
+        match pending {
+            None => result,
+            Some(p) => {
+                let resp = match result {
+                    Ok(r) => r,
+                    Err(e) => e.into_response_for(req_id),
+                };
+                Ok(idempotency::finish(&ctx, p, resp))
+            }
+        }
+    }
+
+    /// Finds who is calling and checks the route's access rule.
+    fn authorise(&self, ctx: &mut Ctx, route: &Route) -> ApiResult<()> {
+        let now = Api::now();
+        match route.access {
+            Access::Public => return Ok(()),
+            Access::Anonymous => {
+                if !self.rate.allow(&format!("signin:{}", ctx.client), self.cfg.signin_per_min, now) {
+                    return Err(ApiError::new(429, "rate.limited", "There were too many sign-in attempts from this address. Wait for the time in Retry-After and try again.").header("Retry-After", "60"));
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+        let req = ctx.req;
+        let ident = if let Some(h) = req.header("authorization") {
+            let Some(tok) = h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")) else {
+                return Err(ApiError::new(401, "auth.token_invalid", "The Authorization header must be: Bearer <token>. Send it in that form.").header("WWW-Authenticate", "Bearer"));
+            };
+            let invalid = || ApiError::new(401, "auth.token_invalid", "The token is not valid, was revoked or has expired. Make a new token.").header("WWW-Authenticate", "Bearer");
+            let mut t = self.sys.token_from_text(tok.trim()).ok_or_else(invalid)?;
+            let u = self.sys.user(&t.user)?.ok_or_else(invalid)?;
+            if t.oauth.is_some() {
+                // An app's token: its audience, its database, the gates and the person's standing now (oauth.rs).  The automatic
+                // lock-out after wrong passwords touches nothing of it.
+                let route_db = ctx.params.iter().find(|(k, _)| k == "db").map(|(_, v)| v.as_str());
+                t.scopes = oauth::gate_of(self, &t, &u, oauth::Door::Api, route_db, route.id, &req.path, ctx.mcp)?;
+            } else {
+                if matches!(u.state, auth::State::Locked | auth::State::Removed) || u.locked_until > now {
+                    self.sessions.remove_token(&t.id);
+                    // A service user disabled with its owner says so; a locked person's token is just not valid.
+                    if let (true, Err(r)) = (u.service, self.sys.token_gate(&u, &t.db)) {
+                        return Err(err::gate_error(r));
+                    }
+                    return Err(invalid());
+                }
+                // The API gates: the user's api flag and the database's api_enabled switch, at every request.
+                if let Err(r) = self.sys.token_gate(&u, &t.db) {
+                    return Err(err::gate_error(r));
+                }
+            }
+            let session = self.sessions.for_token(&t.id, || ApiSession::new(&u.name, Some(&t.id), &ctx.client, now, Pending::none()));
+            if !session.alive() {
+                return Err(invalid());
+            }
+            Ident { user: u, token: Some(t), session, cookie_id: None, elevated_until: None }
+        } else if let Some(id) = cookie_value(req, COOKIE) {
+            let Some(session) = self.sessions.find(id, now) else {
+                return Err(ApiError::new(401, "auth.required", "The session has ended. Sign in again.").header("Set-Cookie", &clear_cookie()));
+            };
+            let Some(u) = self.sys.user(&session.user)? else {
+                self.sessions.remove(id);
+                return Err(ApiError::new(401, "auth.required", "The session has ended. Sign in again."));
+            };
+            if matches!(u.state, auth::State::Locked | auth::State::Removed) || u.locked_until > now {
+                self.sessions.remove(id);
+                return Err(ApiError::new(401, "auth.required", "The session has ended. Sign in again."));
+            }
+            let unsafe_method = !matches!(req.method.as_str(), "GET" | "HEAD" | "OPTIONS");
+            if unsafe_method {
+                let sent = req.header(CSRF_HEADER).unwrap_or("");
+                if !crypto::ct_eq(sent.as_bytes(), session.csrf.as_bytes()) {
+                    return Err(ApiError::new(403, "auth.csrf", "A state-changing request in a session needs the X-CSRF-Token header of the session. Send the session's token."));
+                }
+            }
+            if route.access != Access::Pending {
+                let p = session.pending.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                if p.change_password {
+                    return Err(ApiError::new(401, "auth.password_change_required", "The password must be changed first. Send the new one to POST /api/v1/system/session/password."));
+                }
+                match p.mfa {
+                    Mfa::Code => return Err(ApiError::new(401, "auth.mfa_required", "The second factor is needed first. Send the code to POST /api/v1/system/session/totp.")),
+                    Mfa::Enrol(_) => return Err(ApiError::new(401, "auth.mfa_enrol_required", "The admin role needs a second factor. Enrol one with POST /api/v1/system/session/totp.")),
+                    Mfa::None => {}
+                }
+                if p.admin_password {
+                    return Err(ApiError::new(401, "auth.admin_password_required", "The admin password must be set first: POST /api/v1/system/session/admin-password."));
+                }
+            }
+            // An agent's act never carries admin mode, whoever approved it.
+            let elevated_until = if ctx.mcp { None } else { session.elevated_until(now, &u) };
+            Ident { user: u, token: None, session, cookie_id: Some(id.to_string()), elevated_until }
+        } else {
+            return Err(ApiError::new(401, "auth.required", "Sign in with POST /api/v1/system/session, or send a bearer token.").header("WWW-Authenticate", "Bearer"));
+        };
+        ident.session.touch(now);
+        let key = match &ident.token {
+            Some(t) => format!("tok:{}", t.id),
+            None => format!("user:{}", ident.user.name),
+        };
+        let (allowed, info) = self.rate.check(&key, self.cfg.api_per_min, now);
+        ctx.rate = Some(info);
+        if !allowed {
+            return Err(ApiError::new(429, "rate.limited", "There were too many requests. Wait for the time in Retry-After and try again.").header("Retry-After", "60"));
+        }
+        // A token does only what its scopes allow, whatever its role and the person's rights are.
+        if let Some(t) = &ident.token {
+            let need = routes::scope_of_request(route, req);
+            if !t.has_scope(need) {
+                return Err(ApiError::denied("scope", format!("This token's scopes ({}) do not include {}, which this route needs. Make a token with that scope.", t.scopes.join(", "), need)).header("WWW-Authenticate", &format!("Bearer error=\"insufficient_scope\", scope=\"{}\"", need)));
+            }
+        }
+        ctx.ident = Some(ident);
+        match route.access {
+            Access::Pending | Access::Active => Ok(()),
+            Access::Session => {
+                if ctx.ident.as_ref().is_some_and(|i| i.token.is_some()) {
+                    if route.id == "createToken" {
+                        return Err(ApiError::denied("role", "A token cannot create tokens. Sign in as the person to make one."));
+                    }
+                    return Err(ApiError::denied("role", "An API token never decides an agent's approval. The person does, in a signed-in session."));
+                }
+                Ok(())
+            }
+            Access::Admin => self.authorise_admin(ctx, route, false),
+            Access::AdminDb => self.authorise_admin(ctx, route, true),
+            Access::Db(min) => self.authorise_db(ctx, Need::Role(min)),
+            Access::File(r) => self.authorise_db(ctx, Need::File(r)),
+            Access::RawRead => self.authorise_db(ctx, Need::RawRead),
+            Access::Promote => self.authorise_promote(ctx, route),
+            Access::DevOrAdmin => {
+                let (token, admin, elevated) = {
+                    let i = ctx.ident.as_ref().expect("identified");
+                    (i.token.is_some(), i.user.admin, i.elevated())
+                };
+                if !token && admin && elevated {
+                    self.authorise_admin(ctx, route, true)
+                } else {
+                    self.authorise_db(ctx, Need::Role(Level::Developer))
+                }
+            }
+            Access::Public | Access::Anonymous | Access::Agent => Ok(()),
+        }
+    }
+
+    /// Promotion: an admin in admin mode (as any admin route); otherwise a developer of the
+    /// database in a cookie session, and only while the database's `developers_promote` is on.
+    /// A token never promotes, whatever the setting says: an agent holding one asks a person.
+    fn authorise_promote(&self, ctx: &mut Ctx, route: &Route) -> ApiResult<()> {
+        let (token, admin, elevated) = {
+            let i = ctx.ident.as_ref().expect("identified");
+            (i.token.is_some(), i.user.admin, i.elevated())
+        };
+        if !token && admin && elevated {
+            return self.authorise_admin(ctx, route, true);
+        }
+        self.authorise_db(ctx, Need::Role(Level::Developer))?;
+        let name = ctx.param("db").to_string();
+        if token {
+            return Err(ApiError::denied("role", "An API token never promotes a deployment. Promote from a signed-in session."));
+        }
+        if !self.sys.developers_promote(&name) {
+            return Err(if admin {
+                ApiError::denied("admin_mode", "Promoting is administration. Enter admin mode first, or an admin may turn on developers_promote for this database.")
+            } else {
+                ApiError::denied("role", format!("Only an admin promotes a deployment in {}, because its developers_promote setting is off.", name))
+            });
+        }
+        Ok(())
+    }
+
+    /// The admin role's routes: only a cookie session of a person holding the admin role, in
+    /// admin mode. Not the admin role: `auth.forbidden` (a token never carries admin rights, so
+    /// it is refused the same way); the role but not in admin mode: `auth.elevation_required`.
+    /// Every request let through is an audit entry naming the person and "elevated".
+    fn authorise_admin(&self, ctx: &mut Ctx, route: &Route, in_db: bool) -> ApiResult<()> {
+        let ident = ctx.ident.as_ref().expect("identified");
+        if ident.token.is_some() {
+            return Err(ApiError::denied("role", "An API token never carries admin rights. Administer from a signed-in session in admin mode."));
+        }
+        if !ident.user.admin {
+            return Err(ApiError::denied("role", "This needs the admin role."));
+        }
+        if !ident.elevated() {
+            return Err(ApiError::denied("admin_mode", "This is administration. Enter admin mode first with POST /api/v1/system/session/elevate, the admin password and a second-factor code."));
+        }
+        let mut dbh = None;
+        if in_db {
+            let name = ctx.param("db");
+            let Some(h) = self.dbs.get(name)? else {
+                return Err(ApiError::new(404, "db.not_found", format!("There is no database {} that you may use.", name)));
+            };
+            dbh = Some(h);
+        }
+        self.sys
+            .audit_note(&ident.user.name, &ctx.client, journal::audit::Action::PermissionChange, journal::audit::Outcome::Success, route.id, &auth::Note::new("elevate.used", format!("elevated: {} {}", ctx.req.method, ctx.req.path)).s("method", &ctx.req.method).s("path", &ctx.req.path))
+            .map_err(ApiError::internal)?;
+        if let Some(h) = dbh {
+            ctx.p = Some(self.sys.admin_principal(&ident.user, ctx.param("db")));
+            ctx.db = Some(h);
+        }
+        Ok(())
+    }
+
+    fn authorise_db(&self, ctx: &mut Ctx, need: Need) -> ApiResult<()> {
+        let name = ctx.param("db").to_string();
+        let not_found = || ApiError::new(404, "db.not_found", format!("There is no database {} that you may use.", name));
+        let ident = ctx.ident.as_ref().expect("identified");
+        let Some(dbh) = self.dbs.get(&name)? else { return Err(not_found()) };
+        let Some(mut p) = self.sys.principal(&ident.user, &name, ident.token.as_ref(), ident.elevated()) else { return Err(not_found()) };
+        if ctx.mcp {
+            // Whatever the person holds, an agent reads encrypted fields masked, and no program of
+            // an agent's reaches the operating system.
+            p.decrypt.clear();
+            p.os = false;
+            p.elevated = false;
+        }
+        let raw_off = || {
+            ApiError::gate("users_read_raw", format!("Users do not read raw records in {}. Use the published applications, or an admin may turn on users_read_raw for this database.", name))
+        };
+        match need {
+            Need::Role(min) => {
+                if p.level < min {
+                    return Err(ApiError::forbidden(format!("This needs the {} role in {}.", min.name(), name)));
+                }
+            }
+            Need::RawRead => {
+                if p.level < Level::Developer && !p.raw_read {
+                    return Err(raw_off());
+                }
+            }
+            Need::File(r) => {
+                if p.level < Level::Developer && !(r == auth::Right::Read && p.raw_read) {
+                    return if r == auth::Right::Read { Err(raw_off()) } else { Err(ApiError::forbidden(format!("This needs the developer role in {}.", name))) };
+                }
+                let fname = ctx.param("file").to_string();
+                let Some(file) = dbh.file(&fname)? else {
+                    return Err(ApiError::new(404, "file.not_found", format!("There is no file {} in {}.", fname, name)));
+                };
+                // a PUT that creates (If-None-Match: *) needs the create right, one that replaces the update right
+                let r = if r == auth::Right::Update && ctx.req.method == "PUT" && ctx.req.header("if-none-match").is_some_and(|v| v.trim() == "*") { auth::Right::Create } else { r };
+                if !p.rights_for(&fname).has(r) {
+                    return Err(ApiError::denied("grant", format!("You may not {} the file {}. An administrator may give you that right.", r.name(), fname)));
+                }
+                ctx.file = Some(file);
+            }
+        }
+        ctx.p = Some(p);
+        ctx.db = Some(dbh);
+        Ok(())
+    }
+}
+
+impl http::Handler for Api {
+    fn handle(&self, req: &Request) -> Response {
+        let t0 = Instant::now();
+        let (mut who, mut route_id) = (None, "-");
+        let req_id = new_request_id();
+        // The console's own files (a page, a style sheet, script modules): public, read only.
+        let own = if req.method == "GET" { i18n_assets::find(self.cfg.i18n_dir.as_deref(), &req.path) } else { None };
+        let asset = if req.method == "GET" && own.is_none() { console::find(&req.path) } else { None };
+        // CORS (off as delivered): a preflight from a listed origin, or a cross-origin request that carries the cookie
+        let early = if own.is_none() && asset.is_none() { cors::early(self, req) } else { None };
+        let resp = match asset {
+            _ if early.is_some() => {
+                route_id = "cors";
+                early.expect("checked")
+            }
+            _ if own.is_some() => {
+                route_id = "console";
+                let o = own.as_ref().expect("checked");
+                Response::new(200).bytes(o.content_type, o.bytes.clone())
+            }
+            Some(a) => {
+                route_id = "console";
+                Response::new(200).bytes(a.content_type, a.bytes.to_vec())
+            }
+            // The MCP endpoint and llms.txt are not part of the JSON API (they are not in its
+            // routing table or its OpenAPI document): they speak their own protocols.
+            None if req.path == "/mcp" => {
+                route_id = "mcp";
+                mcp::serve_as(self, req, &req_id, &mut who)
+            }
+            None if req.path == "/llms.txt" => {
+                route_id = "llms";
+                mcp::llms_txt(req)
+            }
+            // Signing in for apps: the endpoints and metadata outside /api/v1 (a plain 404 while it is off)
+            None if oauth::owns(&req.path) => {
+                route_id = "oauth";
+                oauth::serve(self, req, &req_id)
+            }
+            None => {
+                let mut rl = None;
+                let r = match self.handle_request(req, &req_id, &mut who, &mut route_id, false, &mut rl, None) {
+                    Ok(r) => r,
+                    Err(e) => e.into_response_for(&req_id),
+                };
+                match rl {
+                    Some(ri) => ri.headers(r),
+                    None => r,
+                }
+            }
+        };
+        let resp = cors::decorate(self, req, resp);
+        let csp = if asset.is_some() || own.is_some() { console::CSP } else { "default-src 'none'; frame-ancestors 'none'" };
+        // Only a pinned, checksummed `/vendor/` bundle names its own (long) cache lifetime.
+        let cache = asset.and_then(|a| a.cache).unwrap_or("no-store");
+        // A response that carries its own policy (a report page, which has a style and never a script) keeps it:
+        // a second policy would only add its limits to the first.
+        let own_csp = resp.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-security-policy"));
+        let mut resp = resp
+            .header("X-Request-Id", &req_id)
+            .header("Cache-Control", cache)
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Referrer-Policy", "no-referrer")
+            .header("X-Frame-Options", "DENY")
+            .header("Cross-Origin-Opener-Policy", "same-origin")
+            .header("Cross-Origin-Resource-Policy", "same-origin")
+            .header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+        if !own_csp {
+            resp = resp.header("Content-Security-Policy", csp);
+        }
+        // a header set once is sent once: an answer that carried its own of these keeps its own
+        let mut seen: Vec<String> = Vec::new();
+        resp.headers.retain(|(k, _)| {
+            let l = k.to_ascii_lowercase();
+            if !matches!(l.as_str(), "cache-control" | "referrer-policy" | "x-frame-options" | "x-request-id" | "x-content-type-options" | "content-security-policy") {
+                return true;
+            }
+            if seen.contains(&l) {
+                return false;
+            }
+            seen.push(l);
+            true
+        });
+        if resp.status == 204 {
+            resp.headers.retain(|(k, _)| k != "Content-Type");
+        }
+        // a 401 on an app-facing resource points at the resource's metadata document (only while signing in for apps is on)
+        if resp.status == 401 {
+            if let Some(c) = oauth::challenge(self, &req.path) {
+                resp.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("www-authenticate"));
+                resp = resp.header("WWW-Authenticate", &c);
+            }
+        }
+        self.log(
+            if resp.status >= 500 { "error" } else { "info" },
+            "request",
+            vec![
+                ("request_id", jx::s(&req_id)),
+                ("method", jx::s(&req.method)),
+                ("path", jx::s(&req.path)),
+                ("route", jx::s(route_id)),
+                ("status", jx::n(resp.status as u64)),
+                ("ms", jx::n(t0.elapsed().as_millis() as u64)),
+                ("client", jx::s(&client_addr(req))),
+                ("user", who.as_deref().map_or(Json::Null, jx::s)),
+            ],
+        );
+        resp
+    }
+
+    fn protocol_error(&self, peer: &str, status: u16, code: &str) {
+        self.log("warn", "request refused", vec![("client", jx::s(peer)), ("status", jx::n(status as u64)), ("code", jx::s(code))]);
+    }
+}
+
+/// Reads an optional string member.
+pub fn opt_str<'a>(j: &'a Json, k: &str) -> ApiResult<Option<&'a str>> {
+    match j.get(k) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Str(s)) => Ok(Some(s)),
+        Some(_) => Err(ApiError::bad(format!("{} must be a string", k))),
+    }
+}
+
+pub fn req_str<'a>(j: &'a Json, k: &str) -> ApiResult<&'a str> {
+    opt_str(j, k)?.ok_or_else(|| ApiError::bad(format!("{} is required", k)))
+}

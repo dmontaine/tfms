@@ -1,0 +1,270 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The declarations of a project, `files/NAME.file.json`, applied to the catalog when their version is PROMOTED (a candidate
+//! changes no catalog).
+//!
+//! A declaration says what a file holds: fields (and groups of fields) with a type and the catalog's own properties.  Applying
+//! one makes the catalog say it: a missing file is created, a missing field is defined, a field whose properties differ is
+//! altered, a field whose type differs is retyped.  Nothing is ever dropped (a field the declaration does not name is left
+//! alone).  A retype that would make values already stored invalid is **refused before anything changes**, naming the field
+//! and the number of records (`Refusal`).
+
+use auth::jx::{self, Get};
+use catalog::{Catalog, FieldType};
+use programs::deploy::ProjectFile;
+use text::json::{self, Json};
+
+/// Why a declaration was not applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    pub message: String,
+    pub file: String,
+    pub field: Option<String>,
+    /// The records that would hold an invalid value (0 when the refusal is another).
+    pub count: u64,
+}
+
+/// The declarations of a version's files: (file name, parsed document).
+pub fn declarations(files: &[ProjectFile]) -> Vec<(String, Json)> {
+    files
+        .iter()
+        .filter(|f| f.kind == "file")
+        .filter_map(|f| {
+            let mut doc = json::parse(&f.text).ok()?;
+            // the formulas of the file (formulas/FILE.bas) go with its declaration, as `formula_blocks`
+            if let (Some(ff), Json::Obj(items)) = (files.iter().find(|x| x.kind == "formulas" && x.name == f.name), &mut doc) {
+                let blocks: Vec<Json> = basic_check::formula::blocks(&ff.text)
+                    .0
+                    .into_iter()
+                    .map(|b| {
+                        let mut o = vec![("name", jx::s(&b.name)), ("type", jx::s(&b.ty)), ("body", jx::s(&b.body))];
+                        if let Some(g) = &b.group {
+                            o.push(("group", jx::s(g)));
+                        }
+                        jx::obj(o)
+                    })
+                    .collect();
+                items.push(("formula_blocks".to_string(), Json::Arr(blocks)));
+            }
+            Some((f.name.clone(), doc))
+        })
+        .collect()
+}
+
+fn members<'a>(doc: &'a Json) -> Vec<(&'a Json, Option<&'a str>)> {
+    let mut out = Vec::new();
+    for f in doc.arr("fields").into_iter().flatten() {
+        out.push((f, None));
+    }
+    for g in doc.arr("groups").into_iter().flatten() {
+        let gname = g.str("name");
+        for f in g.arr("fields").into_iter().flatten() {
+            out.push((f, gname));
+        }
+    }
+    out
+}
+
+fn refusal(file: &str, field: Option<&str>, count: u64, message: String) -> Refusal {
+    Refusal { message, file: file.to_string(), field: field.map(str::to_string), count }
+}
+
+/// Applies the declarations; Ok is the number of changes made.
+pub fn apply(cat: &Catalog, decls: &[(String, Json)], actor: &str, client: &str) -> Result<usize, Refusal> {
+    run(cat, decls, actor, client, false)
+}
+
+/// What a deploy asks first: would applying these declarations be refused (a retype that makes stored values invalid)?  Nothing
+/// is changed.
+pub fn check(cat: &Catalog, decls: &[(String, Json)], actor: &str, client: &str) -> Result<(), Refusal> {
+    run(cat, decls, actor, client, true).map(|_| ())
+}
+
+fn run(cat: &Catalog, decls: &[(String, Json)], actor: &str, client: &str, check_only: bool) -> Result<usize, Refusal> {
+    let st = cat.state();
+    let declared: Vec<String> = decls.iter().map(|(n, _)| n.to_ascii_lowercase()).collect();
+    let mut creates: Vec<Json> = Vec::new();
+    let mut defines: Vec<Json> = Vec::new();
+    let mut retypes: Vec<(String, String, Json)> = Vec::new();
+    let mut alters: Vec<Json> = Vec::new();
+    let mut comps: Vec<Json> = Vec::new();
+    for (name, doc) in decls {
+        let existing = matches!(st.file(name), Ok(Some(_)));
+        let file = match st.file(name) {
+            Ok(Some(m)) => m.row.name.clone(),
+            _ => name.clone(),
+        };
+        let meta = st.files.get(&file);
+        let def = meta.and_then(|m| m.def.as_ref());
+        if !existing {
+            creates.push(jx::obj(vec![("op", jx::s("create_file")), ("file", jx::s(&file))]));
+        }
+        if let Some(d) = doc.str("description") {
+            if def.map_or(true, |d0| d0.description != d) {
+                alters.push(jx::obj(vec![("op", jx::s("describe_file")), ("file", jx::s(&file)), ("description", jx::s(d))]));
+            }
+        }
+        // the computed fields: a formula each, from the declaration or from a block of formulas/FILE.bas (row formulas first: the
+        // formulas that read their rows come after)
+        let blocks: Vec<&Json> = doc.arr("formula_blocks").into_iter().flatten().collect();
+        let mut cs: Vec<&Json> = doc.arr("computed").into_iter().flatten().collect();
+        cs.sort_by_key(|c| c.str("group").is_none() && !blocks.iter().any(|b| b.str("name") == c.str("name") && b.str("group").is_some()));
+        for cj in cs {
+            let Some(cname) = cj.str("name") else { continue };
+            let block = blocks.iter().find(|b| b.str("name").is_some_and(|n| n.eq_ignore_ascii_case(cname)));
+            let Some(text) = cj.str("formula").or_else(|| block.and_then(|b| b.str("body"))) else {
+                return Err(refusal(&file, Some(cname), 0, format!("{}.{} is declared computed and has no formula (formulas/{}.bas holds none by that name)", file, cname, name)));
+            };
+            let ty = cj.str("type").or_else(|| block.and_then(|b| b.str("type"))).unwrap_or("text");
+            let group = cj.str("group").or_else(|| block.and_then(|b| b.str("group")));
+            let stored = cj.boolean("stored").unwrap_or(false);
+            let heavy = cj.boolean("heavy").unwrap_or(false);
+            let mut comp = vec![("expr", jx::s(text)), ("mode", jx::s(if stored { "stored" } else { "virtual" }))];
+            if heavy {
+                comp.push(("heavy", Json::Bool(true)));
+            }
+            match def.and_then(|d| d.field(cname)) {
+                None => {
+                    let mut o = vec![("op", jx::s("define_field")), ("file", jx::s(&file)), ("name", jx::s(cname)), ("type", jx::s(ty)), ("computed", jx::obj(comp))];
+                    if let Some(g) = group {
+                        o.push(("group", jx::s(g)));
+                        o.push(("list", Json::Bool(true)));
+                    }
+                    comps.push(jx::obj(o));
+                }
+                Some(cur) => {
+                    if cur.computed.as_ref().is_some_and(|c| c.expr != text || c.heavy != heavy) {
+                        comp.retain(|(k, _)| *k != "mode");
+                        comps.push(jx::obj(vec![("op", jx::s("alter_field")), ("file", jx::s(&file)), ("name", jx::s(&cur.name)), ("computed", jx::obj(comp))]));
+                    }
+                }
+            }
+        }
+        for (fj, group) in members(doc) {
+            let Some(fname) = fj.str("name") else { continue };
+            let ty = fj.str("type").unwrap_or("text").trim().to_ascii_lowercase();
+            let parsed = FieldType::parse(&ty);
+            let target = if parsed.is_none() {
+                match st.file(&ty) {
+                    Ok(Some(m)) => Some(m.row.name.clone()),
+                    _ if declared.contains(&ty) => Some(ty.clone()),
+                    _ => return Err(refusal(&file, Some(fname), 0, format!("{}.{} is declared as {}, which is not a type or a file", file, fname, ty))),
+                }
+            } else {
+                None
+            };
+            let list = fj.boolean("list").unwrap_or(false);
+            let allowed: Vec<String> = fj.arr("allowed").into_iter().flatten().filter_map(|x| if let Json::Str(s) = x { Some(s.clone()) } else { None }).collect();
+            let flag = |k: &str| fj.boolean(k).unwrap_or(false);
+            match def.and_then(|d| d.field(fname)) {
+                None => {
+                    let mut o = vec![("op", jx::s("define_field")), ("file", jx::s(&file)), ("name", jx::s(fname))];
+                    match &target {
+                        Some(t) => {
+                            o.push(("type", jx::s("ref")));
+                            o.push(("ref", jx::obj(vec![("file", jx::s(t)), ("reverse", jx::s(&format!("{}_{}", file, fname)))])));
+                        }
+                        None => o.push(("type", jx::s(&ty))),
+                    }
+                    for k in ["required", "unique", "indexed", "ci"] {
+                        if flag(k) {
+                            o.push((k, Json::Bool(true)));
+                        }
+                    }
+                    if !allowed.is_empty() {
+                        o.push(("allowed", jx::arr_s(allowed.iter().map(String::as_str))));
+                    }
+                    if let Some(p) = fj.str("pattern") {
+                        o.push(("regex", jx::s(p)));
+                    }
+                    if let Some(h) = fj.str("heading") {
+                        o.push(("heading", jx::s(h)));
+                    }
+                    if flag("encrypted") {
+                        o.push(("encrypted", Json::Bool(true)));
+                    }
+                    if let Some(g) = group {
+                        o.push(("group", jx::s(g)));
+                    }
+                    if list || group.is_some() {
+                        o.push(("list", Json::Bool(true)));
+                    }
+                    defines.push(jx::obj(o));
+                }
+                Some(cur) => {
+                    if let (Some(newty), false) = (&parsed, cur.is_ref()) {
+                        if *newty != cur.ty {
+                            let op = jx::obj(vec![("op", jx::s("retype_field")), ("file", jx::s(&file)), ("name", jx::s(&cur.name)), ("type", jx::s(&newty.name())), ("apply", Json::Bool(true))]);
+                            retypes.push((file.clone(), cur.name.clone(), op));
+                        }
+                    }
+                    let mut o: Vec<(&str, Json)> = Vec::new();
+                    for (k, now) in [("required", cur.required), ("unique", cur.unique), ("indexed", cur.indexed), ("ci", cur.ci)] {
+                        if fj.get(k).is_some() && flag(k) != now {
+                            o.push((k, Json::Bool(flag(k))));
+                        }
+                    }
+                    if fj.get("allowed").is_some() && allowed != cur.allowed {
+                        o.push(("allowed", jx::arr_s(allowed.iter().map(String::as_str))));
+                    }
+                    if let Some(p) = fj.str("pattern") {
+                        if cur.regex.as_deref() != Some(p) {
+                            o.push(("regex", jx::s(p)));
+                        }
+                    }
+                    if let Some(h) = fj.str("heading") {
+                        if cur.heading.as_deref() != Some(h) {
+                            o.push(("heading", jx::s(h)));
+                        }
+                    }
+                    if flag("encrypted") && !(cur.pos != 0 && meta.is_some_and(|m| m.is_encrypted(cur.pos))) {
+                        o.push(("encrypted", Json::Bool(true)));
+                    }
+                    if group.is_none() && fj.get("list").is_some() && list != (cur.shape != catalog::model::Shape::Single) {
+                        o.push(("list", Json::Bool(list)));
+                    }
+                    if !o.is_empty() {
+                        let mut all = vec![("op", jx::s("alter_field")), ("file", jx::s(&file)), ("name", jx::s(&cur.name))];
+                        all.extend(o);
+                        alters.push(jx::obj(all));
+                    }
+                }
+            }
+        }
+    }
+    // a retype that would make stored values invalid is refused before anything is made
+    for (file, field, op) in &retypes {
+        let mut dry = op.clone();
+        if let Json::Obj(m) = &mut dry {
+            m.retain(|(k, _)| k != "apply");
+            m.push(("apply".into(), Json::Bool(false)));
+        }
+        match cat.apply(actor, client, &dry) {
+            Ok(r) => {
+                let n = r.num("would_be_invalid").unwrap_or(0);
+                if n > 0 {
+                    let ex: Vec<String> = r.arr("examples").into_iter().flatten().filter_map(|x| if let Json::Str(s) = x { Some(s.clone()) } else { None }).collect();
+                    return Err(refusal(
+                        file,
+                        Some(field),
+                        n,
+                        format!("{}.{} would become {} and {} record(s) hold a value that does not fit (for example {}): nothing was changed", file, field, r.str("to").unwrap_or("another type"), n, ex.join(", ")),
+                    ));
+                }
+            }
+            Err(e) => return Err(refusal(file, Some(field), 0, format!("{}.{}: {}", file, field, e))),
+        }
+    }
+    if check_only {
+        return Ok(0);
+    }
+    let mut made = 0;
+    for op in creates.iter().chain(&defines).chain(retypes.iter().map(|(_, _, o)| o)).chain(&alters).chain(&comps) {
+        let (file, field) = (op.str("file").unwrap_or(""), op.str("name"));
+        cat.apply(actor, client, op).map_err(|e| refusal(file, field, 0, format!("{}{}: {}", file, field.map(|f| format!(".{}", f)).unwrap_or_default(), e)))?;
+        made += 1;
+    }
+    Ok(made)
+}

@@ -1,0 +1,18 @@
+{
+"tfmd": 1,
+"title": "One order with its customer and lines",
+"params": [{"name": "order", "type": "text", "label": "Order number"}],
+"tree": {
+  "verb": "list", "file": "ORDERS",
+  "columns": [
+    {"expr": {"path": ["CUSTOMER", "NAME"]}, "as": "CUSTOMER"},
+    {"expr": {"path": ["CUSTOMER", "REGION"]}, "as": "REGION"},
+    {"expr": {"path": ["ORDER_DATE"]}, "as": "DATE"},
+    {"expr": {"path": ["STATUS"]}},
+    {"expr": {"path": ["LINES", "ITEM"]}, "as": "ITEM"},
+    {"expr": {"path": ["LINES", "QTY"]}, "as": "QTY"},
+    {"expr": {"path": ["LINES", "PRICE"]}, "as": "PRICE"}
+  ],
+  "where": {"test": {"quant": "any", "expr": {"id": true}, "op": "=", "value": {"param": "order"}}}
+}
+}

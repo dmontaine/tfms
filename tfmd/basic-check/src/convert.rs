@@ -1,0 +1,875 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! `tfmd basic convert PATH... [--write] [--format json|text]`: rewrites every old form of batch 2a that has a mechanical
+//! rewrite, and reports (file, line, why) what it leaves alone.  Without `--write` it prints the edits and
+//! changes nothing.  Each pass applies the rewrites the checker attached to its errors, then checks the result:
+//! a rewrite that makes a program gain a diagnostic of its own (one the program did not have before) is not
+//! written, and is reported instead.
+
+use crate::json::J;
+use crate::removed::BATCH_CODES;
+use crate::*;
+use basic_syntax::tables;
+use basic_syntax::walk::walk_all_exprs;
+use basic_syntax::{parse, BinOp, Expr};
+use std::collections::BTreeMap;
+
+/// A second opinion on a rewritten program: the errors the compiler finds (the code generator, beyond the checker).
+pub type Validator<'a> = &'a dyn Fn(&str, &str, &Options) -> Vec<Diagnostic>;
+
+#[derive(Clone, Debug)]
+pub struct AppliedEdit {
+    pub code: &'static str,
+    pub line: u32,
+    pub col: u32,
+    pub description: String,
+    pub original: String,
+    pub replacement: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Report {
+    pub code: String,
+    pub line: u32,
+    pub col: u32,
+    pub kind: String,
+    pub why: String,
+}
+
+#[derive(Debug)]
+pub struct FileResult {
+    pub file: String,
+    pub original: String,
+    pub text: String,
+    pub edits: Vec<AppliedEdit>,
+    pub reports: Vec<Report>,
+    /// Errors the program had before and after, by code (what the rewrite did not touch).
+    pub errors_before: usize,
+    pub errors_after: usize,
+}
+
+fn is_batch(d: &Diagnostic) -> bool {
+    BATCH_CODES.contains(&d.code) || positional(d)
+}
+
+/// `r<2>` on a record of a described file (B0222's "reads ... by position"): an old form the converter writes by name.
+fn positional(d: &Diagnostic) -> bool {
+    d.code == "B0222" && d.message.contains(" by position")
+}
+
+/// B0116 (an include not found in the project) is the same finding after `$include x` becomes `use x`; only its text names the form.
+fn same_finding_renamed(d: &Diagnostic) -> bool {
+    d.code == "B0116"
+}
+
+/// The diagnostics of `after` that are not in `before` (by code and message), batch codes aside.
+fn gained(before: &[Diagnostic], after: &[Diagnostic]) -> Vec<Diagnostic> {
+    // a message that names a program's variable or routine names it as it is spelled now: `a.b` and `a_b` are one finding
+    let norm = |m: &str| m.replace('.', "_");
+    // (an "assigned but never used" warning is not damage: a dotted word set as a member before may be a plain variable after the rename)
+    let mut pool: BTreeMap<(&str, String), usize> = BTreeMap::new();
+    // (B0241 is the stop on the way: a GOSUB block is made a `local subroutine` first, and that is then written the one way)
+    for d in before.iter().filter(|d| !is_batch(d) && !same_finding_renamed(d) && d.code != "B0150" && d.code != "B0241") {
+        *pool.entry((d.code, norm(&d.message))).or_default() += 1;
+    }
+    let mut out = Vec::new();
+    for d in after.iter().filter(|d| !is_batch(d) && !same_finding_renamed(d) && d.code != "B0150" && d.code != "B0241") {
+        match pool.get_mut(&(d.code, norm(&d.message))) {
+            Some(n) if *n > 0 => *n -= 1,
+            _ => out.push(d.clone()),
+        }
+    }
+    out
+}
+
+/// An old AND / OR whose right side calls a function that may do something other than answer.
+fn short_circuit_reports(file: &str, src: &str, opts: &Options) -> Vec<Report> {
+    let parsed = parse(src);
+    let path = opts.path.clone();
+    let a = analysis::analyze(&parsed.program, path.as_deref(), &opts.project);
+    let impure = ["rnd", "execute", "readnext", "getlist", "formlist", "sleep", "sendmail", "status", "recordlocked", "caught", "system", "set.status", "iconv"];
+    let mut out = Vec::new();
+    walk_all_exprs(&parsed.program.body, &mut |_, e| {
+        if let Expr::Binary(op @ (BinOp::And | BinOp::Or), _, r, sp) = e {
+            let mut risky: Option<String> = None;
+            basic_syntax::walk::walk_expr(r, &mut |x| {
+                if let Expr::Call(n, _, _) = x {
+                    if n.starts_with('@') || a.matrices.contains(n) {
+                        return;
+                    }
+                    if !tables::FUNCTIONS.contains(&n.as_str()) || impure.contains(&n.as_str()) {
+                        risky = Some(n.to_uppercase());
+                    }
+                }
+            });
+            if let Some(n) = risky {
+                out.push(Report {
+                    code: "short-circuit".into(),
+                    line: sp.line,
+                    col: sp.col,
+                    kind: "short-circuit".into(),
+                    why: format!("the right side of {} calls {}: AND / OR stop at the first answer now, so a side effect of {} may not happen", op.text().to_uppercase(), n, n),
+                });
+            }
+        }
+    });
+    let _ = file;
+    out
+}
+
+/// Old code whose MEANING changed in batch 2c although it still compiles: the converter lists each one (it cannot say
+/// whether the old behaviour was wanted).  `mod` / `rem` with a negative operand it can see, a PRECISION statement,
+/// an ordering comparison with a text literal, and a bare collection key written with capitals.
+fn meaning_reports(src: &str) -> Vec<Report> {
+    use basic_syntax::lexer::{lex, Tok};
+    use basic_syntax::{StmtKind, UnOp};
+    let parsed = parse(src);
+    let mut out = Vec::new();
+    let negative = |e: &Expr| match e {
+        Expr::Unary(UnOp::Neg, ..) => true,
+        Expr::Num(n, _) => n.starts_with('-'),
+        Expr::Paren(x, _) => matches!(&**x, Expr::Unary(UnOp::Neg, ..)),
+        _ => false,
+    };
+    walk_all_exprs(&parsed.program.body, &mut |_, e| match e {
+        Expr::Call(n, args, sp) if matches!(n.as_str(), "mod" | "rem") && args.iter().any(negative) => out.push(Report {
+            code: "mod-sign".into(),
+            line: sp.line,
+            col: sp.col,
+            kind: "mod / rem sign".into(),
+            why: "mod now takes the sign of the divisor (mod(-7, 3) is 2); rem and the old mod took the sign of the dividend (-1): check that this negative operand still gives what the program needs".into(),
+        }),
+        Expr::Binary(BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge, l, r, sp) => {
+            let word = |x: &Expr| matches!(x, Expr::Str(s, _, _) if s.chars().any(|c| c.is_alphabetic()));
+            if word(l) || word(r) {
+                out.push(Report {
+                    code: "text-order".into(),
+                    line: sp.line,
+                    col: sp.col,
+                    kind: "text order".into(),
+                    why: "text is ordered by the collation now, the order of a sorted report ('apple' comes before 'Zebra'); it was ordered by character code, capitals first".into(),
+                });
+            }
+        }
+        _ => {}
+    });
+    basic_syntax::walk::walk_stmts(&parsed.program.body, &mut |s| {
+        if let StmtKind::Generic { verb, .. } = &s.kind {
+            if verb == "precision" {
+                out.push(Report {
+                    code: "precision".into(),
+                    line: s.span.line,
+                    col: s.span.col,
+                    kind: "PRECISION".into(),
+                    why: "PRECISION sets only how many places a computed number SHOWS; arithmetic keeps the full decimal and no longer rounds each step: write round(x, n) where the program relied on the rounding".into(),
+                });
+            }
+        }
+    });
+    // `collection { userName: 1 }`: the key was folded to lower case before; it keeps the case it is written in now
+    let lexed = lex(src);
+    for l in &lexed.lines {
+        for (i, t) in l.toks.iter().enumerate() {
+            if let Tok::Name(n) = &t.tok {
+                let bare_key = t.raw != *n
+                    && t.raw.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && i > 0
+                    && matches!(&l.toks[i - 1].tok, Tok::P('{') | Tok::P(','))
+                    && matches!(l.toks.get(i + 1).map(|x| &x.tok), Some(Tok::P(':')))
+                    && l.toks.iter().any(|x| matches!(&x.tok, Tok::Name(w) if w == "collection"));
+                if bare_key {
+                    out.push(Report {
+                        code: "key-case".into(),
+                        line: t.span.line,
+                        col: t.span.col,
+                        kind: "collection key case".into(),
+                        why: format!("the bare key {} keeps its case now (it was folded to {}): a program that reads it with c{{'{}'}} must write the key the same way", t.raw, n, n),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+fn snippet(s: &str) -> String {
+    let t: String = s.chars().take(60).collect();
+    t.replace('\n', "\\n")
+}
+
+/// Convert one source text.  `validator`, when given, must also find no new error in the result.
+
+/// The converter of query sentences (`query::convert`), given by the program that has the query crate: a sentence in, the sentence in the new
+/// words out (or why it cannot be).
+pub type SentenceHook = fn(&str) -> Result<String, String>;
+
+static SENTENCE_HOOK: std::sync::OnceLock<SentenceHook> = std::sync::OnceLock::new();
+
+/// Installs the sentence converter `convert` uses for the literal sentences of `execute '...'`.
+pub fn set_sentence_hook(h: SentenceHook) {
+    let _ = SENTENCE_HOOK.set(h);
+}
+
+/// The literal sentences of `execute '...'` (and `execute query '...'`) in the new words: quote doubling kept; a sentence built up at run
+/// time (`'list ' : name`), a quoted value and `sort()` are never touched; one that cannot be rewritten is reported with its line.
+fn convert_execute_literals(text: &str) -> (String, Vec<AppliedEdit>, Vec<Report>) {
+    let Some(hook) = SENTENCE_HOOK.get() else { return (text.to_string(), Vec::new(), Vec::new()) };
+    let mut out = String::new();
+    let mut edits = Vec::new();
+    let mut reports = Vec::new();
+    for (ln, line) in text.split_inclusive('\n').enumerate() {
+        let lower = line.to_ascii_lowercase();
+        let mut done = false;
+        let mut from = 0;
+        while let Some(rel) = lower[from..].find("execute") {
+            let at = from + rel;
+            let before_ok = at == 0 || !lower.as_bytes()[at - 1].is_ascii_alphanumeric() && lower.as_bytes()[at - 1] != b'_' && lower.as_bytes()[at - 1] != b'.';
+            let mut j = at + "execute".len();
+            from = j;
+            if !before_ok || lower.as_bytes().get(j).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+                continue;
+            }
+            let skip_ws = |j: &mut usize| {
+                while *j < line.len() && (line.as_bytes()[*j] == b' ' || line.as_bytes()[*j] == b'\t') {
+                    *j += 1;
+                }
+            };
+            skip_ws(&mut j);
+            if lower[j..].starts_with("query") && !lower.as_bytes().get(j + 5).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+                j += 5;
+                skip_ws(&mut j);
+            }
+            let Some(&q) = line.as_bytes().get(j) else { continue };
+            if q != b'\'' && q != b'"' {
+                continue;
+            }
+            let start = j + 1;
+            let mut k = start;
+            let mut raw = String::new();
+            let mut closed = false;
+            while k < line.len() {
+                let c = line.as_bytes()[k];
+                if c == q {
+                    if line.as_bytes().get(k + 1) == Some(&q) {
+                        raw.push(q as char);
+                        k += 2;
+                        continue;
+                    }
+                    closed = true;
+                    break;
+                }
+                let ch = line[k..].chars().next().unwrap_or(' ');
+                raw.push(ch);
+                k += ch.len_utf8();
+            }
+            if !closed {
+                continue;
+            }
+            let mut after = k + 1;
+            while after < line.len() && (line.as_bytes()[after] == b' ' || line.as_bytes()[after] == b'\t') {
+                after += 1;
+            }
+            let first = raw.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+            let is_sentence = matches!(first.as_str(), "list" | "sort" | "count" | "sum" | "average" | "min" | "max" | "select" | "explain");
+            // a sentence built up at run time is never touched; it is reported with its line, to be rewritten by hand
+            if line.as_bytes().get(after) == Some(&b':') {
+                if is_sentence {
+                    reports.push(Report { code: "SENTENCE".into(), line: ln as u32 + 1, col: start as u32 + 1, kind: "query sentence".into(), why: "left as it was: a sentence built from parts; rewrite it by hand".into() });
+                }
+                continue;
+            }
+            if !is_sentence {
+                continue;
+            }
+            match hook(&raw) {
+                Ok(new) if new != raw => {
+                    let doubled = new.replace(q as char, &format!("{0}{0}", q as char));
+                    let mut l = String::new();
+                    l.push_str(&line[..start]);
+                    l.push_str(&doubled);
+                    l.push_str(&line[k..]);
+                    edits.push(AppliedEdit { code: "SENTENCE", line: ln as u32 + 1, col: start as u32 + 1, description: "the query sentence in the new words".into(), original: raw.clone(), replacement: new });
+                    out.push_str(&l);
+                    done = true;
+                }
+                Ok(_) => {}
+                Err(why) => reports.push(Report { code: "SENTENCE".into(), line: ln as u32 + 1, col: start as u32 + 1, kind: "query sentence".into(), why: format!("the sentence could not be rewritten: {}", why) }),
+            }
+            break;
+        }
+        if !done {
+            out.push_str(line);
+        }
+    }
+    (out, edits, reports)
+}
+
+/// Does the text show a sign of the new language (a `..` member, `read(file, id)`, a `transaction` block, a row `{ key: v }`)?
+/// A program with none is read as an old one: its dotted words are names (`a.b` becomes `a_b`), not members.
+fn shows_new_language(src: &str, opts: &Options) -> bool {
+    if opts.catalog.is_some() {
+        return true;
+    }
+    use basic_syntax::lexer::{lex, Tok};
+    lex(src).lines.iter().any(|ln| {
+        let first_alone = ln.toks.len() == 1 && matches!(&ln.toks[0].tok, Tok::Name(w) if w == "transaction");
+        first_alone
+            || ln.toks.iter().enumerate().any(|(i, t)| {
+                matches!(t.tok, Tok::Op(".."))
+                    || (matches!(&t.tok, Tok::Name(w) if matches!(w.as_str(), "read" | "read_or_new" | "new")) && ln.toks.get(i + 1).is_some_and(|n| n.tok == Tok::P('(') && !n.space_before))
+            })
+    })
+}
+
+thread_local! {
+    static CHECK_RUNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many whole-program checks `convert_source` has run on this thread since `reset_check_runs` (what a test of the converter's
+/// work reads: the work must grow with the number of passes and refused rewrites, never with the number of rewrites).
+pub fn check_runs() -> usize {
+    CHECK_RUNS.with(|c| c.get())
+}
+
+pub fn reset_check_runs() {
+    CHECK_RUNS.with(|c| c.set(0));
+}
+
+fn counted_check(file: &str, src: &str, opts: &Options) -> Vec<Diagnostic> {
+    CHECK_RUNS.with(|c| c.set(c.get() + 1));
+    check_source(file, src, opts)
+}
+
+pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<Validator>) -> FileResult {
+    let mut own = opts.clone();
+    own.old_dotted_names = !shows_new_language(src, opts);
+    let opts = &own;
+    // a variable named `to` / `in` / `for` is renamed before anything reads the program (the language cannot read its assignment)
+    let orig = src;
+    let (worded, word_edits) = crate::convert7::statement_words(src);
+    let src = worded.as_str();
+    let before = counted_check(file, src, opts);
+    let errors_before = if word_edits.is_empty() { before.iter().filter(|d| d.severity == basic_syntax::codes::Severity::Error).count() } else { check_source(file, orig, opts).iter().filter(|d| d.severity == basic_syntax::codes::Severity::Error).count() };
+    let mut text = src.to_string();
+    let mut edits: Vec<AppliedEdit> = word_edits;
+    let mut last_after = before.clone();
+
+    // acceptable: nothing gained that the program did not already have (by the checker, and by the compiler when given)
+    let acceptable = |cand: &str| -> (bool, Vec<Diagnostic>) {
+        let after = counted_check(file, cand, opts);
+        let g = gained(&before, &after);
+        let _ = &after;
+        (g.is_empty(), g)
+    };
+
+    // (a rewrite the program refused is tried again in every later pass: it is often accepted once other rewrites have changed the
+    // program, e.g. a GOSUB block whose callers were rewritten first)
+    let mut refused_why: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for _pass in 0..16 {
+        let ds = counted_check(file, &text, opts);
+        let fixes: Vec<&Diagnostic> = distinct_fixes(ds.iter().filter(|d| is_batch(d) && d.fix.is_some()));
+        let owned: Vec<Diagnostic> = fixes.iter().map(|d| (*d).clone()).collect();
+        if owned.is_empty() {
+            last_after = ds;
+            break;
+        }
+        let (cand, applied) = apply_fixes(&text, &owned);
+        if applied == 0 || cand == text {
+            last_after = ds;
+            break;
+        }
+        let (ok, _) = acceptable(&cand);
+        if ok {
+            record(&mut edits, &text, &owned, &cand);
+            text = cand;
+            continue;
+        }
+        // one at a time: keep each rewrite the program can take
+        // (by halves: a run of rewrites the program can take is tried with ONE check, so the work is the number of
+        // refused rewrites times the log of the number tried, not a whole check per rewrite)
+        let mut kept: Vec<Diagnostic> = Vec::new();
+        let mut turned_down: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        // (one kind of rewrite at a time: the rewrites of one code belong together - every bare `end` of a program is written or
+        // none is - so a kind is tried whole and split only when the program refuses it)
+        let mut kinds: Vec<(&'static str, Vec<Diagnostic>)> = Vec::new();
+        for d in &owned {
+            match kinds.iter_mut().find(|(c, _)| *c == d.code) {
+                Some((_, v)) => v.push(d.clone()),
+                None => kinds.push((d.code, vec![d.clone()])),
+            }
+        }
+        for (_, group) in &kinds {
+            keep_acceptable(&text, group, &mut kept, &mut turned_down, &acceptable, false);
+        }
+        refused_why.extend(turned_down);
+        if kept.is_empty() {
+            last_after = ds;
+            break;
+        }
+        let (t, _) = apply_fixes(&text, &kept);
+        record(&mut edits, &text, &kept, &t);
+        text = t;
+    }
+    let (stext, sedits, sreports) = convert_execute_literals(&text);
+    text = stext;
+    edits.extend(sedits);
+    // the rewrites the checker has no finding for (it still accepts the old spelling): the `*` comment, `dcount`
+    let (t7, e7) = crate::convert7::star_comments(&text);
+    text = t7;
+    edits.extend(e7);
+    let (t7, e7) = crate::convert7::dcount(&text);
+    text = t7;
+    edits.extend(e7);
+    let after = counted_check(file, &text, opts);
+    let _ = last_after;
+    let errors_after = after.iter().filter(|d| d.severity == basic_syntax::codes::Severity::Error).count();
+
+    // what is left: the old forms the checker still finds, and the rewrites the program could not take
+    let mut reports: Vec<Report> = Vec::new();
+    for d in after.iter().filter(|d| is_batch(d)) {
+        let why = match (&d.fix, &d.fix_declined) {
+            (_, Some(w)) => w.clone(),
+            (Some(_), None) => {
+                let base = "the rewrite would make the program gain a diagnostic of its own, so it was not applied";
+                match refused_why.get(&fix_signature(&text, d)) {
+                    Some(w) => format!("{} ({})", base, w),
+                    None => base.to_string(),
+                }
+            }
+            (None, None) if d.code == "B0192" => "a person must say whether this was a division or a comment".to_string(),
+            (None, None) => "no mechanical rewrite".to_string(),
+        };
+        reports.push(Report { code: d.code.to_string(), line: d.line, col: d.col, kind: kind_of(d.code).to_string(), why });
+    }
+    // the compiler's opinion of the result: an error it finds that the checker does not name (the code generator's own)
+    // is reported, not undone: it may have been in the program all along, hidden behind the old forms
+    if let Some(v) = validator {
+        if text != src && !after.iter().any(|d| d.severity == basic_syntax::codes::Severity::Error) {
+            for d in v(file, &text, opts) {
+                reports.push(Report { code: d.code.to_string(), line: d.line, col: d.col, kind: "compiler".into(), why: format!("the compiler refuses the converted program: {}", d.message) });
+            }
+        }
+    }
+    reports.extend(sreports);
+    // a variable named like a file was renamed: said once for each, with its line, so a person can look at the new name
+    for e in edits.iter().filter(|e| e.code == "B0228") {
+        reports.push(Report {
+            code: "B0228".into(),
+            line: e.line,
+            col: e.col,
+            kind: kind_of("B0228").into(),
+            why: format!("the variable {} was named like a file; it is {} everywhere in the program now, and its fields are read by name", e.original, e.replacement),
+        });
+    }
+    // the line `$LEGACY_FORMS` is gone: each place a date was used as a count of days is listed
+    if edits.iter().any(|e| e.code == "B0263") {
+        reports.extend(crate::convert7::day_numbers(&text));
+    }
+    reports.extend(short_circuit_reports(file, &text, opts));
+    // (read from the program as it was given: the old `collection {` word that shows a key's case is meant is gone from the rewritten text)
+    reports.extend(meaning_reports(orig));
+    reports.sort_by(|a, b| (a.line, a.col, &a.code).cmp(&(b.line, b.col, &b.code)));
+    FileResult { file: file.to_string(), original: orig.to_string(), text, edits, reports, errors_before, errors_after }
+}
+
+/// Adds to `kept` the rewrites of `slice` the program can take on top of what `kept` holds already.  `known_bad`: the whole
+/// slice was tried and refused, so it is split without trying it again.
+fn keep_acceptable(text: &str, slice: &[Diagnostic], kept: &mut Vec<Diagnostic>, turned_down: &mut std::collections::HashMap<String, String>, acceptable: &dyn Fn(&str) -> (bool, Vec<Diagnostic>), known_bad: bool) {
+    if slice.is_empty() {
+        return;
+    }
+    if !known_bad {
+        let mut trial = kept.clone();
+        trial.extend(slice.iter().cloned());
+        let (t, n) = apply_fixes(text, &trial);
+        if n == trial.len() {
+            let (okk, gg) = acceptable(&t);
+            if okk {
+                *kept = trial;
+                return;
+            }
+            // (a rewrite that only lost its place to one already kept is not refused: the next pass finds it again)
+            if slice.len() == 1 {
+                // what the rewrite would have added, for the report: the person is told why it was left
+                let mut codes: Vec<&str> = gg.iter().map(|d| d.code).collect();
+                codes.dedup();
+                let first = gg.first().map(|d| d.message.clone()).unwrap_or_default();
+                turned_down.insert(fix_signature(text, &slice[0]), format!("it would add {}: {}", codes.join(", "), first));
+                return;
+            }
+        } else if slice.len() == 1 {
+            return;
+        }
+    } else if slice.len() == 1 {
+        return;
+    }
+    let (a, b) = slice.split_at(slice.len() / 2);
+    keep_acceptable(text, a, kept, turned_down, acceptable, false);
+    keep_acceptable(text, b, kept, turned_down, acceptable, false);
+}
+
+/// The findings with a fix, each fix (by its edits) once, the first finding that holds it.  Bucketed by the first edit's place, so
+/// the work grows with the number of fixes, not with its square.
+fn distinct_fixes<'a>(ds: impl Iterator<Item = &'a Diagnostic>) -> Vec<&'a Diagnostic> {
+    let mut buckets: std::collections::HashMap<(usize, usize, usize), Vec<usize>> = std::collections::HashMap::new();
+    let mut out: Vec<&Diagnostic> = Vec::new();
+    for d in ds {
+        let Some(f) = &d.fix else { continue };
+        let key = f.edits.first().map(|e| (f.edits.len(), e.start, e.end)).unwrap_or((0, 0, 0));
+        let b = buckets.entry(key).or_default();
+        if b.iter().any(|i| out[*i].fix.as_ref().is_some_and(|g| g.edits == f.edits)) {
+            continue;
+        }
+        b.push(out.len());
+        out.push(d);
+    }
+    out
+}
+
+/// What identifies a rewrite across passes (for the report): its code and the lines it changes.
+fn fix_signature(text: &str, d: &Diagnostic) -> String {
+    let mut s = d.code.to_string();
+    if let Some(f) = &d.fix {
+        for e in f.edits.iter().take(2) {
+            let ls = text.get(..e.start).and_then(|h| h.rfind('\n')).map(|i| i + 1).unwrap_or(0);
+            let le = text.get(e.start..).and_then(|t| t.find('\n')).map(|i| e.start + i).unwrap_or(text.len());
+            s.push('\u{1}');
+            s.push_str(text.get(ls..le).unwrap_or("").trim());
+        }
+    }
+    s
+}
+
+fn record(edits: &mut Vec<AppliedEdit>, text: &str, fixes: &[Diagnostic], _result: &str) {
+    for d in distinct_fixes(fixes.iter()) {
+        let Some(f) = &d.fix else { continue };
+        let first = f.edits.first();
+        edits.push(AppliedEdit {
+            code: d.code,
+            line: d.line,
+            col: d.col,
+            description: f.description.clone(),
+            original: first.map(|e| snippet(&text[e.start.min(text.len())..e.end.min(text.len())])).unwrap_or_default(),
+            replacement: first.map(|e| snippet(&e.replacement)).unwrap_or_default(),
+        });
+    }
+}
+
+/// The kind of old form a code stands for (the converter's counts are by kind).
+pub fn kind_of(code: &str) -> &'static str {
+    match code {
+        "B0174" => "GOTO",
+        "B0175" => "GOSUB",
+        "B0176" => "label",
+        "B0177" => "comparison spelling",
+        "B0178" => "AND / OR spelling",
+        "B0179" => "power spelling",
+        "B0180" => "CAT",
+        "B0181" => "~=",
+        "B0182" => "format after a value",
+        "B0183" => "CRT / DISPLAY",
+        "B0184" => "comment form",
+        "B0185" => "ABORT",
+        "B0186" => "CHAIN / ENTER",
+        "B0187" => "CASE 1",
+        "B0188" => "EQUATE",
+        "B0189" => "function name",
+        "B0190" => "LOCATE",
+        "B0191" => "substring / extract",
+        "B0192" => "// division",
+        "B0198" => "OCONV / ICONV",
+        "B0199" => "FMT",
+        "B0201" => "matrix (DIM / MAT)",
+        "B0202" => "COMMON",
+        "B0203" => "@ variable",
+        "B0204" => "$INCLUDE / $INSERT",
+        "B0205" => "type name",
+        "B0207" => "dotted name",
+        "B0208" => "count(s, part)",
+        "B0209" => "name spelling",
+        "B0222" => "positional field",
+        "B0228" => "name like a file",
+        "B0229" => "reserved name",
+        "B0210" => "backslash string",
+        "B0236" => "numbered select list",
+        "B0238" => "numbered saved list",
+        "B0258" => "file statement",
+        "B0259" => "exists",
+        "B0260" => "lock / transaction",
+        "B0261" => "date function",
+        "B0262" => "is_empty / is_invalid",
+        "B0263" => "$LEGACY_FORMS",
+        "B0240" => "bare end",
+        "B0241" => "local routine",
+        "B0242" => "pure function",
+        "B0243" => "parameter mark",
+        "B0246" => "catch form",
+        "B0252" => "collection / list form",
+        "B0254" => "by-reference parameter",
+        _ => "other",
+    }
+}
+
+fn report_json(r: &Report) -> J {
+    J::obj(vec![("code", J::s(&r.code)), ("kind", J::s(&r.kind)), ("line", J::Num(r.line as i64)), ("column", J::Num(r.col as i64)), ("message", J::s(&r.why)), ("why", J::s(&r.why))])
+}
+
+fn edit_json(e: &AppliedEdit) -> J {
+    J::obj(vec![
+        ("code", J::s(e.code)),
+        ("kind", J::s(kind_of(e.code))),
+        ("line", J::Num(e.line as i64)),
+        ("column", J::Num(e.col as i64)),
+        ("description", J::s(&e.description)),
+        ("original", J::s(&e.original)),
+        ("replacement", J::s(&e.replacement)),
+    ])
+}
+
+/// The files a text includes (`$include NAME`, `$insert NAME`) that the project finds.
+fn includes_of(src: &str, from_dir: Option<&std::path::Path>, project: &Project) -> Vec<std::path::PathBuf> {
+    use basic_syntax::lexer::{lex, Tok};
+    let mut out = Vec::new();
+    for l in &lex(src).lines {
+        for t in &l.toks {
+            if let Tok::Dir(n, args) = &t.tok {
+                if matches!(n.as_str(), "include" | "insert") {
+                    if let Some(p) = project.resolve_include(from_dir, args) {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `convert` on the command line (`args` is what follows the word `convert`).
+pub fn run(prog: &str, args: &[String], validator: Option<Validator>) -> i32 {
+    let mut write = false;
+    let mut json = false;
+    let mut all = false;
+    let mut project: Option<std::path::PathBuf> = None;
+    let mut catalog_file: Option<std::path::PathBuf> = None;
+    let mut paths: Vec<std::path::PathBuf> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--write" => write = true,
+            "--json" => {
+                eprintln!("{prog}: --json is retired: use --format json");
+                return 2;
+            }
+            "--format" => {
+                i += 1;
+                match args.get(i).map(String::as_str) {
+                    Some("json") => json = true,
+                    Some("text") => json = false,
+                    _ => return usage(prog),
+                }
+            }
+            "--data-dir" | "--key-file" => i += 1,
+            "--all" => all = true,
+            "--project" => {
+                i += 1;
+                match args.get(i) {
+                    Some(d) => project = Some(std::path::PathBuf::from(d)),
+                    None => return usage(prog),
+                }
+            }
+            "--catalog" => {
+                i += 1;
+                match args.get(i) {
+                    Some(d) => catalog_file = Some(std::path::PathBuf::from(d)),
+                    None => return usage(prog),
+                }
+            }
+            other if other.starts_with("--") => return usage(prog),
+            other => paths.push(std::path::PathBuf::from(other)),
+        }
+        i += 1;
+    }
+    if paths.is_empty() {
+        return usage(prog);
+    }
+    let mut opts = Options { project: Project::new(project.clone()), ..Default::default() };
+    if let Some(cf) = &catalog_file {
+        match crate::Catalog::load(cf) {
+            Ok(c) => opts.catalog = Some(c),
+            Err(e) => {
+                eprintln!("{e}");
+                return 2;
+            }
+        }
+    }
+    let mut results: Vec<FileResult> = Vec::new();
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    // the files to convert, each program after the files it includes (a dotted name its include defines is renamed in both or in neither)
+    let mut order: Vec<std::path::PathBuf> = Vec::new();
+    {
+        let mut seen: std::collections::HashSet<std::path::PathBuf> = std::collections::HashSet::new();
+        fn visit(f: &std::path::Path, opts: &Options, seen: &mut std::collections::HashSet<std::path::PathBuf>, order: &mut Vec<std::path::PathBuf>, depth: usize) {
+            let key = std::fs::canonicalize(f).unwrap_or_else(|_| f.to_path_buf());
+            if !seen.insert(key) {
+                return;
+            }
+            if depth < 4 {
+                if let Some(src) = read_source(f) {
+                    for inc in includes_of(&src, f.parent(), &opts.project) {
+                        visit(&inc, opts, seen, order, depth + 1);
+                    }
+                }
+            }
+            order.push(f.to_path_buf());
+        }
+        for p in &paths {
+            for f in collect_files(p, all) {
+                visit(&f, &opts, &mut seen, &mut order, 0);
+            }
+        }
+    }
+    {
+        for f in order {
+            let Some(src) = read_source(&f) else { continue };
+            let mut o = opts.clone();
+            o.path = Some(f.clone());
+            let name = f.to_string_lossy().to_string();
+            let r = convert_source(&name, &src, &o, validator);
+            if write && r.text != r.original {
+                if let Err(e) = std::fs::write(&f, &r.text) {
+                    eprintln!("{}: {}", name, e);
+                    return 2;
+                }
+            }
+            files.push(f);
+            results.push(r);
+        }
+    }
+    // A rename that a program could not take because a file it includes had not been converted yet (the include defines
+    // the old dotted name) is tried again once the other files are written: up to three more rounds, while anything changes.
+    if write {
+        for _round in 0..3 {
+            let mut progressed = false;
+            for (i, f) in files.iter().enumerate() {
+                if !results[i].reports.iter().any(|r| r.code == "B0207") {
+                    continue;
+                }
+                let Some(src) = read_source(f) else { continue };
+                let mut o = opts.clone();
+                o.path = Some(f.clone());
+                let name = f.to_string_lossy().to_string();
+                let mut r = convert_source(&name, &src, &o, validator);
+                if r.text != src {
+                    if let Err(e) = std::fs::write(f, &r.text) {
+                        eprintln!("{}: {}", name, e);
+                        return 2;
+                    }
+                    progressed = true;
+                }
+                // one result per file: the first round's findings plus what this round did, and the reports of the last
+                let prev = std::mem::replace(&mut results[i].edits, Vec::new());
+                r.edits.splice(0..0, prev);
+                r.original = results[i].original.clone();
+                r.errors_before = results[i].errors_before;
+                results[i] = r;
+            }
+            if !progressed {
+                break;
+            }
+        }
+    }
+    let mut by_kind: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
+    let (mut changed, mut n_edits, mut n_reports) = (0, 0, 0);
+    for r in &results {
+        if r.text != r.original {
+            changed += 1;
+        }
+        for e in &r.edits {
+            by_kind.entry(kind_of(e.code)).or_default().0 += 1;
+            n_edits += 1;
+        }
+        for rep in &r.reports {
+            let k: &'static str = match rep.kind.as_str() {
+                "short-circuit" => "short-circuit AND / OR",
+                "mod / rem sign" => "mod / rem sign",
+                "text order" => "text order",
+                "PRECISION" => "PRECISION",
+                "collection key case" => "collection key case",
+                _ => kind_of(&rep.code),
+            };
+            by_kind.entry(k).or_default().1 += 1;
+            n_reports += 1;
+        }
+    }
+    let mut out = String::new();
+    if json {
+        let files: Vec<J> = results
+            .iter()
+            .map(|r| {
+                J::obj(vec![
+                    ("file", J::s(&r.file)),
+                    ("changed", J::Bool(r.text != r.original)),
+                    ("written", J::Bool(write && r.text != r.original)),
+                    ("errors_before", J::Num(r.errors_before as i64)),
+                    ("errors_after", J::Num(r.errors_after as i64)),
+                    ("edits", J::Arr(r.edits.iter().map(edit_json).collect())),
+                    ("reports", J::Arr(r.reports.iter().map(report_json).collect())),
+                ])
+            })
+            .collect();
+        let kinds: Vec<(String, J)> = by_kind.iter().map(|(k, (e, r))| (k.to_string(), J::obj(vec![("rewritten", J::Num(*e as i64)), ("reported", J::Num(*r as i64))]))).collect();
+        out.push_str(
+            &J::obj(vec![
+                ("write", J::Bool(write)),
+                ("files", J::Arr(files)),
+                (
+                    "summary",
+                    J::obj(vec![
+                        ("files", J::Num(results.len() as i64)),
+                        ("files_changed", J::Num(changed as i64)),
+                        ("rewrites", J::Num(n_edits as i64)),
+                        ("reported", J::Num(n_reports as i64)),
+                        ("by_kind", J::Obj(kinds)),
+                    ]),
+                ),
+            ])
+            .pretty(),
+        );
+        out.push('\n');
+    } else {
+        for r in &results {
+            for e in &r.edits {
+                out.push_str(&format!("{}:{}:{}: {}: {} -> {}\n", r.file, e.line, e.col, e.description, e.original, e.replacement));
+            }
+            for rep in &r.reports {
+                out.push_str(&format!("{}:{}:{}: not rewritten [{}] {}: {}\n", r.file, rep.line, rep.col, rep.code, rep.kind, rep.why));
+            }
+        }
+        out.push_str(&format!(
+            "{} file(s), {} rewrite(s){}, {} item(s) left for a person\n",
+            results.len(),
+            n_edits,
+            if write { format!(", {} file(s) written", changed) } else { " (nothing written: add --write)".to_string() },
+            n_reports
+        ));
+        for (k, (e, r)) in &by_kind {
+            out.push_str(&format!("  {:<24} rewritten {:>5}   left {:>5}\n", k, e, r));
+        }
+    }
+    {
+        use std::io::Write;
+        let so = std::io::stdout();
+        let mut lock = so.lock();
+        let _ = lock.write_all(out.as_bytes());
+        let _ = lock.flush();
+    }
+    // (exit 0 also with reports: the answer lists what is left for a person; names row 12)
+    0
+}
+
+fn usage(prog: &str) -> i32 {
+    eprintln!("usage: {prog} convert [--write] [--format json|text] [--all] [--project DIR] [--catalog FILE] PATH...");
+    2
+}

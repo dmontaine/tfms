@@ -1,0 +1,27 @@
+[package]
+name = "limits"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+# A leaf crate (no dependency): every crate that enforces a limit takes its number from here, and the
+# documentation page, `tfmd limits` and `GET /api/v1/system/limits` are made from the same table.
+
+[dev-dependencies]
+oslayer = { path = "../oslayer" }
+text = { path = "../text" }
+settings = { path = "../settings" }
+catalog = { path = "../catalog" }
+auth = { path = "../auth" }
+crypto = { path = "../crypto" }
+db = { path = "../db" }
+store = { path = "../store" }
+mail = { path = "../mail" }
+query = { path = "../query" }
+basic-syntax = { path = "../basic-syntax" }
+basic-vm = { path = "../basic-vm" }
+programs = { path = "../programs" }
+report = { path = "../report" }
+http = { path = "../http" }
+journal = { path = "../journal" }
+api = { path = "../api" }

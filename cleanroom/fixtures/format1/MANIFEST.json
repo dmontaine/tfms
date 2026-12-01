@@ -1,0 +1,410 @@
+{
+ "made": "2026-11-24",
+ "binary": "Usage:\n  tfmd <subcommand> {arguments}\n\nA database belongs to the one server process that has it open: while tfmd serve runs, user, token, db, dump, audit, query, lists, catalog, deploy, promote, check, approve and job go to it\nthrough its administration socket (as root or the tfmd user, e.g. `sudo tfmd user list`); the others that open a database are refused (use the API).\n\nSubcommands:\n  conv     import an SD hashed file into a database\n  serve    serve the HTTP / JSON API\n  user     add and manage users and their grants\n  token    create, list and revoke API tokens\n  mcp      the MCP tools for an AI agent over stdio (--stdio; token in TFMD_TOKEN; talks to the running server)\n  db       create a database\n  dump     print the records of a database\n  audit    verify a database's audit chain and transaction archive\n  query    run a query sentence or tree against a database\n  lists    list and delete the saved select lists of a database\n  catalog  describe files and fields, relationships, indexes; check data\n  test     run BASIC TEST programs (frozen clock, fixtures, stubs)\n  basic    BASIC: run FILE [--db BASE] | check | lint | fmt | describe | explain\n  deploy   check a project (programs, forms, apps, queries) and store it as a candidate version; --promote makes it live\n  promote  make a kept deployment version the live one (rollback is promoting an older one)\n  check    check a project as a deploy would, storing nothing (--json for diagnostics)\n  schema   write the JSON Schemas of the project files (query, form, app) to a directory\n  pull     write a database's live programs, forms, apps and queries back to a project directory\n  approve  approve a program's definer rights or os access by its source digest\n  job      jobs: schedule, run, list, cancel (programs run in the server)\n  os-helper the confined helper process of a program run (started by the server)\n  install  install tfmd as a service behind Caddy (run once, as root)\n  uninstall remove the service; keeps the data unless --purge",
+ "commit": "38557ea",
+ "nfd_id": "Café",
+ "test_key": "master.hex is made up",
+ "passwords": "the fixture's own made-up test passwords are in make-format1-fixture.py",
+ "steps": [
+  {
+   "step": "db create main",
+   "ok": true,
+   "detail": "created database main\n"
+  },
+  {
+   "step": "db create blocker (holds what refuses the move)",
+   "ok": true,
+   "detail": "created database blocker\n"
+  },
+  {
+   "step": "user ann (admin)",
+   "ok": true,
+   "detail": "created user ann with the admin tier (the admin password and the second factor are set at the first sign-in)\n"
+  },
+  {
+   "step": "user dev",
+   "ok": true,
+   "detail": "created user dev\n"
+  },
+  {
+   "step": "user uma",
+   "ok": true,
+   "detail": "created user uma\n"
+  },
+  {
+   "step": "user format",
+   "ok": true,
+   "detail": "created user format\n"
+  },
+  {
+   "step": "user lockme",
+   "ok": true,
+   "detail": "created user lockme\n"
+  },
+  {
+   "step": "grant ann main developer",
+   "ok": true,
+   "detail": "ann is developer of main\n"
+  },
+  {
+   "step": "grant dev main developer",
+   "ok": true,
+   "detail": "dev is developer of main\n"
+  },
+  {
+   "step": "grant uma main user",
+   "ok": true,
+   "detail": "uma is user of main\n"
+  },
+  {
+   "step": "grant format main user",
+   "ok": true,
+   "detail": "format is user of main\n"
+  },
+  {
+   "step": "grant lockme main user",
+   "ok": true,
+   "detail": "lockme is user of main\n"
+  },
+  {
+   "step": "grant dev blocker developer",
+   "ok": true,
+   "detail": "dev is developer of blocker\n"
+  },
+  {
+   "step": "decrypt grant: dev on CUSTOMERS TAXID (needed to write it)",
+   "ok": true,
+   "detail": "dev is developer of main\n"
+  },
+  {
+   "step": "ai on for dev",
+   "ok": true,
+   "detail": "ai access of dev is on\n"
+  },
+  {
+   "step": "ai_enabled on for main",
+   "ok": true,
+   "detail": "AI agents (MCP) in main are on\n"
+  },
+  {
+   "step": "define CUSTOMERS",
+   "ok": true,
+   "detail": "{\"file\":\"CUSTOMERS\",\"keyspace\":16}\n"
+  },
+  {
+   "step": "CUSTOMERS NAME text ci",
+   "ok": true,
+   "detail": "{\"file\":\"CUSTOMERS\",\"field\":\"NAME\",\"id\":1,\"pos\":1}\n"
+  },
+  {
+   "step": "CUSTOMERS EMAIL unique",
+   "ok": true,
+   "detail": "{\"file\":\"CUSTOMERS\",\"field\":\"EMAIL\",\"id\":2,\"pos\":2}\n"
+  },
+  {
+   "step": "CUSTOMERS TAXID encrypted",
+   "ok": true,
+   "detail": "{\"file\":\"CUSTOMERS\",\"field\":\"TAXID\",\"id\":3,\"pos\":3}\n"
+  },
+  {
+   "step": "CUSTOMERS alias COMPANY",
+   "ok": true,
+   "detail": "{\"file\":\"CUSTOMERS\",\"field\":\"NAME\",\"alias\":\"COMPANY\"}\n"
+  },
+  {
+   "step": "define ORDERS",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"keyspace\":17}\n"
+  },
+  {
+   "step": "ORDERS ref CUSTOMER",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"CUSTOMER\",\"id\":1,\"pos\":1}\n"
+  },
+  {
+   "step": "ORDERS ODATE date",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"ODATE\",\"id\":2,\"pos\":2}\n"
+  },
+  {
+   "step": "ORDERS OTIME time",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"OTIME\",\"id\":3,\"pos\":3}\n"
+  },
+  {
+   "step": "ORDERS OWHEN datetime",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"OWHEN\",\"id\":4,\"pos\":4}\n"
+  },
+  {
+   "step": "ORDERS AMOUNT number(2)",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"AMOUNT\",\"id\":5,\"pos\":5}\n"
+  },
+  {
+   "step": "ORDERS STATUS allowed",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"STATUS\",\"id\":6,\"pos\":6}\n"
+  },
+  {
+   "step": "ORDERS LINES group PRODUCT",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"PRODUCT\",\"id\":7,\"pos\":7}\n"
+  },
+  {
+   "step": "ORDERS LINES group QTY",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"QTY\",\"id\":8,\"pos\":8}\n"
+  },
+  {
+   "step": "ORDERS TAGS multi outside a group",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"TAGS\",\"id\":9,\"pos\":9}\n"
+  },
+  {
+   "step": "ORDERS index STATUS",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"STATUS\",\"index\":\"ready\"}\n"
+  },
+  {
+   "step": "ORDERS index ODATE left building (--no-build)",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"ODATE\",\"index\":\"building\"}\n"
+  },
+  {
+   "step": "ORDERS computed DOUBLE",
+   "ok": true,
+   "detail": "{\"file\":\"ORDERS\",\"field\":\"DOUBLE\",\"id\":10,\"pos\":0}\n"
+  },
+  {
+   "step": "define NOTES",
+   "ok": true,
+   "detail": "{\"file\":\"NOTES\",\"keyspace\":18}\n"
+  },
+  {
+   "step": "NOTES BODY text",
+   "ok": true,
+   "detail": "{\"file\":\"NOTES\",\"field\":\"BODY\",\"id\":1,\"pos\":1}\n"
+  },
+  {
+   "step": "timezone main +02:00",
+   "ok": true,
+   "detail": "{\"time_zone\":\"+02:00\"}\n"
+  },
+  {
+   "step": "define blocker WIDE",
+   "ok": true,
+   "detail": "{\"file\":\"WIDE\",\"keyspace\":16}\n"
+  },
+  {
+   "step": "blocker multi2 outside any group",
+   "ok": true,
+   "detail": "{\"file\":\"WIDE\",\"field\":\"CELLS\",\"id\":1,\"pos\":1}\n"
+  },
+  {
+   "step": "blocker time with 6 fraction digits field",
+   "ok": true,
+   "detail": "{\"file\":\"WIDE\",\"field\":\"T\",\"id\":2,\"pos\":2}\n"
+  },
+  {
+   "step": "dev signs in",
+   "ok": true,
+   "detail": "(200, {'state': 'active', 'user': 'dev', 'tier': 'none', 'admin_password_set': False, 'elevated': False, 'elevated_seconds_left': 0, 'csrf': 'oTiBoUFXTcDS67DSREnOBVrlFsfV5W81', 'language': None, 'locale': None})"
+  },
+  {
+   "step": "record CUSTOMERS 'C1'",
+   "ok": true,
+   "detail": "(201, {'id': 'C1', 'etag': '\"87d4e1d6611b1ecdd84d8d806cc4eba4\"', 'created': True})"
+  },
+  {
+   "step": "record CUSTOMERS 'C2'",
+   "ok": true,
+   "detail": "(201, {'id': 'C2', 'etag': '\"8d617bc2abe5a6e60723d1090349d85c\"', 'created': True})"
+  },
+  {
+   "step": "record CUSTOMERS 'Café'",
+   "ok": true,
+   "detail": "(201, {'id': 'Café', 'etag': '\"403f720e2e3f895f9b167faf1d8b37ca\"', 'created': True})"
+  },
+  {
+   "step": "record ORDERS 'O1'",
+   "ok": true,
+   "detail": "(201, {'id': 'O1', 'etag': '\"b1a8ac4771c4661f0edda46985a86e81\"', 'created': True})"
+  },
+  {
+   "step": "record ORDERS 'O2'",
+   "ok": true,
+   "detail": "(201, {'id': 'O2', 'etag': '\"09cc61dcf4247857765b0fe37f8a10c3\"', 'created': True})"
+  },
+  {
+   "step": "record ORDERS 'O3'",
+   "ok": true,
+   "detail": "(201, {'id': 'O3', 'etag': '\"618228f462aece9d0fa97ebba2e9acca\"', 'created': True})"
+  },
+  {
+   "step": "record ORDERS 'O5'",
+   "ok": true,
+   "detail": "(201, {'id': 'O5', 'etag': '\"3782126d949d0cc04f65db1861e58583\"', 'created': True})"
+  },
+  {
+   "step": "record NOTES 'N1'",
+   "ok": true,
+   "detail": "(201, {'id': 'N1', 'etag': '\"26b5b807f86b743f1cfb2b237d9b0de7\"', 'created': True})"
+  },
+  {
+   "step": "blocker record with a 6-digit fraction time",
+   "ok": true,
+   "detail": "(201, {'id': 'W1', 'etag': '\"09ebeec13086321b98880f867db93d40\"', 'created': True})"
+  },
+  {
+   "step": "ann elevates",
+   "ok": true,
+   "detail": "(200, {'state': 'active', 'user': 'ann', 'tier': 'admin', 'admin_password_set': True, 'elevated': True, 'elevated_seconds_left': 900, 'csrf': 'PqWuT8KrXiagek0zXA2LASa_WbqC3OZu', 'language': None, 'locale': None})"
+  },
+  {
+   "step": "NOTES sensitive, BODY encrypted",
+   "ok": true,
+   "detail": "(200, {'name': 'NOTES', 'sensitive': True, 'encrypted': [1], 'rights': ['read', 'write', 'delete', 'run']})"
+  },
+  {
+   "step": "main settings: users_read_raw, apps_enabled",
+   "ok": true,
+   "detail": "(200, {'users_read_raw': True, 'developers_promote': False, 'apps_enabled': True, 'apps_paused': False, 'ai_enabled': True})"
+  },
+  {
+   "step": "system setting: admin mode lasts 600 s",
+   "ok": true,
+   "detail": "(200, {'elevate_window_secs': 600, 'deployments_keep': 10, 'bulk_undo_days': 7, 'bulk_max_records': 100000, 'version': '0.1.0'})"
+  },
+  {
+   "step": "deploy v1 (program, form, app, query)",
+   "ok": true,
+   "detail": "(200, {'version': 1, 'state': 'candidate', 'live': None, 'digest': '7e762476f6f5eb5a90022e4153637c8747bb32806cdc16f40a5a6efdd846229a', 'programs': [{'name': 'order.total', 'kind': 'subroutine', 'api': True, 'runs_as': 'developer', 'digest': 'f0191bfa1ffb81c4603cd921ce819c998113be7735271537637691ee2a"
+  },
+  {
+   "step": "promote v1",
+   "ok": true,
+   "detail": "(200, {'from': None, 'to': 1, 'state': 'live', 'digest': '7e762476f6f5eb5a90022e4153637c8747bb32806cdc16f40a5a6efdd846229a', 'changes': {'from': 0, 'to': 1, 'added': ['app/sales', 'form/orders', 'frozen/orders', 'program/order.total', 'query/open'], 'removed': [], 'changed': [], 'apps': [{'app': 'sa"
+  },
+  {
+   "step": "deploy v2 (candidate left unpromoted)",
+   "ok": true,
+   "detail": "(200, {'version': 2, 'state': 'candidate', 'live': 1, 'digest': '11e857de2fd8d3567d6f2f979709e67d5600136560c558596fd2a0db3e824c76', 'programs': [{'name': 'order.total', 'kind': 'subroutine', 'api': True, 'runs_as': 'developer', 'digest': '4b797e188f308f838a22fb8b6a4579491e8c2013504766e3e1bb384e7822f"
+  },
+  {
+   "step": "app audience: users",
+   "ok": true,
+   "detail": "(200, {'audience': {'tiers': ['user'], 'people': []}, 'exact': {'app': 'sales', 'version': 1, 'forms': [{'name': 'orders', 'file': 'ORDERS', 'capabilities': ['read', 'update'], 'row_scope': None, 'fields': [{'key': 'status', 'name': 'STATUS', 'type': 'text', 'writable': True, 'masked': False, 'throu"
+  },
+  {
+   "step": "saved list open.list",
+   "ok": true,
+   "detail": "(200, {'columns': [], 'rows': [], 'row_count': 2, 'rows_held': 0, 'offset': 0, 'selected': {'list': 'open.list', 'file': 'ORDERS', 'count': 2, 'saved': True}, 'tree': {'verb': 'select', 'file': 'ORDERS', 'ids': None, 'using': None, 'to': 'open.list', 'save': True, 'columns': [], 'where': {'test': {'"
+  },
+  {
+   "step": "bulk plan (to run)",
+   "ok": true,
+   "detail": "(200, {'plan': '7b2275736572223a22646576222c226462223a226d61696e222c2266696c65223a224f5244455253222c227768657265223a22535441545553203d205c22504149445c22222c22736574223a5b7b226669656c64223a22535441545553222c2276616c7565223a22564f4944227d5d2c2273656c656374696f6e223a226366373139346230653162303461366639"
+  },
+  {
+   "step": "bulk run (leaves an undo record)",
+   "ok": true,
+   "detail": "(200, {'undo': '67c558ccf26d1bfc', 'selected': 1, 'changed': 1, 'conflicts': [], 'rejected': [], 'undo_expires': 1796113353458})"
+  },
+  {
+   "step": "bulk plan (left pending)",
+   "ok": true,
+   "detail": "(200, {'plan': '7b2275736572223a22646576222c226462223a226d61696e222c2266696c65223a224f5244455253222c227768657265223a22535441545553203d205c224f50454e5c22222c22736574223a5b7b226669656c64223a22535441545553222c2276616c7565223a2250414944227d5d2c2273656c656374696f6e223a226432346363343832333864313132393035"
+  },
+  {
+   "step": "token: dev read",
+   "ok": true,
+   "detail": "(201, {'token': 'tfmd_f3a3abf82ba5_K3nBMYv-p2TPCT_I9_pkLdCxz2Dh7KPCAw3loOhc7Hw', 'id': 'f3a3abf82ba5', 'name': 'reader', 'user': 'dev', 'db': 'main', 'role': 'developer', 'scopes': ['read'], 'expires': '2026-12-24T08:22:33.463Z', 'note': 'this is the only time the token is shown', 'note_code': 'note"
+  },
+  {
+   "step": "token: dev write (agent)",
+   "ok": true,
+   "detail": "(201, {'token': 'tfmd_3dc9481a4c99_xnynaOIDuOL3jg-7pQliYm0ORo0CFr5wSrJYCOtZnmA', 'id': '3dc9481a4c99', 'name': 'agent', 'user': 'dev', 'db': 'main', 'role': 'developer', 'scopes': ['read', 'write'], 'expires': '2026-12-24T08:22:33.465Z', 'note': 'this is the only time the token is shown', 'note_code"
+  },
+  {
+   "step": "an agent's write left as a pending approval",
+   "ok": true,
+   "detail": "(200, '{\\'jsonrpc\\': \\'2.0\\', \\'id\\': 1, \\'result\\': {\\'resultType\\': \\'complete\\', \\'content\\': [{\\'type\\': \\'text\\', \\'text\\': \\'{\"status\":\"pending_approval\",\"approval_id\":\"05972d2b9776ae71f70fb957\",\"tool\":\"put_record\",\"expires\":1795509453467,\"description\":\"Change record \\\\\\\\\"C2\\\\\\\\\" of file \\\\\\\\\""
+  },
+  {
+   "step": "lockme is locked out after 5 failures",
+   "ok": true,
+   "detail": "(403, {'type': 'urn:tfmd:problem:auth.locked', 'title': 'Forbidden', 'status': 403, 'code': 'auth.locked', 'detail': 'the user is locked: too many failed sign-ins, or locked by an administrator'})"
+  },
+  {
+   "step": "the user named format signs in",
+   "ok": true,
+   "detail": "(200, {'state': 'active', 'user': 'format', 'tier': 'none', 'admin_password_set': False, 'elevated': False, 'elevated_seconds_left': 0, 'csrf': '2N6RJHD2r4e4_ueeNdV3k6bgqB1S2B0E', 'language': None, 'locale': None})"
+  },
+  {
+   "step": "program digest found for trust",
+   "ok": true,
+   "detail": "order.total\tsubroutine\tdeveloper\tf0191bfa1ffb81c4603cd921ce819c998113be7735271537637691ee2a62d6d7\tnot approved\n"
+  },
+  {
+   "step": "trust order.total (definer rights)",
+   "ok": true,
+   "detail": "approved order.total (f0191bfa1ffb81c4603cd921ce819c998113be7735271537637691ee2a62d6d7)\n"
+  },
+  {
+   "step": "job nightly scheduled",
+   "ok": true,
+   "detail": "job nightly defined: order.total as dev\n"
+  },
+  {
+   "step": "job nightly run once (a run record)",
+   "ok": true,
+   "detail": "job nightly run 1: ok\n"
+  },
+  {
+   "step": "dump main CUSTOMERS",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "dump main ORDERS",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "dump main NOTES",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "dump --catalog main",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "dump blocker WIDE",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "dump --catalog blocker",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "catalog show main",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "audit verify main (format 1, before any move)",
+   "ok": true,
+   "detail": "dit chain of 114 entries verifies; head 42dc1e1518033a72550e725bcb7aedf9c4e9e0e10763a56972be1a3fc15e9ea0\nmain: 43 transaction archive frame(s) authenticate, and the anchors between the journals match\n"
+  }
+ ],
+ "notes": [
+  "dev holds decrypt on CUSTOMERS field 3 (a grant by position - format 1)",
+  "blocker holds a multi2 field outside any group and a 6-digit fraction time: both must refuse the move",
+  "main holds invalid values (O5), millisecond times (O2), an NFD id on an encrypted and a ref field, an alias, a group, an index left building, a computed field, a sensitive encrypted file"
+ ]
+}

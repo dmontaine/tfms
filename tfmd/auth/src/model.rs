@@ -1,0 +1,689 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The records of the system database: users, grants, tokens, and what a caller may do.
+
+use crate::jx::{self, Get};
+use std::collections::BTreeMap;
+use text::json::Json;
+
+/// What a person is in ONE database, from least to most: the two per-database roles. The third
+/// role, `admin`, is not per database: it belongs to the person (`User::admin`) and works only
+/// while the session is elevated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    User,
+    Developer,
+}
+
+/// The sentence every refusal of a retired or unknown role name carries.
+pub const ROLES: &str = "There are three roles: admin (the whole system, in admin mode: give it with `tfmd user role NAME admin`), developer and user (each in one database).";
+
+impl Level {
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::User => "user",
+            Level::Developer => "developer",
+        }
+    }
+
+    /// The per-database roles: `developer` and `user`. The retired names answer None; use
+    /// `check_role` for a message.
+    pub fn parse_role(s: &str) -> Option<Level> {
+        Some(match s {
+            "user" => Level::User,
+            "developer" => Level::Developer,
+            _ => return None,
+        })
+    }
+
+    /// As `parse_role`, but a retired or unknown name is refused loudly, naming the new roles.
+    pub fn check_role(s: &str) -> Result<Level, String> {
+        Level::parse_role(s).ok_or_else(|| match s {
+            "reader" => format!("The role \"reader\" does not exist any more. Make a read-only person a user whose grant allows reading only. {}", ROLES),
+            "owner" => format!("The role \"owner\" does not exist any more, and there is no owner account. {}", ROLES),
+            "admin" => format!("The role \"admin\" cannot be granted in a database: it belongs to the person. Grant developer or user. {}", ROLES),
+            other => format!("There is no role \"{}\". Grant developer or user. {}", other, ROLES),
+        })
+    }
+}
+
+/// Why a stored or submitted record was not accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelError {
+    /// A role from before the three roles (or a name that is no role at all): the text says what to do.
+    Retired(String),
+    /// A right that does not exist any more (`write`, `call`) or at all: the text names the replacements.
+    RetiredRight(String),
+    /// The record is damaged or not in the form.
+    Invalid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Right {
+    Read,
+    Create,
+    Update,
+    Delete,
+    Run,
+}
+
+impl Right {
+    pub fn name(self) -> &'static str {
+        match self {
+            Right::Read => "read",
+            Right::Create => "create",
+            Right::Update => "update",
+            Right::Delete => "delete",
+            Right::Run => "run",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Right> {
+        Some(match s {
+            "read" => Right::Read,
+            "create" => Right::Create,
+            "update" => Right::Update,
+            "delete" => Right::Delete,
+            "run" => Right::Run,
+            _ => return None,
+        })
+    }
+    /// What to say to someone who names a right that no longer exists (`write`, `call`) or does not exist at all.
+    pub fn refuse(s: &str) -> String {
+        match s {
+            "write" => "The right \"write\" no longer exists. Name \"create\" and \"update\" instead (the rights are read, create, update, delete and run).".to_string(),
+            "call" => "The right \"call\" no longer exists. Name \"run\" instead (the rights are read, create, update, delete and run).".to_string(),
+            other => format!("There is no right \"{}\". The rights are read, create, update, delete and run.", other),
+        }
+    }
+    fn bit(self) -> u8 {
+        match self {
+            Right::Read => 1,
+            Right::Create => 2,
+            Right::Delete => 4,
+            Right::Run => 8,
+            Right::Update => 16,
+        }
+    }
+}
+
+/// A set of file rights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Rights(pub u8);
+
+impl Rights {
+    pub const ALL: Rights = Rights(31);
+    pub const NONE: Rights = Rights(0);
+
+    pub fn has(self, r: Right) -> bool {
+        self.0 & r.bit() != 0
+    }
+    pub fn and(self, o: Rights) -> Rights {
+        Rights(self.0 & o.0)
+    }
+    pub fn of(list: &[Right]) -> Rights {
+        Rights(list.iter().fold(0, |a, r| a | r.bit()))
+    }
+    pub fn names(self) -> Vec<&'static str> {
+        [Right::Read, Right::Create, Right::Update, Right::Delete, Right::Run].into_iter().filter(|r| self.has(*r)).map(Right::name).collect()
+    }
+    /// What a role gives on every file before any narrowing: everything, for both roles (a
+    /// read-only person is a user whose grants narrow a file to `read`).
+    pub fn of_level(_l: Level) -> Rights {
+        Rights::ALL
+    }
+}
+
+/// A grant's file narrowing in plain words: `only CUSTOMERS (read), ORDERS (read, create, update)`; a file named with no rights reads
+/// `ORDERS (no rights)`.  None when the grant names no file (the role's rights on every file).
+pub fn narrowing_words(files: &BTreeMap<String, Rights>) -> Option<String> {
+    if files.is_empty() {
+        return None;
+    }
+    let parts: Vec<String> = files
+        .iter()
+        .map(|(f, r)| {
+            let n = r.names();
+            format!("{} ({})", f, if n.is_empty() { "no rights".to_string() } else { n.join(", ") })
+        })
+        .collect();
+    Some(format!("only {}", parts.join(", ")))
+}
+
+/// One user's standing in one database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grant {
+    pub role: Level,
+    /// Narrowing per file: the file's rights are the role's rights AND this set.
+    pub files: BTreeMap<String, Rights>,
+    /// Encrypted fields (by number) the user may see in clear, per file.
+    pub decrypt: BTreeMap<String, Vec<u32>>,
+    /// The `os` grant: programs the user runs may reach the operating system, but only those an
+    /// administrator approved (by source hash), and only through the confined helper process.
+    pub os: bool,
+}
+
+impl Grant {
+    pub fn new(role: Level) -> Grant {
+        Grant { role, files: BTreeMap::new(), decrypt: BTreeMap::new(), os: false }
+    }
+
+    pub fn to_json(&self) -> Json {
+        let files = Json::Obj(self.files.iter().map(|(f, r)| (f.clone(), jx::arr_s(r.names()))).collect());
+        let dec = Json::Obj(self.decrypt.iter().map(|(f, v)| (f.clone(), Json::Arr(v.iter().map(|n| jx::n(*n as u64)).collect()))).collect());
+        let mut items = vec![("role", jx::s(self.role.name())), ("files", files), ("decrypt", dec)];
+        if self.os {
+            items.push(("os", Json::Bool(true)));
+        }
+        jx::obj(items)
+    }
+
+    /// A grant from its JSON form; a retired role name is `ModelError::Retired`, loudly.  A grant stored before V1 may still
+    /// say `write` (create and update) or `call` (run): it is read as that.
+    pub fn from_json(j: &Json) -> Result<Grant, ModelError> {
+        Grant::parse(j, false)
+    }
+
+    /// A grant a person or a client sends: as `from_json`, but a right that no longer exists (`write`, `call`) is refused,
+    /// naming its replacements (`ModelError::RetiredRight`), and so is any unknown right.
+    pub fn from_input(j: &Json) -> Result<Grant, ModelError> {
+        Grant::parse(j, true)
+    }
+
+    fn parse(j: &Json, strict: bool) -> Result<Grant, ModelError> {
+        let inv = || ModelError::Invalid;
+        let role = Level::check_role(j.str("role").ok_or_else(inv)?).map_err(ModelError::Retired)?;
+        let mut g = Grant::new(role);
+        g.os = matches!(j.get("os"), Some(Json::Bool(true)));
+        for (f, v) in j.object("files").into_iter().flatten() {
+            let Json::Arr(names) = v else { return Err(inv()) };
+            let mut r = Rights::NONE;
+            for n in names {
+                let Json::Str(n) = n else { return Err(inv()) };
+                if strict && Right::parse(n).is_none() {
+                    return Err(ModelError::RetiredRight(Right::refuse(n)));
+                }
+                // (a grant stored before V1 may still say `write`: it meant create and update; `call` meant run)
+                r = match n.as_str() {
+                    "write" => Rights(r.0 | Rights::of(&[Right::Create, Right::Update]).0),
+                    "call" => Rights(r.0 | Rights::of(&[Right::Run]).0),
+                    _ => Rights(r.0 | Rights::of(&[Right::parse(n).ok_or_else(inv)?]).0),
+                };
+            }
+            g.files.insert(f.clone(), r);
+        }
+        for (f, v) in j.object("decrypt").into_iter().flatten() {
+            let Json::Arr(nums) = v else { return Err(inv()) };
+            let mut list = Vec::new();
+            for n in nums {
+                let Json::Num(n) = n else { return Err(inv()) };
+                list.push(n.parse().map_err(|_| inv())?);
+            }
+            g.decrypt.insert(f.clone(), list);
+        }
+        Ok(g)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Active,
+    /// Locked by an administrator: no sign-in until unlocked.
+    Locked,
+    /// The password was set by someone else: it must be changed at the next sign-in.
+    MustChange,
+    /// Removed: no credentials, no grants, no tokens; the record stays so audit entries resolve.
+    Removed,
+}
+
+impl State {
+    pub fn name(self) -> &'static str {
+        match self {
+            State::Active => "active",
+            State::Locked => "locked",
+            State::MustChange => "must-change-password",
+            State::Removed => "removed",
+        }
+    }
+    fn parse(s: &str) -> Option<State> {
+        Some(match s {
+            "active" => State::Active,
+            "locked" => State::Locked,
+            "removed" => State::Removed,
+            "must-change-password" => State::MustChange,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    pub name: String,
+    pub display: String,
+    pub hash: String,
+    /// The TOTP secret, sealed under the installation's key, base64url; None when not enrolled.
+    pub totp: Option<String>,
+    pub state: State,
+    pub created: u64,
+    pub last_signin: u64,
+    /// Holds the admin role: system-wide rights, usable only while a session is elevated.
+    pub admin: bool,
+    /// The separate admin password (Argon2id), set at the first sign-in of a new admin; it must
+    /// differ from the sign-in password. None until set.
+    pub admin_hash: Option<String>,
+    /// May use the AI / MCP door (off by default; E6).
+    pub ai: bool,
+    /// May hold API tokens (off by default; a database's `api_enabled` switch is also needed).
+    pub api: bool,
+    /// A service user: no password, never signs in, holds tokens only (see `System::add_service_user`).
+    pub service: bool,
+    /// The ordinary person responsible for a service user; None for a person.
+    pub owner: Option<String>,
+    /// Automatic lock-out after failed sign-ins lasts until this time (ms since the epoch).  Not part
+    /// of the stored record: `System` reads it from `SIGNIN_STATE` into every user it returns.
+    pub locked_until: u64,
+    pub grants: BTreeMap<String, Grant>,
+    /// The language of the studio the person chose (a BCP 47 tag such as `fr`); None: follow the browser.
+    pub language: Option<String>,
+    /// The locale for dates, times and numbers the person chose; None: follow the browser.
+    pub locale: Option<String>,
+    /// Retired roles found on reading (only when the system database is opened for repair):
+    /// each is dropped, never mapped, and named here so the operator can reassign. Not stored.
+    pub retired: Vec<String>,
+}
+
+/// True for a language or locale tag the system stores: 2-3 lower-case letters, then parts of 2-8
+/// letters or digits joined by hyphens, at most 35 characters (`en`, `fr-CA`, `zh-Hant-TW`).
+pub fn valid_tag(l: &str) -> bool {
+    if l.is_empty() || l.len() > 35 {
+        return false;
+    }
+    let mut parts = l.split('-');
+    let first = parts.next().unwrap_or("");
+    if !(2..=3).contains(&first.len()) || !first.bytes().all(|b| b.is_ascii_lowercase()) {
+        return false;
+    }
+    parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+impl User {
+    pub fn to_json(&self) -> Json {
+        jx::obj(vec![
+            ("name", jx::s(&self.name)),
+            ("display", jx::s(&self.display)),
+            ("hash", jx::s(&self.hash)),
+            ("totp", self.totp.as_deref().map_or(Json::Null, jx::s)),
+            ("state", jx::s(self.state.name())),
+            ("created", jx::n(self.created)),
+            ("last_signin", jx::n(self.last_signin)),
+            ("admin", jx::b(self.admin)),
+            ("admin_hash", self.admin_hash.as_deref().map_or(Json::Null, jx::s)),
+            ("language", self.language.as_deref().map_or(Json::Null, jx::s)),
+            ("locale", self.locale.as_deref().map_or(Json::Null, jx::s)),
+            ("ai", jx::b(self.ai)),
+            ("api", jx::b(self.api)),
+            ("kind", jx::s(self.kind())),
+            ("owner", self.owner.as_deref().map_or(Json::Null, jx::s)),
+            // (no `locked_until`: the lock-out is kept in `SIGNIN_STATE`, not on the user's record)
+            ("grants", Json::Obj(self.grants.iter().map(|(d, g)| (d.clone(), g.to_json())).collect())),
+        ])
+    }
+
+    /// The longest a token of this user may live: a person's, a year; a service user's, two years
+    /// (an integration is not meant to be re-keyed as often as a person's own tool).
+    pub fn max_token_days(&self) -> u64 {
+        if self.service {
+            SERVICE_TOKEN_MAX_DAYS
+        } else {
+            TOKEN_MAX_DAYS
+        }
+    }
+
+    /// `person` or `service`.
+    pub fn kind(&self) -> &'static str {
+        if self.service {
+            "service"
+        } else {
+            "person"
+        }
+    }
+
+    /// A user from its stored JSON. A role from before the three roles (`reader`, a per-database
+    /// `admin`, `owner`, or the old `"owner": true` flag) is `ModelError::Retired` naming the
+    /// user and what to reassign - never mapped. With `repair`, such a grant is instead dropped
+    /// and listed in `retired` (so the operator can open the database and reassign it).
+    pub fn from_json(j: &Json, repair: bool) -> Result<User, ModelError> {
+        let inv = || ModelError::Invalid;
+        let name = j.str("name").ok_or_else(inv)?.to_string();
+        let mut retired = Vec::new();
+        let mut grants = BTreeMap::new();
+        for (d, g) in j.object("grants").into_iter().flatten() {
+            match Grant::from_json(g) {
+                Ok(g) => {
+                    grants.insert(d.clone(), g);
+                }
+                Err(ModelError::Retired(m)) => {
+                    let what = format!("{} has a retired role in database {}. Reassign it with `tfmd user role {} {} developer` or `user`. ({})", name, d, name, d, m);
+                    if !repair {
+                        return Err(ModelError::Retired(what));
+                    }
+                    retired.push(what);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        // Old records carry `"owner": false` for everyone; only `true` meant something.
+        if matches!(j.get("owner"), Some(Json::Bool(true))) {
+            let what = format!("{} is flagged as the retired installation owner, and there is no owner any more. Give the admin role with `tfmd user role {} admin`, or `none`.", name, name);
+            if !repair {
+                return Err(ModelError::Retired(what));
+            }
+            retired.push(what);
+        }
+        Ok(User {
+            name,
+            display: j.str("display").ok_or_else(inv)?.to_string(),
+            hash: j.str("hash").ok_or_else(inv)?.to_string(),
+            totp: j.str("totp").map(str::to_string),
+            state: State::parse(j.str("state").ok_or_else(inv)?).ok_or_else(inv)?,
+            created: j.num("created").ok_or_else(inv)?,
+            last_signin: j.num("last_signin").ok_or_else(inv)?,
+            admin: j.boolean("admin").unwrap_or(false),
+            admin_hash: j.str("admin_hash").map(str::to_string),
+            ai: j.boolean("ai").unwrap_or(false),
+            api: j.boolean("api").unwrap_or(false),
+            service: match j.str("kind") {
+                None | Some("person") => false,
+                Some("service") => true,
+                Some(_) => return Err(inv()),
+            },
+            owner: j.str("owner").map(str::to_string),
+            // never on the stored record (`SIGNIN_STATE` has it); `System` fills it in when it reads a user
+            locked_until: 0,
+            grants,
+            language: j.str("language").filter(|l| valid_tag(l)).map(str::to_string),
+            locale: j.str("locale").filter(|l| valid_tag(l)).map(str::to_string),
+            retired,
+        })
+    }
+
+    /// True when sign-in must include a second factor: the admin role.
+    pub fn mfa_required(&self) -> bool {
+        self.admin
+    }
+
+    /// What the API may show of the user: never the hash or the sealed secret.
+    pub fn public_json(&self) -> Json {
+        jx::obj(vec![
+            ("name", jx::s(&self.name)),
+            ("display", jx::s(&self.display)),
+            ("state", jx::s(self.state.name())),
+            ("role", jx::s(if self.admin { "admin" } else { "none" })),
+            ("totp_enrolled", jx::b(self.totp.is_some())),
+            ("admin_password_set", jx::b(self.admin_hash.is_some())),
+            ("created_at", jx::s(&http::timefmt::iso8601(self.created))),
+            ("last_signin_at", if self.last_signin == 0 { Json::Null } else { jx::s(&http::timefmt::iso8601(self.last_signin)) }),
+            ("ai", jx::b(self.ai)),
+            ("api", jx::b(self.api)),
+            ("kind", jx::s(self.kind())),
+            ("owner", self.owner.as_deref().map_or(Json::Null, jx::s)),
+            ("unlocks_at", if self.locked_until == 0 { Json::Null } else { jx::s(&http::timefmt::iso8601(self.locked_until)) }),
+            ("language", self.language.as_deref().map_or(Json::Null, jx::s)),
+            ("locale", self.locale.as_deref().map_or(Json::Null, jx::s)),
+            ("grants", Json::Obj(self.grants.iter().map(|(d, g)| (d.clone(), g.to_json())).collect())),
+        ])
+    }
+}
+
+/// The longest life of a person's token, in days.
+pub const TOKEN_MAX_DAYS: u64 = limits::TOKEN_DAYS;
+/// The longest life of a service user's token, in days.
+pub const SERVICE_TOKEN_MAX_DAYS: u64 = limits::SERVICE_TOKEN_DAYS;
+
+/// The scopes a token may carry, in their canonical order. `read` is what every token has; the others are
+/// chosen by the person who makes the token: the file rights `create`, `update`, `delete`, `run`, and `deploy`.
+pub const SCOPES: [&str; 6] = ["read", "create", "update", "delete", "run", "deploy"];
+
+/// The scopes of a token record that has no scope list (one made before scopes existed): `read`
+/// only. Delivered closed: a token that never chose to write does not write.
+pub fn legacy_scopes() -> Vec<String> {
+    vec!["read".to_string()]
+}
+
+/// What to say to someone who names a scope that no longer exists (`write`, `call`) or does not exist at all.
+pub fn refuse_scope(s: &str) -> String {
+    match s {
+        "write" => "The scope \"write\" no longer exists. Name \"create\", \"update\" and \"delete\" instead (the scopes are read, create, update, delete, run and deploy).".to_string(),
+        "call" => "The scope \"call\" no longer exists. Name \"run\" instead (the scopes are read, create, update, delete, run and deploy).".to_string(),
+        other => format!("There is no scope \"{}\". The scopes are read, create, update, delete, run and deploy.", other),
+    }
+}
+
+/// Checks a list of scope names: only the known ones; `read` is always included; the result
+/// is in canonical order without duplicates. An unknown or retired name is an error naming the new ones.
+pub fn normalise_scopes(list: &[String]) -> Result<Vec<String>, String> {
+    for s in list {
+        if !SCOPES.contains(&s.as_str()) {
+            return Err(refuse_scope(s));
+        }
+    }
+    Ok(SCOPES.iter().filter(|s| **s == "read" || list.iter().any(|l| l == **s)).map(|s| s.to_string()).collect())
+}
+
+/// A stored scope list read back: a token made before V1 may carry `write` (it meant create, update and delete) or `call` (run).
+fn stored_scopes(names: &[String]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for n in names {
+        match n.as_str() {
+            "write" => v.extend(["create", "update", "delete"].map(String::from)),
+            "call" => v.push("run".to_string()),
+            other => v.push(other.to_string()),
+        }
+    }
+    v
+}
+
+/// An API token's record. The secret itself is never stored, only a keyed hash of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token {
+    pub id: String,
+    pub name: String,
+    pub user: String,
+    pub db: String,
+    pub role: Level,
+    pub created: u64,
+    pub expires: u64,
+    pub revoked: bool,
+    pub hash: String,
+    /// What the token may do: `read` always, and any of `create`, `update`, `delete`, `run`, `deploy` its maker chose.
+    pub scopes: Vec<String>,
+    /// Set for an access token an app got by signing a person in (OAuth): the authorization it belongs to and its audience.
+    /// None for every ordinary token (which has no audience).
+    pub oauth: Option<OauthRef>,
+}
+
+/// What ties an access token to an OAuth authorization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OauthRef {
+    pub authorization: String,
+    /// `api` or `mcp`.
+    pub audience: String,
+    pub client: String,
+}
+
+impl Token {
+    pub fn has_scope(&self, scope: &str) -> bool {
+        self.scopes.iter().any(|s| s == scope)
+    }
+
+    pub fn to_json(&self) -> Json {
+        let mut members = self.base_members();
+        if let Some(o) = &self.oauth {
+            members.push(("kind".to_string(), jx::s("oauth")));
+            members.push(("authorization".to_string(), jx::s(&o.authorization)));
+            members.push(("audience".to_string(), jx::s(&o.audience)));
+            members.push(("client".to_string(), jx::s(&o.client)));
+        }
+        Json::Obj(members)
+    }
+
+    fn base_members(&self) -> Vec<(String, Json)> {
+        let Json::Obj(m) = jx::obj(vec![
+            ("id", jx::s(&self.id)),
+            ("name", jx::s(&self.name)),
+            ("user", jx::s(&self.user)),
+            ("db", jx::s(&self.db)),
+            ("role", jx::s(self.role.name())),
+            ("created", jx::n(self.created)),
+            ("expires", jx::n(self.expires)),
+            ("revoked", jx::b(self.revoked)),
+            ("hash", jx::s(&self.hash)),
+            ("scopes", jx::arr_s(self.scopes.iter().map(|s| s.as_str()))),
+        ]) else { unreachable!("obj makes an object") };
+        m
+    }
+
+    /// A token from its stored JSON. A retired role is `ModelError::Retired`; with `repair` the
+    /// token is loaded as revoked instead (a dead token cannot carry a wrong right).
+    pub fn from_json(j: &Json, repair: bool) -> Result<Token, ModelError> {
+        let inv = || ModelError::Invalid;
+        let id = j.str("id").ok_or_else(inv)?.to_string();
+        let (role, revoked_by_repair) = match Level::check_role(j.str("role").ok_or_else(inv)?) {
+            Ok(l) => (l, false),
+            Err(_) if repair => (Level::User, true),
+            Err(m) => return Err(ModelError::Retired(format!("Token {} has a retired role. Revoke it with `tfmd token revoke {}` and make a new one. ({})", id, id, m))),
+        };
+        let scopes = match j.get("scopes") {
+            None => legacy_scopes(),
+            Some(Json::Arr(a)) => {
+                let mut names = Vec::new();
+                for x in a {
+                    let Json::Str(s) = x else { return Err(inv()) };
+                    names.push(s.clone());
+                }
+                normalise_scopes(&stored_scopes(&names)).map_err(|_| inv())?
+            }
+            Some(_) => return Err(inv()),
+        };
+        Ok(Token {
+            id,
+            scopes,
+            name: j.str("name").ok_or_else(inv)?.to_string(),
+            user: j.str("user").ok_or_else(inv)?.to_string(),
+            db: j.str("db").ok_or_else(inv)?.to_string(),
+            role,
+            created: j.num("created").ok_or_else(inv)?,
+            expires: j.num("expires").ok_or_else(inv)?,
+            revoked: revoked_by_repair || j.boolean("revoked").ok_or_else(inv)?,
+            hash: j.str("hash").ok_or_else(inv)?.to_string(),
+            oauth: match j.str("kind") {
+                Some("oauth") => Some(OauthRef { authorization: j.str("authorization").ok_or_else(inv)?.to_string(), audience: j.str("audience").ok_or_else(inv)?.to_string(), client: j.str("client").unwrap_or("").to_string() }),
+                _ => None,
+            },
+        })
+    }
+
+    /// What the API may show of a token (never the hash).
+    pub fn public_json(&self) -> Json {
+        jx::obj(vec![
+            ("id", jx::s(&self.id)),
+            ("name", jx::s(&self.name)),
+            ("user", jx::s(&self.user)),
+            ("db", jx::s(&self.db)),
+            ("role", jx::s(self.role.name())),
+            ("created_at", jx::s(&http::timefmt::iso8601(self.created))),
+            ("expires_at", jx::s(&http::timefmt::iso8601(self.expires))),
+            ("revoked", jx::b(self.revoked)),
+            ("scopes", jx::arr_s(self.scopes.iter().map(|s| s.as_str()))),
+        ])
+    }
+}
+
+/// Who is calling and what that allows in one database.
+#[derive(Debug, Clone)]
+pub struct Principal {
+    pub user: String,
+    pub level: Level,
+    pub files: BTreeMap<String, Rights>,
+    pub decrypt: BTreeMap<String, Vec<u32>>,
+    /// The id of the API token, when the call came with one.
+    pub token: Option<String>,
+    pub ai: bool,
+    /// The user's `os` grant in this database (see `Grant::os`).
+    pub os: bool,
+    /// The call comes from a session in admin mode (a person holding the admin role who
+    /// elevated). Never true for a token.
+    pub elevated: bool,
+    /// The database's `users_read_raw` setting: users (not only developers) may read raw records.
+    pub raw_read: bool,
+}
+
+impl Principal {
+    /// The caller's rights on one file: the role's, narrowed by the grant.  A grant that names NO file leaves the role's rights
+    /// on every file; once it names any file, the person reaches only the files it names, each with exactly the rights listed,
+    /// and a file it does not name gives no rights at all.  Every path asks here, so the rule is one rule.
+    pub fn rights_for(&self, file: &str) -> Rights {
+        let base = Rights::of_level(self.level);
+        match self.files.get(file) {
+            Some(r) => base.and(*r),
+            None if self.files.is_empty() => base,
+            None => Rights::NONE,
+        }
+    }
+
+    /// The caller's rights on one deployed program (the `run` right).  A grant may name a program to narrow it, but the files
+    /// rule does not reach it: a program the grant does not name keeps the role's rights, because whatever files the program
+    /// touches are asked for under the caller's own grants (`rights_for`) when it runs.
+    pub fn rights_for_program(&self, name: &str) -> Rights {
+        let base = Rights::of_level(self.level);
+        match self.files.get(name) {
+            Some(r) => base.and(*r),
+            None => base,
+        }
+    }
+
+    /// The narrowing in words, for the person and the administrator: `None` when the grant names no file.
+    pub fn narrowing_text(&self) -> Option<String> {
+        narrowing_words(&self.files)
+    }
+
+    pub fn can_decrypt(&self, file: &str, field: u32) -> bool {
+        self.decrypt.get(file).is_some_and(|v| v.contains(&field))
+    }
+
+    /// The name written to the audit trail: the user, or the token and the user it acts for.
+    pub fn actor(&self) -> String {
+        match &self.token {
+            Some(t) => format!("token {} ({})", t, self.user),
+            None if self.elevated => format!("{} (elevated)", self.user),
+            None => self.user.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod rights_tests {
+    use super::*;
+
+    fn who(files: &[(&str, Rights)]) -> Principal {
+        Principal { user: "u".into(), level: Level::User, files: files.iter().map(|(f, r)| (f.to_string(), *r)).collect(), decrypt: BTreeMap::new(), token: None, ai: false, os: false, elevated: false, raw_read: false }
+    }
+
+    #[test]
+    fn a_grant_that_names_a_file_reaches_only_the_files_it_names() {
+        let read = Rights::of(&[Right::Read]);
+        let p = who(&[("CUSTOMERS", read)]);
+        assert!(p.rights_for("CUSTOMERS").has(Right::Read) && !p.rights_for("CUSTOMERS").has(Right::Update));
+        assert_eq!(p.rights_for("ORDERS"), Rights::NONE, "a file the grant does not name gives no rights");
+        assert_eq!(p.narrowing_text().as_deref(), Some("only CUSTOMERS (read)"));
+        // named with no rights is the same as not named
+        let q = who(&[("CUSTOMERS", read), ("ORDERS", Rights::NONE)]);
+        assert_eq!(q.rights_for("ORDERS"), p.rights_for("ORDERS"));
+        assert_eq!(q.narrowing_text().as_deref(), Some("only CUSTOMERS (read), ORDERS (no rights)"));
+        // a grant that names no file keeps the role's rights on every file
+        let all = who(&[]);
+        assert_eq!(all.rights_for("ORDERS"), Rights::ALL);
+        assert_eq!(all.narrowing_text(), None);
+    }
+}

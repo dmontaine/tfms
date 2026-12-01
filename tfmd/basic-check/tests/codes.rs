@@ -1,0 +1,285 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! Every diagnostic and lint code has a positive and a negative example (the code table's own),
+//! plus the cases that need files, a catalog or a project.
+
+use basic_check::codes::{all_codes, CHECK_CODES, LINT_CODES};
+use basic_check::*;
+use basic_syntax::codes::{Severity, SYNTAX_CODES};
+use std::path::PathBuf;
+
+fn has(ds: &[Diagnostic], code: &str) -> bool {
+    ds.iter().any(|d| d.code == code)
+}
+
+fn codes_of(ds: &[Diagnostic]) -> Vec<&'static str> {
+    ds.iter().map(|d| d.code).collect()
+}
+
+fn tmp(name: &str) -> PathBuf {
+    let p = std::env::temp_dir().join(format!("tfmd-basic-{}-{}", std::process::id(), name));
+    let _ = std::fs::remove_dir_all(&p);
+    std::fs::create_dir_all(&p).unwrap();
+    p
+}
+
+#[test]
+fn every_syntax_code_has_positive_and_negative_example() {
+    // the example of `basic.too_deep` is a program nested 256 levels deep: more stack than a test thread has in a debug build
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            for c in SYNTAX_CODES {
+                let bad = check_source("t.bas", c.bad, &Options::default());
+                assert!(has(&bad, c.code), "{} not produced by its example {:?}: {:?}", c.code, c.bad, codes_of(&bad));
+                let good = check_source("t.bas", c.good, &Options::default());
+                assert!(!has(&good, c.code), "{} produced by its corrected example {:?}", c.code, c.good);
+            }
+        })
+        .unwrap()
+        .join()
+        .expect("every syntax code has its examples");
+}
+
+#[test]
+fn every_check_code_has_positive_and_negative_example() {
+    for c in CHECK_CODES {
+        if c.bad.is_empty() {
+            continue; // needs files or a catalog: tested below
+        }
+        let bad = check_source("t.bas", c.bad, &Options::default());
+        assert!(has(&bad, c.code), "{} not produced by its example {:?}: {:?}", c.code, c.bad, codes_of(&bad));
+        let good = check_source("t.bas", c.good, &Options::default());
+        assert!(!has(&good, c.code), "{} produced by its corrected example {:?}: {:?}", c.code, c.good, codes_of(&good));
+        let sev = bad.iter().find(|d| d.code == c.code).unwrap().severity;
+        assert_eq!(sev, c.severity, "{} severity", c.code);
+    }
+}
+
+#[test]
+fn every_lint_code_has_positive_and_negative_example() {
+    for c in LINT_CODES {
+        let bad = lint_source("t.bas", c.bad, &Options::default());
+        assert!(has(&bad, c.code), "{} not produced by its example {:?}: {:?}", c.code, c.bad, codes_of(&bad));
+        let good = lint_source("t.bas", c.good, &Options::default());
+        assert!(!has(&good, c.code), "{} produced by its corrected example {:?}: {:?}", c.code, c.good, codes_of(&good));
+        assert!(bad.iter().find(|d| d.code == c.code).unwrap().severity == Severity::Lint);
+    }
+}
+
+#[test]
+fn the_design_section_12_codes_exist() {
+    // mixed AND/OR, ** chains, substring assignment, array-times-scalar, day-number arithmetic, MD / D,
+    // bare READNEXT, COMMON lifetimes, DATA, <name> forms, EXECUTE text, OS / sockets, objects, section 11
+    let want = [
+        "B2001", "B2002", "B2003", "B2004", "B2005", "B2006", "B2007", "B2008", "B2009", "B2010", "B2011", "B2012", "B2013", "B2014", "B2015", "B2016", "B2017", "B2018", "B2019", "B2020", "B2021",
+        "B2022",
+    ];
+    for w in want {
+        assert!(LINT_CODES.iter().any(|c| c.code == w), "{} missing", w);
+    }
+    // codes are unique and documented
+    let all = all_codes();
+    for (i, c) in all.iter().enumerate() {
+        assert!(!c.explanation.is_empty() && !c.title.is_empty());
+        assert!(all.iter().skip(i + 1).all(|d| d.code != c.code), "duplicate {}", c.code);
+    }
+}
+
+#[test]
+fn removed_features_name_their_replacement() {
+    let ds = check_source("t.bas", "$execute 'ls'\n$nocase.strings\n$mode uv.locate\nx = ttyget()\nprint @(-23)\ny = system(18)\ndebug\n", &Options::default());
+    for c in ["B0101", "B0102", "B0103", "B0104", "B0105", "B0106", "B0107"] {
+        assert!(has(&ds, c), "{} missing: {:?}", c, codes_of(&ds));
+    }
+    let d = ds.iter().find(|d| d.code == "B0106").unwrap();
+    assert!(d.message.contains("@userno"), "{}", d.message);
+}
+
+#[test]
+fn non_ascii_identifiers_are_errors_but_strings_are_not() {
+    let ds = check_source("t.bas", "caf\u{e9} = 1\nprint 'caf\u{e9}'\nprint caf\u{e9}\n", &Options::default());
+    assert_eq!(ds.iter().filter(|d| d.code == "B0110").count(), 2);
+    let ds = check_source("t.bas", "name = 'Jos\u{e9} \u{4e2d}\u{6587}'\nprint name\nend\n", &Options::default());
+    assert!(!has(&ds, "B0110"));
+}
+
+#[test]
+fn read_never_assigned_has_did_you_mean_and_a_fix() {
+    // (names stage 1: a dot is a member now, so the example is a plain name; a dotted one is B0207, see names_stage1.rs)
+    let src = "customer_total = 5\nprint customer_totl\nend\n";
+    let ds = check_source("t.bas", src, &Options::default());
+    let d = ds.iter().find(|d| d.code == "B0111").expect("B0111");
+    assert!(d.message.contains("did you mean CUSTOMER_TOTAL"), "{}", d.message);
+    let (fixed, n) = apply_fixes(src, std::slice::from_ref(d));
+    assert_eq!(n, 1);
+    assert!(fixed.contains("print customer_total\n"));
+    // no near name: no suggestion
+    let ds = check_source("t.bas", "print zzzzzz\nend\n", &Options::default());
+    let d = ds.iter().find(|d| d.code == "B0111").unwrap();
+    assert!(d.fix.is_none());
+    // assigned later in the program counts (flat scope, like SD)
+    assert!(!has(&check_source("t.bas", "print a\na = 1\nend\n", &Options::default()), "B0111"));
+    // for variables, reads targets, common, dim and parameters are all assignments
+    let src = "subroutine s(p, q)\ndim m(5)\ncommon /c/ z session\nfor i = 1 to 3\n   m(i) = i + p + q + z\nnext i\nreadnext id from 1 else null\nopen 'f' to f else null\nread r from f, id else null\nprint r, m(1)\nreturn\nend\n";
+    let ds = check_source("t.bas", src, &Options::default());
+    assert!(!has(&ds, "B0111"), "{:?}", ds.iter().map(|d| d.message.clone()).collect::<Vec<_>>());
+}
+
+#[test]
+fn screen_keywords_are_not_variables() {
+    let ds = check_source("t.bas", "screen msgbox 'hello' returning r else null\nprint r\nend\n", &Options::default());
+    assert!(!has(&ds, "B0111"), "{:?}", ds.iter().map(|d| d.message.clone()).collect::<Vec<_>>());
+    // a dictionary program may name fields in braces
+    let ds = check_source("t.bas", "$dict orders\nprint {total}\nend\n", &Options::default());
+    assert!(!has(&ds, "B0111") && ds.iter().all(|d| d.severity != Severity::Error), "{:?}", codes_of(&ds));
+}
+
+#[test]
+fn assigned_but_never_read_is_a_warning() {
+    let ds = check_source("t.bas", "x = 1\ny = 2\nprint y\nend\n", &Options::default());
+    let w: Vec<_> = ds.iter().filter(|d| d.code == "B0150").collect();
+    assert_eq!(w.len(), 1);
+    assert_eq!(w[0].severity, Severity::Warning);
+    assert!(w[0].message.starts_with("X "));
+}
+
+#[test]
+fn includes_resolve_from_the_project() {
+    let dir = tmp("includes");
+    std::fs::create_dir_all(dir.join("syscom")).unwrap();
+    std::fs::write(dir.join("syscom").join("keys.h"), "$define fl$open 1\nequate k.up to 5\ninc.var = 7\ncommon /shared/ sh.a session\n").unwrap();
+    std::fs::write(dir.join("main.bas"), "$include syscom keys.h\nprint fl$open, k.up, inc.var, sh.a\nend\n").unwrap();
+    let opts = Options { project: Project::new(Some(dir.clone())), ..Default::default() };
+    let src = std::fs::read_to_string(dir.join("main.bas")).unwrap();
+    let ds = check_source(&dir.join("main.bas").to_string_lossy(), &src, &opts);
+    assert!(!has(&ds, "B0111"), "{:?}", ds.iter().map(|d| d.message.clone()).collect::<Vec<_>>());
+    assert!(!has(&ds, "B0116"));
+    // without the project the include is missing: B0116, and B0111 is suppressed rather than guessing
+    let ds = check_source("main.bas", &src, &Options::default());
+    assert!(has(&ds, "B0116"));
+    assert!(!has(&ds, "B0111"));
+    // a circular include
+    std::fs::write(dir.join("a.h"), "$include b.h\n").unwrap();
+    std::fs::write(dir.join("b.h"), "$include a.h\n").unwrap();
+    std::fs::write(dir.join("c.bas"), "$include a.h\nend\n").unwrap();
+    let ds = check_source(&dir.join("c.bas").to_string_lossy(), "$include a.h\nend\n", &opts);
+    assert!(has(&ds, "B0119"), "{:?}", codes_of(&ds));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn labels_are_checked_per_scope() {
+    let ds = check_source("t.bas", "goto done\ndone:\n   null\n   gosub tally(1)\nstop\nlocal subroutine tally(a)\n   goto done\n   print a\n   return\nend\nend\n", &Options::default());
+    // `done` is not visible inside the local subroutine: its labels are its own
+    let b: Vec<_> = ds.iter().filter(|d| d.code == "B0113").collect();
+    assert_eq!(b.len(), 1, "{:?}", ds.iter().map(|d| (d.code, d.line)).collect::<Vec<_>>());
+    assert_eq!(b[0].line, 7);
+    // reported at the reference, with line and column
+    assert!(b[0].col >= 1);
+}
+
+#[test]
+fn catalog_references_are_checked_when_a_catalog_is_given() {
+    let cat = Catalog::default().with_file("orders", &["order.date", "total"]);
+    let opts = Options { catalog: Some(cat), ..Default::default() };
+    let ok = check_source("t.bas", "rec = 'x'\nprint rec<orders::total>\nend\n", &opts);
+    assert!(!has(&ok, "B0140"));
+    let bad_field = check_source("t.bas", "rec = 'x'\nprint rec<orders::totl>\nend\n", &opts);
+    assert!(has(&bad_field, "B0140"));
+    let bad_file = check_source("t.bas", "rec = 'x'\nprint rec<order::total>\nend\n", &opts);
+    assert!(has(&bad_file, "B0140"));
+    // without a catalog nothing is claimed
+    assert!(!has(&check_source("t.bas", "rec = 'x'\nprint rec<order::total>\nend\n", &Options::default()), "B0140"));
+}
+
+#[test]
+fn expressions_passed_to_assigned_parameters_are_found() {
+    let dir = tmp("b0152");
+    std::fs::write(dir.join("sub1.bas"), "subroutine sub1(a, b)\n   b = a + 1\n   return\nend\n").unwrap();
+    let src = "x = 1\ny = 0\ncall sub1(x, y)\ncall sub1(x + 1, y)\ncall sub1(x, (y))\nprint y\nend\n";
+    let opts = Options { project: Project::new(Some(dir.clone())), ..Default::default() };
+    let ds = check_source(&dir.join("m.bas").to_string_lossy(), src, &opts);
+    let hits: Vec<_> = ds.iter().filter(|d| d.code == "B0152").collect();
+    // x + 1 goes to `a`, which sub1 only reads; (y) goes to `b`, which it assigns
+    assert_eq!(hits.len(), 1, "{:?}", ds.iter().map(|d| d.message.clone()).collect::<Vec<_>>());
+    assert!(hits[0].message.contains("parameter B"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn api_reachable_programs_refuse_built_execute() {
+    let ok = "subroutine s(a as text) api\nexecute query 'list orders' using a\nexecute command run.report with a\nreturn\nend\n";
+    assert!(!has(&check_source("t.bas", ok, &Options::default()), "B0141"));
+    let bad = "subroutine s(a as text) api\nexecute 'list ' : a\nreturn\nend\n";
+    assert!(has(&check_source("t.bas", bad, &Options::default()), "B0141"));
+    // a trigger or computed field is flagged by the caller through the option
+    let opts = Options { api_reachable: true, ..Default::default() };
+    assert!(has(&check_source("t.bas", "subroutine t(mode, id, data, err)\nexecute 'x' : id\nreturn\nend\n", &opts), "B0141"));
+    assert!(!has(&check_source("t.bas", "subroutine t(mode, id, data, err)\nexecute 'x' : id\nreturn\nend\n", &Options::default()), "B0141"));
+}
+
+#[test]
+fn diagnostics_carry_line_column_and_code_in_text_and_json() {
+    let ds = check_source("prog.bas", "x = 1\ny = a and b or c\nend\n", &Options::default());
+    let d = ds.iter().find(|d| d.code == "B0120").unwrap();
+    assert_eq!((d.line, d.col), (2, 5));
+    let t = d.text();
+    assert!(t.starts_with("prog.bas:2:5: error[B0120]:"), "{}", t);
+    assert!(t.contains("fix:"));
+    let j = diagnostics_json(&ds);
+    assert!(j.contains("\"code\": \"B0120\""));
+    assert!(j.contains("\"line\": 2"));
+    assert!(j.contains("\"column\": 5"));
+    assert!(j.contains("\"replacement\": \"(\""));
+}
+
+#[test]
+fn counts_report_per_code_findings_and_files() {
+    let dir = tmp("counts");
+    std::fs::write(dir.join("p1.bas"), "x = a and b or c\ny = d and e or f\nreadnext id else null\n").unwrap();
+    std::fs::write(dir.join("p2"), "z = 2 ** 3 ** 2\nreadnext id else null\n").unwrap();
+    std::fs::write(dir.join("notes.md"), "x = a and b or c\n").unwrap();
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub").join("p3.bas"), "print 'clean'\n").unwrap();
+    let c = lint_counts(&dir, &Options::default(), false);
+    assert_eq!(c.files_scanned, 3);
+    assert_eq!(c.files_with_findings, 2);
+    assert_eq!(c.by_code["B2001"], (2, 1));
+    assert_eq!(c.by_code["B2002"], (1, 1));
+    assert_eq!(c.by_code["B2008"], (2, 2));
+    assert_eq!(c.by_code["B2013"], (0, 0));
+    let j = c.json().pretty();
+    assert!(j.contains("\"B2001\""));
+    assert!(j.contains("\"findings\": 2"));
+    assert!(j.contains("\"files\": 2"));
+    // every lint code is listed, zero counts included
+    for lc in LINT_CODES {
+        assert!(j.contains(&format!("\"{}\"", lc.code)));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn describe_lists_every_statement_clause_operator_and_code() {
+    let j = describe::describe_json().pretty();
+    for v in basic_syntax::tables::VERBS {
+        assert!(j.contains(&format!("\"name\": \"{}\"", basic_syntax::tables::spelled(v.name))), "statement {}", v.name);
+    }
+    for (c, _) in basic_syntax::tables::CLAUSES {
+        assert!(j.contains(&format!("\"name\": \"{}\"", c)));
+    }
+    for (o, _, _) in basic_syntax::tables::OPERATORS {
+        assert!(j.contains(&format!("\"spelling\": \"{}\"", o)));
+    }
+    for c in all_codes() {
+        assert!(j.contains(&format!("\"code\": \"{}\"", c.code)), "{}", c.code);
+    }
+    assert!(j.contains("\"reserved_words\""));
+    assert!(j.contains("\"@fm\""));
+    assert!(describe::explain("B0120").unwrap().contains("equal precedence"));
+    assert!(describe::explain("b2001").is_some());
+    assert!(describe::explain("B9999").is_none());
+}

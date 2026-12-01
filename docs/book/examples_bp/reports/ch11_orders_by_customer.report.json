@@ -1,0 +1,30 @@
+{
+"tfmd": 1,
+"title": "Orders by customer",
+"data": {"query": "ch11_orders"},
+"params": [{"name": "min", "type": "number", "default": 0, "label": "Smallest order"}],
+"page": {"size": "A4", "orientation": "portrait", "margin": 15},
+"report_header": [{"text": "Orders of at least {:min}", "bold": true}],
+"page_header": [
+  {"text": "{title}", "width": 70, "bold": true}, {"page": true, "align": "right", "width": 30},
+  {"text": "Order", "width": 20, "row": 2, "bold": true}, {"text": "Date", "width": 30, "row": 2, "bold": true},
+  {"text": "Status", "width": 25, "row": 2, "bold": true}, {"text": "Amount", "width": 25, "row": 2, "bold": true, "align": "right"},
+  {"line": true, "row": 3}
+],
+"breaks": [
+  {"field": "CUSTOMER",
+   "header": [{"text": "Customer: {CUSTOMER}", "bold": true}],
+   "footer": [{"text": "Subtotal {CUSTOMER}", "width": 75}, {"aggregate": {"fn": "sum", "field": "AMOUNT"}, "decimals": 2, "thousands": true, "width": 25, "bold": true}]}
+],
+"detail": [
+  {"field": "ID", "width": 20, "label": "Order"},
+  {"field": "DATE", "width": 30, "format": "dd mmm yyyy"},
+  {"field": "STATUS", "width": 25},
+  {"field": "AMOUNT", "width": 25, "decimals": 2, "thousands": true}
+],
+"report_footer": [
+  {"text": "Grand total", "width": 75, "bold": true},
+  {"aggregate": {"fn": "sum", "field": "AMOUNT"}, "decimals": 2, "thousands": true, "width": 25, "bold": true},
+  {"text": "{count} orders, the largest {max(AMOUNT)}", "row": 2}
+]
+}

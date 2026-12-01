@@ -1,0 +1,34 @@
+Unicode 17.0.0 data files - pinned for tfmd's Unicode tests and for the table generator (unicode-gen), so they are the same on
+every machine.  Nothing here ships: tfmd's run-time tables are compiled in (tfmd/text/src/tables/, generated from exactly these
+files).  Downloaded 28 Nov 2026 with the owner's word ("pin the Unicode 17 test files in the repository (with source and
+checksums) so the tests are the same everywhere - no skipping").
+
+Why: Ubuntu 26.04's unicode-data package is 16.0.0, so the tests that read /usr/share/unicode failed there (five tests); the
+tables are 17.0.0 wherever tfmd runs, so the tests must check against 17.0.0 wherever they run.
+
+Source:   https://www.unicode.org/Public/17.0.0/ucd/<file>          for the UCD files (auxiliary/ and emoji/ as subfolders there)
+          https://www.unicode.org/Public/17.0.0/uca/allkeys.txt     for the DUCET
+          debian-copyright: the unicode-data package's /usr/share/doc/unicode-data/copyright, copied from this machine (16.0.0-1build1);
+          byte-identical (sha256 9c2d400b...e8) to the 17.0.0-2 package's file that the checked-in tables reproduce.
+Checks:   SHA256SUMS (sha256sum -c SHA256SUMS).  The eleven generator sources match, byte for byte, the SHA-256 recorded in the
+          headers of tfmd/text/src/tables/*.rs; NormalizationTest.txt and auxiliary/GraphemeBreakTest.txt carry
+          "NormalizationTest-17.0.0.txt" / "GraphemeBreakTest-17.0.0.txt" in their first line.
+Layout:   the distribution's (/usr/share/unicode), except NormalizationTest.txt is plain text, not .bz2.
+Each file (Unicode 17.0.0; base https://www.unicode.org/Public/17.0.0/):
+  file                                 from                                 sha256
+  UnicodeData.txt                      ucd/UnicodeData.txt                  2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c
+  PropList.txt                         ucd/PropList.txt                     130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd
+  DerivedCoreProperties.txt            ucd/DerivedCoreProperties.txt        24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08
+  CompositionExclusions.txt            ucd/CompositionExclusions.txt        2f239196ef3b5b61db5cc476e9bd80f534d15aa1b74e1be1dea5d042a344c85f
+  DerivedNormalizationProps.txt        ucd/DerivedNormalizationProps.txt    71fd6a206a2c0cdd41feb6b7f656aa31091db45e9cedc926985d718397f9e488
+  Blocks.txt                           ucd/Blocks.txt                       c0edefaf1a19771e830a82735472716af6bf3c3975f6c2a23ffbe2580fbbcb15
+  EastAsianWidth.txt                   ucd/EastAsianWidth.txt               ea7ce50f3444a050333448dffef1cadd9325af55cbb764b4a2280faf52170a33
+  CaseFolding.txt                      ucd/CaseFolding.txt                  ff8d8fefbf123574205085d6714c36149eb946d717a0c585c27f0f4ef58c4183
+  NormalizationTest.txt                ucd/NormalizationTest.txt            5019ffd530751a741900c849c0e010332f142a3612234639bd200b82138a87db
+  auxiliary/GraphemeBreakProperty.txt  ucd/auxiliary/GraphemeBreakProperty.txt  d6b51d1d2ae5c33b451b7ed994b48f1f4dc62b2272a5831e7fd418514a6bae89
+  auxiliary/GraphemeBreakTest.txt      ucd/auxiliary/GraphemeBreakTest.txt  e2d134d2c52919bace503ebb6a551c1855fe1a1faec18478c78fff254a1793ec
+  emoji/emoji-data.txt                 ucd/emoji/emoji-data.txt             2cb2bb9455cda83e8481541ecf5b6dfda66a3bb89efa3fa7c5297eccf607b72b
+  allkeys.txt                          uca/allkeys.txt                      2503d09367c2639a4fb8fd55e81aaacb0d9fb4ea26600333329bd12456b99ecd
+  debian-copyright                     (local copy, see above)              9c2d400b7b6065235f656936ee86fefe66b75d93158a7630b28ee567dd7bf3e8
+
+Licence:  Unicode License v3 (../license.txt, https://www.unicode.org/license.txt, sha256 e7a93b00...2d96); the files carry it.

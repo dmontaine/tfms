@@ -1,0 +1,18 @@
+[package]
+name = "db"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+limits = { path = "../limits" }
+crypto = { path = "../crypto" }
+settings = { path = "../settings" }
+store = { path = "../store" }
+locks = { path = "../locks" }
+journal = { path = "../journal" }
+txn = { path = "../txn" }
+catalog = { path = "../catalog" }
+oslayer = { path = "../oslayer" }
+text = { path = "../text" }
+record = { path = "../record" }

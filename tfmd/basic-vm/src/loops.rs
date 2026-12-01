@@ -1,0 +1,318 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! Names stage 3 at run time: the walk over a file (`for each order in orders`), the matches a `where` keeps with their sort
+//! keys, the quantifiers (`any order.tags = 'red'`) and `like` / `matches regex`.
+//!
+//! A walk is a select-list value held in a variable of the program (the compiler's hidden variable); the matches a loop keeps are
+//! another, one string per row: a JSON array of the row (its id for a record, else the element in the encoding `for each` uses) and
+//! its sort keys.
+
+use crate::value::*;
+use crate::vm::*;
+use crate::Raise;
+use basic_compile::{BinOp, Loc};
+use std::cmp::Ordering;
+use std::sync::Arc;
+use store::Direction;
+use text::json::Json;
+
+/// The list a walk or an accumulator holds, taken out of its variable (a hidden variable is never Common).
+fn list_slot<'a>(vm: &'a mut Vm, loc: Loc) -> Option<&'a mut Value> {
+    match loc {
+        Loc::Global(i) => vm.fr().vars.get_mut(i as usize),
+        Loc::Local(i) => vm.fr().locals.last_mut().and_then(|l| l.vals.get_mut(i as usize)),
+        Loc::Common(..) => None,
+    }
+}
+
+/// A value of the program as one element of a walk: the encoding `for each` over a list reads back (`\0` then `j` + JSON or `s` + text).
+fn encode_elem(v: &Value) -> R<String> {
+    Ok(match v {
+        Value::Tag(TagKind::Json, t) => format!("\u{0}j{}", t),
+        other => format!("\u{0}s{}", sv(other)?),
+    })
+}
+
+/// The text a sort key is compared as (an Invalid or an unset value sorts as empty text, which is first).
+fn key_text(v: &Value) -> String {
+    match v {
+        Value::Invalid(_) | Value::Unassigned => String::new(),
+        Value::Ref(_, id) => id.clone(),
+        other => sv(other).map(|s| s.to_string()).unwrap_or_default(),
+    }
+}
+
+fn is_list(v: &Value) -> Option<Vec<Json>> {
+    match v {
+        Value::Tag(TagKind::Json, s) if s.starts_with('[') => match text::json::parse(s) {
+            Ok(Json::Arr(items)) => Some(items),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `x like 'A%'`: `%` any run of characters, `_` one character, `\` makes the next one itself.
+pub(crate) fn like_match(pattern: &str, s: &str) -> bool {
+    #[derive(PartialEq)]
+    enum T {
+        Any,
+        One,
+        Ch(char),
+    }
+    let mut toks: Vec<T> = Vec::new();
+    let mut it = pattern.chars();
+    while let Some(c) = it.next() {
+        match c {
+            '%' => {
+                if toks.last() != Some(&T::Any) {
+                    toks.push(T::Any)
+                }
+            }
+            '_' => toks.push(T::One),
+            '\\' => toks.push(T::Ch(it.next().unwrap_or('\\'))),
+            c => toks.push(T::Ch(c)),
+        }
+    }
+    let c: Vec<char> = s.chars().collect();
+    let (mut ti, mut ci) = (0usize, 0usize);
+    let (mut star, mut mark) = (None::<usize>, 0usize);
+    while ci < c.len() {
+        match toks.get(ti) {
+            Some(T::Any) => {
+                star = Some(ti);
+                mark = ci;
+                ti += 1;
+            }
+            Some(T::One) => {
+                ti += 1;
+                ci += 1;
+            }
+            Some(T::Ch(x)) if *x == c[ci] => {
+                ti += 1;
+                ci += 1;
+            }
+            _ => match star {
+                Some(s) => {
+                    ti = s + 1;
+                    mark += 1;
+                    ci = mark;
+                }
+                None => return false,
+            },
+        }
+    }
+    while let Some(T::Any) = toks.get(ti) {
+        ti += 1;
+    }
+    ti == toks.len()
+}
+
+impl Vm {
+    /// `EachIds`: the ids of the file named on the stack, in id order, as a walk in `tmp`.
+    pub(crate) fn each_ids(&mut self, tmp: Loc) -> R<()> {
+        let name = self.pop_s()?;
+        let (_, fv) = self.file_named(&name)?;
+        self.need(&fv, crate::Need::Read)?;
+        let d = self.db.as_mut().ok_or_else(no_db)?;
+        let rows = d.session.range(fv.ks, None, None, Direction::Forward, None).map_err(|e| Raise::new("sys.file.error", e.to_string()))?;
+        let ids: Vec<String> = rows.into_iter().map(|(k, _)| String::from_utf8_lossy(&k).into_owned()).collect();
+        let bytes: usize = ids.iter().map(|i| i.len() + 24).sum();
+        self.account(0, bytes)?;
+        self.account(bytes, 0)?;
+        self.set_loc(tmp, Value::List(SelList::from_ids(ids)))
+    }
+
+    /// `EachRec`: the next row of the walk in `tmp` that is still in the file goes to `var`; false when the walk is done.
+    pub(crate) fn each_rec(&mut self, var: Loc, tmp: Loc, file: Loc) -> R<bool> {
+        let fname = match self.get_loc(file, true)? {
+            Value::Str(s) => s,
+            _ => return Err(internal("a walk over a file lost the file's name")),
+        };
+        let key = fname.to_ascii_lowercase();
+        let info: Arc<FileInfo> = match self.file_infos.get(&key) {
+            Some(i) => i.clone(),
+            None => self.file_named(&fname)?.0,
+        };
+        loop {
+            let next = match list_slot(self, tmp) {
+                Some(Value::List(sl)) => sl.next_id(),
+                _ => match self.get_loc(tmp, true)? {
+                    Value::List(mut sl) => {
+                        let n = sl.next_id();
+                        self.set_loc(tmp, Value::List(sl))?;
+                        n
+                    }
+                    _ => None,
+                },
+            };
+            let Some(id) = next else { return Ok(false) };
+            let d = self.db.as_mut().ok_or_else(no_db)?;
+            match d.session.read(info.keyspace, id.as_bytes()) {
+                Ok(Some(b)) => {
+                    let t = Vm::bytes_to_text(b)?;
+                    let rv = Value::Record(Arc::new(RecMeta { info: info.clone(), id: Some(id), etag: Some(crate::records::etag_of(&t)) }), t);
+                    self.set_loc(var, rv)?;
+                    return Ok(true);
+                }
+                // deleted since the walk began: not a row of it any more
+                Ok(None) => continue,
+                Err(e) => return Err(Raise::new("sys.file.error", e.to_string())),
+            }
+        }
+    }
+
+    /// `EachPush`: keep the row in `var` with the sort keys on the stack.
+    pub(crate) fn each_push(&mut self, acc: Loc, var: Loc, nkeys: u8, file: bool) -> R<()> {
+        let mut keys: Vec<String> = Vec::with_capacity(nkeys as usize);
+        for _ in 0..nkeys {
+            keys.push(key_text(&self.pop()?));
+        }
+        keys.reverse();
+        let row = self.get_loc(var, false)?;
+        let elem = if file {
+            match &row {
+                Value::Record(meta, _) => meta.id.clone().unwrap_or_default(),
+                _ => return Err(internal("a walk over a file holds something else than a record")),
+            }
+        } else {
+            encode_elem(&row)?
+        };
+        let mut entry = vec![Json::Str(elem)];
+        entry.extend(keys.into_iter().map(Json::Str));
+        let text = Json::Arr(entry).to_text();
+        let sz = text.len() + 24;
+        self.account(0, sz)?;
+        match list_slot(self, acc) {
+            Some(slot) => match slot {
+                Value::List(sl) => sl.ids.push(text),
+                other => *other = Value::List(SelList::from_ids(vec![text])),
+            },
+            None => return Err(internal("the matches of a loop are held in a hidden variable")),
+        }
+        Ok(())
+    }
+
+    fn entries(&mut self, acc: Loc) -> Vec<Vec<String>> {
+        let raw: Vec<String> = match list_slot(self, acc) {
+            Some(Value::List(sl)) => std::mem::take(&mut sl.ids),
+            _ => Vec::new(),
+        };
+        raw.iter()
+            .map(|t| match text::json::parse(t) {
+                Ok(Json::Arr(items)) => items.into_iter().map(|j| if let Json::Str(s) = j { s } else { String::new() }).collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// `EachSort`: the matches of `acc` ordered by their keys, as a walk in `tmp`.
+    pub(crate) fn each_sort(&mut self, acc: Loc, tmp: Loc, desc: u32, natural: u32) -> R<()> {
+        let mut rows = self.entries(acc);
+        let mut err: Option<Raise> = None;
+        rows.sort_by(|a, b| {
+            for i in 1..a.len().min(b.len()) {
+                // a key written `natural` compares its text with digit runs by value; an empty one still comes first
+                let o = if natural & (1 << (i - 1)) != 0 && !a[i].is_empty() && !b[i].is_empty() {
+                    text::natural::natural_compare(&a[i], &b[i], false)
+                } else {
+                    match self.cmp_by_kind(&Value::Str(a[i].clone()), &Value::Str(b[i].clone())) {
+                        Ok(o) => o,
+                        Err(e) => {
+                            err.get_or_insert(e);
+                            Ordering::Equal
+                        }
+                    }
+                };
+                let o = if desc & (1 << (i - 1)) != 0 { o.reverse() } else { o };
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            Ordering::Equal
+        });
+        if let Some(e) = err {
+            return Err(e);
+        }
+        let ids: Vec<String> = rows.into_iter().filter_map(|r| r.into_iter().next()).collect();
+        self.set_loc(tmp, Value::List(SelList::from_ids(ids)))
+    }
+
+    /// `EachToList`: the matches of `acc` as a list value (the ids of a file's rows, or the elements).
+    pub(crate) fn each_to_list(&mut self, acc: Loc) -> R<Value> {
+        let rows = self.entries(acc);
+        let mut items: Vec<Json> = Vec::new();
+        for r in rows {
+            let Some(e) = r.into_iter().next() else { continue };
+            items.push(match e.strip_prefix('\u{0}') {
+                Some(enc) => match Vm::pair_value(enc) {
+                    Value::Tag(TagKind::Json, t) => text::json::parse(&t).unwrap_or(Json::Null),
+                    other => Json::Str(sv(&other)?.to_string()),
+                },
+                None => Json::Str(e),
+            });
+        }
+        Ok(Value::Tag(TagKind::Json, Json::Arr(items).to_text()))
+    }
+
+    /// One test of a quantifier: `value test other` where either may be a list (the list's elements are tried one by one).
+    pub(crate) fn quant(&mut self, word: u8, test: u8) -> R<Value> {
+        let r = self.pop()?;
+        let l = self.pop()?;
+        let (left_list, right_list) = (is_list(&l), is_list(&r));
+        // the elements as values, and which side they stand for
+        let (elems, list_left): (Vec<Value>, bool) = match (left_list, right_list) {
+            (Some(items), _) => (items.iter().map(crate::enhance::from_json).collect(), true),
+            (None, Some(items)) => (items.iter().map(crate::enhance::from_json).collect(), false),
+            // not a list: one value, the one the quantifier tests (an unset value is none)
+            (None, None) => (vec![l.clone()], true),
+        };
+        let mut hits = 0usize;
+        for e in &elems {
+            let ok = if list_left { self.quant_test(test, e, &r)? } else { self.quant_test(test, &l, e)? };
+            if ok {
+                hits += 1;
+            }
+        }
+        let n = elems.len();
+        let answer = match word {
+            0 => hits > 0,
+            // every of none is false (a list of nothing has no row that is all it must be)
+            1 => n > 0 && hits == n,
+            _ => hits == 0,
+        };
+        Ok(Value::bool(answer))
+    }
+
+    fn quant_test(&mut self, test: u8, a: &Value, b: &Value) -> R<bool> {
+        match test {
+            0..=5 => {
+                let op = [BinOp::Eq, BinOp::Ne, BinOp::Lt, BinOp::Gt, BinOp::Le, BinOp::Ge][test as usize];
+                let v = self.binop(op, a.clone(), b.clone())?;
+                Ok(text::compare::is_true(sv(&v)?))
+            }
+            _ => {
+                let regex = test >= 8;
+                let negated = test % 2 == 1;
+                self.like_test(a, b, regex, negated)
+            }
+        }
+    }
+
+    /// `x like pattern` / `x matches regex pattern`.  An Invalid or unset value matches no test (`not like` included).
+    pub(crate) fn like_test(&mut self, v: &Value, pat: &Value, regex: bool, negated: bool) -> R<bool> {
+        if matches!(v, Value::Invalid(_)) || matches!(pat, Value::Invalid(_)) {
+            return Ok(false);
+        }
+        let (s, p) = (sv(v)?.to_string(), sv(pat)?.to_string());
+        let hit = if regex {
+            let re = text::regex::Regex::new(&p).map_err(|e| Raise::new("value.wrong_kind", format!("the pattern is not a valid regular expression: {}", e)))?;
+            re.is_match(&s)
+        } else {
+            like_match(&p, &s)
+        };
+        Ok(hit != negated)
+    }
+}

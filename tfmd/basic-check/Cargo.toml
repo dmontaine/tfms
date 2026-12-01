@@ -1,0 +1,17 @@
+[package]
+name = "basic-check"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "tfmd-basic"
+path = "src/bin/tfmd-basic.rs"
+
+[dependencies]
+basic-syntax = { path = "../basic-syntax" }
+text = { path = "../text" }
+limits = { path = "../limits" }

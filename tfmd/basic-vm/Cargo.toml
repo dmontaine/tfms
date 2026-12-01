@@ -1,0 +1,25 @@
+[package]
+name = "basic-vm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+limits = { path = "../limits" }
+basic-syntax = { path = "../basic-syntax" }
+basic-check = { path = "../basic-check" }
+basic-compile = { path = "../basic-compile" }
+text = { path = "../text" }
+txn = { path = "../txn" }
+locks = { path = "../locks" }
+store = { path = "../store" }
+db = { path = "../db" }
+catalog = { path = "../catalog" }
+
+[dev-dependencies]
+query = { path = "../query" }
+crypto = { path = "../crypto" }
+record = { path = "../record" }

@@ -1,0 +1,3 @@
+{"id":"I1","fields":[[["Lamp"]],[["19.90"]],[["\u0001e2:2Uzr52Nc5OziJOb1KoYHunRHZonAJ7S8z_dF4VMpKQR9gkgqRaTU9WTi-kq4pb4"]]]}
+{"id":"I2","fields":[[["Desk"]],[["110.00"]],[["\u0001e2:rhkRRnfzk1MCNwSEm-utHgM3G5slKuJ0qCIIHkgVbpe7QQQ8o_1i4FNHDzJb1FI"]]]}
+{"id":"I3","fields":[[["Lamp shade"]],[["7.50"]],[["\u0001e2:AfMNZvCaMhxWD_XHJaCu91aGT_PiUs9j31EWgmWASww0rKPHmjiXQnf4krco-SE"]]]}

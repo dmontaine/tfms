@@ -1,0 +1,2 @@
+system: audit chain of 114 entries verifies; head 684ba1aca0e948576a2176ceba48a45c7a4faaf00667fb84dda5a7b3773c1c5f
+system: 36 transaction archive frame(s) authenticate, and the anchors between the journals match

@@ -1,0 +1,26 @@
+[package]
+name = "report"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+limits = { path = "../limits" }
+text = { path = "../text" }
+store = { path = "../store" }
+settings = { path = "../settings" }
+catalog = { path = "../catalog" }
+query = { path = "../query" }
+# The one formatter: BASIC's `format` (named formats and options) is what a report's display formats are made by.
+basic-vm = { path = "../basic-vm" }
+# Deflate for the PDF's streams (vendored, offline; 24 Nov 2026).
+miniz_oxide = "0.8.9"
+# The PDF writer (stage 2): only the vendored crates of thirdparty/cargo-vendor (see ../.cargo/config.toml).
+pdf-writer = "0.15"
+subsetter = "0.2"
+ttf-parser = "0.25"
+rustybuzz = "0.20"
+
+[dev-dependencies]
+db = { path = "../db" }
+crypto = { path = "../crypto" }

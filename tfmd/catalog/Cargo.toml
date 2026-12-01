@@ -1,0 +1,23 @@
+[package]
+name = "catalog"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+limits = { path = "../limits" }
+store = { path = "../store" }
+settings = { path = "../settings" }
+txn = { path = "../txn" }
+text = { path = "../text" }
+record = { path = "../record" }
+crypto = { path = "../crypto" }
+oslayer = { path = "../oslayer" }
+basic-compile = { path = "../basic-compile" }
+basic-syntax = { path = "../basic-syntax" }
+basic-check = { path = "../basic-check" }
+
+[dev-dependencies]
+locks = { path = "../locks" }
+journal = { path = "../journal" }
+db = { path = "../db" }

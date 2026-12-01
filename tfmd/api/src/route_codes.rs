@@ -1,0 +1,127 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The problem codes each route can answer, besides the generic ones every route of its kind has (the sign-in codes of a route
+//! that needs one, `permission.denied`, `request.invalid` when it takes input, `db.not_found` when the path names a database,
+//! `rate.limited`, `server.internal`).  The OpenAPI's `x-tfmd-codes` of a route is exactly the generic codes of its kind plus
+//! the codes listed here for its id; `tests/registry.rs` holds the table: every route has an entry, every code is the registry's,
+//! and every error status a route declares has at least one code of that status.
+
+/// The codes of a route's own, by its id; an id without an entry has none (a route that only reads and cannot fail).
+pub fn specific(id: &str) -> &'static [&'static str] {
+    match id {
+        // ---- the session and the person
+        "signIn" => &["auth.invalid_credentials", "auth.locked"],
+        "secondFactor" => &["auth.mfa_not_pending", "auth.mfa_enrol_not_started", "auth.invalid_credentials"],
+        "changePassword" => &["auth.invalid_credentials", "password.unchanged", "password.not_acceptable"],
+        "setAdminPassword" => &["auth.invalid_credentials", "password.not_acceptable"],
+        "elevate" => &["auth.elevation_invalid", "auth.elevation_locked", "auth.admin_password_not_set", "auth.mfa_not_enrolled"],
+        "setPreferences" => &["preferences.invalid"],
+        // ---- tokens, users, grants, settings
+        "createToken" => &["token.not_acceptable", "token.too_many", "scope.retired", "role.retired"],
+        "revokeToken" => &["token.not_found"],
+        "createOauthClient" => &["oauth.client_exists", "oauth.client_invalid"],
+        "getOauthClient" | "deleteOauthClient" => &["oauth.client_not_found"],
+        "updateOauthClient" | "rotateOauthClientSecret" => &["oauth.client_not_found", "oauth.client_invalid"],
+        "revokeOauthAuthorization" | "revokeMyAuthorization" => &["oauth.authorization_not_found"],
+        "createUser" => &["user.invalid", "password.not_acceptable"],
+        "updateUser" => &["user.not_found", "user.invalid"],
+        "removeUser" => &["user.not_found"],
+        "putGrant" => &["user.not_found", "grant.invalid", "role.retired", "right.retired", "field.unknown", "file.not_found"],
+        "deleteGrant" => &["user.not_found"],
+        "patchSystemSettings" | "patchDbSettings" => &["settings.invalid"],
+        "endSession" => &["session.not_found"],
+        // ---- files and records
+        "createFile" => &["file.exists", "file.invalid"],
+        "configureFile" => &["file.not_found", "file.invalid", "file.encryption_permanent", "catalog.invalid"],
+        "listRecords" | "getRecord" => &["file.not_found", "file.undescribed", "record.not_found", "field.unknown", "query.syntax", "query.unknown_word", "query.type", "query.bare_field", "query.path", "query.removed_keyword", "query.encrypted", "query.bad_literal", "query.number", "query.ambiguous_date", "query.unknown_file", "query.param_missing", "query.list_mismatch", "query.fan_out", "query.computed", "query.mixed_and_or", "query.not_expressible", "query.wildcard_in_equals", "query.tree", "query.too_deep", "query.pattern_too_long", "query.limit", "query.store", "query.audit"],
+        "createRecord" => &["file.not_found", "file.undescribed", "record.id_exhausted", "record.too_large", "record.not_canonical", "field.unknown", "field.invalid", "field.computed", "field.masked_value", "integrity.violation", "lock.held", "lock.timeout"],
+        "putRecord" => &["file.not_found", "file.undescribed", "record.duplicate", "record.conflict", "record.bad_id", "record.id_mismatch", "record.too_large", "record.not_canonical", "precondition.required", "field.unknown", "field.invalid", "field.computed", "field.masked_value", "integrity.violation", "lock.held", "lock.timeout", "lock.deadlock"],
+        "patchRecord" => &["file.not_found", "file.undescribed", "record.not_found", "record.conflict", "record.bad_id", "record.id_mismatch", "record.too_large", "record.not_canonical", "precondition.required", "field.unknown", "field.invalid", "field.computed", "field.masked_value", "integrity.violation", "lock.held", "lock.timeout", "lock.deadlock"],
+        "deleteRecord" => &["file.not_found", "record.not_found", "record.conflict", "record.bad_id", "precondition.required", "integrity.violation", "lock.held", "lock.timeout"],
+        "batch" => &["file.not_found", "file.undescribed", "record.duplicate", "record.conflict", "record.bad_id", "record.id_mismatch", "record.not_found", "record.too_large", "record.not_canonical", "field.unknown", "field.invalid", "field.computed", "field.masked_value", "integrity.violation", "transaction.duplicate_record", "lock.held", "lock.timeout", "lock.deadlock"],
+        "getFile" => &["file.not_found"],
+        "changes" => &["changes.gap", "file.not_found"],
+        // the answer is the plain {"status": "not_ready"} of the doorway, not a problem document
+        "ready" => &["server.not_ready"],
+        "getOperation" => &["operation.not_found"],
+        "cancelOperation" => &["operation.not_found", "operation.finished"],
+        "recordsGet" => &["file.not_found", "file.undescribed", "record.bad_id", "field.unknown"],
+        "createLock" => &["file.not_found", "record.bad_id", "lock.held", "lock.timeout", "lock.deadlock", "lock.busy", "lock.too_many"],
+        "releaseLock" => &["lock.not_found"],
+        "audit" | "verifyAudit" => &["file.not_found", "audit.broken"],
+        "systemAudit" => &[],
+        "verifySystemAudit" => &["audit.broken"],
+        "createBackups" => &["backup.not_found", "backup.busy", "backup.space", "backup.failed"],
+        "listBackups" | "backupStatus" => &["backup.not_found"],
+        "createRestore" => &["backup.not_found", "backup.busy", "backup.space", "backup.failed", "restore.time_ambiguous", "restore.time_range", "restore.gap", "restore.master_key", "restore.ledger", "db.exists"],
+        "swapRestore" => &["backup.busy", "backup.failed", "restore.not_found", "restore.expired", "restore.replaced"],
+        "breakGlass" => &["breakglass.invalid", "file.not_found", "field.unknown"],
+        // ---- queries and the catalog
+        "runQuery" | "explainQuery" | "querySentence" => &["query.syntax", "query.unknown_word", "query.unknown_file", "query.type", "query.number", "query.bad_literal", "query.ambiguous_date", "query.bare_field", "query.computed", "query.encrypted", "query.fan_out", "query.fan_out_sort", "query.natural_not_text", "query.list_mismatch", "query.list_missing", "query.mixed_and_or", "query.not_expressible", "query.param_missing", "query.invalid_param", "query.missing_param", "query.unknown_param", "query.path", "query.removed_keyword", "query.tree", "query.when_target", "query.wildcard_in_equals", "query.too_deep", "query.pattern_too_long", "query.limit", "query.snapshot_expired", "query.store", "query.audit", "list.save_failed"],
+        "getQueryResult" | "dropQueryResult" => &["query.result_not_found"],
+        "changeCatalog" => &["catalog.invalid", "catalog.not_found", "catalog.exists", "catalog.natural_not_text", "catalog.breaks_live", "file.not_found", "field.unknown"],
+        "suggestRelationships" => &["file.not_found"],
+        "deleteSavedList" => &["list.not_found"],
+        // ---- programs, deployments, checks, jobs
+        "createDeployment" => &["deploy.compile_errors", "deploy.project_errors", "deploy.invalid"],
+        "getDeployment" => &["deployment.not_found"],
+        "promoteDeployment" => &["deployment.not_found", "deployment.already_live", "deployment.stale", "deploy.invalid"],
+        "check" => &["basic.too_large", "file.not_found", "catalog.invalid", "report.invalid", "deploy.invalid"],
+        "getSchema" => &["schema.not_found"],
+        "listPrograms" => &["deployment.not_found"],
+        "getProgram" => &["program.not_found", "deployment.not_found"],
+        "putTrust" => &["program.not_found", "trust.invalid"],
+        "deleteTrust" => &["trust.not_found"],
+        "listTrust" => &[],
+        "callProgram" => &["call.not_found", "call.invalid_argument", "call.missing_argument", "call.unknown_argument", "call.invalid_output", "call.cannot_run", "deployment.not_found"],
+        "dbOpenapi" => &["deployment.not_found"],
+        "createJob" => &["job.exists", "job.invalid"],
+        "updateJob" => &["job.not_found", "job.invalid"],
+        "getJob" | "cancelJob" | "listJobRuns" | "jobNext" => &["job.not_found", "job.invalid"],
+        "runJob" => &["job.not_found", "job.running", "job.cannot_run"],
+        // ---- reports and printing
+        "getReport" => &["report.not_found"],
+        "runReport" | "appRunReport" => &["report.not_found", "report.invalid", "report.unknown_query", "report.form_file", "app.not_found"],
+        "defaultReport" => &["file.not_found", "report.invalid"],
+        "appGetReport" => &["report.not_found", "app.not_found"],
+        "printReport" | "appPrintReport" => &["report.not_found", "report.invalid", "report.no_printer", "report.printing_off", "report.print_failed", "app.not_found"],
+        "getPrintJob" => &["report.no_printer", "report.print_failed"],
+        "putAdminPrinters" => &["report.printer_invalid"],
+        // ---- apps, forms, tables
+        "listApps" => &["app.paused"],
+        "getApp" | "getAudience" => &["app.not_found", "deployment.not_found"],
+        "putAudience" => &["app.not_found", "audience.invalid", "audience.denied"],
+        "appListRecords" | "appLookup" => &["app.not_found", "form.not_found", "form.field_not_on_form", "table.cursor_invalid", "field.unknown"],
+        "appGetRecord" => &["app.not_found", "form.not_found", "record.not_found"],
+        "appPutRecord" | "appPatchRecord" => &["app.not_found", "form.not_found", "record.not_found", "record.duplicate", "record.conflict", "record.bad_id", "precondition.required", "form.field_not_on_form", "form.readonly", "form.required", "form.group_partial", "form.out_of_scope", "field.invalid", "handler.refused", "handler.fault", "integrity.violation", "lock.held", "lock.timeout"],
+        "appDeleteRecord" => &["app.not_found", "form.not_found", "record.not_found", "record.conflict", "precondition.required", "integrity.violation", "lock.held", "lock.timeout"],
+        "appBatch" => &["app.not_found", "form.not_found", "batch.failed", "batch.duplicate_record", "record.duplicate", "record.conflict", "form.field_not_on_form", "field.invalid", "handler.refused", "handler.fault"],
+        "appRunQuery" => &["app.not_found", "query.not_found", "query.missing_param", "query.unknown_param", "query.invalid_param", "query.limit"],
+        "appResults" => &["app.not_found", "query.result_not_found"],
+        "appTableQuery" | "appTableDistinct" => &["app.not_found", "form.not_found", "table.cursor_invalid", "table.held_gone", "table.break_needs_sort", "table.field_encrypted", "table.not_sortable", "table.offset_unavailable", "table.op_not_allowed", "table.too_many_breaks", "form.field_not_on_form"],
+        "appTableHeld" => &["app.not_found", "table.held_gone", "table.cursor_invalid"],
+        "appTableLayoutPut" => &["app.not_found", "form.not_found", "table.layout_invalid"],
+        "appTableLayoutGet" | "appTableLayoutDelete" | "appTableViews" | "appTableRelease" => &["app.not_found", "form.not_found"],
+        "appTableViewPut" => &["app.not_found", "form.not_found", "table.view_invalid", "table.field_encrypted", "form.field_not_on_form"],
+        "appTableViewDelete" => &["app.not_found", "form.not_found", "table.view_not_found"],
+        // ---- bulk update
+        "bulkPlan" => &["bulk.plan_form", "bulk.where_required", "bulk.too_many", "bulk.duplicate_row", "bulk.field_not_settable", "bulk.invalid_value", "bulk.value_not_constant", "bulk.no_catalog", "file.not_found", "query.syntax"],
+        "bulkRun" => &["bulk.bad_plan", "bulk.plan_expired", "bulk.plan_gone", "bulk.plan_used", "bulk.selection_changed", "bulk.not_found"],
+        "bulkUndo" => &["bulk.not_found", "bulk.already_undone", "bulk.undo_expired"],
+        // ---- agents' approvals
+        "listAgentApprovals" => &["request.invalid"],
+        "getAgentApproval" | "rejectAgentApproval" => &["approval.not_found", "approval.not_pending"],
+        "batchAgentApprovals" => &["approval.not_found", "approval.not_pending", "approval.tampered"],
+        "approveAgentApproval" => &["approval.not_found", "approval.not_pending", "approval.expired", "approval.tampered", "approval.token_gone", "approval.ai_off", "approval.api_off", "approval.stale", "approval.too_many"],
+        // ---- the AI helper
+        "putAiProvider" => &["ai.invalid"],
+        "deleteAiProvider" => &["ai.provider_not_found", "ai.invalid"],
+        "patchAiLimits" => &["ai.invalid"],
+        "putAiStanding" | "putAiDbStanding" => &["ai.standing_secret", "ai.invalid"],
+        "patchAiDbSettings" => &["ai.invalid", "ai.provider_not_found"],
+        "aiAsk" | "aiExplain" | "aiBasic" => &["ai.not_available", "ai.limit", "ai.provider_error", "ai.provider_busy", "ai.provider_refused_key", "ai.provider_unreachable"],
+        _ => &[],
+    }
+}

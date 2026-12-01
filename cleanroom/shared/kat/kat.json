@@ -1,0 +1,363 @@
+{
+ "_about": "tfmd known answers, computed by Python's standard library (make-kat.py); hex unless named otherwise",
+ "_python": "3.14.4",
+ "sha256": {
+  "empty": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "abc": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  "fox": "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592",
+  "unicode": "2a8ac23cdb76fc4e22a8bd175a9eabddde50b1c3d2feadb4fd5155192daee9e9"
+ },
+ "sha512": {
+  "empty": "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+  "abc": "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+  "fox": "07e547d9586f6a73f73fbac0435ed76951218fb7d0c8d788a309d785436bbb642e93a252a954f23912547d1e8a3b5ed6e1bfd7097821233fa0538f3db854fee6",
+  "unicode": "3a8212f4ebbbd47e52ba19a1a10bdb077d44c1ea2b415c6bfd06905a69344a005cd8f76de7087a1494212e96594ec516eba208b20ae4450dfc12de8ad6274044"
+ },
+ "blake2b_256": {
+  "empty": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8",
+  "abc": "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319",
+  "fox": "01718cec35cd3d796dd00020e0bfecb473ad23457d063b75eff29c0ffa2e58a9",
+  "unicode": "2b14ec36f4bdca8b14582b5998b1728668b3423566aec4cb9cdf6701d33f8148"
+ },
+ "blake2b_512": {
+  "empty": "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce",
+  "abc": "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923",
+  "fox": "a8add4bdddfd93e4877d2746e62817b116364a1fa7bc148d95090bc7333b3673f82401cf7aa2e4cb1ecd90296e3f14cb5413f8ed77be73045b13914cdcd6a918",
+  "unicode": "c0fe23999b464893ded6a0cd2a3e89c0fcfc56785a22cdf71b081656cd36b717a8c706157f9893198db7c286255074e29c8f61a501635a22378ead1c730f9d74"
+ },
+ "blake2b_256_keyed": {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "empty": "4e51e7a913fc80137da52880fecca175bf81e117d5c68126dc2774033517ea0d",
+  "abc": "d63a32d3e44738d7907f964316c241adaba0abfeabc32349677578a15a203f7f",
+  "fox": "5d9461aff732d77d0cc98725ea29298c914fd5193b4c08ec9e3ad6b28c3e2faf",
+  "unicode": "1951023f8a828f5e043ee9fc3c961cb8eaebc783cef622c94cba2fb675296e50"
+ },
+ "hmac_sha256": {
+  "key_text": "tfmd-known-answer-key",
+  "empty": "d3ad817fedbf7033d68012d6a46936012649c8838d42214ce2e3a81ef02378c2",
+  "abc": "690e9a4a604dee8c7dfa1d2dad71ccd11ffe5014fa42e9ccdccb16901b24c62f",
+  "fox": "70040bb23a8b1698d441e0ea49c5d0bee5f1377f22fd8833018f4441916ecb07",
+  "unicode": "75184c3095b69a5171dc54d53ee3824ba80df73e139f5043315e54b81a5da212"
+ },
+ "base64url_nopad": {
+  "len0": {
+   "hex": "",
+   "b64url": "",
+   "b64_std": ""
+  },
+  "len1": {
+   "hex": "fb",
+   "b64url": "-w",
+   "b64_std": "+w=="
+  },
+  "len2": {
+   "hex": "fbff",
+   "b64url": "-_8",
+   "b64_std": "+/8="
+  },
+  "len3": {
+   "hex": "fbffbf",
+   "b64url": "-_-_",
+   "b64_std": "+/+/"
+  },
+  "len4": {
+   "hex": "fbffbffe",
+   "b64url": "-_-__g",
+   "b64_std": "+/+//g=="
+  },
+  "abc": {
+   "hex": "616263",
+   "b64url": "YWJj",
+   "b64_std": "YWJj"
+  },
+  "hi_bytes": {
+   "hex": "fafbfcfdfeff",
+   "b64url": "-vv8_f7_",
+   "b64_std": "+vv8/f7/"
+  }
+ },
+ "pkce_s256": [
+  {
+   "verifier": "dBjftJeZ4CVP-mJ0dzAtVXVTxmKz5Lb4Rnu8wA0ty7A",
+   "challenge": "Jhk6Ix9bDszj7zPfVC2DB38pi_s_X6i8ukzTXBZiqTg"
+  },
+  {
+   "verifier": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~",
+   "challenge": "ImpiCd8pp4MveCNnbIS7-GXEtB0xF5HMIDoWqvGA5ig"
+  },
+  {
+   "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "challenge": "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA"
+  },
+  {
+   "verifier": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+   "challenge": "NJ1l6bod57ChP5o-rcxbAgLxXWAI_pR38qe4D2GUsg8"
+  },
+  {
+   "verifier": "0-1.2_3~40-1.2_3~40-1.2_3~40-1.2_3~40-1.2_3~4",
+   "challenge": "Ky-Re5G1K-wptuAzIK_6vDNjrKnm53_GSbr838J6FnU"
+  }
+ ],
+ "totp_sha1": {
+  "secret_ascii": "12345678901234567890",
+  "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+  "digits8": {
+   "59": "94287082",
+   "1111111109": "07081804",
+   "1111111111": "14050471",
+   "1234567890": "89005924",
+   "2000000000": "69279037",
+   "20000000000": "65353130"
+  },
+  "digits6": {
+   "59": "287082",
+   "1111111109": "081804",
+   "1111111111": "050471",
+   "1234567890": "005924",
+   "2000000000": "279037",
+   "20000000000": "353130"
+  }
+ },
+ "hkdf_sha256": {
+  "ikm_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+  "salt_hex": "000102030405060708090a0b0c",
+  "info_hex": "f0f1f2f3f4f5f6f7f8f9",
+  "okm42": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+ },
+ "recovery_secret": {
+  "_about": "recovery-k2-names.md section 1 (K1-K6); a MADE-UP 15-byte secret (never a real one): its top 115 bits, most significant first, as 23 Crockford characters, then the two check characters of K3 (GF(32), x^5 + x^2 + 1, the built xtime), grouped 5 x 5, the paper line `TFMD-K2-` + 29 typed characters",
+  "secret_hex": "112e4b6885a2bfdcf91633506d8aa7",
+  "bits115": "0001000100101110010010110110100010000101101000101011111111011100111110010001011000110011010100000110110110001010101",
+  "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+  "data23": "24Q4PT45MAZXSY8P6D86V2N",
+  "check2": "P0",
+  "typed25": "24Q4PT45MAZXSY8P6D86V2NP0",
+  "groups": [
+   "24Q4P",
+   "T45MA",
+   "ZXSY8",
+   "P6D86",
+   "V2NP0"
+  ],
+  "typed29": "24Q4P-T45MA-ZXSY8-P6D86-V2NP0",
+  "paper": "TFMD-K2-24Q4P-T45MA-ZXSY8-P6D86-V2NP0",
+  "paper_len": 37,
+  "canonical_bytes_hex": "32345134505434354d415a58535938503644383656324e",
+  "check_rule": "s0 ^= v; s1 = xtime(s1) ^ v over the 25 values in order; valid when s0 == 2 and s1 == 2; e0 = s0 ^ 2, e1 = s1 ^ 2; both non-zero: position = 24 - log2(e1 / e0), group = position / 5 + 1 (outside 0..24: checksum); exactly one zero: checksum",
+  "located_error": {
+   "position": 12,
+   "group": 3,
+   "wrong_char": "Z",
+   "right_char": "S",
+   "typed25": "24Q4PT45MAZXZY8P6D86V2NP0",
+   "paper": "TFMD-K2-24Q4P-T45MA-ZXZY8-P6D86-V2NP0"
+  },
+  "swap_refused": {
+   "positions": [
+    3,
+    4
+   ],
+   "typed25": "24QP4T45MAZXSY8P6D86V2NP0",
+   "reason": "checksum"
+  },
+  "self_check": {
+   "substitutions_tried": 775,
+   "all_named_at_position": true,
+   "swaps_tried": 291,
+   "neighbour_swaps_tried": 24,
+   "all_swaps_refused_as_checksum": true,
+   "double_errors_tried": 288300,
+   "all_double_errors_refused": true,
+   "double_errors_naming_a_wrong_group": 147250
+  }
+ },
+ "sealed_kit": {
+  "_about": "backup-stage6-names.md rows 20-28, 115-117, 119, 123; MADE-UP passphrase, salt, nonce; key by system openssl kdf ARGON2ID, XChaCha20-Poly1305 by a pure-Python construction (checked against RFC 8439 2.3.2, 2.5.2, 2.8.2); libsodium via ctypes agrees (third witness). The plaintext is a minimal kit text: a title line, the key line, a final LF (only the TFMD-K2- line counts, K23)",
+  "passphrase": "correct horse battery staple tfmd",
+  "passphrase_hex": "636f727265637420686f727365206261747465727920737461706c652074666d64",
+  "salt_hex": "404142434445464748494a4b4c4d4e4f",
+  "nonce_hex": "606162636465666768696a6b6c6d6e6f7071727374757677",
+  "ops": 3,
+  "memory_bytes": 268435456,
+  "memory_kib": 262144,
+  "argon2_version": 19,
+  "parallelism": 1,
+  "plaintext": "tfmd recovery kit (known-answer test file)\nTFMD-K2-24Q4P-T45MA-ZXSY8-P6D86-V2NP0\n",
+  "plaintext_hex": "74666d64207265636f76657279206b697420286b6e6f776e2d616e7377657220746573742066696c65290a54464d442d4b322d32345134502d5434354d412d5a585359382d50364438362d56324e50300a",
+  "plaintext_len": 81,
+  "recovery_secret_printed": "TFMD-K2-24Q4P-T45MA-ZXSY8-P6D86-V2NP0",
+  "kit_id": "8FA4A992",
+  "header_hex": "54464d442d4b4631010000000310000000404142434445464748494a4b4c4d4e4f01606162636465666768696a6b6c6d6e6f7071727374757677",
+  "header_len": 58,
+  "derived_key_hex": "476cd8a1638e4f66efbc17745ce482333f590e51bc00f2aeca61089cf97bb96b",
+  "ciphertext_and_tag_hex": "e4e2453bac3b3cb99b72525c726f7d227e704e02dd0c6d3810fb9af33ea2b2aaf2707fc7f0aedd78127ac26db06d3845294b3fc6586367f5c7de6efb3c7e6dd0fd6262e5a288634ca6300715761ea84458d1ee4be753f8d37dc63209ab2fe24d1a",
+  "tag_hex": "d1ee4be753f8d37dc63209ab2fe24d1a",
+  "file_hex": "54464d442d4b4631010000000310000000404142434445464748494a4b4c4d4e4f01606162636465666768696a6b6c6d6e6f7071727374757677e4e2453bac3b3cb99b72525c726f7d227e704e02dd0c6d3810fb9af33ea2b2aaf2707fc7f0aedd78127ac26db06d3845294b3fc6586367f5c7de6efb3c7e6dd0fd6262e5a288634ca6300715761ea84458d1ee4be753f8d37dc63209ab2fe24d1a",
+  "file_len": 155,
+  "witnesses": {
+   "argon2id": "openssl kdf == libsodium crypto_pwhash(ALG_ARGON2ID13)",
+   "xchacha20poly1305": "pure Python == libsodium crypto_aead_xchacha20poly1305_ietf_encrypt",
+   "rfc8439_self_checks": [
+    "2.3.2 ChaCha20 block",
+    "2.5.2 Poly1305",
+    "2.8.2 ChaCha20-Poly1305 AEAD"
+   ],
+   "hchacha20": "pure Python == libsodium crypto_core_hchacha20"
+  }
+ },
+ "master_fingerprint": {
+  "_about": "key-rotation-names.md row 40; keyed BLAKE2b (digest 32, key = the 32-byte master) over the ASCII bytes `tfmd master key fingerprint v1`; the key file keeps the first 16 bytes, the manifests the first 4 as 8 lower-case hex, the kit / key status / answers 8 UPPER-case hex; the generation is not part of it.  MADE-UP masters: m0 = bytes 0x00..0x1f (the recovery-key vector's), m1 = 0x20..0x3f, m2 = 0xa0..0xbf",
+  "message": "tfmd master key fingerprint v1",
+  "m0": {
+   "master_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "digest32_hex": "880316d06226c5a188bacf3b8561cf7667d219447016fcb05b265f579ead226e",
+   "key_file_hex": "880316d06226c5a188bacf3b8561cf76",
+   "text_lower": "880316d0",
+   "text_upper": "880316D0"
+  },
+  "m1": {
+   "master_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+   "digest32_hex": "3fbb03b00dec72556262a6c1937a5abae65b6eb44a38dd8cbbe086fb981f3fad",
+   "key_file_hex": "3fbb03b00dec72556262a6c1937a5aba",
+   "text_lower": "3fbb03b0",
+   "text_upper": "3FBB03B0"
+  },
+  "m2": {
+   "master_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+   "digest32_hex": "34fd2a9a89c27eb4c9e76f056ed1d91c35ab1624185535b41bee0d9f9e894ce9",
+   "key_file_hex": "34fd2a9a89c27eb4c9e76f056ed1d91c",
+   "text_lower": "34fd2a9a",
+   "text_upper": "34FD2A9A"
+  }
+ },
+ "key_file_v2": {
+  "_about": "key-rotation-names.md row 41 and section 3b; tfmd/db/src/keyfile.rs as built (29 Nov 2026): the clear header `TFMDKEY\\x02` | name length u16 BE | name | master_gen u32 BE | the 16-byte fingerprint (row 40), then the body sealed with XChaCha20-Poly1305 under the seal key = keyed BLAKE2b-32(master, `tfmd key file v2 seal`), the header as associated data, the sealed part = a 24-byte nonce || ciphertext || 16-byte tag.  The body = db_id (32 ASCII hex) | the db_key slot list | the field_root slot list | a flag byte 0, or 1 and the token, totp and ai slot lists (the system database's file); a slot list = current slot (gen u32 BE + 32 key bytes) | flag 0, or 1 and a next slot | u32 BE count | the kept slots; the decoder refuses more than 1,024 kept and any trailing byte.  The key bytes are MADE UP (slot key byte i = tag + i).  The cases: `plain_m1` generation 1 under master m1; `rewrapped_m2` the SAME keys re-sealed under m2 as master generation 2 (what a routine rotation, R1, does to every key file: only the header's master_gen and fingerprint and the seal change, every slot byte is the same); `next_kept_m2` the slot lists after a database-key rotation (current gen 3, next gen 4, kept 1 and 2; field root current 2, kept 1); `system_m2` the system database's file with the three system slot lists.  Not built yet and not here: any `kept`-slot rule of R2 (section 9: `db_key.kept` empty after any finish).",
+  "layout": {
+   "magic_hex": "54464d444b455902",
+   "nonce_len": 24,
+   "tag_len": 16,
+   "max_kept": 1024
+  },
+  "slots": {
+   "db_key_gen1_tag": 64,
+   "field_root_gen1_tag": 96,
+   "token_tag": 128,
+   "totp_tag": 144,
+   "ai_tag": 160,
+   "slot_key_byte_i": "(tag + i) mod 256 for i in 0..31"
+  },
+  "plain_m1": {
+   "name": "main",
+   "master_gen": 1,
+   "master": "m1",
+   "db_id": "0123456789abcdef0123456789abcdef",
+   "header_hex": "54464d444b45590200046d61696e000000013fbb03b00dec72556262a6c1937a5aba",
+   "header_len": 34,
+   "seal_key_hex": "4f4187d48d72e9d391cf11e8bd2faca1b62cdf3e95a889606018c936bb31b457",
+   "nonce_hex": "101112131415161718191a1b1c1d1e1f2021222324252627",
+   "body_hex": "303132333435363738396162636465663031323334353637383961626364656600000001404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f000000000000000001606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f000000000000",
+   "body_len": 115,
+   "file_hex": "54464d444b45590200046d61696e000000013fbb03b00dec72556262a6c1937a5aba101112131415161718191a1b1c1d1e1f202122232425262756a88331b2ac77f9378ee669e91a2e146803cc91de1d19044533f4a2b6ec2a0c4820e546b69de2657b80c572d21c0ad9b3a00c11d4c357ea1dadc5b5801ffd47af62f3900bdd4b876c08f7039df632b3967e616b1b92996ed375c04b99fbd3ed9fae779155bc4dffce54e166c90c9ffe3fe28cdd3a947218c07a1300a79a21daf63c30",
+   "file_len": 189
+  },
+  "rewrapped_m2": {
+   "name": "main",
+   "master_gen": 2,
+   "master": "m2",
+   "db_id": "0123456789abcdef0123456789abcdef",
+   "header_hex": "54464d444b45590200046d61696e0000000234fd2a9a89c27eb4c9e76f056ed1d91c",
+   "header_len": 34,
+   "seal_key_hex": "845613306d8b8080478f2c403560ea355ec1128cce68691a39a95e63fad0e583",
+   "nonce_hex": "303132333435363738393a3b3c3d3e3f4041424344454647",
+   "body_hex": "303132333435363738396162636465663031323334353637383961626364656600000001404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f000000000000000001606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f000000000000",
+   "body_len": 115,
+   "file_hex": "54464d444b45590200046d61696e0000000234fd2a9a89c27eb4c9e76f056ed1d91c303132333435363738393a3b3c3d3e3f4041424344454647af76677a809a740fbb8f7436cf18231fd33cc3e715226eb625782152624d9182fb77b4cc801c2299072a17a8e71bbd9a16f1530dc0c32f8793b64aa079bd99d138762f94c9e7cf4fb813bcf65af7b1105de3722b36f5b3cb4cd60a2585718bb014da6f53066fbdc352738d4844126d1760467aa816c2f90c1bab1530b9379819e14806",
+   "file_len": 189
+  },
+  "next_kept_m2": {
+   "name": "main",
+   "master_gen": 2,
+   "master": "m2",
+   "db_id": "0123456789abcdef0123456789abcdef",
+   "header_hex": "54464d444b45590200046d61696e0000000234fd2a9a89c27eb4c9e76f056ed1d91c",
+   "header_len": 34,
+   "seal_key_hex": "845613306d8b8080478f2c403560ea355ec1128cce68691a39a95e63fad0e583",
+   "nonce_hex": "505152535455565758595a5b5c5d5e5f6061626364656667",
+   "body_hex": "3031323334353637383961626364656630313233343536373839616263646566000000034445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263010000000448494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263646566670000000200000001404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f0000000242434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061000000026465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283000000000100000001606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f00",
+   "body_len": 259,
+   "file_hex": "54464d444b45590200046d61696e0000000234fd2a9a89c27eb4c9e76f056ed1d91c505152535455565758595a5b5c5d5e5f60616263646566674a6945106661f55c352f6db984e8c78742af22f52062601aea089fd110394f041f059d9d18d5a59381e9ce31eb09b70e55f0192fea09004ccfd558e2f2bfb1295f77666b7b0ce62ef28d7725f70f23af7e796e68c61b3e4a057c62cf4c7f7b441de9cdf9c9e734a5f28d57b138300c63f5dfa0f745b5f888a003328e782ee785385a4a6c89ca85e5a36f08315eb0ab561e7fad4d22532b74599556af6c1c85b3171820fbd52707be9a6b21201cda646390c8d9b89401c17da0dbca681326905a49bea525e38fcc3007c24dbdcee83bee7dca271c14dd443151077499a405fc458685cba84e28875f5cd8df0ceb34337b5a198f18c7de4b30d6f456c37272fb73c3ab9014988a6e37c2a9bff7b4d823a922a587",
+   "file_len": 333
+  },
+  "system_m2": {
+   "name": "system",
+   "master_gen": 2,
+   "master": "m2",
+   "db_id": "fedcba9876543210fedcba9876543210",
+   "header_hex": "54464d444b455902000673797374656d0000000234fd2a9a89c27eb4c9e76f056ed1d91c",
+   "header_len": 36,
+   "seal_key_hex": "845613306d8b8080478f2c403560ea355ec1128cce68691a39a95e63fad0e583",
+   "nonce_hex": "707172737475767778797a7b7c7d7e7f8081828384858687",
+   "body_hex": "666564636261393837363534333231306665646362613938373635343332313000000001404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f000000000000000001606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f00000000000100000001808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f000000000000000001909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf000000000000000001a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf0000000000",
+   "body_len": 238,
+   "file_hex": "54464d444b455902000673797374656d0000000234fd2a9a89c27eb4c9e76f056ed1d91c707172737475767778797a7b7c7d7e7f8081828384858687557cb534adf33a652e851339edb2c5c27fae7702cb867cb574397629edd1e2b5f5f1a782f71bfe6a4acc676ee5864041a8b0b12c74bfb856f87e4ae368af9412cf9337885292e6c6ae12abf750f7c86bb0398e3586080321d4caabf266ab9de4f524b62826bcf931832dc5cd4f3f732a715b27aa12574122c97c37b6ad14ca8f1680294679201abe0e0b3705b2e91510caec14a404081f29a5e0a1ad20cdeff59b200662b2c1e046f2bfe007f5f1ccadc8f298cb271553ef483c1ae45c4dd45ed48de56d81756a3a7dfd24ee38c0589f032f5adc8e8fc38643ae5fbac5a657f8730132bfe428c6f1eaa39a09abb2dc2d4381d6024dbbddfa0f1eb3d2fe03",
+   "file_len": 314
+  }
+ },
+ "recovery_lock": {
+  "_about": "recovery-k2-names.md section 2 (K7-K10) and section 7; MADE-UP secret (the `recovery_secret` vector's 23 data characters), salt, nonce and master (bytes 0x00..0x1f, the vector m0); K = Argon2id 1.3 (3 passes, 64 MiB, parallelism 1, 32 bytes) by the system openssl kdf, libsodium crypto_pwhash agrees; kit id = keyed BLAKE2b-32(K, `tfmd recovery kit id v1`)[..4]; AEAD key = keyed BLAKE2b-32(K, `tfmd recovery lock key v1`); the lock by a pure-Python XChaCha20-Poly1305 (the 86 header bytes are the associated data), opened by libsodium (third witness).  Layout: 0 `TFMD-RL1` | 8 kdf id 01 | 9 ops u32 BE | 13 memory u32 BE | 17 salt 16 | 33 kit id 4 | 37 kit_no u32 BE | 41 master_gen u32 BE | 45 master fingerprint 16 | 61 aead id 01 | 62 nonce 24 | 86 ciphertext 32 + tag 16",
+  "secret_data23": "24Q4PT45MAZXSY8P6D86V2N",
+  "password_hex": "32345134505434354d415a58535938503644383656324e",
+  "salt_hex": "808182838485868788898a8b8c8d8e8f",
+  "ops": 3,
+  "memory_bytes": 67108864,
+  "memory_kib": 65536,
+  "argon2_version": 19,
+  "parallelism": 1,
+  "kdf_output_K_hex": "44fc854c33972e09929ac61b460859d51e3478f7d61d3fe46aa56f747489e9e2",
+  "kit_id_hex_lower": "8fa4a992",
+  "kit_id": "8FA4A992",
+  "kit_no": 1,
+  "master_gen": 1,
+  "master_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "master_fingerprint_hex": "880316d06226c5a188bacf3b8561cf76",
+  "aead_key_hex": "7e8f6e9c627ac2b8a2081de45920617a0c5b6d8926451c79341ad23e9e51ad80",
+  "nonce_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+  "header_hex": "54464d442d524c31010000000304000000808182838485868788898a8b8c8d8e8f8fa4a9920000000100000001880316d06226c5a188bacf3b8561cf7601c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+  "header_len": 86,
+  "ciphertext_and_tag_hex": "c5515625eca7ee8535966f7cf113c6130b9a53b176b0a4e8c15a25641be121068472b1c58f550fad8acf466442a0c059",
+  "tag_hex": "8472b1c58f550fad8acf466442a0c059",
+  "lock_hex": "54464d442d524c31010000000304000000808182838485868788898a8b8c8d8e8f8fa4a9920000000100000001880316d06226c5a188bacf3b8561cf7601c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7c5515625eca7ee8535966f7cf113c6130b9a53b176b0a4e8c15a25641be121068472b1c58f550fad8acf466442a0c059",
+  "lock_len": 134,
+  "lock_b64url": "VEZNRC1STDEBAAAAAwQAAACAgYKDhIWGh4iJiouMjY6Pj6SpkgAAAAEAAAABiAMW0GImxaGIus87hWHPdgHAwcLDxMXGx8jJysvMzc7P0NHS09TV1tfFUVYl7KfuhTWWb3zxE8YTC5pTsXawpOjBWiVkG-EhBoRyscWPVQ-tis9GZEKgwFk",
+  "witnesses": {
+   "argon2id": "openssl kdf == libsodium crypto_pwhash(ALG_ARGON2ID13)",
+   "keyed_blake2b": "hashlib == libsodium crypto_generichash",
+   "xchacha20poly1305": "pure Python seals, libsodium opens",
+   "tampering": "110 single-bit flips of the lock refused by libsodium"
+  }
+ },
+ "recovery_lock_rotated": {
+  "_about": "recovery-k2-names.md K19 (a routine rotation keeps the kit and re-seals the new master under the stored K); the `recovery_lock` vector's secret, salt, ops, memory, K, kit id, kit_no and AEAD key UNCHANGED; the master is m2 (`master_fingerprint`.m2, bytes 0xa0..0xbf), master_gen 2, the fingerprint field m2's, a fresh fixed nonce; the layout and the associated data (the 86 header bytes) as `recovery_lock`; Argon2id by openssl kdf, the lock by pure-Python XChaCha20-Poly1305, libsodium opens it (third witness)",
+  "secret_data23": "24Q4PT45MAZXSY8P6D86V2N",
+  "salt_hex": "808182838485868788898a8b8c8d8e8f",
+  "kit_id": "8FA4A992",
+  "kit_no": 1,
+  "master_gen": 2,
+  "master_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "master_fingerprint_hex": "34fd2a9a89c27eb4c9e76f056ed1d91c",
+  "aead_key_hex": "7e8f6e9c627ac2b8a2081de45920617a0c5b6d8926451c79341ad23e9e51ad80",
+  "nonce_hex": "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7",
+  "header_hex": "54464d442d524c31010000000304000000808182838485868788898a8b8c8d8e8f8fa4a992000000010000000234fd2a9a89c27eb4c9e76f056ed1d91c01e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7",
+  "header_len": 86,
+  "ciphertext_and_tag_hex": "b075838a8a75ac863728864fe3300bb97bc002b4d643b41fa274217c00be765e25db866296708f087f6c1ea89012ae2b",
+  "tag_hex": "25db866296708f087f6c1ea89012ae2b",
+  "lock_hex": "54464d442d524c31010000000304000000808182838485868788898a8b8c8d8e8f8fa4a992000000010000000234fd2a9a89c27eb4c9e76f056ed1d91c01e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7b075838a8a75ac863728864fe3300bb97bc002b4d643b41fa274217c00be765e25db866296708f087f6c1ea89012ae2b",
+  "lock_len": 134,
+  "lock_b64url": "VEZNRC1STDEBAAAAAwQAAACAgYKDhIWGh4iJiouMjY6Pj6SpkgAAAAEAAAACNP0qmonCfrTJ528FbtHZHAHg4eLj5OXm5-jp6uvs7e7v8PHy8_T19vewdYOKinWshjcohk_jMAu5e8ACtNZDtB-idCF8AL52XiXbhmKWcI8If2weqJASris",
+  "witnesses": {
+   "argon2id": "the same K as `recovery_lock`",
+   "xchacha20poly1305": "pure Python seals, libsodium opens",
+   "tampering": "110 single-bit flips refused by libsodium"
+  }
+ }
+}

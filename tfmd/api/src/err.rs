@@ -1,0 +1,173 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! Errors of the API: RFC 9457 problem documents with a stable `code` (the registry, `registry.rs`, holds every code, its
+//! status and its message), the request id as `instance`, and for the one 403 a `reason`.
+
+use auth::jx;
+use http::Response;
+use text::json::Json;
+
+#[derive(Debug)]
+pub struct ApiError {
+    pub status: u16,
+    pub code: std::borrow::Cow<'static, str>,
+    pub detail: String,
+    pub headers: Vec<(String, String)>,
+    /// Further members of the problem document.
+    pub extra: Vec<(String, Json)>,
+}
+
+pub type ApiResult<T> = Result<T, ApiError>;
+
+impl ApiError {
+    pub fn new(status: u16, code: &'static str, detail: impl Into<String>) -> ApiError {
+        ApiError { status, code: std::borrow::Cow::Borrowed(code), detail: detail.into(), headers: Vec::new(), extra: Vec::new() }
+    }
+
+    /// An error whose code is computed (a BASIC run-time error's own code).
+    pub fn dynamic(status: u16, code: String, detail: impl Into<String>) -> ApiError {
+        ApiError { status, code: std::borrow::Cow::Owned(code), detail: detail.into(), headers: Vec::new(), extra: Vec::new() }
+    }
+
+    pub fn header(mut self, k: &str, v: &str) -> ApiError {
+        self.headers.push((k.to_string(), v.to_string()));
+        self
+    }
+
+    pub fn with(mut self, k: &str, v: Json) -> ApiError {
+        self.extra.push((k.to_string(), v));
+        self
+    }
+
+    pub fn bad(detail: impl Into<String>) -> ApiError {
+        ApiError::new(400, "request.invalid", detail)
+    }
+
+    pub fn internal(detail: impl std::fmt::Display) -> ApiError {
+        ApiError::new(500, "server.internal", detail.to_string())
+    }
+
+    /// The one 403: `permission.denied` with its `reason` (one of `registry::REASONS`).
+    pub fn denied(reason: &'static str, detail: impl Into<String>) -> ApiError {
+        debug_assert!(crate::registry::REASONS.contains(&reason), "unknown reason {}", reason);
+        ApiError::new(403, "permission.denied", detail).with("reason", jx::s(reason))
+    }
+
+    /// A closed gate (a switch an administrator opens): `permission.denied`, `reason: "gate"`, `gate: "<switch>"`.
+    pub fn gate(switch: &str, detail: impl Into<String>) -> ApiError {
+        ApiError::new(403, "permission.denied", detail).with("reason", jx::s("gate")).with("gate", jx::s(switch))
+    }
+
+    /// A refusal for the person's role (the commonest reason).
+    pub fn forbidden(detail: impl Into<String>) -> ApiError {
+        ApiError::denied("role", detail)
+    }
+
+    /// The problem document as a response, with the request's id as `instance`.
+    pub fn into_response_for(self, request_id: &str) -> Response {
+        self.respond(Some(request_id))
+    }
+
+    /// The problem document as a response, without a request id (for code that has none to hand).
+    pub fn into_response(self) -> Response {
+        self.respond(None)
+    }
+
+    /// The problem document as JSON (no `instance` unless a request id is given): what a batch's result carries for an item that failed.
+    pub fn problem_json(&self, request_id: Option<&str>) -> Json {
+        let mut items = vec![
+            ("type", jx::s(&format!("urn:tfmd:problem:{}", self.code))),
+            ("title", jx::s(http::reason(self.status))),
+            ("status", jx::n(self.status as u64)),
+            ("code", jx::s(&self.code)),
+            ("detail", jx::s(&self.detail)),
+        ];
+        if let Some(id) = request_id {
+            items.push(("instance", jx::s(id)));
+        }
+        for (k, v) in &self.extra {
+            items.push((k.as_str(), v.clone()));
+        }
+        jx::obj(items)
+    }
+
+    fn respond(self, request_id: Option<&str>) -> Response {
+        let mut items = vec![
+            ("type", jx::s(&format!("urn:tfmd:problem:{}", self.code))),
+            ("title", jx::s(http::reason(self.status))),
+            ("status", jx::n(self.status as u64)),
+            ("code", jx::s(&self.code)),
+            ("detail", jx::s(&self.detail)),
+        ];
+        if let Some(id) = request_id {
+            items.push(("instance", jx::s(id)));
+        }
+        for (k, v) in &self.extra {
+            items.push((k.as_str(), v.clone()));
+        }
+        let mut r = Response::new(self.status).bytes("application/problem+json", jx::obj(items).to_text().into_bytes());
+        for (k, v) in self.headers {
+            r = r.header(&k, &v);
+        }
+        r
+    }
+
+    /// The `reason` of a 403, when it has one.
+    pub fn reason(&self) -> Option<&str> {
+        self.extra.iter().find(|(k, _)| k == "reason").and_then(|(_, v)| if let Json::Str(s) = v { Some(s.as_str()) } else { None })
+    }
+}
+
+/// Refuses a body that carries a member renamed in V1 (`old`), naming the new name: an old member is never silently ignored.
+pub(crate) fn refuse_old_members(body: &Json, table: &[(&str, &str)]) -> Result<(), ApiError> {
+    for (old, new) in table {
+        if let Json::Obj(items) = body {
+            if items.iter().any(|(k, _)| k == old) {
+                return Err(ApiError::bad(format!("The member {} is called {} now. Send {} instead.", old, new, new)).with("field", jx::s(old)).with("use", jx::s(new)));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The 403 of a closed token gate (`auth::TokenRefusal`): `permission.denied`, `reason: gate`, and the switch that is off.
+pub fn gate_error(r: auth::TokenRefusal) -> ApiError {
+    let switch = if r.code == "token.api_disabled" { "api_enabled" } else { "api" };
+    ApiError::gate(switch, r.detail)
+}
+
+impl From<store::Error> for ApiError {
+    fn from(e: store::Error) -> ApiError {
+        ApiError::internal(e)
+    }
+}
+
+impl From<txn::TxnError> for ApiError {
+    fn from(e: txn::TxnError) -> ApiError {
+        use locks::LockError;
+        match e {
+            txn::TxnError::Lock(LockError::Locked { .. }) => ApiError::new(423, "lock.held", "Another session holds a lock on the record. Try again later, or ask for the lock with a wait."),
+            txn::TxnError::Lock(LockError::Timeout) => ApiError::new(423, "lock.timeout", "The wait for the lock ran out. Try again later."),
+            txn::TxnError::Lock(LockError::Deadlock) => ApiError::new(409, "lock.deadlock", "Waiting for the lock would deadlock. Release a lock you hold and try again."),
+            txn::TxnError::Lock(LockError::SessionEnded) => ApiError::new(401, "auth.required", "The session ended. Sign in again."),
+            txn::TxnError::Lock(LockError::Busy) => ApiError::new(409, "lock.busy", "The session already waits for a lock. Wait for it to be granted first."),
+            // A rule of the catalog (a checked field) refused the commit: nothing was written.
+            txn::TxnError::Trigger(m) => ApiError::new(409, "integrity.violation", m),
+            other => ApiError::internal(other),
+        }
+    }
+}
+
+impl From<locks::LockError> for ApiError {
+    fn from(e: locks::LockError) -> ApiError {
+        txn::TxnError::Lock(e).into()
+    }
+}
+
+impl From<String> for ApiError {
+    fn from(e: String) -> ApiError {
+        ApiError::internal(e)
+    }
+}

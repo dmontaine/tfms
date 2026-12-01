@@ -1,0 +1,26 @@
+{
+"tfmd": 1,
+"title": "Invoice",
+"data": {"query": "ch11_one_order"},
+"params": [{"name": "order", "type": "text", "required": true, "label": "Order number"}],
+"page": {"size": "A4", "orientation": "portrait", "margin": 20},
+"computed": [{"name": "LINE_TOTAL", "expr": "QTY * PRICE", "decimals": 2}],
+"page_header": [
+  {"text": "Zurich Bikes - invoice {:order}", "width": 70, "bold": true}, {"page": true, "align": "right", "width": 30}
+],
+"detail": [
+  {"text": "Customer", "width": 20, "bold": true}, {"field": "CUSTOMER", "width": 50}, {"field": "DATE", "width": 30, "format": "dd mmm yyyy"},
+  {"text": "Item", "width": 40, "row": 2, "bold": true}, {"text": "Qty", "width": 15, "row": 2, "bold": true, "align": "right"},
+  {"text": "Price", "width": 20, "row": 2, "bold": true, "align": "right"}, {"text": "Total", "width": 25, "row": 2, "bold": true, "align": "right"},
+  {"line": true, "row": 3}
+],
+"nested": [
+  {"group": "LINES",
+   "detail": [
+     {"field": "ITEM", "width": 40}, {"field": "QTY", "width": 15},
+     {"field": "PRICE", "width": 20, "decimals": 2, "thousands": true}, {"field": "LINE_TOTAL", "width": 25, "decimals": 2, "thousands": true}
+   ],
+   "footer": [{"text": "Amount due", "width": 75, "bold": true}, {"aggregate": {"fn": "sum", "field": "LINE_TOTAL"}, "decimals": 2, "thousands": true, "width": 25, "bold": true}]}
+],
+"page_footer": [{"text": "Thank you for your order.", "italic": true}]
+}

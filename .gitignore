@@ -1,0 +1,11 @@
+# tfmd's private repository (backup remote on pCloud only - never a public host). What can be rebuilt is not kept:
+/tfmd/target/
+/thirdparty/build/
+/thirdparty/extracted/
+/thirdparty/dist/
+/thirdparty/build-ui5/
+/thirdparty/dist-ui5/
+__pycache__/
+*.pyc
+# Kept on purpose: thirdparty/downloads/ (the checksummed tarballs, so the bundles can be rebuilt if a source vanishes),
+# tfmd/console/vendor/ (the bundles the binary serves), and the verifier's evidence under cleanroom/ (test databases included).

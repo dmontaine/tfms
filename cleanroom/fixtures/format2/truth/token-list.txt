@@ -1,0 +1,7 @@
+29cfcce6ed13	dev	main	developer	2027-11-25T14:13:03.651Z	active	read
+3dc9481a4c99	dev	main	developer	2026-12-24T08:22:33.465Z	active	read,create,update,delete
+4ce63a79f7de	svc	shop	developer	2028-11-24T14:13:06.276Z	active	read,run
+6a1b289c0078	dev	main	developer	2027-11-25T14:13:03.654Z	revoked	read,create
+90b295c4e945	dev	main	developer	2027-11-25T14:13:02.768Z	active	read,create,update,delete
+a5f610375bd5	svc	shop	developer	2028-11-24T14:13:03.135Z	active	read,create,update
+f3a3abf82ba5	dev	main	developer	2026-12-24T08:22:33.463Z	active	read

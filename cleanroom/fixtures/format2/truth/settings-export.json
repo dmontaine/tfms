@@ -1,0 +1,24 @@
+{
+  "tfmd": "settings/1",
+  "system": {
+    "deployments_keep": 12,
+    "elevate_window_seconds": 600,
+    "session_idle_seconds": 1200
+  },
+  "databases": {
+    "main": {
+      "ai_enabled": true,
+      "api_enabled": true,
+      "apps_enabled": true,
+      "time_zone": "+02:00",
+      "users_read_raw": true
+    },
+    "shop": {
+      "api_enabled": true,
+      "apps_enabled": true,
+      "developers_promote": true,
+      "time_zone": "+01:00",
+      "users_read_raw": true
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "tfmd": 1,
+  "title": "Orders",
+  "file": "ORDERS",
+  "allow": ["read", "create", "update"],
+  "list": { "columns": ["CUSTOMER", "ORDER_DATE", "AMOUNT", "STATUS"], "sort": [{ "field": "ORDER_DATE", "desc": true }], "filters": ["STATUS"] },
+  "sections": [ { "title": "Order", "fields": [
+    { "field": "CUSTOMER", "widget": "lookup", "label": "Customer" },
+    { "ref": "CUSTOMER.NAME", "label": "Customer name" },
+    "ORDER_DATE", "AMOUNT", { "field": "STATUS", "help": "OPEN or PAID" } ] } ],
+  "defaults": { "STATUS": "OPEN" }
+}

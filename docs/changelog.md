@@ -1,0 +1,626 @@
+Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
+
+# Changelog
+
+What changed between releases, for the people and programs that use tfmd. This page is the one place in the documentation where the
+**old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
+program or a note written for an earlier release can be brought up to date by reading down the list.
+
+## Formulas: computed fields in the BASIC formula language (names stage 6)
+
+Old -> new:
+
+- A computed field's text was one line of the old expression syntax (`QTY * PRICE`, `@ID`, a function of yours). It is a **formula**:
+  one expression or a body ending in `return`, fields bare, safe (no side effects), refs followed with the dot (`customer.vat_rate`),
+  a group's column `lines.cost`, row formulas (`--group lines`), `safe` functions of a module. See [catalog.md](catalog.md).
+- A computed field could not follow a ref or total over a group; now it can (`sum(lines.cost)`, `customer.name`).
+- A function of yours called from a computed field is now a `safe function` of a module (any other is refused, naming `safe`).
+- `EVAL` (removed from the query language) is back, as the ad-hoc computed column `EVAL "formula"`.
+- `catalog show` entries of computed fields carry `stored`, `volatile` and `heavy`; `--heavy` is the mark a person gives.
+- `formulas/FILE.bas` blocks and a `"computed"` array in `files/NAME.file.json`; `tfmd basic check` reads a formulas file.
+- A record's computed members are read-only in BASIC (`order.order_total`); the API shows a computed answer that is Invalid as `null`
+  with its reason in `invalid`.
+- `tfmd limits` lists `formula_steps` and `formula_ref_hops`; `tfmd limits` takes the global `--data-dir` / `--key-file` flags.
+- Dropping a stored formula that has an index is refused until the index is off.
+
+## Every program is read in the current language (names stage 2 part C)
+
+Old -> new: the checker used to read a program that showed none of the new forms (no `end if`, no `..`) as an **old** one and let
+the current rules go by. Now every program that `basic check`, `basic run` or a deployment compiles is in the current language;
+an old program reaches it only through `tfmd basic convert` (and the import path that runs the converter first).
+
+- A program asks no final `end`: `B0151` ("final END statement is missing") is gone.
+- A bare `end` that closes a block is refused wherever it stands, naming the closer (`end if`, `end case`, `end try`, `end subroutine`) (B0240).
+- `rollback` written outside a `transaction` block is refused (B0265); `write order` of a record made by `new(file)` and never given
+  an id is refused, naming `write order to id` (B0266).
+- A list position written with braces, `l{2}`, is refused naming `l[2]` (B0264); `l[2]` of a name that holds only lists is the
+  second element (no longer the removed substring). Where the compiler does not know the value is a list, the run stops with
+  `value.wrong_kind` saying the same. `order{f}` on a record (a computed field name) stays.
+- A `for each` variable over a written path (`for each line in order.lines`) is the row: assigning its member (`line.qty = 7`)
+  changes the order; `row = order.lines[2]` is a copy.
+- A routine may be named `status` (a field `status` and a function `status`: `order.status` is the data, `order..status` the function).
+- The `$legacy_forms` mode is gone from the run time as well: the converter's reports no longer advise it - a stored decimal is
+  `format(x, decimals = 2)`, a scaled integer the program made is `x / 100`.
+
+## The old file, lock, date and test forms are refused (names stage 2 part B)
+
+Old -> new, each a compile error on its line that names the new form (`tfmd basic convert` rewrites the mechanical ones):
+
+- `open 'orders' to f` -> nothing: the file is named where it is used (`orders`) (B0258).
+- `read x from f, id [then ...] [else ...]` -> `x = read(orders, id)`, behind `if has(orders, id) then` where it may be missing (B0258).
+- `exists(f, id)` -> `has(orders, id)` (B0259).
+- `delete f, id else ...`, `write ... on error ...` -> a `try` with a `catch` (`catch 'record.missing'`) (B0258).
+- `begin transaction` ... `commit` ... `end transaction`, `readu`, `readl`, `writeu`, `release`, a `locked` clause -> `transaction` ... `end transaction`
+  (the end commits; a conflict is `record.conflict`) (B0260).
+- `date_add(d, n)` -> `add_days(d, n)` (`add_months` for a month or year unit), `date_diff(a, b)` -> `days_between(a, b)`,
+  `date_format(d, f)` -> `format(d, f)` (B0261).
+- `is_empty(x)` -> `x is empty`, `is_invalid(x)` -> `x is invalid` (B0262).
+- `$legacy_forms` -> nothing: a program sees the stored forms (B0263).
+
+## A transaction waits for a record another session holds
+
+Old -> new: a `write` or `delete` inside `transaction ... end transaction` that met a record another session held failed at once
+with `sys.lock.refused`. It now waits for the lock up to 5 seconds (the wait of the API's lock requests) and only then raises
+`sys.lock.timeout`, catchable, with every write of the block undone. `sys.lock.refused` is left for a deadlock (the error that was
+`sys.locks.deadlock` inside a program is `sys.lock.refused` now).
+
+## Natural numeric sort (an option)
+
+Old -> new: text sorted only by the Unicode collation, so `file10` came before `file2`. It still does - **nothing changes order unless
+asked** - and there is now natural order, which compares the runs of digits in text by value (`file1, file2, file10, file20, file100`;
+`v1.9` before `v1.10`; a digit run of any length compares exactly). Ask for it in a sentence with `BY field NATURAL [DESC]` (a text
+field; any other type is `422 query.natural_not_text`), in BASIC with the order words `'natural'` / `'natural.desc'` of `sort` and
+`insert_sorted` and with `for each ... by KEY natural [desc]`, in a table's `sort` key with `natural` (the studio's heading button
+**#**, *Sort naturally (2 before 10)*), or for good on a text field: `tfmd catalog field FILE NAME --natural`, `tfmd catalog natural FILE
+FIELD on|off`, the catalog change `set_natural` (also `natural` in `define_field` / `alter_field`), and `natural` on each field of
+`catalog show` and `GET /dbs/{db}/catalog`. For such a field `BY`, the `<` `>` `<=` `>=` `BETWEEN` tests and its index are natural;
+`=` is unchanged; switching rebuilds the field's index at once and says so in one line. `--natural` on a field that is not text is
+`422 catalog.natural_not_text` (exit 1). The query tree's sort key and test take `"natural": true`. `NATURAL` is now a query keyword,
+so it can no longer be a field name. The MCP query tool's description names `BY field NATURAL`. BASIC's `compare` takes no order
+word, so it has no natural form. A report's `breaks[n]` takes `"natural": true` (a text break column breaks in natural order, default
+false), and a project form's `list.sort` key takes `natural` too (a text field only: `form.list_natural` otherwise); a form's
+`list.sort` now also opens the studio's list in that order when the address has no sort of its own.
+
+## A trusted program that no longer compiles stays in the trust list
+
+Old -> new: `tfmd trust --list` (and `GET /dbs/{db}/trust`) walked only the programs the live deployment compiled, so a trusted program
+whose source an old form no longer fits vanished from the listing while its trust stayed stored. It now lists every stored trust: such a
+program shows `needs conversion: tfmd basic convert NAME` (a trust of a program not deployed at all shows `not deployed`), and
+the API's trust gains `compiles` and `problem` (the first problem's code, or null). `tfmd trust --list` takes `--format json`
+(`{"items": [...], "next": null}`, each item with `name`, `compiles`, `problem`, `trust`, `kind`, `runs_as`, `digest`). The trust is not changed.
+
+## Master key rotation, step R1 (the routine rotation)
+
+Old -> new: `tfmd key` knew only `restore`; it now has `tfmd key status [--format json|text]` and `tfmd key rotate [--new-kit]
+[--kit-out FILE [--passphrase]] [--resume]`, which make a new master key, seal every key file again under it (key file version 2,
+the header's generation and fingerprint change, every key in the body stays) and keep the recovery kit - the same paper opens every
+backup, old and new - or, with `--new-kit`, make a new kit and void the old one. `needs kit N` (N the kit's number, by the kit that
+made the backup) can now be produced: it is the state of a backup made under a kit this installation no longer holds, and only
+`--new-kit` makes one. `backup status` `kit` gains `old`; `backup restore DB --backup STAMP --recovery-key-stdin` reads the old
+paper in its own process. A limit is added: `key.kept_slots` (1,024). No route, MCP tool or studio page starts a rotation.
+
+## BASIC part 2, stage 5 (names computed while the program runs)
+
+Old -> new: nothing that ran stops running; names that were only known at run time are now written in the language instead of by
+building text. `order{f}` is the field whose name `f` holds (read and assigned, matched ignoring case, typed as `order.amount` is),
+`order{'lines'}[2]{'qty'}` a path, `read(catalog{fname}, id)` and `for each r in catalog{fname}` a file by computed name,
+`catalog{fname}..fields` (and `..fields..count`, `catalog{fname}{'lines'}..fields`) the names of a file's fields and of a group's
+members, and `form{'qty_' : i}.value` a form control. A computed name must be letters, digits and `_` and must exist; otherwise the run
+stops with `name.invalid`, `file.unknown` or `field.unknown` (the message names the nearest: `amout` -> `amount`), all caught by a bare
+`catch as err`; a file outside a narrowing grant is `permission.denied` with data `reason: "grant"`; `form{...}` outside a form is
+`form.unavailable`. `fields` is a new library function (`x..fields`). In `execute`, an interpolated sentence written in place whose every
+`{...}` is a name (`execute $'LIST {fname} BY {sort_field}'`) is not built-up text (no B0141 in code the API can reach, no B2012); a
+`{...}` where a value goes is B0256 naming `using`, and values go as parameters: `execute 'LIST orders WHERE amount > :limit' using
+limit = lim` (the executor receives them as `named`; the old positional `using a` is unchanged). A sentence built in a variable and
+then `execute s` stays B0141, and its message now says to put the sentence directly in `execute`. `order..{x}` is a compile error.
+`tfmd basic check` ends with `N places checked when the program runs` (text) or one finding of severity `info`, code `B0257`
+(JSON); the language server marks each computed name with a hint (severity 4, `checked when the program runs`).
+
+## BASIC part 2, stage 4 (routines and errors)
+
+Old -> new: `local subroutine NAME` ... `end` / `local function NAME` ... `end` are written `subroutine NAME(...)` ... `end subroutine`
+and `function NAME(...) as TYPE` ... `end function` (B0241; `tfmd basic convert` does it and adds the `shared` line the old routine
+needed, because every routine's assigned names are now its own: a routine that sets `x` leaves the caller's `x` alone, and `shared NAME`
+reaches the program's or the module's; a program variable READ in a routine without `shared` is B0244); a trailing `pure` is `safe
+function` (B0242); `byval`, `in`, `out` and `inout` are gone, an argument goes by value unless the parameter says `byref` (B0243); a
+bare `end` in a program that uses the new closers (`end if`, `end function`, `end subroutine`, `end try`) is B0240 naming the block's
+own closer, and a routine is never closed by `return` or a bare `end`; `if c then` ... `else` ... `end if` is the block form;
+`catch record.missing` and `@exception` are `catch 'record.missing' as err` and `err.code` / `err.message` / `err.field` / `err.line`
+(B0246; `@exception.data` is `err.message`); a bare `catch` takes the registry's family and `value.*` and never a `sys.*` code (a
+division by zero or a call that is wrong stops the run unless `catch 'sys.program.div_zero' as err` or `catch 'sys.*' as err` names it);
+`sys.limit.call_depth` can be caught by that name; `throw 'code', 'message'` may not begin with `sys` or a first word tfmd raises
+(B0245 for a literal, `throw.forged_code` at run time); a routine named like a built-in function (B0247) or like an enum, a constant or
+a variable (B0248) is refused, and a `safe function` that is given a record must type it (B0249). Run-time error codes: `sys.program.
+datatype.not_numeric` is `value.not_number`; `sys.program.invalid_date` is `value.not_date`; `sys.tag.conversion` is `value.wrong_kind`
+(naming `add_days` for arithmetic on a date); `sys.collection.no_element` is `collection.no_element`; a value of the wrong kind written
+to a typed field is `record.invalid` with `err.field` naming the field.
+
+## BASIC part 2, stage 3 (loops over data and the quantifiers)
+
+Old -> new: `for each order in orders where C by KEY [desc]` walks a file's rows (`select f to 2` / `readnext id from 2` are refused,
+B0236, naming `for each`; `getlist 'x' to 2` / `savelist 'x' from 2`, B0238, naming a saved query); `ids = select(order in orders
+where C)` is a list of ids; `count(line in order.lines where C)` filters and `sum(line.qty * line.price for line in order.lines
+[where C])`, `any(...)`, `every(...)`, `no(...)` take a value over rows (`any(line in ... where ...)` is refused naming the value
+form, B0230; `for each` inside the brackets is B0231; a name bound in brackets that shadows a variable is B0232); `every` over no
+rows is false; `any order.tags = 'red'`, `every order.lines.qty > 0` and `no ...` say which values of a list or a column must match
+(the bare comparison is B0225 where the kind is known and `value.wrong_kind` when it runs); `x like 'A%'` and `x matches regex 'a+'`
+are the pattern tests, and the bare `matches` (the old pattern test) is refused, B0233, naming `matches regex` (the function form
+`matches(x, pattern)` stays); a `where` may call only `safe` functions (B0234); assigning the `for each` variable or removing from
+the collection being walked is B0235 ("select first, then remove"); a quantifier without a comparison is B0237. `safe function` is
+read as a routine's prefix. `x is empty` is true of an empty list or collection.
+
+## BASIC part 2, stages 1 and 2 (names, the dot, records by name; first part)
+
+The language reads a record by its catalog names. Old -> new: a dotted name of a program (`total.cost`, `insert.sorted(l, x)`) is
+B0207 as before (a name is letters, digits and `_`), but a dot after a value the program gave is now a **member**: `order.amount` the
+data, `d..year` the function `year(d)` (both notations for every function, `x..f(a)` is `f(x, a)`); `o->member` is refused (B0221)
+naming `..` and `.`; `read(orders, id)`, `read_or_new(orders, id)`, `has(orders, id)`, `new(orders)`, `write order`, `write order to
+'ID'`, `delete orders, id`, `add order.lines, { ... }`, `remove order.lines[2]` replace `open`, `read x from f, id`, `exists`,
+`write x to f, id` for a program in the new language; `x is invalid`, `x is not empty` and `x..original` test a value;
+`add_days(d, n)` and `days_between(a, b)` are the two names of date arithmetic (`date_add` and `date_diff` stay until the old forms
+are refused); `transaction ... end transaction` (a nested one joins; `rollback` undoes and leaves) is the one form of a transaction
+(`begin transaction ... commit` stays until the old forms are refused). New codes B0221-B0229 (the arrow, a field the record does
+not have, a function after one dot, a member written wrongly, values of different kinds, a read-only member assigned, a file the
+catalog does not have, a name taken by a catalog file, a reserved name); `tfmd basic check --catalog FILE` finds the catalog's types.
+The old forms `open`, `exists`, `begin transaction`, `commit`, `readu` and the like are not refused yet (the next part of stage 2).
+
+## Backups (stage 6: the sealed kit file and off-site copies)
+
+Additive. `tfmd backup kit --out FILE --passphrase` writes the kit sealed under a passphrase (file format `TFMD-KF1`, frozen: Argon2id
+with ops 3 and 256 MiB, XChaCha20-Poly1305); `--kit-file FILE` on `tfmd backup kit --verify`, `tfmd install --restore` and
+`tfmd key restore` reads it. Answers gain `sealed` (`backup kit --out`) and `source` (`typed` or `sealed_file`: `--verify`,
+`install --restore`, `key restore`); `--verify`'s `reason` gains `passphrase`. New limits `backup.kit_passphrase_input` (256),
+`backup.kit_file_input` (8192), `backup.kit_passphrase_min` (15). `tfmd backup offsite init | now | verify`, the system setting
+`backup_offsite_folder` (empty = off), `schedule.offsite`, the status members `offsite` (top level and per database), the health
+entries `same_disk`, `offsite_missing`, `offsite_copy_failed` and `offsite_damaged`, the `backup now` item's `offsite` and
+`offsite_detail`, and the audit codes `backup.offsite_init`, `_copied`, `_failed`, `_missing`, `_verified`, `_pruned`. There is no
+off-site route and no MCP tool. The system setting `backup_kit_proof` (`open`, `stick` delivered, `passphrase`, `paper`) says how the kit must be
+proven kept (`open` is open backups and is set only at the terminal, with `backup security open`; at `stick` the kit may be written on
+any storage off this machine): **at the delivered `stick` the standing `kit` and `kit_yearly` health entries are gone** (they stand at `passphrase` and `paper`,
+as stage 5 built them); `backup status` gains the member `kit {level, made, kept_at}`; `--mark-kept --kit-file` is accepted at `passphrase`
+only; the kit record gains `kept_via`. The drill's answer, audit entry and `last_drill` gain `source` (`local` or `offsite`); `offsite verify`
+reports a copy under another master generation as `needs kit G`.
+
+## Backups (the recovery key K2: short, visible, and a lock in every backup)
+
+Changes the recovery key that stage 5 built, before any kit was printed (nothing is migrated: the K1 key is gone). The recovery key is
+now a 115-bit random **secret**, typed as 25 characters in 5 groups of 5 (two of them check the rest; on paper `TFMD-K2-` and the 29
+characters, 37 in all), instead of the master key itself (102 characters). It **opens** the master key through a 134-byte **lock**:
+Argon2id (64 MiB, 3 passes) of the secret, then XChaCha20-Poly1305 over the master key. Every backup's MANIFEST carries a top-level member
+`recovery` (`kit_id`, `kit_no`, `lock`, base64url; the manifest's MAC covers it) and `DATA/recovery.lock` (0600) holds the live lock. The
+system database keeps the secret sealed (a record `recovery/KITID`, under the purpose key `kit-wrap`) and the kit's state per kit id
+(`kit/KITID`); the first sealed backup, or the first `tfmd backup kit`, makes the secret. Typed at a terminal the key is **visible**, one
+prompt per group (`Group 2 of 5:`), on the terminal's alternate screen that is cleared when the entry is accepted or aborted (Ctrl-C
+too); a wrong group is named when the fifth is in and only it is asked again. The passphrase of a sealed kit file stays hidden and is
+typed twice; its reader takes the one line that begins `TFMD-K2-`. Answers: `backup kit --out` and `--verify`, `install --restore` and
+`key restore` carry `kit_id`, `kit_no` and `master_id` (`--verify`: `kit_id` and `installation_kit_id`; `key_id` and `installation_key_id`
+are gone); the reasons are `form`, `group`, `checksum`, `other_key` (`id` is gone). `install --restore` opens every chosen backup's lock
+with the typed secret before it writes anything and refuses a backup with no `recovery` member by name; it writes `DATA/recovery.lock`.
+`key restore` opens `DATA/recovery.lock` (or the newest backup's lock). The audit gains `backup.recovery_made` and carries `kit_id`
+where it carried `key_id`; `backup verify` records how many backups' own locks the stored secret opens (`kit_opens`,
+`kit_not_opening`). The one-time proof of `--mark-kept` is keyed by the secret's derived key (`tfmd kit proof v2`). `needs kit N` names
+the kit's number when the backup carries a lock. Old -> new: a K1 line (`TFMD-K1-`) is read by nothing.
+
+## Backups (stage 5: the recovery key and the recovery kit)
+
+Additive. `tfmd backup kit` shows the recovery key (the master key written for paper: `TFMD-K1-`, the key's id, 11 groups of six
+characters each with a check character, and an 8-character checksum, 102 characters on one line) on the terminal;
+`tfmd backup kit --out FILE` writes the kit to a new owner-only file; `tfmd backup kit --verify [--mark-kept]` types the key back and
+says whether it is this installation's master key (`ok`, `key_id`, `installation_key_id`, `reason`, `group`, `marked`, `kept_at`);
+`tfmd key restore --recovery-key-stdin` puts the master key back on the same machine; `tfmd install --restore DIR --recovery-key-stdin`
+brings a whole installation back on a new machine from the backups in DIR, all or nothing ([backups.md](backups.md)). The key is read from
+standard input only and is never an option, an argument or a variable; the commands that hold it are hardened and run in their own
+process, never inside the server. There is no API route, no studio page and no MCP tool for it. The system audit entries
+`backup.kit_made`, `backup.kit_verified`, `backup.kit_kept`, `backup.key_restored` and `backup.install_restored`; the health entries `kit`
+(no recovery key made, or made and not proven kept) and `kit_yearly` in `GET /api/v1/system/backups/status` and `tfmd backup status`; the
+limit `backup.recovery_key_input` (256 bytes) in `tfmd limits`. `tfmd` has a new top-level word, `key` (one verb, `restore`), and the
+install's closing text names `sudo tfmd backup kit`. Old -> new: `tfmd backup kit`, `tfmd key restore` and `tfmd install --restore` (unknown
+words, exit 2 or 1) -> the commands; `--passphrase` stays an unknown option (a sealed kit file is a later step).
+
+## Backups (stage 4: restore drills and health)
+
+Additive. `tfmd backup drill DB... | --all` replays the newest verified backup and the frames since it into a scratch folder,
+compares the records with the live database at the same position, and re-checks the sums of every backup kept; every Sunday at
+04:30 (server time zone) the server does the same for each database in `backup_scope` ([backups.md](backups.md)). The setting
+`backup_drill_enabled` (`true` as delivered); the system audit entries `backup.drill_ok`, `backup.drill_failed` and
+`backup.drill_skipped`. `GET /api/v1/system/backups/status` and `tfmd backup status` carry `last_drill` per database and at the top
+(it was always `null` before), the health entries `drill_failed`, `drill_skipped` and `drill_disabled`, and `tfmd backup schedule`
+and the status's `schedule` a `drill` part after the nightly members. While a failed drill stands for a database, prune removes none of
+its backups (`backup prune --dry-run` says `drill_failed`). There is no API route and no MCP tool for a drill. Old -> new:
+`tfmd backup drill` (an unknown word, exit 2) -> the command; the message of `tfmd settings show` for an unknown system setting
+names `tfmd settings show` (it named the retired `tfmd settings list`).
+
+## Backups (stage 3: restore and swap)
+
+Additive, and one retired command. `tfmd backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME] [--from DIR]`
+prepares a checked copy beside the live database (24 hours; one per database); `tfmd backup swap DB RESTORE_ID [--yes] [--exactly]` puts
+it in place, keeping the old data in `NAME.before-restore-STAMP/` ([backups.md](backups.md)). The routes `POST /api/v1/system/restores`
+and `POST /api/v1/system/restores/{id}/swap` (an admin in admin mode; the system database is the machine's only: `403 permission.denied`,
+reason `machine`); the codes `restore.not_found`, `restore.expired`, `restore.replaced`, `restore.time_ambiguous`, `restore.time_range`,
+`restore.gap`, `restore.master_key`, `restore.ledger` and `db.exists`. `GET /api/v1/system/backups/status` gains `line`, `prepared` and
+`before_restore` per database and the health entries `restored_quiet`, `line_base_missing` and `prepared_copy`; a backup in the list
+carries `abandoned`. A restored database starts **quiet**: the new database setting `jobs_paused` (off as delivered) is on, and its AI,
+API and helper switches are off, until an administrator turns them back on. A database can no longer be named `x.prepared` or hold
+`.before-restore-` (`tfmd db create`, `--as`). An open backup's `KEY` file also holds the field root, so an open backup restores on
+another machine with its encrypted fields readable (earlier open backups restore there only with their master key). `/api/v1/system/backups`
+refuses an unknown member naming it (as before). Old -> new: `tfmd restore ...` (retired earlier, answered a usage text) -> exit 2 naming
+`tfmd backup restore`; `tfmd backup restore DB --swap` -> exit 2 naming `tfmd backup swap`.
+
+## Backups (stages 1 and 2)
+
+Additive. `tfmd backup now | list | verify | prune | schedule | status | security` ([backups.md](backups.md)); the routes
+`POST` and `GET /api/v1/system/backups` and `GET /api/v1/system/backups/status` (an admin in admin mode); the settings `backup_enabled`,
+`backup_time`, `backup_keep_days`, `backup_keep_min`, `backup_scope` and `backup_security` (`sealed`; `open` only at the terminal); the
+codes `backup.not_found`, `backup.busy`, `backup.space` and `backup.failed`. The nightly backup is **on as delivered**, at 03:30 in the
+server's time zone; `tfmd db create` makes a first backup. Every keyed value the server hands out (record and app ETags, bulk plan
+approvals, table cursors) is now bound to the database's name too: one made before the upgrade is refused once and asked for again.
+A file inside a backup is refused by every command that opens a database.
+
+## v4 (the interface step, stage V4: signing in for apps)
+
+Nothing changes for an install that does not turn it on: signing in for apps (OAuth 2.1 with PKCE, and the device grant - [oauth.md](oauth.md))
+is **off as delivered**, and every path of it answers `404`.
+
+New, additive: the settings `public_url`, `oauth_enabled`, `oauth_access_seconds`, `oauth_refresh_idle_seconds`,
+`oauth_authorization_max_seconds`, `oauth_recent_signin_seconds`, `oauth_device_code_seconds`, `oauth_device_pending_max` and
+`cors_origins`; `tfmd oauth on | off | status` and `tfmd oauth client add | list | show | update | disable | enable | rotate-secret | remove`;
+the routes `/api/v1/system/oauth/clients`, `/api/v1/system/oauth/authorizations` and the person's own
+`/api/v1/system/session/authorizations`; outside `/api/v1`: `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`,
+`/oauth/device_authorization`, `/device` and the metadata `/.well-known/oauth-authorization-server`,
+`/.well-known/oauth-protected-resource/mcp` and `.../api/v1/dbs/{db}`; access tokens `tfmda_...` with an audience (`api` or `mcp`), refresh
+tokens `tfmdr_...`; `whoami` of an app's token adds `audience`, `client_id` and `authorization`; `GET /system/session` adds `notices`;
+the studio's *Apps* page and the *Apps signed in as you* card of the Tokens page.
+
+| Old | New |
+|---|---|
+| `GET /api/v1/problems` items have `code`, `status`, `statuses`, `message` | each item also has `kind`: `problem`, or `oauth` for the RFC 6749 codes of the OAuth endpoints (`invalid_grant`, `slow_down`, ...) |
+| a `403` for a token that lacks a scope has no challenge | it carries `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."` |
+| the MCP endpoint refuses a request whose `Origin` is not its own host | it also accepts an `Origin` an administrator listed in `cors_origins` (empty as delivered) |
+| a `401` on `/mcp` or `/api/v1/dbs/{db}/...` says `WWW-Authenticate: Bearer` | with signing in for apps on it says `Bearer resource_metadata="...", scope="read"` |
+
+## v3 (the interface step, stage V3: the API review's additions)
+
+The API grows by what the review of 24 Nov 2026 found missing; it removes one route and renames four MCP tools. Nothing else old changes.
+
+| Old | New |
+|---|---|
+| `POST /dbs/{db}/transaction {"ops": [...]}` (answers `404 route.retired` naming the new route) | `POST /dbs/{db}/batch {"atomic": true, "items": [{"op": "put" \| "patch" \| "delete", "file", "id", "fields"?, "if_match"?}]}` -> `{"results": [{"index", "ok", "status", "body" \| "problem"}]}` |
+| a failed operation's problem names `index` and `op` | it names `pointer` (`/items/N`) and `index` |
+| a transaction's `put` with no precondition is `428 precondition.required` | a batch's `put` with no `if_match` creates (`412 record.duplicate` when the record exists); a `patch` and a `delete` need no `if_match` |
+| `Accept: text/csv` on a records list answers one page of CSV | it answers the WHOLE list as a chunked stream from one snapshot, ending `#end,complete,N`; `application/x-ndjson` ends `{"end":"complete","count":N}`; another `Accept` is 406 |
+| MCP tools `describe_catalog`, `get_query_page`, `get_program_source`, `check_project` | `get_catalog`, `get_query_result`, `get_program`, `check` (the snake case of the operation ids; the routes are marked `x-tfmd-agent-callable`) |
+| OpenAPI `info.version` `v1`, `info.license` BSD-2-Clause | the build's version, `CC-BY-SA-4.0` (the description is documentation; client libraries generated from it are BSD-2-Clause by their own licence) |
+
+New, additive: `GET /api/v1/` (the doorway), `GET /api/v1/version`, `GET /health/ready`, `GET /api/v1/whoami`, the `RateLimit-Policy` and
+`RateLimit` headers on every signed-in answer, `POST .../records/get`, `?fields=`, `GET /dbs/{db}/files/{file}` (a file's description),
+`?where=` on a records list, the change feed `GET /dbs/{db}/changes?since=` and its live tail (database setting `changes_keep`, `410 changes.gap`),
+`Idempotency-Key` on every POST that is not read-only (`422 idempotency.mismatch`), operations (`Prefer: respond-async` -> `202`,
+`GET /dbs/{db}/operations/{id}`, `POST .../cancel`, `404 operation.not_found`, `409 operation.finished`), streamed exports, the generated
+table of every operation in [api.md](api.md#every-operation), `x-tfmd-scope`, `x-tfmd-long-running` and `x-tfmd-agent-callable` in the OpenAPI
+document, `Problem` as a union told apart by `code`, shared paging parameters and per-route security. The Python client gained `batch`,
+`whoami`, `get_records`, `file_description`, `changes`, `follow_changes`, `start_operation`, `export_records` and `idempotency_key=`.
+
+## After v2: a field compared with another field
+
+The one condition language compares a field with another field of the same record: `WHERE shipped_qty < ordered_qty`,
+`WHERE amount > customer.credit_limit`, in a sentence, in a tree (`"field_right"`), in a form's `where` and rules, `where_fixed`, a saved
+query, a bulk plan and the MCP tools. Nothing old changes; a word on the right of a comparison that is no field is refused naming the field
+it is not and showing the quoted text value. See [queries.md](queries.md#a-field-compared-with-another-field-of-the-same-record).
+
+## v2 (the interface step, stage V2: the words and the files)
+
+A second clean break, of the command line, the query words and the project files. The old forms are refused, each with a message that
+names the new one (a usage error exits 2); `tfmd query convert` and `tfmd basic convert` rewrite stored text.
+
+### The command line: `tfmd NOUN VERB [ARGS] [--db NAME]`
+
+| Old | New |
+|---|---|
+| `tfmd query DB "S"` | `tfmd query run "S" --db DB` |
+| `tfmd query ... --format csv` | `tfmd query run ... --as csv` (`--format` is the form of the answer: `text` or `json`; `--as` is a document a command makes) |
+| `tfmd report run ... --format html\|text\|csv\|pdf` | `tfmd report run ... --as html\|text\|csv\|pdf` |
+| `--json` | `--format json` (everywhere) |
+| `--key FILE` | `--key-file FILE` |
+| `tfmd catalog CMD DB ...` | `tfmd catalog CMD ... --db DB` (`catalog timezone ZONE --db DB`) |
+| `tfmd audit verify DB` | `tfmd audit verify --db DB` (`--db system` for the system's own) |
+| `tfmd user role NAME DB ROLE` | `tfmd user role NAME ROLE --db DB` |
+| `tfmd user grant NAME DB ROLE ...` | `tfmd user role NAME ROLE --db DB`, then `tfmd user grant NAME --db DB ...` (a grant narrows the role: refused when the person has none) |
+| `tfmd user tier` | `tfmd user role` |
+| `tfmd user revoke NAME DB` | `tfmd user revoke NAME --db DB` |
+| `tfmd deploy DIR --db DB` | `tfmd project deploy DIR --db DB [--promote]` |
+| `tfmd check DIR` | `tfmd project check DIR [--db DB]` (`tfmd report check` goes into it) |
+| `tfmd pull --db DB DIR` | `tfmd project pull DIR --db DB` (the catalog comes back as `files/NAME.file.json`) |
+| `tfmd promote DB VERSION` | `tfmd deployment promote VERSION --db DB` |
+| `tfmd approve` | `tfmd trust NAME --db DB --digest D [--definer] [--os PATH]`; `tfmd trust --list --db DB` |
+| `tfmd test` | `tfmd basic test` |
+| `tfmd basic run FILE --db PATH --key FILE` | `tfmd basic run FILE --db NAME [--data-dir DIR] [--key-file FILE]` |
+| `tfmd settings list`, `tfmd settings get NAME` | `tfmd settings show [NAME]` |
+| `tfmd db restore NAME --from DIR` | `tfmd db undo-migrate NAME --from DIR` |
+| `tfmd lists DB list\|delete` | held results: `POST /api/v1/dbs/{db}/results/{id}/save` (`GET /dbs/{db}/lists` goes) |
+| `*_secs` and `*_ms` settings; `job schedule --time-ms` | `*_seconds` (fractions allowed); `--time-seconds` (a stored override under the old name is read under the new) |
+
+A usage error (an unknown noun, verb or flag, a missing argument, a bad `--format`, an old form) exits 2; a well-formed command the system
+refuses exits 1. A stored token scope `write` is `create, update, delete`; `call` is `run`.
+
+### The query words
+
+| Old | New |
+|---|---|
+| `WITH` | `WHERE` |
+| `a->b` | `a.b` (a group's column: `lines.qty`) |
+| `SORT` | `LIST` (with `BY` for the order) |
+| `BY.DSND k`, `BY.EXP k`, `BY.EXP.DSND k` | `BY k DESC`, `BY k EXPLODE`, `BY k EXPLODE DESC` |
+| `PER.EXP k` | `PER k EXPLODE` |
+| `BREAK-ON`, `DET-SUPP`, `ID-SUPP` | `BREAK ON`, `NO DETAIL`, `NO ID` |
+| `SAMPLE n` | `LIMIT n` |
+| `IN ("a", "b")` | `IN ["a", "b"]` |
+| `rel->(a AND b)` | `any(line.a AND line.b for line in rel)` |
+| `IS MISSING` | `IS EMPTY` |
+| `SELECT ... TO name SAVE` | `SELECT ... TO name`, then `POST /dbs/{db}/results/{id}/save {"name"}` |
+| the tree's `when`, `det_supp`, `id_supp`, `sample`, `save`; the verb `sort` | `values_where`, `no_detail`, `no_id`, `limit` (the smaller of the two); gone; `list` |
+
+`DESC`, `EXPLODE`, `BREAK`, `WHERE`, `FOR` and the rest of the query words are reserved: a field cannot have one for its name. A stored condition
+(a form's `where` or a rule's `when`, `where_fixed`, a bulk plan, an MCP condition) writes `ANY`, `EVERY` or `NO` in front of a comparison with a list
+or a group's column; only a sentence typed at a prompt reads the bare comparison as `ANY`.
+
+### The project files
+
+`"tfmd": "form/1"` (and `app/1`, `query/1`, `report/1`) is `"tfmd": 1`. The kinds are `programs/NAME.bas`, `forms/NAME.form.json`,
+`apps/NAME.app.json`, `queries/NAME.query.json`, `reports/NAME.report.json` and `files/NAME.file.json`; a name is lower-case letters, digits and `_`
+(`project.bad_name` otherwise; a name is never folded). A list field is `"list": true`.
+
+### V2, finished
+
+- `any / every / no (... for x in GROUP)` over a catalog group; `every` over no rows is false.
+- A form rule's `when` is the query condition (no rule language of its own); it reads only fields the form carries, a ref path such as `holder.region` only when that path is itself a field of the form.
+- `:me` and `:today` in every query, a saved query's `where_fixed`, a bulk plan's `where` and MCP's `where`; a tree is taken in all of them; a bare list comparison is refused naming `ANY`.
+- `files/NAME.file.json` is applied when its version is promoted; a retype that would make stored values invalid is refused (422 `deploy.invalid`, exit 1), naming the field and the record count.
+- A program is `programs/NAME.bas` with a canonical name (`project.bad_name`, `project.misplaced`).
+- `GET /dbs/{db}/results` lists held and kept results; `DELETE /dbs/{db}/results/{id-or-name}` drops a kept one, after a restart too.
+- `tfmd query convert` without `--db` says which names need `--db NAME`; a saved query's tree has bare group columns qualified; `tfmd basic convert` reports a sentence built from parts with its line.
+
+- A form rule that follows a ref (`customer.name`, a field of the form) now holds; a declared file keeps its name as declared; a declaration that would make stored values invalid is refused at deploy, not only at promote; `tfmd query convert` leaves a sentence already in the new words alone, with a catalog too; `basic check` names every retired word of a sentence in an `execute` literal.
+
+## v1 (the interface step, stage V1)
+
+One clean break of the HTTP API, applied to the whole product at once: the server, the command line, the console, the MCP tools, the
+client libraries and these pages. The API is now under **`/api/v1`**. There is no compatibility layer: nothing of the old API is
+answered with its old meaning. A request to `/api/v0/...` answers `404` with the problem `route.retired`, which names the new path
+(`{"code": "route.retired", "route": "/api/v1/dbs/..."}`), and so does a route that was retired inside v1. Databases made by an earlier
+build open as before (stored grants and tokens that still say `write` or `call` are read as the new rights, see "Vocabulary"); nothing
+stored is rewritten.
+
+### Routes
+
+Every route moved from `/api/v0` to `/api/v1`. The ones whose path changed beyond the prefix:
+
+| Old (`/api/v0`) | New (`/api/v1`) |
+|---|---|
+| `GET /databases` | `GET /dbs` |
+| `/db/{db}/...` (every route of one database) | `/dbs/{db}/...` |
+| `/session`, `/session/totp`, `/session/password`, `/session/elevate`, `/session/admin-password`, `/session/preferences`, `/session/access` | `/system/session`, `/system/session/totp`, `/system/session/password`, `/system/session/elevate`, `/system/session/admin-password`, `/system/session/preferences`, `/system/session/access` |
+| `/tokens`, `/tokens/{token}` | `/system/tokens`, `/system/tokens/{token}` |
+| `/users`, `/users/{name}`, `/users/{name}/grants/{db}` | `/system/users`, `/system/users/{name}`, `/system/users/{name}/grants/{db}` |
+| `/system/audit`, `/system/settings`, `/system/limits`, `/system/sessions`, `/system/sessions/{id}` | the same paths under `/api/v1` |
+| `GET /db/system/audit/verify` | `GET /system/audit/verify` |
+| `GET /settings/registry` | `GET /system/settings/registry` |
+| `/ai/providers`, `/ai/providers/{provider}`, `/ai/limits`, `/ai/standing` | `/system/ai/providers`, `/system/ai/providers/{provider}`, `/system/ai/limits`, `/system/ai/standing` |
+| `/db/{db}/ai`, `/ai/ask`, `/ai/explain`, `/ai/basic`, `/ai/settings`, `/ai/standing` | `/dbs/{db}/ai...` (the same tails) |
+| `GET /approvals`, `POST /approvals/batch`, `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/reject` (an agent's act, decided by a person) | `GET /dbs/{db}/approvals`, `POST /dbs/{db}/approvals/batch`, `GET /dbs/{db}/approvals/{id}`, `POST /dbs/{db}/approvals/{id}/approve`, `POST /dbs/{db}/approvals/{id}/reject` (an approval belongs to a database; the list is the caller's approvals in it) |
+| `GET /db/{db}/approvals`, `PUT /db/{db}/approvals/{name}`, `DELETE /db/{db}/approvals/{name}` (a program's definer / `os` rights, by digest) | `GET /dbs/{db}/trust`, `PUT /dbs/{db}/programs/{name}/trust`, `DELETE /dbs/{db}/programs/{name}/trust` |
+| `POST /db/{db}/deploy` | `POST /dbs/{db}/deployments` (answers `201` with a `Location`) |
+| `GET /db/{db}/deployments/{v}`, `POST /db/{db}/deployments/{v}/promote` | `GET /dbs/{db}/deployments/{version}`, `POST /dbs/{db}/deployments/{version}/promote` |
+| `POST /db/{db}/check`, `POST /db/{db}/basic/check`, `POST /db/{db}/reports/check`, `POST /db/{db}/catalog/check` | one route: `POST /dbs/{db}/check` with `{"kind": "project" \| "basic" \| "catalog" \| "report", ...}`; the other members are the old bodies; a missing `kind` is `request.invalid` |
+| `POST /db/{db}/locks/release` (an administrator forces) and `DELETE /db/{db}/locks/{lock}` | one route: `DELETE /dbs/{db}/locks/{lock}` (your own lock; an admin in admin mode may release any lock of the database; the number is the one the list shows) |
+| `GET /db/{db}/query/results/{id}`, `DELETE /db/{db}/query/results/{id}` | `GET /dbs/{db}/results/{id}`, `DELETE /dbs/{db}/results/{id}` |
+| `GET /db/{db}/programs?source=1` | the list carries no source by default; `?source=true` adds it; `GET /dbs/{db}/programs/{name}?version=` answers one program with its `source` (`Accept: text/plain` gives the bare source) |
+| `GET /schemas/{schema}`, `GET /basic/reference.json`, `GET /openapi.json` | the same tails under `/api/v1` |
+| (none) | `GET /api/v1/problems`: the registry of problem codes (public) |
+
+Unchanged tails (only the prefix moved): `files`, `records`, `transaction`, `locks` (POST, GET), `events`, `audit`, `breakglass`, `settings`,
+`query`, `query/explain`, `query/sentence`, `catalog`, `catalog/changes`, `catalog/suggest`, `lists`, `programs`, `call/{name}`,
+`openapi.json`, `jobs`, `reports`, `apps`, `bulk`, `printers`, `admin/printers`, `grant-targets`, `files/{file}/report`.
+`/health` stays at the root.
+
+### Vocabulary
+
+| Old | New |
+|---|---|
+| `tier` (the JSON member, the word, the CLI) | `role`: `admin` (the person's own role, used only in admin mode), `developer`, `user` (per database). A user's `role` is `"admin"` or `"none"`; a grant's and a token's `role` is `developer` or `user`. `PATCH /system/users/{name}` takes `{"role": "admin" \| "none"}`; `POST /system/users` takes `role` as well as `admin: true \| false` (not both) |
+| the right `write` | `create` and `update` (a `write` in a new grant answers `422 right.retired`; a stored grant that says `write` is read as `create` + `update`) |
+| the right `call` | `run` (`422 right.retired`; a stored `call` is read as `run`) |
+| rights `read`, `write`, `delete`, `call` (as the grants spell them) | `read`, `create`, `update`, `delete`, `run` |
+| token scopes `read`, `write`, `deploy`, `call` | `read`, `create`, `update`, `delete`, `run`, `deploy` (`write` -> `create`, `update` and `delete`; `call` -> `run`; naming a retired scope answers `422 scope.retired`; a stored token that says `write` or `call` is read as the new scopes) |
+| the scope a route needs: `write` for every change | by method: a `GET` and the POSTs that only look need `read`; a `POST` needs `create`, a `PUT` / `PATCH` `update` (a `PUT` with `If-None-Match: *` needs `create`), a `DELETE` `delete`; deploy and promote need `deploy`; calls and jobs need `run` |
+| an `approval` of a program (definer rights, `os` access, by source digest) | a **trust**: `tfmd trust`, `/dbs/{db}/trust`, `PUT /dbs/{db}/programs/{name}/trust`; "approval" now means only a person approving an AI agent's act |
+| a "closed switch" as a mixed set of codes | a **gate**: `403 permission.denied` with `reason: "gate"` and `gate: "<switch>"` (`ai`, `ai_enabled`, `api`, `api_enabled`, `apps_enabled`, `users_read_raw`) |
+| the console's and MCP's `write` scope wording | `create`, `update`, `delete` (MCP: `put_record` needs `create` or `update`, `delete_record` needs `delete`, `call_subroutine` needs `run`, `deploy_candidate` needs `deploy`) |
+
+### Problems (the error codes)
+
+Every error is one problem document: `type`, `title`, `status`, `code`, `detail`, `instance`, and members that carry the place of the
+problem. The codes are one registry (`GET /api/v1/problems`; the table in [api.md](api.md#errors)). The one `403` is
+`permission.denied` with a `reason`.
+
+| Old code | New |
+|---|---|
+| `auth.forbidden` (not the admin role, or a token on an admin route; a route needing a developer) | `403 permission.denied`, `reason: "role"` |
+| `auth.elevation_required` | `403 permission.denied`, `reason: "admin_mode"` |
+| `auth.scope_missing` | `403 permission.denied`, `reason: "scope"` |
+| `auth.raw_access_off` | `403 permission.denied`, `reason: "gate"`, `gate: "users_read_raw"` |
+| `field.decrypt_required` | `403 permission.denied`, `reason: "field"` (member `field`) |
+| `token.api_off` | `403 permission.denied`, `reason: "gate"`, `gate: "api"` |
+| `token.api_disabled` | `403 permission.denied`, `reason: "gate"`, `gate: "api_enabled"` |
+| `token.service_disabled` | `403 permission.denied`, `reason: "gate"`, `gate: "api"` |
+| `token.not_allowed` (a token on a person-only act) | `403 permission.denied`, `reason: "scope"` (an admin route: `reason: "role"`) |
+| the closed AI switches (`ai.db_off`, `ai.person_off`) | `403 permission.denied`, `reason: "gate"`, `gate: "ai_enabled"` / `"ai"` |
+| the closed apps switch | `403 permission.denied`, `reason: "gate"`, `gate: "apps_enabled"` (while `apps_paused` is on: `503 app.paused`, as before) |
+| `ai.sensitive_refused` | `403 permission.denied`, `reason: "sensitive"` |
+| `table.view_app_forbidden` | `403 permission.denied`, `reason: "role"` |
+| `query.permission`, `sys.permission.*` | `403 permission.denied`, `reason: "grant"` (members `file`, `position`, `suggestions` kept) |
+| a catalog change that needs admin mode | `403 permission.denied`, `reason: "admin_mode"` (member `op`) |
+| `bulk.not_your_plan`, `bulk.not_yours`, `approval.not_yours` | `403 permission.denied`, `reason: "role"` |
+| `token.invalid` | `auth.token_invalid` (`401`) |
+| `record.exists`, `record.duplicate_id` and every duplicate-row code | `record.duplicate`: `412` when a create-only write (`If-None-Match: *`) finds the record, `409` for a create without that header; `412 record.conflict` stays for a failed `If-Match` |
+| `ai.no_provider`, `ai.no_key` | `409 ai.not_available` with the member `why` |
+| `ai.limit_tokens_per_day`, `ai.limit_request_bytes`, `ai.limit_reply_bytes`, `ai.limit_timeout_secs`, `ai.limit_max_answer_tokens` (`429` / `422` / `504`) | `429 ai.limit` with `Retry-After` and the member `limit` naming which; a provider time-out is `429 ai.limit`, no longer `504` |
+| `report.invalid_param`, `report.print_refused` | `422 report.invalid` (the problem lists what is wrong) |
+| `report.printer` | `502 report.print_failed` |
+| `list.delete_failed` | `500 server.internal` |
+| (new) | `route.retired`, `right.retired`, `scope.retired`, `precondition.required` for every replace, `file.undescribed`, `field.unknown`, `field.invalid`, `field.computed`, `record.id_mismatch`, `job.cannot_run`, `call.cannot_run`, `ai.provider_not_found`, `ai.standing_secret` |
+
+Status changes:
+
+| Case | Old | New |
+|---|---|---|
+| a sign-in locked for a while (five wrong passwords) | `403 auth.locked` | `429 auth.locked` with `Retry-After` |
+| admin mode locked for a while | `403 auth.elevation_locked` | `429 auth.elevation_locked` with `Retry-After` |
+| a user an administrator locked, signing in | `403 auth.locked` | `401 auth.invalid_credentials` (the same answer as a wrong password) |
+| a gate that is off (a closed switch) | `403` with its own code | `403 permission.denied`, `reason: "gate"` (`503` only for maintenance: `app.paused`) |
+| creating a record that exists | `412 record.exists` | `412 record.duplicate` (`If-None-Match: *`); `409 record.duplicate` without that header |
+| replacing a record with neither `If-Match` nor `If-None-Match` | accepted for a record that did not exist | `428 precondition.required` always |
+| both `If-Match` and `If-None-Match` | (undefined) | `400 request.invalid` |
+| a value that does not fit its field's type, in a record write | stored as sent | `422 field.invalid` with the member `field` |
+| a field name the catalog does not have | (fields were positions) | `422 field.unknown` with `field` and `suggestions` |
+| a value a `save` handler returns that fails validation | `422 form.invalid_value` | `422 field.invalid` naming `field` |
+| a form that does not allow the act (`form.not_allowed`) | `403 form.not_allowed` | `403 permission.denied`, `reason: "grant"` |
+| a page size over the maximum | clamped | `400 request.invalid` |
+| a helper limit | `422`, `429`, `504` | `429 ai.limit` with `Retry-After` |
+| a PDF that could not be made (`report.pdf`) | `500 report.pdf` | `500 server.internal` |
+
+The problem's `detail` is now always one plain sentence that says what is wrong and what to do ("The record changed since you read it.
+Read it again and retry."). The place of a problem is its own member: `file`, `line`, `column`, `field`, `position`, `op`, `index`,
+`gate`, never part of the sentence. `instance` is the request id, the same as the `X-Request-Id` header of every answer and the
+`request_id` member of the server's log line for the request.
+
+### The record
+
+| Old | New |
+|---|---|
+| `{"id": "O1", "fields": [[["C1"]], [["2026-04-01"]], ...]}`, a field is a list of values, each a list of subvalues, by position | `{"id": "O1", "etag": "\"...\"", "fields": {"CUSTOMER": "C1", "ODATE": "2026-04-01", ...}, "masked": [...], "invalid": {...}}`, fields **by name** (a list field is a list of texts; a group is a list of row objects). The positional form is `?view=raw`, on an undescribed file or for a developer who asks |
+| `GET` of an undescribed file shows positions | `409 file.undescribed` ("Describe the fields first, or ask for the raw view with ?view=raw.") |
+| the `ETag` is a hash of the stored bytes | the **keyed ETag** of what the caller can see (an HMAC with the database's key); in the `ETag` header of every single-record answer and in each record's `etag` |
+| `PUT` writes (creates or replaces), `{"fields": [...]}` | `PUT` creates with `If-None-Match: *` or replaces the whole record with `If-Match`; **`PATCH`** changes only the fields sent; `POST .../records` creates with the next sequential id; the body is `{"fields": {...}}` |
+| `{"id","etag","created": true}` as the answer of a write | the record itself in the one shape (`201` for a create), with the `ETag` header; the `created` member is gone |
+| an `etag`, `if_match` or `if_none_match` member in a body | refused (`400 request.invalid`): a precondition is a header; inside a `transaction` each operation carries `if_match` (and `if_none_match`: `"*"`) |
+| `{"results": [...]}` of a transaction | `{"items": [{"op","file","id","etag"}]}`; a problem inside names `op` (the zero-based position) |
+| numbers and decimals in query cells as JSON numbers | decimals as canonical strings at the field's scale (`"250.50"`); `integer` stays a number; `boolean` stays `true` / `false` |
+| a stored value that does not fit its type, shown as stored | shown as `null`, and `invalid` holds its original text |
+| encrypted fields, `encrypted: [2]` (positions), `PATCH /files/{file}` `{"encrypted": [2]}` | field **names**: `"encrypted": ["TAXID"]`; an undescribed position is `F2`; a grant's `decrypt` is `{"FILE": ["NAME"]}`; the `breakglass` body's `field` is the name |
+| `define_field` needs `pos` | `pos` is optional (the next free position) |
+| the app routes' `PATCH .../records` batch | `POST .../forms/{form}/records/batch`; `PATCH` and `PUT` now act on one record, as on the file routes |
+| the app record, `{"id","fields","etag","saved_at"}` | the same shape as the file record (`id`, `etag`, `fields`, `masked`, `invalid`) and `saved_at` as an RFC 3339 string |
+
+### Lists and paging
+
+| Old | New |
+|---|---|
+| `{"databases": [...]}`, `{"files": [...]}`, `{"records": [...], "next": "ID"}`, `{"users": [...]}`, `{"tokens": [...]}`, `{"jobs": [...]}`, `{"settings": [...]}`, `{"limits": [...]}`, `{"approvals": [...]}`, `{"printers": [...]}`, `{"times": [...]}`, `{"suggestions": [...]}` | `{"items": [...], "next": null \| "CURSOR"}` for every list |
+| `?after=ID` | `?cursor=NEXT` (the `next` of the answer before; opaque; a bad one is `400 request.invalid`; `after` is refused naming `cursor`) |
+| `?limit=N` and `?offset=N` as the page | `?page_size=N` (1 to 1000, default 100; more is `400`, not clamped); `limit` only caps an answer (a query's `LIMIT`, a held result's total) |
+| (none) | a `Link: <URL>; rel="next"` header when `next` is not `null` |
+| the table source's `limit` (1 to 500, default 50) | `page_size` (1 to 500, default 50); a held page takes `cursor` and `page_size` |
+| `?all=1`, `?source=1`, `?anchors=1` | `?all=true`, `?source=true`, `?anchors=true`; a `1` is `400 request.invalid` |
+| the audit list `after` (a sequence number) | `cursor` |
+
+### Times and durations
+
+A point in time is an RFC 3339 UTC string (millisecond precision, `Z`) in a member named `*_at`; a duration is a number of seconds
+(fractions allowed) in a member named `*_seconds`. No millisecond count remains anywhere in a request, an answer or a setting.
+
+| Old | New |
+|---|---|
+| a user's `locked_until` | `unlocks_at` |
+| `last_signin` | `last_signin_at` |
+| a user's `created`; a token's `created`, `expires` | `created_at`, `expires_at` |
+| a user's `tier` | `role` |
+| the session's `elevated_seconds_left` | `expires_at` (the end of admin mode, `null` when not in it) |
+| a deployment's `created`, `promoted` | `created_at`, `promoted_at` |
+| an audit entry's or an event's `time` | `at` |
+| an approval's `created`, `expires`, `decided_at` (milliseconds), and the list's `now` | `created_at`, `expires_at`, `decided_at` (RFC 3339), `now_at`; an approval's `person` and `request` are as before |
+| a held result's `expires_in` | `expires_at` |
+| a lock request's `wait_ms` | `wait_seconds` (`wait_ms` is refused) |
+| a job's `time_ms` | `time_seconds` |
+| a job's `retry_wait_secs`; `{"seconds": N}` of an every-schedule | `retry_wait_seconds`; `{"kind": "every", "every_seconds": N}` |
+| a job's `created`, `next`, `last_run`; a run's `started`, `finished` | `created_at`, `next_at`, `last_run_at`; `started_at`, `finished_at` |
+| a job's `GET .../next?from=YYYY-MM-DD HH:MM` and `{"times": [{"at": ms, "local": ...}]}` | `from` is an RFC 3339 instant; the answer is `{"items": [{"at": "RFC 3339", "local": "YYYY-MM-DD HH:MM"}]}` |
+| `POST /call/{name}` `time_ms` | `time_seconds` (`time_ms` is `400`, naming `time_seconds`) |
+| an AI provider's `updated_ms` | `updated_at` |
+| the AI limits `timeout_secs` | `timeout_seconds` |
+| the sessions list's `created`, `last_seen` | `created_at`, `last_seen_at` |
+| a bulk plan's expiry (milliseconds) | `expires_at`; the undo's `undo_expires_at` |
+| a break-glass answer's expiry | `expires_at` |
+| an audit-verify answer without a time | `verified_at` |
+
+Settings (the old name is **refused**, `422 settings.invalid`, naming the new one; `tfmd settings export` writes the new names):
+
+| Old | New |
+|---|---|
+| `elevate_window_secs` | `elevate_window_seconds` |
+| `session_idle_secs` | `session_idle_seconds` |
+| `session_absolute_secs` | `session_absolute_seconds` |
+| `ai_timeout_secs` | `ai_timeout_seconds` |
+
+The limits registry follows the same rule: every id ending in `_secs` or `_ms` now ends in `_seconds` and its value is in seconds
+(`storage.snapshot_seconds`, `storage.busy_seconds`, `query.held_seconds`, `table.held_seconds`, `bulk.plan_seconds`,
+`ai.timeout_seconds`, `agent.approval_seconds`, `person.elevate_seconds`, `lock.wait_seconds`; [limits.md](limits.md)).
+
+### Other members
+
+| Old | New |
+|---|---|
+| a held query's answer: `expires_in`, `next` (a URL) | `expires_at`, `next` (an opaque cursor) and a `Link` header |
+| a job's `GET .../runs?limit=` (a page) | `page_size` and `cursor` (`limit` caps how many runs are read) |
+| a program's `approved` | `trusted` (and `trust`, the trust or `null`) |
+| an approval of a program: `{name, hash, paths, at}` | a trust: `{name, digest, definer, os, os_change, trusted_by, trusted_at, current}` (`hash` -> `digest`, `paths` -> `os`) |
+| a deployment's `promote.path` of `/api/v0/db/...` | `/api/v1/dbs/{db}/deployments/{version}/promote` |
+| lock answers `{"lock": 1, ...}` and a list of `{"lock", ...}` | the same member `lock`; the list is `items` and holds `{lock, file, id, mode, waiting, holder, session}`; a lock taken implicitly by a write has `lock: null` and cannot be released by number |
+| the single-lock force-release by file and id | gone: release by the number the list shows |
+| an app's audience `{"tiers": [...], "people": [...]}` | `{"roles": [...], "people": [...]}` |
+| a user's `grants` with `decrypt` positions | `decrypt` by field names |
+| `GET /grant-targets` `{"files": [...]}` | `{"db", "items": [{"name", "encrypted": [names]}], "next"}` |
+| `GET /system/settings/registry` `{"settings": [...]}` | `{"items": [...], "next": null}` |
+| `GET /system/limits` `{"limits": [...]}` | `{"items": [...], "next": ...}` (the whole table unless `page_size` or `cursor` is sent) |
+| `GET .../lists` `{"lists": [...]}` | `{"items": [...], "next": null}`, each with `created_at` |
+| `GET .../catalog/suggest` | `{"items": [...], "next", "notes", "applied"}` |
+| the AI providers answer | `{"items": [...], "next", "limits"}` |
+| a printers list `{"enabled", "printers": [...]}` | unchanged in meaning; in `items` |
+| `POST .../bulk/{plan}/run` and `undo`: right and scope `write` | `update` |
+| a catalog change that creates a file: scope `write` | `create` |
+| a mistyped setting: the nearest name suggested | unchanged; an old `*_secs` / `*_ms` name now gets its `*_seconds` replacement |
+
+### Command line
+
+| Old | New |
+|---|---|
+| `tfmd user tier NAME admin\|none` | `tfmd user role NAME admin\|none` |
+| `tfmd user grant NAME DB developer\|user` for a role change | `tfmd user role NAME DB developer\|user` (keeps an existing grant's files, encrypted fields and `os`); `tfmd user grant` keeps its flags |
+| `--file FILE=read,write,delete,call` | `--file FILE=read,create,update,delete,run` (`write` and `call` are refused naming the replacements) |
+| `tfmd token create --scopes read,write,deploy,call` | `--scopes read,create,update,delete,run,deploy` (`write` and `call` are refused) |
+| `tfmd approve NAME --db DB --hash H --path P` | `tfmd trust NAME --db DB --digest D [--definer] [--os PATH[:rw]...]`; `tfmd trust --list --db DB`; `tfmd trust --withdraw NAME`. `tfmd approve` now only says so and exits 1; `--hash` and `--path` are refused |
+| `tfmd job schedule ... --time-ms N` | `--time-seconds N` (fractions allowed); `--retry-wait` is in seconds as before |
+| `tfmd settings set elevate_window_secs 600` (and the other `_secs`) | `tfmd settings set elevate_window_seconds 600` |
+| `tfmd user grant ... --decrypt FILE=3,4` (field positions) | `--decrypt FILE=FIELD,FIELD` (field names, as the API names them; a number is refused) |
+| the console's, the client libraries' and MCP's paths | `/api/v1` |
+
+The audit trail names a trust as `trust NAME` and `withdraw trust NAME`.
+
+### Points settled after the first V1 build
+
+| Case | Answer |
+|---|---|
+| MCP `put_record` on a record that exists | a **partial** update (a `PATCH`): only the fields sent change, the others stay; the approval's description lists every field the write would change, old -> new (masked where the person may not read it) |
+| a create-only write (`If-None-Match: *`) on a record that exists, on the file routes and the app routes | `412 record.duplicate` (`409 record.duplicate` for a create without that header) |
+| an answer of the administration socket | carries `X-Request-Id` (a problem: also `instance`); its codes `admin.denied`, `admin.malformed`, `admin.unknown_command`, `admin.other_data_dir` are in the registry |
+| a form handler's fault | the log line carries the request's `request_id` (the problem's `instance`); the separate `fault_id` / `log_id` are gone |
+| an old member in a body (`tier`, `tiers`, a job's `retry_wait_ms`, a schedule's `seconds`, the AI limit `timeout_secs`, ...) | refused, naming the new member; never ignored |
+| defining a job that exists | `409 job.exists`; a job is changed with `PATCH /dbs/{db}/jobs/{id}` (`PUT` is gone) |
+| a records list asked with `Accept: text/csv` | CSV (a header row, a row per record); the next page only in `Link` |
+| the console's element ids and message keys named `tier` | `role` (`#role`, `ppl.fact.role`, ...) |
+| saving a query list through MCP | `403 permission.denied`, `reason: "role"` (the agent door never writes), no longer `scope` |
+
+### Client libraries and tools
+
+The Python client (`tfmd_client`), the MCP server (`tfmd mcp --stdio`) and the web console speak `/api/v1` only; see
+[python.md](python.md), [agents.md](agents.md) and [studio.md](studio.md). `put_record`'s `fields` is an object by field name, and the
+`check_project` tool sends `{"kind": "project", ...}`.

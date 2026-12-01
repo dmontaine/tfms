@@ -1,0 +1,335 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The databases the server serves: opening them, their catalog (files and their flags), the
+//! records as the API shows and accepts them (masking and encrypting fields), and the hub that
+//! wakes event streams.
+//!
+//! A file is described by its `file/1` record (the catalog crate): its name, keyspace, whether it
+//! is *sensitive* (reads are audited), and the positions of its *encrypted* fields.
+
+use crate::err::{ApiError, ApiResult};
+use auth::Principal;
+use crypto::SecretKey;
+use db::Database;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+use store::ks;
+
+/// What a masked field shows in place of its value.
+pub const MASK: &[u8] = b"***";
+
+/// A file as the catalog describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileInfo {
+    pub name: String,
+    pub ks: u32,
+    /// The file's id (`FileRow::id`): what the keys of its encrypted fields derive from.
+    pub id: String,
+    pub sensitive: bool,
+    pub encrypted: Vec<u32>,
+    /// The id each encrypted position's key and sealed values are bound to (`FileRow::key_fids`).
+    pub key_fids: std::collections::BTreeMap<u32, u32>,
+}
+
+impl FileInfo {
+    pub fn of(row: &catalog::FileRow) -> FileInfo {
+        FileInfo { name: row.name.clone(), ks: row.ks, id: row.id.clone(), sensitive: row.sensitive, encrypted: row.encrypted.clone(), key_fids: row.key_fids.clone() }
+    }
+
+    /// A file with no id: for code that names a file by its number and holds no encrypted field.
+    pub fn new(name: &str, ks: u32, sensitive: bool, encrypted: Vec<u32>) -> FileInfo {
+        FileInfo { name: name.to_string(), ks, id: String::new(), sensitive, encrypted, key_fids: std::collections::BTreeMap::new() }
+    }
+
+    /// The id the key of the encrypted field at `pos` and its sealed values are bound to.
+    pub fn key_fid(&self, pos: u32) -> u32 {
+        self.key_fids.get(&pos).copied().unwrap_or(catalog::state::LOOSE_KEY_FID + pos)
+    }
+}
+
+/// An admin's temporary right to read one encrypted field, with the reason given.
+#[derive(Debug, Clone)]
+pub struct Glass {
+    pub user: String,
+    pub file: String,
+    pub field: u32,
+    pub until: Instant,
+}
+
+/// Wakes event streams after a commit through the API.
+pub struct Hub {
+    m: Mutex<u64>,
+    cv: Condvar,
+}
+
+impl Hub {
+    fn new() -> Hub {
+        Hub { m: Mutex::new(0), cv: Condvar::new() }
+    }
+    pub fn notify(&self) {
+        *self.m.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        self.cv.notify_all();
+    }
+    /// Waits up to `d` for a notification after `seen`; returns the current counter.
+    pub fn wait(&self, seen: u64, d: Duration) -> u64 {
+        let g = self.m.lock().unwrap_or_else(|e| e.into_inner());
+        if *g != seen {
+            return *g;
+        }
+        *self.cv.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0
+    }
+    pub fn current(&self) -> u64 {
+        *self.m.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+pub struct DbHandle {
+    pub name: String,
+    pub db: Database,
+    pub hub: Hub,
+    /// Serialises creation of files (keyspace numbers).
+    pub catalog_lock: Mutex<()>,
+    pub glass: Mutex<Vec<Glass>>,
+    /// The catalog's definitions, indexes and integrity rules, installed in the transaction layer.
+    pub catalog: Arc<catalog::Catalog>,
+    /// Select lists and held query results of this database.
+    pub engine: query::Engine,
+    /// The deployed programs, compiled and kept current.
+    pub programs: programs::deploy::Registry,
+    /// Job runs in progress (so a job can be cancelled).
+    pub running: programs::jobs::Running,
+    /// The answers of `/basic/check` by the hash of the source (bounded; cleared when full).
+    pub basic_cache: Mutex<HashMap<[u8; 32], String>>,
+}
+
+impl DbHandle {
+    /// The catalog as it stands now: read again when a file record was made or changed behind
+    /// its back (`tfmd conv` writes them too).
+    pub fn catalog_state(&self) -> ApiResult<Arc<catalog::State>> {
+        let st = self.catalog.state();
+        let version = catalog::state::read_version(self.db.store().as_ref())?;
+        let digest = catalog::filerec::digest(self.db.store().as_ref())?;
+        if version == st.version && digest == st.files_digest {
+            return Ok(st);
+        }
+        self.catalog.reload_newer().map_err(|e| ApiError::internal(format!("catalog: {}", e)))
+    }
+
+    /// The files as the store holds them now - read from the file records, never from the loaded
+    /// catalog (a read that reloads the catalog could install an older state over a change that
+    /// is being committed).
+    pub fn files(&self) -> ApiResult<Vec<FileInfo>> {
+        Ok(catalog::filerec::list(self.db.store().as_ref())?.iter().map(|(row, _)| FileInfo::of(row)).collect())
+    }
+
+    pub fn file(&self, name: &str) -> ApiResult<Option<FileInfo>> {
+        Ok(catalog::filerec::get(self.db.store().as_ref(), name)?.map(|(row, _)| FileInfo::of(&row)))
+    }
+
+    pub fn file_by_ks(&self, files: &[FileInfo], k: u32) -> Option<String> {
+        files.iter().find(|f| f.ks == k).map(|f| f.name.clone())
+    }
+
+    /// The key of the encrypted field at position `pos`: derived from the installation's key, the
+    /// database's id, the file's id and the field's key id, so no key is stored.
+    pub fn field_key(&self, file: &FileInfo, pos: u32) -> SecretKey {
+        self.db.crypt().field_key(&file.id, file.key_fid(pos))
+    }
+
+    /// What a value at the encrypted position `pos` is bound to, besides the record id.
+    pub fn bound<'a>(&self, file: &'a FileInfo, pos: u32) -> record::enc::Bound<'a> {
+        record::enc::Bound { file_id: &file.id, fid: file.key_fid(pos) }
+    }
+
+    /// True when the caller may read this field in clear: granted, or an elevated admin's break glass.
+    pub fn may_decrypt(&self, p: &Principal, file: &str, field: u32) -> bool {
+        if p.can_decrypt(file, field) {
+            return true;
+        }
+        // Break glass is an admin's, and only while the session is in admin mode.
+        if !p.elevated {
+            return false;
+        }
+        let now = Instant::now();
+        let mut g = self.glass.lock().unwrap_or_else(|e| e.into_inner());
+        g.retain(|x| x.until > now);
+        g.iter().any(|x| x.user == p.user && x.file == file && x.field == field)
+    }
+
+    /// The stored bytes of a record as the caller may see them: encrypted fields in clear for
+    /// those who may decrypt, masked for the rest. Returns the data and the numbers of the
+    /// fields that were masked and of those shown in clear.
+    pub fn present(&self, p: &Principal, file: &FileInfo, id: &[u8], stored: &[u8]) -> (Vec<u8>, Vec<u32>, Vec<u32>) {
+        let mut data = stored.to_vec();
+        let (mut masked, mut clear) = (Vec::new(), Vec::new());
+        let nfields = stored.split(|&b| b == record::FIELD_MARK).count() as u32;
+        for &f in &file.encrypted {
+            if f > nfields {
+                continue;
+            }
+            if self.may_decrypt(p, &file.name, f) {
+                match record::enc::decrypt_field_v2(&self.field_key(file, f), self.bound(file, f), id, f as usize, &data) {
+                    Ok(d) => {
+                        data = d;
+                        clear.push(f);
+                    }
+                    // an empty field holds nothing to open
+                    Err(_) if catalog::rec::field_slice(&data, f).is_empty() => clear.push(f),
+                    // a value that does not open is never shown as it is stored (it may be plaintext put there,
+                    // or a value that is not this record's): it is masked, and listed as masked
+                    Err(_) => {
+                        if let Ok(d) = record::enc::mask_field(f as usize, &data, MASK) {
+                            data = d;
+                        }
+                        masked.push(f);
+                    }
+                }
+            } else if let Ok(d) = record::enc::mask_field(f as usize, &data, MASK) {
+                data = d;
+                masked.push(f);
+            }
+        }
+        (data, masked, clear)
+    }
+
+    /// The date, time and datetime fields of `file` as the catalog holds them now (what the JSON
+    /// view converts and the input conversion reads).
+    pub fn temporal(&self, file: &FileInfo) -> catalog::rules::Temporal {
+        self.catalog.state().files.get(&file.name).map(catalog::rules::Temporal::of).unwrap_or_default()
+    }
+
+    /// `present`, then the stored digits of date, time and datetime fields shown in the ISO form (the
+    /// default view); `raw` keeps the digits (`?view=raw`).  What is masked or not valid is shown as it is.
+    pub fn present_view(&self, p: &Principal, file: &FileInfo, id: &[u8], stored: &[u8], tp: &catalog::rules::Temporal, raw: bool) -> (Vec<u8>, Vec<u32>, Vec<u32>) {
+        let (data, masked, clear) = self.present(p, file, id, stored);
+        if raw || tp.is_empty() {
+            return (data, masked, clear);
+        }
+        let data = tp.to_iso(&data).unwrap_or(data);
+        (data, masked, clear)
+    }
+
+    /// The bytes to store for a write by `p`: encrypted fields sealed. A field sent back as the
+    /// mask stays as it was; changing an encrypted field needs the right to decrypt it.  A date,
+    /// time or datetime given in the ISO form is stored as the digits.
+    pub fn prepare(&self, p: &Principal, file: &FileInfo, id: &[u8], incoming: &[u8], existing: Option<&[u8]>) -> ApiResult<Vec<u8>> {
+        let tp = self.temporal(file);
+        let converted = tp.from_input(incoming);
+        let incoming: &[u8] = converted.as_deref().unwrap_or(incoming);
+        let mut data = incoming.to_vec();
+        for &f in &file.encrypted {
+            let inc: Vec<Vec<u8>> = incoming.split(|&b| b == record::FIELD_MARK).map(|x| x.to_vec()).collect();
+            let new_field = inc.get(f as usize - 1).cloned().unwrap_or_default();
+            let old_field: Option<Vec<u8>> = existing
+                .and_then(|e| e.split(|&b| b == record::FIELD_MARK).nth(f as usize - 1).map(|x| x.to_vec()))
+                .filter(|x| !x.is_empty());
+            let set = |data: &mut Vec<u8>, text: Vec<u8>| {
+                let mut fields: Vec<Vec<u8>> = data.split(|&b| b == record::FIELD_MARK).map(|x| x.to_vec()).collect();
+                if fields.len() < f as usize {
+                    fields.resize(f as usize, Vec::new());
+                }
+                fields[f as usize - 1] = text;
+                *data = fields.join(&record::FIELD_MARK);
+            };
+            if new_field == MASK {
+                match old_field {
+                    Some(o) => set(&mut data, o),
+                    // the mask of a field that holds nothing: it stays empty (a client may send a whole shown record back)
+                    None => set(&mut data, Vec::new()),
+                }
+            } else if !self.may_decrypt(p, &file.name, f) {
+                if !new_field.is_empty() || old_field.is_some() {
+                    return Err(ApiError::denied("field", "Changing an encrypted field needs the right to decrypt it. Ask an administrator for that grant.").with("field", auth::jx::s(&crate::recshape::name_at(self, &file.name, f))));
+                }
+            } else if !new_field.is_empty() {
+                data = record::enc::encrypt_field_v2(&self.field_key(file, f), self.bound(file, f), id, f as usize, &data).map_err(ApiError::internal)?;
+            }
+        }
+        Ok(data)
+    }
+
+    /// The next free keyspace number for a new file.
+    pub fn next_ks(&self) -> ApiResult<u32> {
+        Ok(self.files()?.iter().map(|f| f.ks).max().unwrap_or(ks::FIRST_USER - 1).max(ks::FIRST_USER - 1) + 1)
+    }
+}
+
+/// A hash of a record's stored bytes.  Never an answer's ETag (that is the keyed ETag of what the caller sees,
+/// `recshape::record_etag`); only a private tag a bulk plan and its undo compare, and what stored bytes are tested against.
+pub fn etag(stored: &[u8]) -> String {
+    format!("\"{}\"", crypto::to_hex(&crypto::hash(stored)[..16]))
+}
+
+/// The databases of one data directory, opened when first used.
+pub struct Databases {
+    dir: PathBuf,
+    /// The system: THE opener of databases (`System::open_database`), so what it reads of a
+    /// database's settings is the open database this registry serves.
+    sys: Arc<auth::System>,
+    open: Mutex<HashMap<String, Arc<DbHandle>>>,
+}
+
+impl Databases {
+    /// The keys of a database come from its own handle (`Database::crypt`: the master key and the
+    /// database's id); the databases are opened through `sys`.
+    pub fn new(dir: &Path, sys: Arc<auth::System>) -> Databases {
+        Databases { dir: dir.to_path_buf(), sys, open: Mutex::new(HashMap::new()) }
+    }
+
+    /// The names of the databases in the data directory (the system database excluded).
+    pub fn names(&self) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(&self.dir)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".tfmd")).map(str::to_string))
+                    .filter(|n| n != auth::SYSTEM_NAME && auth::valid_name(n))
+                    .collect()
+            })
+            .unwrap_or_default();
+        v.sort();
+        v
+    }
+
+    /// The database, opened on first use; None when there is no such database.
+    pub fn get(&self, name: &str) -> ApiResult<Option<Arc<DbHandle>>> {
+        if name == auth::SYSTEM_NAME || !auth::valid_name(name) {
+            return Ok(None);
+        }
+        let mut m = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = m.get(name) {
+            // a restore's swap replaced the files behind this handle: it is closed, and the database is opened again
+            if h.db.is_current() {
+                return Ok(Some(h.clone()));
+            }
+            m.remove(name);
+        }
+        let Some(db) = self.sys.open_database(name).map_err(ApiError::internal)? else { return Ok(None) };
+        let catalog = db.catalog().clone();
+        let h = Arc::new(DbHandle {
+            name: name.to_string(),
+            db,
+            hub: Hub::new(),
+            catalog_lock: Mutex::new(()),
+            glass: Mutex::new(Vec::new()),
+            programs: programs::deploy::Registry::new(catalog.scope),
+            running: programs::jobs::Running::default(),
+            basic_cache: Mutex::new(HashMap::new()),
+            catalog,
+            engine: query::Engine::new(),
+        });
+        m.insert(name.to_string(), h.clone());
+        // The computed fields of this database may call its deployed functions from the start.
+        if let Ok(st) = h.catalog_state() {
+            let _ = h.programs.current(&h.db, st.version);
+        }
+        Ok(Some(h))
+    }
+
+    pub fn opened(&self) -> Vec<Arc<DbHandle>> {
+        self.open.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+    }
+}

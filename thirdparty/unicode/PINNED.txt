@@ -1,0 +1,9 @@
+Unicode Collation Algorithm conformance tests, version 17.0.0 - vendored for tfmd's tests only (nothing ships). Downloaded 23 Nov 2026
+with the owner's word ("Yes, download them").
+Source:   https://www.unicode.org/Public/17.0.0/uca/CollationTest.zip   (since 17.0.0 the UCA files live in the release's folder;
+          /Public/UCA/latest/ is already 18.0.0 and does NOT match tfmd's tables)
+sha256:   9ba92cb7627c2d09ba537dc2035d006f44f0cafb4e2198f147897fdd9d71bb10  CollationTest.zip  (4,953,980 bytes)
+Match:    unicode.org's allkeys.txt 17.0.0 (2025-07-23) is byte-identical (sha256 2503d093...99ecd) to the distribution's
+          /usr/share/unicode/allkeys.txt that unicode-gen built tfmd's tables from - so these tests check exactly what tfmd implements.
+Use:      CollationTest_NON_IGNORABLE(_SHORT).txt (tfmd's weighting: non-ignorable); the SHIFTED files are not tfmd's mode.
+Licence:  license.txt (Unicode License v3, from https://www.unicode.org/license.txt, sha256 e7a93b00...2d96); the data files carry it.

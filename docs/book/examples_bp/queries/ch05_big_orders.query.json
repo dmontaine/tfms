@@ -1,0 +1,16 @@
+{
+  "tfmd": 1,
+  "title": "Orders of at least an amount",
+  "params": [{"name": "min", "type": "number", "label": "Smallest order", "required": true}],
+  "tree": {
+    "verb": "list",
+    "file": "ORDERS",
+    "columns": [
+      {"expr": {"path": ["CUSTOMER", "NAME"]}, "as": "CUSTOMER"},
+      {"expr": {"path": ["ORDER_DATE"]}},
+      {"expr": {"path": ["AMOUNT"]}}
+    ],
+    "where": {"test": {"quant": "any", "expr": {"path": ["AMOUNT"]}, "op": ">=", "value": {"param": "min"}}},
+    "sort": [{"expr": {"path": ["AMOUNT"]}, "desc": true, "explode": false}]
+  }
+}

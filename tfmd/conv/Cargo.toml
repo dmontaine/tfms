@@ -1,0 +1,24 @@
+[package]
+name = "conv"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dh = { path = "../dh" }
+record = { path = "../record" }
+db = { path = "../db" }
+store = { path = "../store" }
+txn = { path = "../txn" }
+locks = { path = "../locks" }
+catalog = { path = "../catalog" }
+text = { path = "../text" }
+query = { path = "../query" }
+oslayer = { path = "../oslayer" }
+crypto = { path = "../crypto" }
+
+[dev-dependencies]
+journal = { path = "../journal" }

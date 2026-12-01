@@ -1,0 +1,24 @@
+# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+#
+# Outside Rust crates come ONLY from the vendored copy in thirdparty/cargo-vendor (fetched once by the verifier with `cargo vendor`,
+# each licence checked by thirdparty/check-crates.py against the allow-list; 24 Nov 2026: pdf-writer, subsetter, ttf-parser,
+# rustybuzz and their dependencies, for the report writer's PDF). Builds never reach the network.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "../thirdparty/cargo-vendor"
+
+[net]
+offline = true
+
+# 30 Nov 2026: the development machine (ubu-dev) has 7.2 GB of memory and 6 cores; six compilers at once (cargo's default) plus the
+# desktop made the kernel's out-of-memory killer end the Claude desktop app - and the session and its implementer with it.  Three
+# compilers, and three test threads per test program, keep a build and a test run inside the memory.  Override for one command with
+# `cargo build -j N` / `cargo test -- --test-threads=N` on a bigger machine.  Raised to 4 the same day: the owner added memory (11 GB).
+[build]
+jobs = 4
+
+[env]
+RUST_TEST_THREADS = "4"

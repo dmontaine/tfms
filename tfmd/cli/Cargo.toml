@@ -1,0 +1,33 @@
+[package]
+name = "tfmd"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[[bin]]
+name = "tfmd"
+path = "src/main.rs"
+
+# One library crate per subcommand; add `fix` here and in SUBCOMMANDS.
+[dependencies]
+conv = { path = "../conv" }
+dump = { path = "../dump" }
+server = { path = "../server" }
+querycli = { path = "../querycli" }
+basic-vm = { path = "../basic-vm" }
+basic-check = { path = "../basic-check" }
+install = { path = "../install" }
+mcpcli = { path = "../mcpcli" }
+query = { path = "../query" }
+
+[dev-dependencies]
+catalog = { path = "../catalog" }
+db = { path = "../db" }
+store = { path = "../store" }
+studio = { path = "../studio" }
+text = { path = "../text" }
+auth = { path = "../auth" }
+crypto = { path = "../crypto" }
+journal = { path = "../journal" }
+settings = { path = "../settings" }
+limits = { path = "../limits" }

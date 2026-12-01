@@ -1,0 +1,2259 @@
+[
+ {
+  "name": "records main CUSTOMERS as kim",
+  "as": "kim",
+  "kind": "records",
+  "path": "/api/v1/dbs/main/files/CUSTOMERS/records",
+  "answer": [
+   {
+    "id": "C1",
+    "fields": {
+     "NAME": "Ada Ltd",
+     "EMAIL": "ada@example.test",
+     "TAXID": "***"
+    },
+    "masked": [
+     "TAXID"
+    ],
+    "invalid": {}
+   },
+   {
+    "id": "C2",
+    "fields": {
+     "NAME": "Bob Co",
+     "EMAIL": "bob@example.test",
+     "TAXID": "***"
+    },
+    "masked": [
+     "TAXID"
+    ],
+    "invalid": {}
+   },
+   {
+    "id": "C7",
+    "fields": {
+     "NAME": "New Co",
+     "EMAIL": "new@example.test",
+     "TAXID": "***"
+    },
+    "masked": [
+     "TAXID"
+    ],
+    "invalid": {}
+   },
+   {
+    "id": "Café",
+    "fields": {
+     "NAME": "Cafe Nfd",
+     "EMAIL": "cafe@example.test",
+     "TAXID": "***"
+    },
+    "masked": [
+     "TAXID"
+    ],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags main CUSTOMERS as kim",
+  "as": "kim",
+  "kind": "etags",
+  "path": "/api/v1/dbs/main/files/CUSTOMERS/records",
+  "answer": {
+   "C1": "\"f29326ad5bf03147a53e260ab9f0adfb\"",
+   "C2": "\"7c488bd87eb38de40cb0fd35d72e6333\"",
+   "C7": "\"c6095f9e638ad3c7b03149b1be115a24\"",
+   "Café": "\"8bd30624a6e30db87026e848af4ff1a2\""
+  }
+ },
+ {
+  "name": "records main CUSTOMERS as dev",
+  "as": "dev",
+  "kind": "records",
+  "path": "/api/v1/dbs/main/files/CUSTOMERS/records",
+  "answer": [
+   {
+    "id": "C1",
+    "fields": {
+     "NAME": "Ada Ltd",
+     "EMAIL": "ada@example.test",
+     "TAXID": "TX-ADA-9"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "C2",
+    "fields": {
+     "NAME": "Bob Co",
+     "EMAIL": "bob@example.test",
+     "TAXID": "TX-BOB-2"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "C7",
+    "fields": {
+     "NAME": "New Co",
+     "EMAIL": "new@example.test",
+     "TAXID": "TX-NEW-7"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "Café",
+    "fields": {
+     "NAME": "Cafe Nfd",
+     "EMAIL": "cafe@example.test",
+     "TAXID": "TX-CAFE-3"
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags main CUSTOMERS as dev",
+  "as": "dev",
+  "kind": "etags",
+  "path": "/api/v1/dbs/main/files/CUSTOMERS/records",
+  "answer": {
+   "C1": "\"a88edbcf6c1c9cb308dc3659cef8319f\"",
+   "C2": "\"0db64835a7ca20be5bd3e405027aebfa\"",
+   "C7": "\"8e50886535909929df378a2377c6c7b0\"",
+   "Café": "\"98d5933ceac7352b5894ac638797d7c4\""
+  }
+ },
+ {
+  "name": "records main ORDERS as kim",
+  "as": "kim",
+  "kind": "records",
+  "path": "/api/v1/dbs/main/files/ORDERS/records",
+  "answer": [
+   {
+    "id": "O1",
+    "fields": {
+     "DOUBLE": "200.00",
+     "CUSTOMER": "C1",
+     "ODATE": "2026-04-01",
+     "OTIME": "07:05:00",
+     "OWHEN": "2026-04-01T05:05:00Z",
+     "AMOUNT": "100.00",
+     "STATUS": "OPEN",
+     "LINES": [
+      {
+       "PRODUCT": "pen",
+       "QTY": "2"
+      },
+      {
+       "PRODUCT": "ink",
+       "QTY": "1"
+      }
+     ],
+     "TAGS": [
+      "red",
+      "urgent"
+     ],
+     "PAID": "40.00"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "O2",
+    "fields": {
+     "DOUBLE": "501.00",
+     "CUSTOMER": "C2",
+     "ODATE": "2026-04-09",
+     "OTIME": "07:05:00",
+     "OWHEN": "2026-04-09T22:30:15Z",
+     "AMOUNT": "250.50",
+     "STATUS": "VOID",
+     "LINES": [
+      {
+       "PRODUCT": "pad",
+       "QTY": "3"
+      }
+     ],
+     "TAGS": [
+      "blue"
+     ],
+     "PAID": "250.50"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "O3",
+    "fields": {
+     "DOUBLE": "150.50",
+     "CUSTOMER": "Café",
+     "ODATE": "2026-05-01",
+     "OTIME": "12:00:00",
+     "OWHEN": "2026-05-01T10:00:00Z",
+     "AMOUNT": "75.25",
+     "STATUS": "OPEN",
+     "LINES": [
+      {
+       "PRODUCT": "cup",
+       "QTY": "4"
+      }
+     ],
+     "TAGS": [],
+     "PAID": ""
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "O5",
+    "fields": {
+     "DOUBLE": "",
+     "CUSTOMER": "C9999",
+     "ODATE": null,
+     "OTIME": null,
+     "OWHEN": null,
+     "AMOUNT": null,
+     "STATUS": "MAYBE",
+     "LINES": [
+      {
+       "PRODUCT": "x",
+       "QTY": null
+      }
+     ],
+     "TAGS": [],
+     "PAID": ""
+    },
+    "masked": [],
+    "invalid": {
+     "ODATE": "11/12/26",
+     "OTIME": "25:99",
+     "OWHEN": "yesterday",
+     "AMOUNT": "twelve",
+     "QTY": [
+      "many"
+     ]
+    }
+   },
+   {
+    "id": "O7",
+    "fields": {
+     "DOUBLE": "120.00",
+     "CUSTOMER": "C7",
+     "ODATE": "2026-11-25",
+     "OTIME": "09:30:00",
+     "OWHEN": "2026-11-25T08:30:00Z",
+     "AMOUNT": "60.00",
+     "STATUS": "OPEN",
+     "LINES": [
+      {
+       "PRODUCT": "nib",
+       "QTY": "6"
+      },
+      {
+       "PRODUCT": "cap",
+       "QTY": "1"
+      }
+     ],
+     "TAGS": [
+      "new",
+      "gift"
+     ],
+     "PAID": "60.00"
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags main ORDERS as kim",
+  "as": "kim",
+  "kind": "etags",
+  "path": "/api/v1/dbs/main/files/ORDERS/records",
+  "answer": {
+   "O1": "\"2ad64bbbb2b892393be791e91809086b\"",
+   "O2": "\"563fe2d4ccaee0f3a095738662649987\"",
+   "O3": "\"ca1dd762928495d2d43cf853180d11f6\"",
+   "O5": "\"c2fccdfd5e53c6315e896bd0861deb20\"",
+   "O7": "\"695e273d1d474601b1e60d77fc50c295\""
+  }
+ },
+ {
+  "name": "records main ORDERS as dev",
+  "as": "dev",
+  "kind": "records",
+  "path": "/api/v1/dbs/main/files/ORDERS/records",
+  "answer": [
+   {
+    "id": "O1",
+    "fields": {
+     "DOUBLE": "200.00",
+     "CUSTOMER": "C1",
+     "ODATE": "2026-04-01",
+     "OTIME": "07:05:00",
+     "OWHEN": "2026-04-01T05:05:00Z",
+     "AMOUNT": "100.00",
+     "STATUS": "OPEN",
+     "LINES": [
+      {
+       "PRODUCT": "pen",
+       "QTY": "2"
+      },
+      {
+       "PRODUCT": "ink",
+       "QTY": "1"
+      }
+     ],
+     "TAGS": [
+      "red",
+      "urgent"
+     ],
+     "PAID": "40.00"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "O2",
+    "fields": {
+     "DOUBLE": "501.00",
+     "CUSTOMER": "C2",
+     "ODATE": "2026-04-09",
+     "OTIME": "07:05:00",
+     "OWHEN": "2026-04-09T22:30:15Z",
+     "AMOUNT": "250.50",
+     "STATUS": "VOID",
+     "LINES": [
+      {
+       "PRODUCT": "pad",
+       "QTY": "3"
+      }
+     ],
+     "TAGS": [
+      "blue"
+     ],
+     "PAID": "250.50"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "O3",
+    "fields": {
+     "DOUBLE": "150.50",
+     "CUSTOMER": "Café",
+     "ODATE": "2026-05-01",
+     "OTIME": "12:00:00",
+     "OWHEN": "2026-05-01T10:00:00Z",
+     "AMOUNT": "75.25",
+     "STATUS": "OPEN",
+     "LINES": [
+      {
+       "PRODUCT": "cup",
+       "QTY": "4"
+      }
+     ],
+     "TAGS": [],
+     "PAID": ""
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "O5",
+    "fields": {
+     "DOUBLE": "",
+     "CUSTOMER": "C9999",
+     "ODATE": null,
+     "OTIME": null,
+     "OWHEN": null,
+     "AMOUNT": null,
+     "STATUS": "MAYBE",
+     "LINES": [
+      {
+       "PRODUCT": "x",
+       "QTY": null
+      }
+     ],
+     "TAGS": [],
+     "PAID": ""
+    },
+    "masked": [],
+    "invalid": {
+     "ODATE": "11/12/26",
+     "OTIME": "25:99",
+     "OWHEN": "yesterday",
+     "AMOUNT": "twelve",
+     "QTY": [
+      "many"
+     ]
+    }
+   },
+   {
+    "id": "O7",
+    "fields": {
+     "DOUBLE": "120.00",
+     "CUSTOMER": "C7",
+     "ODATE": "2026-11-25",
+     "OTIME": "09:30:00",
+     "OWHEN": "2026-11-25T08:30:00Z",
+     "AMOUNT": "60.00",
+     "STATUS": "OPEN",
+     "LINES": [
+      {
+       "PRODUCT": "nib",
+       "QTY": "6"
+      },
+      {
+       "PRODUCT": "cap",
+       "QTY": "1"
+      }
+     ],
+     "TAGS": [
+      "new",
+      "gift"
+     ],
+     "PAID": "60.00"
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags main ORDERS as dev",
+  "as": "dev",
+  "kind": "etags",
+  "path": "/api/v1/dbs/main/files/ORDERS/records",
+  "answer": {
+   "O1": "\"2ad64bbbb2b892393be791e91809086b\"",
+   "O2": "\"563fe2d4ccaee0f3a095738662649987\"",
+   "O3": "\"ca1dd762928495d2d43cf853180d11f6\"",
+   "O5": "\"c2fccdfd5e53c6315e896bd0861deb20\"",
+   "O7": "\"695e273d1d474601b1e60d77fc50c295\""
+  }
+ },
+ {
+  "name": "records main NOTES as kim",
+  "as": "kim",
+  "kind": "records",
+  "path": "/api/v1/dbs/main/files/NOTES/records",
+  "answer": [
+   {
+    "id": "N1",
+    "fields": {
+     "BODY": "***"
+    },
+    "masked": [
+     "BODY"
+    ],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags main NOTES as kim",
+  "as": "kim",
+  "kind": "etags",
+  "path": "/api/v1/dbs/main/files/NOTES/records",
+  "answer": {
+   "N1": "\"5066b6984713e0cc9aec9bc875b86b25\""
+  }
+ },
+ {
+  "name": "records main NOTES as dev",
+  "as": "dev",
+  "kind": "records",
+  "path": "/api/v1/dbs/main/files/NOTES/records",
+  "answer": [
+   {
+    "id": "N1",
+    "fields": {
+     "BODY": "***"
+    },
+    "masked": [
+     "BODY"
+    ],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags main NOTES as dev",
+  "as": "dev",
+  "kind": "etags",
+  "path": "/api/v1/dbs/main/files/NOTES/records",
+  "answer": {
+   "N1": "\"5066b6984713e0cc9aec9bc875b86b25\""
+  }
+ },
+ {
+  "name": "records shop ITEMS as kim",
+  "as": "kim",
+  "kind": "records",
+  "path": "/api/v1/dbs/shop/files/ITEMS/records",
+  "answer": [
+   {
+    "id": "I1",
+    "fields": {
+     "NAME": "Lamp",
+     "PRICE": "19.90",
+     "SKU": "***"
+    },
+    "masked": [
+     "SKU"
+    ],
+    "invalid": {}
+   },
+   {
+    "id": "I2",
+    "fields": {
+     "NAME": "Desk",
+     "PRICE": "110.00",
+     "SKU": "***"
+    },
+    "masked": [
+     "SKU"
+    ],
+    "invalid": {}
+   },
+   {
+    "id": "I3",
+    "fields": {
+     "NAME": "Lamp shade",
+     "PRICE": "7.50",
+     "SKU": "***"
+    },
+    "masked": [
+     "SKU"
+    ],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags shop ITEMS as kim",
+  "as": "kim",
+  "kind": "etags",
+  "path": "/api/v1/dbs/shop/files/ITEMS/records",
+  "answer": {
+   "I1": "\"a65bd47128ebd4b886d27a6ef45ded3e\"",
+   "I2": "\"270c45b46b6bee0bfa84554263507b20\"",
+   "I3": "\"285fbcec6bb94aca7fc238321074a6fc\""
+  }
+ },
+ {
+  "name": "records shop ITEMS as dev",
+  "as": "dev",
+  "kind": "records",
+  "path": "/api/v1/dbs/shop/files/ITEMS/records",
+  "answer": [
+   {
+    "id": "I1",
+    "fields": {
+     "NAME": "Lamp",
+     "PRICE": "19.90",
+     "SKU": "SKU-777"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "I2",
+    "fields": {
+     "NAME": "Desk",
+     "PRICE": "110.00",
+     "SKU": "SKU-889"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "I3",
+    "fields": {
+     "NAME": "Lamp shade",
+     "PRICE": "7.50",
+     "SKU": "SKU-777"
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags shop ITEMS as dev",
+  "as": "dev",
+  "kind": "etags",
+  "path": "/api/v1/dbs/shop/files/ITEMS/records",
+  "answer": {
+   "I1": "\"b522f3130dd66435a5068dcba59a0c5c\"",
+   "I2": "\"1767e146c8bc5b73b909bb2480a481bf\"",
+   "I3": "\"65b45a93f75c7e38e680dacc38deb465\""
+  }
+ },
+ {
+  "name": "records shop SALES as kim",
+  "as": "kim",
+  "kind": "records",
+  "path": "/api/v1/dbs/shop/files/SALES/records",
+  "answer": [
+   {
+    "id": "1",
+    "fields": {
+     "ITEM": "I3",
+     "SOLD_ON": "2026-11-22",
+     "ORDERED": "6",
+     "SHIPPED": "1",
+     "PARTS": [],
+     "TAGS": []
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "S1",
+    "fields": {
+     "ITEM": "I1",
+     "SOLD_ON": "2026-11-20",
+     "ORDERED": "10",
+     "SHIPPED": "4",
+     "PARTS": [
+      {
+       "SIZE": "L",
+       "QTY": "2"
+      },
+      {
+       "SIZE": "M",
+       "QTY": "5"
+      }
+     ],
+     "TAGS": [
+      "rush",
+      "gift"
+     ]
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "S2",
+    "fields": {
+     "ITEM": "I2",
+     "SOLD_ON": "2026-11-21",
+     "ORDERED": "3",
+     "SHIPPED": "3",
+     "PARTS": [],
+     "TAGS": []
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags shop SALES as kim",
+  "as": "kim",
+  "kind": "etags",
+  "path": "/api/v1/dbs/shop/files/SALES/records",
+  "answer": {
+   "1": "\"d87f69672df7255b2f28f19a6aadfaf1\"",
+   "S1": "\"ab7a19647b274bc8090919838c6615d2\"",
+   "S2": "\"0f5103b55897b777f75037ec35a9c0d9\""
+  }
+ },
+ {
+  "name": "records shop SALES as dev",
+  "as": "dev",
+  "kind": "records",
+  "path": "/api/v1/dbs/shop/files/SALES/records",
+  "answer": [
+   {
+    "id": "1",
+    "fields": {
+     "ITEM": "I3",
+     "SOLD_ON": "2026-11-22",
+     "ORDERED": "6",
+     "SHIPPED": "1",
+     "PARTS": [],
+     "TAGS": []
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "S1",
+    "fields": {
+     "ITEM": "I1",
+     "SOLD_ON": "2026-11-20",
+     "ORDERED": "10",
+     "SHIPPED": "4",
+     "PARTS": [
+      {
+       "SIZE": "L",
+       "QTY": "2"
+      },
+      {
+       "SIZE": "M",
+       "QTY": "5"
+      }
+     ],
+     "TAGS": [
+      "rush",
+      "gift"
+     ]
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "S2",
+    "fields": {
+     "ITEM": "I2",
+     "SOLD_ON": "2026-11-21",
+     "ORDERED": "3",
+     "SHIPPED": "3",
+     "PARTS": [],
+     "TAGS": []
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "etags shop SALES as dev",
+  "as": "dev",
+  "kind": "etags",
+  "path": "/api/v1/dbs/shop/files/SALES/records",
+  "answer": {
+   "1": "\"d87f69672df7255b2f28f19a6aadfaf1\"",
+   "S1": "\"ab7a19647b274bc8090919838c6615d2\"",
+   "S2": "\"0f5103b55897b777f75037ec35a9c0d9\""
+  }
+ },
+ {
+  "name": "query shop: equality on the encrypted, indexed SKU (two records)",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/query",
+  "body": {
+   "sentence": "LIST ITEMS NAME PRICE WHERE SKU = \"SKU-777\" BY ID"
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME",
+    "PRICE"
+   ],
+   "rows": [
+    [
+     "I1",
+     "Lamp",
+     "19.90"
+    ],
+    [
+     "I3",
+     "Lamp shade",
+     "7.50"
+    ]
+   ],
+   "row_count": 2
+  }
+ },
+ {
+  "name": "query shop: equality on a SKU changed by an edit",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/query",
+  "body": {
+   "sentence": "LIST ITEMS NAME WHERE SKU = \"SKU-889\""
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME"
+   ],
+   "rows": [
+    [
+     "I2",
+     "Desk"
+    ]
+   ],
+   "row_count": 1
+  }
+ },
+ {
+  "name": "query shop: the SKU the edit replaced finds nothing",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/query",
+  "body": {
+   "sentence": "LIST ITEMS NAME WHERE SKU = \"SKU-888\""
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME"
+   ],
+   "rows": [],
+   "row_count": 0
+  }
+ },
+ {
+  "name": "query shop: a ref followed, a group, a list, sorted",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/query",
+  "body": {
+   "sentence": "LIST SALES ITEM.NAME SOLD_ON PARTS.SIZE PARTS.QTY TAGS BY SOLD_ON"
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "ITEM.NAME",
+    "SOLD_ON",
+    "PARTS.SIZE",
+    "PARTS.QTY",
+    "TAGS"
+   ],
+   "rows": [
+    [
+     "S1",
+     "Lamp",
+     "2026-11-20",
+     [
+      "L",
+      "M"
+     ],
+     [
+      2,
+      5
+     ],
+     [
+      "rush",
+      "gift"
+     ]
+    ],
+    [
+     "S2",
+     "Desk",
+     "2026-11-21",
+     [],
+     [],
+     []
+    ],
+    [
+     "1",
+     "Lamp shade",
+     "2026-11-22",
+     [],
+     [],
+     []
+    ]
+   ],
+   "row_count": 3
+  }
+ },
+ {
+  "name": "query shop: a field compared with a field",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/query",
+  "body": {
+   "sentence": "LIST SALES ORDERED SHIPPED WHERE SHIPPED < ORDERED BY ID"
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "ORDERED",
+    "SHIPPED"
+   ],
+   "rows": [
+    [
+     "1",
+     6,
+     1
+    ],
+    [
+     "S1",
+     10,
+     4
+    ]
+   ],
+   "row_count": 2
+  }
+ },
+ {
+  "name": "plan shop: the SKU equality uses the blind index",
+  "as": "dev",
+  "kind": "strategy",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/query/explain",
+  "body": {
+   "sentence": "LIST ITEMS NAME PRICE WHERE SKU = \"SKU-777\" BY ID"
+  },
+  "answer": "index"
+ },
+ {
+  "name": "saved query shop: backlog (a sentence comparing two fields), run by tom through the app",
+  "as": "tom",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/apps/ship/queries/backlog/run",
+  "body": {},
+  "answer": {
+   "columns": [
+    "ID",
+    "ITEM.NAME",
+    "ORDERED",
+    "SHIPPED"
+   ],
+   "rows": [
+    [
+     "1",
+     "Lamp shade",
+     6,
+     1
+    ],
+    [
+     "S1",
+     "Lamp",
+     10,
+     4
+    ]
+   ],
+   "row_count": 2
+  }
+ },
+ {
+  "name": "saved query shop: done (where_fixed, a tree comparing two fields), run by tom through the app",
+  "as": "tom",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/shop/apps/ship/queries/done/run",
+  "body": {},
+  "answer": {
+   "columns": [
+    "ID",
+    "ITEM",
+    "ORDERED",
+    "SHIPPED"
+   ],
+   "rows": [
+    [
+     "S2",
+     "I2",
+     3,
+     3
+    ]
+   ],
+   "row_count": 1
+  }
+ },
+ {
+  "name": "form shop: backlog's records inside its row scope (SHIPPED < ORDERED), as tom",
+  "as": "tom",
+  "kind": "records",
+  "path": "/api/v1/dbs/shop/apps/ship/forms/backlog/records",
+  "answer": [
+   {
+    "id": "1",
+    "fields": {
+     "item": "I3",
+     "sold_on": "2026-11-22",
+     "ordered": "6",
+     "shipped": "1"
+    },
+    "masked": [],
+    "invalid": {}
+   },
+   {
+    "id": "S1",
+    "fields": {
+     "item": "I1",
+     "sold_on": "2026-11-20",
+     "ordered": "10",
+     "shipped": "4"
+    },
+    "masked": [],
+    "invalid": {}
+   }
+  ]
+ },
+ {
+  "name": "form shop: backlog's frozen rule (SHIPPED >= ORDERED)",
+  "as": "tom",
+  "kind": "rules",
+  "path": "/api/v1/dbs/shop/apps/ship",
+  "answer": [
+   [
+    "backlog",
+    [
+     [
+      "SHIPPED >= ORDERED",
+      "readonly",
+      [
+       "sold_on"
+      ]
+     ]
+    ]
+   ]
+  ]
+ },
+ {
+  "name": "query main: equality on the encrypted TAXID sealed by the move from format 1 (blind index made by this build)",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST CUSTOMERS NAME WHERE TAXID = \"TX-BOB-2\""
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME"
+   ],
+   "rows": [
+    [
+     "C2",
+     "Bob Co"
+    ]
+   ],
+   "row_count": 1
+  }
+ },
+ {
+  "name": "query main: equality on a TAXID written by this build",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST CUSTOMERS NAME WHERE TAXID = \"TX-NEW-7\""
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME"
+   ],
+   "rows": [
+    [
+     "C7",
+     "New Co"
+    ]
+   ],
+   "row_count": 1
+  }
+ },
+ {
+  "name": "query main: equality on a TAXID edited by this build",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST CUSTOMERS NAME WHERE TAXID = \"TX-ADA-9\""
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME"
+   ],
+   "rows": [
+    [
+     "C1",
+     "Ada Ltd"
+    ]
+   ],
+   "row_count": 1
+  }
+ },
+ {
+  "name": "query main: the TAXID the edit replaced finds nothing",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST CUSTOMERS NAME WHERE TAXID = \"TX-ADA-1\""
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "NAME"
+   ],
+   "rows": [],
+   "row_count": 0
+  }
+ },
+ {
+  "name": "query main: a field compared with a field",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST ORDERS AMOUNT PAID WHERE PAID < AMOUNT BY ID"
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "AMOUNT",
+    "PAID"
+   ],
+   "rows": [
+    [
+     "O1",
+     "100.00",
+     "40.00"
+    ]
+   ],
+   "row_count": 1
+  }
+ },
+ {
+  "name": "query main: a ref followed, a condition, sorted",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST ORDERS CUSTOMER.NAME AMOUNT STATUS WHERE STATUS = \"OPEN\" BY AMOUNT"
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "CUSTOMER.NAME",
+    "AMOUNT",
+    "STATUS"
+   ],
+   "rows": [
+    [
+     "O7",
+     "New Co",
+     "60.00",
+     "OPEN"
+    ],
+    [
+     "O3",
+     "Cafe Nfd",
+     "75.25",
+     "OPEN"
+    ],
+    [
+     "O1",
+     "Ada Ltd",
+     "100.00",
+     "OPEN"
+    ]
+   ],
+   "row_count": 3
+  }
+ },
+ {
+  "name": "query main: a date condition in ISO",
+  "as": "dev",
+  "kind": "query",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query",
+  "body": {
+   "sentence": "LIST ORDERS ODATE AMOUNT WHERE ODATE >= \"2026-04-09\" BY ID"
+  },
+  "answer": {
+   "columns": [
+    "ID",
+    "ODATE",
+    "AMOUNT"
+   ],
+   "rows": [
+    [
+     "O2",
+     "2026-04-09",
+     "250.50"
+    ],
+    [
+     "O3",
+     "2026-05-01",
+     "75.25"
+    ],
+    [
+     "O7",
+     "2026-11-25",
+     "60.00"
+    ]
+   ],
+   "row_count": 3
+  }
+ },
+ {
+  "name": "plan main: the TAXID equality uses the blind index",
+  "as": "dev",
+  "kind": "strategy",
+  "method": "POST",
+  "path": "/api/v1/dbs/main/query/explain",
+  "body": {
+   "sentence": "LIST CUSTOMERS NAME WHERE TAXID = \"TX-BOB-2\""
+  },
+  "answer": "index"
+ },
+ {
+  "name": "history main CUSTOMERS C1 (written in format 1, edited by this build)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/audit?file=CUSTOMERS&id=C1",
+  "answer": [
+   {
+    "seq": 70,
+    "at": "2026-11-24T08:22:30.957Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "CUSTOMERS",
+    "id": "C1",
+    "fields": [
+     "NAME",
+     "EMAIL",
+     "TAXID"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "Ada Ltd",
+      "EMAIL": "ada@example.test",
+      "TAXID": "***"
+     },
+     "masked": [
+      "TAXID"
+     ],
+     "invalid": {}
+    }
+   },
+   {
+    "seq": 126,
+    "at": "2026-11-25T14:13:03.632Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "CUSTOMERS",
+    "id": "C1",
+    "fields": [
+     "TAXID"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "Ada Ltd",
+      "EMAIL": "ada@example.test",
+      "TAXID": "***"
+     },
+     "masked": [
+      "TAXID"
+     ],
+     "invalid": {}
+    },
+    "before": {
+     "fields": {
+      "NAME": "Ada Ltd",
+      "EMAIL": "ada@example.test",
+      "TAXID": "***"
+     },
+     "masked": [
+      "TAXID"
+     ],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "history main CUSTOMERS C2 (format 1 only)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/audit?file=CUSTOMERS&id=C2",
+  "answer": [
+   {
+    "seq": 72,
+    "at": "2026-11-24T08:22:30.959Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "CUSTOMERS",
+    "id": "C2",
+    "fields": [
+     "NAME",
+     "EMAIL",
+     "TAXID"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "Bob Co",
+      "EMAIL": "bob@example.test",
+      "TAXID": "***"
+     },
+     "masked": [
+      "TAXID"
+     ],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "history main ORDERS O1 (written in format 1, edited by this build)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/audit?file=ORDERS&id=O1",
+  "answer": [
+   {
+    "seq": 76,
+    "at": "2026-11-24T08:22:30.963Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ORDERS",
+    "id": "O1",
+    "fields": [
+     "CUSTOMER",
+     "ODATE",
+     "OTIME",
+     "OWHEN",
+     "AMOUNT",
+     "STATUS",
+     "PRODUCT",
+     "QTY",
+     "TAGS"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "DOUBLE": "200.00",
+      "CUSTOMER": "C1",
+      "ODATE": null,
+      "OTIME": null,
+      "OWHEN": null,
+      "AMOUNT": "100.00",
+      "STATUS": "OPEN",
+      "LINES": [
+       {
+        "PRODUCT": "pen",
+        "QTY": "2"
+       },
+       {
+        "PRODUCT": "ink",
+        "QTY": "1"
+       }
+      ],
+      "TAGS": [
+       "red",
+       "urgent"
+      ],
+      "PAID": ""
+     },
+     "masked": [],
+     "invalid": {
+      "ODATE": "2026-04-01",
+      "OTIME": "07:05:00",
+      "OWHEN": "2026-04-01T05:05:00Z"
+     }
+    }
+   },
+   {
+    "seq": 133,
+    "at": "2026-11-25T14:13:03.642Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ORDERS",
+    "id": "O1",
+    "fields": [
+     "PAID"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "DOUBLE": "200.00",
+      "CUSTOMER": "C1",
+      "ODATE": "2026-04-01",
+      "OTIME": "07:05:00",
+      "OWHEN": "2026-04-01T05:05:00Z",
+      "AMOUNT": "100.00",
+      "STATUS": "OPEN",
+      "LINES": [
+       {
+        "PRODUCT": "pen",
+        "QTY": "2"
+       },
+       {
+        "PRODUCT": "ink",
+        "QTY": "1"
+       }
+      ],
+      "TAGS": [
+       "red",
+       "urgent"
+      ],
+      "PAID": "40.00"
+     },
+     "masked": [],
+     "invalid": {}
+    },
+    "before": {
+     "fields": {
+      "DOUBLE": "200.00",
+      "CUSTOMER": "C1",
+      "ODATE": "2026-04-01",
+      "OTIME": "07:05:00",
+      "OWHEN": "2026-04-01T05:05:00Z",
+      "AMOUNT": "100.00",
+      "STATUS": "OPEN",
+      "LINES": [
+       {
+        "PRODUCT": "pen",
+        "QTY": "2"
+       },
+       {
+        "PRODUCT": "ink",
+        "QTY": "1"
+       }
+      ],
+      "TAGS": [
+       "red",
+       "urgent"
+      ],
+      "PAID": ""
+     },
+     "masked": [],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "history main ORDERS O8 (written and deleted by this build)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/audit?file=ORDERS&id=O8",
+  "answer": [
+   {
+    "seq": 137,
+    "at": "2026-11-25T14:13:03.648Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ORDERS",
+    "id": "O8",
+    "fields": [
+     "CUSTOMER",
+     "ODATE",
+     "OTIME",
+     "OWHEN",
+     "AMOUNT",
+     "STATUS"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "DOUBLE": "2.00",
+      "CUSTOMER": "C1",
+      "ODATE": "",
+      "OTIME": "",
+      "OWHEN": "",
+      "AMOUNT": "1.00",
+      "STATUS": "VOID",
+      "LINES": [],
+      "TAGS": [],
+      "PAID": ""
+     },
+     "masked": [],
+     "invalid": {}
+    }
+   },
+   {
+    "seq": 139,
+    "at": "2026-11-25T14:13:03.650Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ORDERS",
+    "id": "O8",
+    "fields": [
+     "CUSTOMER",
+     "ODATE",
+     "OTIME",
+     "OWHEN",
+     "AMOUNT",
+     "STATUS"
+    ],
+    "action": "delete",
+    "outcome": "success",
+    "before": {
+     "fields": {
+      "DOUBLE": "2.00",
+      "CUSTOMER": "C1",
+      "ODATE": "",
+      "OTIME": "",
+      "OWHEN": "",
+      "AMOUNT": "1.00",
+      "STATUS": "VOID",
+      "LINES": [],
+      "TAGS": [],
+      "PAID": ""
+     },
+     "masked": [],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "history main CUSTOMERS C7 (written by this build)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/audit?file=CUSTOMERS&id=C7",
+  "answer": [
+   {
+    "seq": 124,
+    "at": "2026-11-25T14:13:03.629Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "CUSTOMERS",
+    "id": "C7",
+    "fields": [
+     "NAME",
+     "EMAIL",
+     "TAXID"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "New Co",
+      "EMAIL": "new@example.test",
+      "TAXID": "***"
+     },
+     "masked": [
+      "TAXID"
+     ],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "deployments main",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/deployments",
+  "answer": [
+   {
+    "version": 2,
+    "state": "candidate",
+    "live": false,
+    "created_at": "2026-11-24T08:22:33.443Z",
+    "by": "dev",
+    "programs": 1,
+    "files": 3,
+    "digest": "11e857de2fd8d3567d6f2f979709e67d5600136560c558596fd2a0db3e824c76",
+    "promoted_at": null,
+    "promoted_by": null
+   },
+   {
+    "version": 1,
+    "state": "live",
+    "live": true,
+    "created_at": "2026-11-24T08:22:33.436Z",
+    "by": "dev",
+    "programs": 1,
+    "files": 3,
+    "digest": "7e762476f6f5eb5a90022e4153637c8747bb32806cdc16f40a5a6efdd846229a",
+    "promoted_at": "2026-11-24T08:22:33.440Z",
+    "promoted_by": "ann (elevated)"
+   }
+  ]
+ },
+ {
+  "name": "trust main",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/main/trust",
+  "answer": [
+   {
+    "name": "order.total",
+    "digest": "f0191bfa1ffb81c4603cd921ce819c998113be7735271537637691ee2a62d6d7",
+    "definer": true,
+    "os": [],
+    "os_change": [],
+    "trusted_by": "tfmd (command line)",
+    "trusted_at": "2026-11-24T08:22:36.145Z",
+    "current": true
+   }
+  ]
+ },
+ {
+  "name": "settings main",
+  "as": "kim",
+  "kind": "settings",
+  "path": "/api/v1/dbs/main/settings",
+  "answer": {
+   "users_read_raw": true,
+   "developers_promote": false,
+   "apps_enabled": true,
+   "apps_paused": false,
+   "ai_enabled": true,
+   "api_enabled": true,
+   "helper_enabled": false,
+   "helper_provider": "",
+   "helper_allow_outside": "",
+   "report_printers": "[]",
+   "time_zone": "+02:00"
+  }
+ },
+ {
+  "name": "history shop ITEMS I2 (written and edited twice)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/shop/audit?file=ITEMS&id=I2",
+  "answer": [
+   {
+    "seq": 45,
+    "at": "2026-11-25T14:13:03.661Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ITEMS",
+    "id": "I2",
+    "fields": [
+     "NAME",
+     "PRICE",
+     "SKU"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "Desk",
+      "PRICE": "120.00",
+      "SKU": "***"
+     },
+     "masked": [
+      "SKU"
+     ],
+     "invalid": {}
+    }
+   },
+   {
+    "seq": 55,
+    "at": "2026-11-25T14:13:03.675Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ITEMS",
+    "id": "I2",
+    "fields": [
+     "PRICE",
+     "SKU"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "Desk",
+      "PRICE": "110.00",
+      "SKU": "***"
+     },
+     "masked": [
+      "SKU"
+     ],
+     "invalid": {}
+    },
+    "before": {
+     "fields": {
+      "NAME": "Desk",
+      "PRICE": "120.00",
+      "SKU": "***"
+     },
+     "masked": [
+      "SKU"
+     ],
+     "invalid": {}
+    }
+   },
+   {
+    "seq": 57,
+    "at": "2026-11-25T14:13:03.678Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "ITEMS",
+    "id": "I2",
+    "fields": [
+     "SKU"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "NAME": "Desk",
+      "PRICE": "110.00",
+      "SKU": "***"
+     },
+     "masked": [
+      "SKU"
+     ],
+     "invalid": {}
+    },
+    "before": {
+     "fields": {
+      "NAME": "Desk",
+      "PRICE": "110.00",
+      "SKU": "***"
+     },
+     "masked": [
+      "SKU"
+     ],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "history shop SALES S9 (written and deleted)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/shop/audit?file=SALES&id=S9",
+  "answer": [
+   {
+    "seq": 59,
+    "at": "2026-11-25T14:13:03.680Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "SALES",
+    "id": "S9",
+    "fields": [
+     "ITEM",
+     "SOLD_ON",
+     "ORDERED",
+     "SHIPPED"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "ITEM": "I1",
+      "SOLD_ON": "",
+      "ORDERED": "1",
+      "SHIPPED": "0",
+      "PARTS": [],
+      "TAGS": []
+     },
+     "masked": [],
+     "invalid": {}
+    }
+   },
+   {
+    "seq": 61,
+    "at": "2026-11-25T14:13:03.683Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "SALES",
+    "id": "S9",
+    "fields": [
+     "ITEM",
+     "SOLD_ON",
+     "ORDERED",
+     "SHIPPED"
+    ],
+    "action": "delete",
+    "outcome": "success",
+    "before": {
+     "fields": {
+      "ITEM": "I1",
+      "SOLD_ON": "",
+      "ORDERED": "1",
+      "SHIPPED": "0",
+      "PARTS": [],
+      "TAGS": []
+     },
+     "masked": [],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "history shop SALES S1 (written once)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/shop/audit?file=SALES&id=S1",
+  "answer": [
+   {
+    "seq": 49,
+    "at": "2026-11-25T14:13:03.666Z",
+    "actor": "dev",
+    "client": "unix",
+    "session": 1,
+    "file": "SALES",
+    "id": "S1",
+    "fields": [
+     "ITEM",
+     "SOLD_ON",
+     "ORDERED",
+     "SHIPPED",
+     "SIZE",
+     "QTY",
+     "TAGS"
+    ],
+    "action": "write",
+    "outcome": "success",
+    "after": {
+     "fields": {
+      "ITEM": "I1",
+      "SOLD_ON": "2026-11-20",
+      "ORDERED": "10",
+      "SHIPPED": "4",
+      "PARTS": [
+       {
+        "SIZE": "L",
+        "QTY": "2"
+       },
+       {
+        "SIZE": "M",
+        "QTY": "5"
+       }
+      ],
+      "TAGS": [
+       "rush",
+       "gift"
+      ]
+     },
+     "masked": [],
+     "invalid": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "deployments shop",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/dbs/shop/deployments",
+  "answer": [
+   {
+    "version": 1,
+    "state": "live",
+    "live": true,
+    "created_at": "2026-11-25T14:13:03.685Z",
+    "by": "dev",
+    "programs": 0,
+    "files": 4,
+    "digest": "d7610ccba10684905a56486acb516a7abb475f95e5aa0e01bcd3807be3f699b7",
+    "promoted_at": "2026-11-25T14:13:06.263Z",
+    "promoted_by": "kim (elevated)"
+   }
+  ]
+ },
+ {
+  "name": "settings shop",
+  "as": "kim",
+  "kind": "settings",
+  "path": "/api/v1/dbs/shop/settings",
+  "answer": {
+   "users_read_raw": true,
+   "developers_promote": true,
+   "apps_enabled": true,
+   "apps_paused": false,
+   "ai_enabled": false,
+   "api_enabled": true,
+   "helper_enabled": false,
+   "helper_provider": "",
+   "helper_allow_outside": "",
+   "report_printers": "[]",
+   "time_zone": "+01:00"
+  }
+ },
+ {
+  "name": "settings system",
+  "as": "kim",
+  "kind": "settings",
+  "path": "/api/v1/system/settings",
+  "answer": {
+   "elevate_window_seconds": 600,
+   "session_idle_seconds": 1200,
+   "session_absolute_seconds": 43200,
+   "http_max_body": 67108864,
+   "deployments_keep": 12,
+   "bulk_undo_days": 7,
+   "bulk_max_records": 100000,
+   "table_count_cap": 100000,
+   "table_min_count": 5,
+   "ai_tokens_per_day": 100000,
+   "ai_request_bytes": 65536,
+   "ai_reply_bytes": 65536,
+   "ai_timeout_seconds": 30,
+   "ai_max_answer_tokens": 1024,
+   "ai_check_rounds": 3,
+   "ai_egress_base": "http://127.0.0.1:8180"
+  }
+ },
+ {
+  "name": "users (without last_signin_at)",
+  "as": "kim",
+  "kind": "users",
+  "path": "/api/v1/system/users",
+  "answer": [
+   {
+    "name": "ann",
+    "display": "ann",
+    "state": "active",
+    "role": "admin",
+    "totp_enrolled": true,
+    "admin_password_set": true,
+    "created_at": "2026-11-24T08:22:28.324Z",
+    "ai": false,
+    "api": false,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "main": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "dev",
+    "display": "dev",
+    "state": "active",
+    "role": "none",
+    "totp_enrolled": false,
+    "admin_password_set": false,
+    "created_at": "2026-11-24T08:22:28.754Z",
+    "ai": true,
+    "api": true,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "blocker": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     },
+     "main": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {
+       "CUSTOMERS": [
+        "TAXID"
+       ]
+      },
+      "os": false
+     },
+     "shop": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {
+       "ITEMS": [
+        "SKU"
+       ]
+      },
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "format",
+    "display": "format",
+    "state": "active",
+    "role": "none",
+    "totp_enrolled": false,
+    "admin_password_set": false,
+    "created_at": "2026-11-24T08:22:29.592Z",
+    "ai": false,
+    "api": false,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "main": {
+      "role": "user",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "kim",
+    "display": "kim",
+    "state": "active",
+    "role": "admin",
+    "totp_enrolled": true,
+    "admin_password_set": true,
+    "created_at": "2026-11-25T14:13:02.215Z",
+    "ai": false,
+    "api": false,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "main": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     },
+     "shop": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "lockme",
+    "display": "lockme",
+    "state": "active",
+    "role": "none",
+    "totp_enrolled": false,
+    "admin_password_set": false,
+    "created_at": "2026-11-24T08:22:30.014Z",
+    "ai": false,
+    "api": false,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": "2026-11-24T08:37:35.526Z",
+    "language": null,
+    "locale": null,
+    "grants": {
+     "main": {
+      "role": "user",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "svc",
+    "display": "svc",
+    "state": "active",
+    "role": "none",
+    "totp_enrolled": false,
+    "admin_password_set": false,
+    "created_at": "2026-11-25T14:13:02.663Z",
+    "ai": false,
+    "api": true,
+    "kind": "service",
+    "owner": "dev",
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "shop": {
+      "role": "developer",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "tom",
+    "display": "tom",
+    "state": "active",
+    "role": "none",
+    "totp_enrolled": true,
+    "admin_password_set": false,
+    "created_at": "2026-11-25T14:13:02.634Z",
+    "ai": false,
+    "api": false,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "main": {
+      "role": "user",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     },
+     "shop": {
+      "role": "user",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   },
+   {
+    "name": "uma",
+    "display": "uma",
+    "state": "active",
+    "role": "none",
+    "totp_enrolled": false,
+    "admin_password_set": false,
+    "created_at": "2026-11-24T08:22:29.175Z",
+    "ai": false,
+    "api": false,
+    "kind": "person",
+    "owner": null,
+    "unlocks_at": null,
+    "language": null,
+    "locale": null,
+    "grants": {
+     "main": {
+      "role": "user",
+      "files": {},
+      "decrypt": {},
+      "os": false
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "tokens, every one (the revoked one revoked)",
+  "as": "kim",
+  "kind": "items",
+  "path": "/api/v1/system/tokens?all=true",
+  "answer": [
+   {
+    "id": "29cfcce6ed13",
+    "name": "f2-api-read",
+    "user": "dev",
+    "db": "main",
+    "role": "developer",
+    "created_at": "2026-11-25T14:13:03.652Z",
+    "expires_at": "2027-11-25T14:13:03.651Z",
+    "revoked": false,
+    "scopes": [
+     "read"
+    ]
+   },
+   {
+    "id": "3dc9481a4c99",
+    "name": "agent",
+    "user": "dev",
+    "db": "main",
+    "role": "developer",
+    "created_at": "2026-11-24T08:22:33.465Z",
+    "expires_at": "2026-12-24T08:22:33.465Z",
+    "revoked": false,
+    "scopes": [
+     "read",
+     "create",
+     "update",
+     "delete"
+    ]
+   },
+   {
+    "id": "4ce63a79f7de",
+    "name": "f2-svc-api",
+    "user": "svc",
+    "db": "shop",
+    "role": "developer",
+    "created_at": "2026-11-25T14:13:06.277Z",
+    "expires_at": "2028-11-24T14:13:06.276Z",
+    "revoked": false,
+    "scopes": [
+     "read",
+     "run"
+    ]
+   },
+   {
+    "id": "6a1b289c0078",
+    "name": "f2-revoked",
+    "user": "dev",
+    "db": "main",
+    "role": "developer",
+    "created_at": "2026-11-25T14:13:03.654Z",
+    "expires_at": "2027-11-25T14:13:03.654Z",
+    "revoked": true,
+    "scopes": [
+     "read",
+     "create"
+    ]
+   },
+   {
+    "id": "90b295c4e945",
+    "name": "f2-cli-full",
+    "user": "dev",
+    "db": "main",
+    "role": "developer",
+    "created_at": "2026-11-25T14:13:02.774Z",
+    "expires_at": "2027-11-25T14:13:02.768Z",
+    "revoked": false,
+    "scopes": [
+     "read",
+     "create",
+     "update",
+     "delete"
+    ]
+   },
+   {
+    "id": "a5f610375bd5",
+    "name": "f2-svc-cli",
+    "user": "svc",
+    "db": "shop",
+    "role": "developer",
+    "created_at": "2026-11-25T14:13:03.140Z",
+    "expires_at": "2028-11-24T14:13:03.135Z",
+    "revoked": false,
+    "scopes": [
+     "read",
+     "create",
+     "update"
+    ]
+   },
+   {
+    "id": "f3a3abf82ba5",
+    "name": "reader",
+    "user": "dev",
+    "db": "main",
+    "role": "developer",
+    "created_at": "2026-11-24T08:22:33.463Z",
+    "expires_at": "2026-12-24T08:22:33.463Z",
+    "revoked": false,
+    "scopes": [
+     "read"
+    ]
+   }
+  ]
+ }
+]

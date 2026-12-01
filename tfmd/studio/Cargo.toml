@@ -1,0 +1,19 @@
+[package]
+name = "studio"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+text = { path = "../text" }
+auth = { path = "../auth" }
+catalog = { path = "../catalog" }
+query = { path = "../query" }
+programs = { path = "../programs" }
+report = { path = "../report" }
+basic-check = { path = "../basic-check" }
+basic-syntax = { path = "../basic-syntax" }
+crypto = { path = "../crypto" }
+
+[dev-dependencies]
+db = { path = "../db" }

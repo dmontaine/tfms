@@ -1,0 +1,9 @@
+Licence texts for bundled packages that ship no licence file, taken from their upstream repositories on 23 Nov 2026 and read by
+the verifier. mknotices.py uses NAME.LICENSE (scoped names with "/" as "__", "@" kept) when a package has no licence file of its own.
+
+@univerjs__protocol.LICENSE      https://github.com/dream-num/univer (main/LICENSE) - Apache-2.0; Copyright DreamNum Co., Ltd. (package author)
+franc-min.LICENSE                https://github.com/wooorm/franc (main/license) - MIT, (c) 2014 Titus Wormer
+react-remove-scroll-bar.LICENSE  https://github.com/theKashey/react-remove-scroll-bar (master/LICENSE) - MIT, (c) 2025 Anton Korzunov
+ot-json1.LICENSE                 https://github.com/josephg/json1 README "License" section (no licence file) - ISC, (c) 2013-2018 Joseph Gentle
+ot-text-unicode.LICENSE          https://github.com/ottypes/text README "License" section (no licence file) - MIT per README, ISC per package.json
+unicount.LICENSE                 https://github.com/josephg/unicount README "LICENSE" section (no licence file) - ISC, (c) 2019 Joseph Gentle

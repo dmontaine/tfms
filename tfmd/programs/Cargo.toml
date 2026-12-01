@@ -1,0 +1,23 @@
+[package]
+name = "programs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+limits = { path = "../limits" }
+basic-syntax = { path = "../basic-syntax" }
+basic-check = { path = "../basic-check" }
+basic-compile = { path = "../basic-compile" }
+basic-vm = { path = "../basic-vm" }
+crypto = { path = "../crypto" }
+store = { path = "../store" }
+journal = { path = "../journal" }
+txn = { path = "../txn" }
+db = { path = "../db" }
+auth = { path = "../auth" }
+text = { path = "../text" }
+oslayer = { path = "../oslayer" }

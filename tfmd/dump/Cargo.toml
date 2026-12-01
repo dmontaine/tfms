@@ -1,0 +1,17 @@
+[package]
+name = "dump"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+conv = { path = "../conv" }
+dh = { path = "../dh" }
+record = { path = "../record" }
+db = { path = "../db" }
+store = { path = "../store" }
+catalog = { path = "../catalog" }
+oslayer = { path = "../oslayer" }

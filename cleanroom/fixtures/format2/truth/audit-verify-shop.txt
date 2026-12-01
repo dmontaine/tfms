@@ -1,0 +1,2 @@
+shop: audit chain of 69 entries verifies; head ee5cac41934f72eaaeb25c534d720a2da1862a86e97f6ef8881f2a805f45bf5b
+shop: 31 transaction archive frame(s) authenticate, and the anchors between the journals match

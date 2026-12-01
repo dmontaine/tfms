@@ -1,0 +1,14 @@
+/* tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+   Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+   Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+   The SAP "72" font faces the UI5 themes ask for, served from fonts/ beside this file (copied from @sap-theming/theming-base-content
+   by vendor-ui5.sh). UI5's own rules point at cdn.jsdelivr.net; its defaultFontLoading is switched off in entries/ui5.js. */
+@font-face { font-family: "72"; font-style: normal; font-weight: 300; src: url(fonts/72-Light.woff2) format("woff2"), local("72-Light"); }
+@font-face { font-family: "72"; font-style: normal; font-weight: 400; src: url(fonts/72-Regular.woff2) format("woff2"), local("72"); }
+@font-face { font-family: "72"; font-style: italic; font-weight: 400; src: url(fonts/72-Italic.woff2) format("woff2"), local("72-Italic"); }
+@font-face { font-family: "72"; font-style: normal; font-weight: 600; src: url(fonts/72-Semibold.woff2) format("woff2"), local("72-Semibold"); }
+@font-face { font-family: "72"; font-style: normal; font-weight: 700; src: url(fonts/72-Bold.woff2) format("woff2"), local("72-Bold"); }
+@font-face { font-family: "72-Bold"; src: url(fonts/72-Bold.woff2) format("woff2"), local("72-Bold"); }
+@font-face { font-family: "72-Semibold"; src: url(fonts/72-Semibold.woff2) format("woff2"), local("72-Semibold"); }
+@font-face { font-family: "72Mono"; src: url(fonts/72Mono-Regular.woff2) format("woff2"), local("72Mono"); }

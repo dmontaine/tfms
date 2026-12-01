@@ -1,0 +1,3 @@
+{"id":"C1","fields":[[["Ada Ltd"]],[["ada@example.test"]],[["\u0001e1:_ajS0PJRbUhYC9DbYRGgTm51zyu90cCbhxvYLSaGaYb6ODpYSpXxzl5vjXIzrBA8"]]]}
+{"id":"C2","fields":[[["Bob Co"]],[["bob@example.test"]],[["\u0001e1:wMbHYoF3DKkNDWcbCgr3V8nbMtjIvuA-C_3_TV2cIyCJrwTW-UArvzibIE1wjYpv"]]]}
+{"id":"Café","fields":[[["Cafe Nfd"]],[["cafe@example.test"]],[["\u0001e1:8W1ealritaQNohySHEJU8U0D6CDeJ4sWvROWR5rZ2ZRC8bGcZyHUxIMR4Yw9O9ItbA"]]]}

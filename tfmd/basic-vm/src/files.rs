@@ -1,0 +1,814 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! File, lock, select-list and transaction statements on `txn` and `locks`, and the stored-form
+//! boundary: tagged values on the way in and checked typed writes on the way out (design section 7).  Every program sees the
+//! stored forms as they are; the old `$LEGACY.FORMS` mode (a day number, a scaled integer) is gone (names row 120).
+
+use crate::value::*;
+use crate::vm::*;
+use crate::Raise;
+use basic_compile::{Clauses, FileOp};
+use locks::{LockError, Mode, Target};
+use std::sync::Arc;
+use store::Direction;
+use text::Decimal;
+use txn::TxnError;
+
+fn fixed(d: &Decimal, scale: u8) -> String {
+    let s = d.round(scale).to_string_precision(28);
+    let (ip, fp) = match s.split_once('.') {
+        Some((a, b)) => (a.to_string(), b.to_string()),
+        None => (s, String::new()),
+    };
+    let mut f = fp;
+    while f.len() < scale as usize {
+        f.push('0');
+    }
+    if scale == 0 {
+        ip
+    } else {
+        format!("{}.{}", ip, f)
+    }
+}
+
+/// Does the text fit the field's type: the stored form of a date, a time, a datetime or a number, or
+/// the ISO form of one of the first three, which `stored_form` converts when the record is written?
+pub(crate) fn fits(ty: FieldType, x: &str) -> bool {
+    match ty {
+        FieldType::Text => true,
+        FieldType::Date | FieldType::Time | FieldType::DateTime => stored_form(ty, x).is_some(),
+        FieldType::Number { .. } => Decimal::parse(x).is_ok(),
+    }
+}
+
+/// The stored form of text given for a date, time or datetime field: the text itself when it is the
+/// stored form, the converted text when it is ISO (a time with more than two fraction digits is not
+/// converted: tfmd never rounds), None when it is neither.
+pub(crate) fn stored_form(ty: FieldType, x: &str) -> Option<String> {
+    let t = match ty {
+        FieldType::Date => catalog::FieldType::Date,
+        FieldType::Time => catalog::FieldType::Time,
+        FieldType::DateTime => catalog::FieldType::DateTime,
+        _ => return None,
+    };
+    if t.validity(x) == catalog::Validity::Value {
+        return Some(x.to_string());
+    }
+    catalog::value::from_iso(&t, x)
+}
+
+/// A record on its way to storage.  Returns the text to store and how many typed fields hold a value that does not fit
+/// (an Invalid value written as its original text, the unchecked field's right).  A CHECKED field refuses such a value
+/// with `record.invalid`, naming the field.
+fn to_stored(info: &FileInfo, rec: &str) -> R<(String, u64)> {
+    let mut out = rec.to_string();
+    let mut unfit = 0u64;
+    for (i, f) in info.fields.iter().enumerate() {
+        if f.ty == FieldType::Text {
+            continue;
+        }
+        let x = text::darray::extract(rec, i as i64 + 1, 0, 0);
+        if x.is_empty() || x.bytes().any(|b| b == 0x1e || b == 0x1f) {
+            continue;
+        }
+        if !fits(f.ty, x) {
+            if f.checked {
+                return Err(Raise::new(
+                    "record.invalid",
+                    format!("field {} ({}) of {} is checked and {:?} is not a valid {}", i + 1, f.name, info.name, crate::error::clip(x), type_word(f.ty)),
+                )
+                .with_field(&f.name));
+            }
+            // an unchecked field keeps what was written, as the catalog stores it, and the run counts it
+            unfit += 1;
+            continue;
+        }
+        let bad = |what: &str| Raise::new("record.invalid", format!("field {} ({}) of {} is {}: cannot store {:?}", i + 1, f.name, info.name, what, x)).with_field(&f.name);
+        let stored = match f.ty {
+            // the stored form is digits; text in the ISO form is converted to it
+            FieldType::Date => stored_form(f.ty, x).ok_or_else(|| bad("a date and needs YYYYMMDD (or ISO YYYY-MM-DD, which is stored as digits; a day number is refused)"))?,
+            FieldType::Time => stored_form(f.ty, x).ok_or_else(|| bad("a time and needs HHMMSSCC (or ISO HH:MM:SS, with at most two fraction digits)"))?,
+            FieldType::DateTime => stored_form(f.ty, x).ok_or_else(|| bad("a datetime and needs YYYYMMDDHHMMSSCC (or ISO YYYY-MM-DDTHH:MM:SS, with at most two fraction digits)"))?,
+            FieldType::Number { scale } => {
+                let d = Decimal::parse(x).map_err(|_| bad("a number"))?;
+                if d.round(scale) != d {
+                    return Err(scale_err(info, i, x, scale));
+                }
+                fixed(&d, scale)
+            }
+            FieldType::Text => x.to_string(),
+        };
+        if stored != x {
+            out = text::darray::replace(&out, i as i64 + 1, 0, 0, &stored).map_err(Raise::text)?;
+        }
+    }
+    Ok((out, unfit))
+}
+
+fn type_word(ty: FieldType) -> &'static str {
+    match ty {
+        FieldType::Text => "text",
+        FieldType::Date => "date",
+        FieldType::Time => "time",
+        FieldType::DateTime => "datetime",
+        FieldType::Number { .. } => "number",
+    }
+}
+
+fn scale_err(info: &FileInfo, i: usize, x: &str, scale: u8) -> Raise {
+    Raise::new("sys.data.scale", format!("field {} ({}) of {} holds {} decimal places; {:?} has more, and tfmd never rounds money silently: ROUND it first", i + 1, info.fields[i].name, info.name, scale, x))
+}
+
+fn conflicts(held: Mode, held_target: &Target, wanted: Mode) -> bool {
+    if matches!(held_target, Target::File(_)) || held == Mode::Exclusive {
+        return true;
+    }
+    match (held, wanted) {
+        (Mode::Update, _) => true,
+        (Mode::Shared, Mode::Update) | (Mode::Shared, Mode::Exclusive) => true,
+        _ => false,
+    }
+}
+
+impl Vm {
+    fn file_of(&self, v: &Value) -> R<Arc<FileVar>> {
+        match v {
+            Value::File(f) => Ok(f.clone()),
+            Value::Unassigned => Err(Raise::unassigned("file variable")),
+            _ => Err(Raise::new("sys.program.datatype.not_file", "A file variable was expected: the value is not an open file")),
+        }
+    }
+
+    /// The grants in force (a definer's inside its subroutine, else the caller's) must allow this.
+    pub(crate) fn need(&self, f: &FileVar, n: crate::Need) -> R<()> {
+        if let Some(a) = self.access_now() {
+            a.allow(&f.name, n).map_err(|why| Raise::fatal("sys.permission.denied", format!("File {}: {}", f.name, why)))?;
+        }
+        Ok(())
+    }
+
+    fn probe(&self, ks: u32, id: Option<&[u8]>, wanted: Mode) -> Option<u64> {
+        let d = self.db.as_ref()?;
+        let me = d.session.id();
+        for li in d.db.locks().list() {
+            if li.waiting || li.session == me {
+                continue;
+            }
+            let hits = match (&li.target, id) {
+                (Target::Record(k, i), Some(id)) => *k == ks && i.as_slice() == id,
+                (Target::Record(k, _), None) => *k == ks,
+                (Target::File(k), _) => *k == ks,
+            };
+            if hits && conflicts(li.mode, &li.target, wanted) {
+                return Some(li.session);
+            }
+        }
+        None
+    }
+
+    /// Turn a storage error into the statement's outcome: a clause, or a run-time error.
+    fn failed(&mut self, e: TxnError, cl: Clauses) -> R<()> {
+        match e {
+            TxnError::Lock(LockError::Locked { holder }) => {
+                if cl.locked {
+                    self.flag = 2;
+                    self.status = holder as i64;
+                    Ok(())
+                } else if cl.error {
+                    self.flag = 3;
+                    self.status = holder as i64;
+                    Ok(())
+                } else {
+                    Err(Raise::new("sys.lock.refused", format!("The record is locked by session {}: the write was refused (a lock is mandatory)", holder)))
+                }
+            }
+            TxnError::Lock(LockError::Timeout) => {
+                if cl.locked {
+                    self.flag = 2;
+                    self.status = 0;
+                    Ok(())
+                } else {
+                    Err(Raise::new("sys.lock.timeout", "Timed out waiting for a lock held by another session"))
+                }
+            }
+            // a lock that can never be granted: waiting would close a cycle of sessions waiting on each other
+            TxnError::Lock(LockError::Deadlock) => Err(Raise::new("sys.lock.refused", "The record is held by a session that is itself waiting for this one: a deadlock, so the write was refused")),
+            TxnError::Trigger(m) => Err(Raise::new("sys.trigger.refused", format!("A trigger refused the change: {}", m))),
+            other => {
+                if cl.error {
+                    self.flag = 3;
+                    self.status = 1;
+                    Ok(())
+                } else {
+                    Err(Raise::new("sys.file.error", other.to_string()))
+                }
+            }
+        }
+    }
+
+    pub(crate) fn bytes_to_text(b: Vec<u8>) -> R<String> {
+        String::from_utf8(b).map_err(|e| Raise::fatal("sys.file.invalid_utf8", format!("The stored record is not valid UTF-8 (byte {})", e.utf8_error().valid_up_to())))
+    }
+
+    /// The text of a typed field as a value: tagged by the field's type when it fits, an Invalid value (keeping the
+    /// text, counted as read) when it does not.
+    pub(crate) fn typed_read(&mut self, ty: FieldType, x: String) -> Value {
+        // what is stored is read as it is: a value in the ISO form is not a valid stored one (the move
+        // converts every one it finds), so it reads as an Invalid value, as `catalog check` counts it
+        let strict = match ty {
+            FieldType::Date | FieldType::Time | FieldType::DateTime => stored_form(ty, &x).is_some_and(|s| s == x),
+            other => fits(other, &x),
+        };
+        if !strict {
+            self.invalid.read += 1;
+            return Value::Invalid(x);
+        }
+        match ty {
+            FieldType::Date => Value::Tag(TagKind::Date, x),
+            FieldType::Time => Value::Tag(TagKind::Time, x),
+            FieldType::DateTime => Value::Tag(TagKind::DateTime, x),
+            FieldType::Number { scale } => Value::Tag(TagKind::Dec(scale), x),
+            FieldType::Text => Value::Str(x),
+        }
+    }
+
+    fn record_value(&self, f: &FileVar, text_: String) -> R<Value> {
+        match &f.info {
+            Some(info) if info.fields.iter().any(|x| x.ty != FieldType::Text) => Ok(Value::Rec(text_, Arc::new(info.fields.iter().map(|x| x.ty).collect()))),
+            _ => Ok(Value::Str(text_)),
+        }
+    }
+
+    pub(crate) fn file_op(&mut self, op: &FileOp, cl: Clauses) -> R<()> {
+        self.flag = 0;
+        self.tick()?;
+        if self.cfg.read_only
+            && matches!(
+                op,
+                FileOp::Write { .. }
+                    | FileOp::PutRec { .. }
+                    | FileOp::DelRec
+                    | FileOp::Delete { .. }
+                    | FileOp::ClearFile
+                    | FileOp::SaveList
+                    | FileOp::DeleteList
+                    | FileOp::RecordLock { update: true }
+                    | FileOp::Read { lock: 2, .. }
+                    | FileOp::FileLock
+                    | FileOp::TaskLock
+            )
+        {
+            return Err(Raise::new("sys.read_only", "this run is read-only (a computed field): it may read files but not write, delete or lock them for update"));
+        }
+        match op {
+            FileOp::Open => {
+                let name = self.pop_s()?;
+                let d = self.db.as_ref().ok_or_else(no_db)?;
+                match d.catalog.file(&name) {
+                    Some(info) => {
+                        self.status = 0;
+                        let fv = FileVar { name: info.name.clone(), ks: info.keyspace, info: Some(info) };
+                        self.push(Value::File(Arc::new(fv)));
+                    }
+                    None => {
+                        self.flag = 1;
+                        self.status = 3007;
+                        self.push(Value::Unassigned);
+                    }
+                }
+            }
+            FileOp::Close => {
+                let v = self.pop()?;
+                if matches!(v, Value::Seq(..)) {
+                    // CLOSE of a sequential file closes it in the helper
+                    self.push(v);
+                    return self.os_op(basic_compile::OsOp::CloseSeq, cl);
+                }
+                self.file_of(&v)?;
+            }
+            FileOp::Read { lock, field } => {
+                let fld = if *field { Some(self.pop_i()?) } else { None };
+                let id = self.pop_s()?;
+                let fv = self.pop()?;
+                let f = self.file_of(&fv)?;
+                self.need(&f, crate::Need::Read)?;
+                if *lock > 0 {
+                    self.need(&f, crate::Need::Write)?;
+                }
+                if self.db.is_none() {
+                    return Err(no_db());
+                }
+                if *lock > 0 {
+                    let mode = if *lock == 2 { Mode::Update } else { Mode::Shared };
+                    if cl.locked {
+                        if let Some(h) = self.probe(f.ks, Some(id.as_bytes()), mode) {
+                            self.flag = 2;
+                            self.status = h as i64;
+                            self.push(Value::s(""));
+                            return Ok(());
+                        }
+                    }
+                    let r = self.db.as_mut().unwrap().session.lock_record(f.ks, id.as_bytes(), mode);
+                    if let Err(e) = r {
+                        self.push(Value::s(""));
+                        return self.failed(e, cl);
+                    }
+                }
+                let r = self.db.as_mut().unwrap().session.read(f.ks, id.as_bytes());
+                match r {
+                    Err(e) => {
+                        self.push(Value::s(""));
+                        return self.failed(e, cl);
+                    }
+                    Ok(None) => {
+                        self.flag = 1;
+                        self.status = 3006;
+                        self.push(Value::s(""));
+                    }
+                    Ok(Some(b)) => {
+                        self.status = 0;
+                        let t = Vm::bytes_to_text(b)?;
+                        let v = match fld {
+                            None => self.record_value(&f, t)?,
+                            Some(0) => Value::Str(id),
+                            Some(n) => {
+                                let rv = self.record_value(&f, t)?;
+                                let x = text::darray::extract(sv(&rv)?, n, 0, 0).to_string();
+                                match &rv {
+                                    Value::Rec(_, ty) if n as usize <= ty.len() && !x.is_empty() => self.typed_read(ty[n as usize - 1], x),
+                                    _ => Value::Str(x),
+                                }
+                            }
+                        };
+                        let sz = v.size();
+                        self.account(0, sz)?;
+                        self.account(sz, 0)?;
+                        self.push(v);
+                    }
+                }
+            }
+            FileOp::Write { keep, field } => {
+                let fld = if *field { Some(self.pop_i()?) } else { None };
+                let id = self.pop_s()?;
+                let fv = self.pop()?;
+                let val = self.pop()?;
+                let f = self.file_of(&fv)?;
+                self.need(&f, crate::Need::Write)?;
+                if id.is_empty() {
+                    return Err(Raise::new("sys.file.illegal_id", "Illegal record id: it is empty"));
+                }
+                // the one id rule, as on every path that writes an id: no tab or other control character, no leading or trailing space
+                if let Err(why) = catalog::idrule::check(&id) {
+                    return Err(Raise::new("sys.file.illegal_id", format!("Illegal record id {:?}: {}", crate::error::clip(&id), why)));
+                }
+                let mut rec = sv(&val)?.to_string();
+                if let Some(n) = fld {
+                    let cur = {
+                        let d = self.db.as_mut().ok_or_else(no_db)?;
+                        match d.session.read(f.ks, id.as_bytes()) {
+                            Ok(Some(b)) => Vm::bytes_to_text(b)?,
+                            Ok(None) => String::new(),
+                            Err(e) => return self.failed(e, cl),
+                        }
+                    };
+                    rec = text::darray::replace(&cur, n, 0, 0, &rec).map_err(Raise::text)?;
+                }
+                if let Some(info) = &f.info {
+                    let (stored, unfit) = to_stored(info, &rec)?;
+                    rec = stored;
+                    self.invalid.written += unfit;
+                }
+                if rec.len() > text::MAX_STRING_BYTES {
+                    return Err(Raise::fatal("sys.limit.memory", "Operation exceeds the maximum string size"));
+                }
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                match d.session.write_waiting(f.ks, id.as_bytes(), rec.as_bytes()) {
+                    Ok(()) => {
+                        self.status = 0;
+                        if !*keep && !d.session.in_transaction() {
+                            d.session.unlock_record(f.ks, id.as_bytes());
+                        }
+                    }
+                    Err(e) => return self.failed(e, cl),
+                }
+            }
+            FileOp::Delete { keep } => {
+                let id = self.pop_s()?;
+                let fv = self.pop()?;
+                let f = self.file_of(&fv)?;
+                self.need(&f, crate::Need::Delete)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                match d.session.delete_waiting(f.ks, id.as_bytes()) {
+                    Ok(()) => {
+                        self.status = 0;
+                        if !*keep && !d.session.in_transaction() {
+                            d.session.unlock_record(f.ks, id.as_bytes());
+                        }
+                    }
+                    Err(e) => return self.failed(e, cl),
+                }
+            }
+            FileOp::ClearFile => {
+                let fv = self.pop()?;
+                let f = self.file_of(&fv)?;
+                self.need(&f, crate::Need::Delete)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                let rows = d.session.range(f.ks, None, None, Direction::Forward, None);
+                match rows {
+                    Err(e) => return self.failed(e, cl),
+                    Ok(rows) => {
+                        for (k, _) in rows {
+                            let d = self.db.as_mut().ok_or_else(no_db)?;
+                            if let Err(e) = d.session.delete_waiting(f.ks, &k) {
+                                return self.failed(e, cl);
+                            }
+                        }
+                    }
+                }
+            }
+            FileOp::RecordLock { update } => {
+                let id = self.pop_s()?;
+                let fv = self.pop()?;
+                let f = self.file_of(&fv)?;
+                let mode = if *update { Mode::Update } else { Mode::Shared };
+                if cl.locked {
+                    if let Some(h) = self.probe(f.ks, Some(id.as_bytes()), mode) {
+                        self.flag = 2;
+                        self.status = h as i64;
+                        return Ok(());
+                    }
+                }
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                if let Err(e) = d.session.lock_record(f.ks, id.as_bytes(), mode) {
+                    return self.failed(e, cl);
+                }
+            }
+            FileOp::FileLock => {
+                let fv = self.pop()?;
+                let f = self.file_of(&fv)?;
+                if cl.locked {
+                    if let Some(h) = self.probe(f.ks, None, Mode::Exclusive) {
+                        self.flag = 2;
+                        self.status = h as i64;
+                        return Ok(());
+                    }
+                }
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                if let Err(e) = d.session.lock_file(f.ks) {
+                    return self.failed(e, cl);
+                }
+            }
+            FileOp::FileUnlock => {
+                let fv = self.pop()?;
+                let f = self.file_of(&fv)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                d.db.locks().release(d.session.id(), &Target::File(f.ks));
+            }
+            FileOp::Release(n) => {
+                let id = if *n >= 2 { Some(self.pop_s()?) } else { None };
+                let fv = if *n >= 1 { Some(self.pop()?) } else { None };
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                match (fv, id) {
+                    (Some(Value::File(f)), Some(id)) => d.session.unlock_record(f.ks, id.as_bytes()),
+                    (Some(Value::File(f)), None) => {
+                        for (t, _) in d.db.locks().held_by(d.session.id()) {
+                            let same = match &t {
+                                Target::Record(k, _) | Target::File(k) => *k == f.ks,
+                            };
+                            if same {
+                                d.db.locks().release(d.session.id(), &t);
+                            }
+                        }
+                    }
+                    (None, _) => {
+                        for (t, _) in d.db.locks().held_by(d.session.id()) {
+                            d.db.locks().release(d.session.id(), &t);
+                        }
+                    }
+                    _ => return Err(Raise::new("sys.program.datatype.not_file", "RELEASE needs a file variable")),
+                }
+            }
+            FileOp::Select { sorted: _, to_var, has_n } => {
+                let n = if *has_n { self.pop_i()? } else { 0 };
+                // (a record read with `read(file, id)` is the stored text: `select record to list` takes its fields as ids, as a dynamic array)
+                let fv = match self.pop()? {
+                    Value::Record(_, t) => Value::Str(t),
+                    other => other,
+                };
+                if !(0..=10).contains(&n) {
+                    return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                }
+                let ids: Vec<String> = if let Value::Str(s) = &fv {
+                    // SELECT of a dynamic array in place of a file: its fields are the ids
+                    if s.is_empty() { Vec::new() } else { s.split('\u{1d}').map(|x| x.to_string()).collect() }
+                } else {
+                    let f = self.file_of(&fv)?;
+                    self.need(&f, crate::Need::Read)?;
+                    let d = self.db.as_mut().ok_or_else(no_db)?;
+                    let rows = d.session.range(f.ks, None, None, Direction::Forward, None);
+                    match rows {
+                        Ok(r) => r.into_iter().map(|(k, _)| String::from_utf8_lossy(&k).into_owned()).collect(),
+                        Err(e) => return self.failed(e, cl),
+                    }
+                };
+                let bytes: usize = ids.iter().map(|i| i.len() + 24).sum();
+                self.account(0, bytes)?;
+                self.account(bytes, 0)?;
+                let count = ids.len();
+                self.session.at_vars.insert("selected".into(), count.to_string());
+                if *to_var {
+                    self.push(Value::List(SelList::from_ids(ids)));
+                } else {
+                    self.session.lists[n as usize] = Some(SelList::from_ids(ids));
+                }
+            }
+            FileOp::ReadNext { from } => {
+                let (id, back) = match from {
+                    0 => (self.session.lists[0].as_mut().and_then(|l| l.next_id()), None),
+                    1 => {
+                        let n = self.pop_i()?;
+                        if !(0..=10).contains(&n) {
+                            return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                        }
+                        (self.session.lists[n as usize].as_mut().and_then(|l| l.next_id()), None)
+                    }
+                    _ => {
+                        let v = self.pop()?;
+                        match v {
+                            Value::List(mut l) => {
+                                let id = l.next_id();
+                                (id, Some(Value::List(l)))
+                            }
+                            other => {
+                                let n = self.to_i(&other)?;
+                                if !(0..=10).contains(&n) {
+                                    return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                                }
+                                (self.session.lists[n as usize].as_mut().and_then(|l| l.next_id()), Some(other))
+                            }
+                        }
+                    }
+                };
+                if let Some(b) = back {
+                    self.push(b);
+                }
+                match id {
+                    Some(i) => {
+                        self.status = 0;
+                        self.push(Value::Str(i));
+                    }
+                    None => {
+                        self.flag = 1;
+                        self.push(Value::s(""));
+                    }
+                }
+            }
+            FileOp::ReadList { from } => {
+                let n = if *from { self.pop_i()? } else { 0 };
+                if !(0..=10).contains(&n) {
+                    return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                }
+                match self.session.lists[n as usize].take() {
+                    Some(l) => self.push(Value::Str(l.ids[l.pos..].join("\u{1d}"))),
+                    None => {
+                        self.flag = 1;
+                        self.push(Value::s(""));
+                    }
+                }
+            }
+            FileOp::FormList { has_n, to_var } => {
+                let n = if *has_n { self.pop_i()? } else { 0 };
+                let arr = self.pop_s()?;
+                if !(0..=10).contains(&n) {
+                    return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                }
+                let ids: Vec<String> = if arr.is_empty() { Vec::new() } else { arr.split('\u{1d}').map(|x| x.to_string()).collect() };
+                self.session.at_vars.insert("selected".into(), ids.len().to_string());
+                if *to_var {
+                    self.push(Value::List(SelList::from_ids(ids)));
+                } else {
+                    self.session.lists[n as usize] = Some(SelList::from_ids(ids));
+                }
+            }
+            FileOp::ClearSelect { all, has_n } => {
+                let n = if *has_n { self.pop_i()? } else { 0 };
+                if *all {
+                    for l in self.session.lists.iter_mut() {
+                        *l = None;
+                    }
+                } else if (0..=10).contains(&n) {
+                    self.session.lists[n as usize] = None;
+                } else {
+                    return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                }
+            }
+            FileOp::SaveList => {
+                let name = self.pop_s()?;
+                match self.session.lists[0].take() {
+                    Some(l) => {
+                        self.session.saved_lists.insert(name.to_ascii_lowercase(), l.ids[l.pos..].to_vec());
+                    }
+                    None => self.flag = 1,
+                }
+            }
+            FileOp::GetList { has_n } => {
+                let n = if *has_n { self.pop_i()? } else { 0 };
+                let name = self.pop_s()?;
+                if !(0..=10).contains(&n) {
+                    return Err(Raise::new("sys.select.invalid_list_no", "Select list number out of range"));
+                }
+                match self.session.saved_lists.get(&name.to_ascii_lowercase()) {
+                    Some(ids) => self.session.lists[n as usize] = Some(SelList::from_ids(ids.clone())),
+                    None => self.flag = 1,
+                }
+            }
+            FileOp::DeleteList => {
+                let name = self.pop_s()?;
+                if self.session.saved_lists.remove(&name.to_ascii_lowercase()).is_none() {
+                    self.flag = 1;
+                }
+            }
+            FileOp::GetRec { or_new } => {
+                let id = self.pop_s()?;
+                let fname = self.pop_s()?;
+                let (info, fv) = self.file_named(&fname)?;
+                self.need(&fv, crate::Need::Read)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                let read = d.session.read(info.keyspace, id.as_bytes());
+                let rv = match read {
+                    Err(e) => return self.failed(e, Clauses::default()),
+                    Ok(Some(b)) => {
+                        let t = Vm::bytes_to_text(b)?;
+                        Value::Record(Arc::new(RecMeta { info, id: Some(id), etag: Some(crate::records::etag_of(&t)) }), t)
+                    }
+                    Ok(None) if *or_new => Value::Record(Arc::new(RecMeta { info, id: Some(id), etag: None }), String::new()),
+                    Ok(None) => return Err(Raise::new("record.missing", format!("{} has no record {} (has({}, id) asks first; read_or_new(...) makes an empty one)", info.name, id, info.name))),
+                };
+                let sz = rv.size();
+                self.account(0, sz)?;
+                self.account(sz, 0)?;
+                self.status = 0;
+                self.push(rv);
+            }
+            FileOp::HasRec => {
+                let id = self.pop_s()?;
+                let fname = self.pop_s()?;
+                let (info, fv) = self.file_named(&fname)?;
+                self.need(&fv, crate::Need::Read)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                match d.session.read(info.keyspace, id.as_bytes()) {
+                    Err(e) => return self.failed(e, Clauses::default()),
+                    Ok(r) => self.push(Value::bool(r.is_some())),
+                }
+            }
+            FileOp::NewRec => {
+                let fname = self.pop_s()?;
+                let (info, _) = self.file_named(&fname)?;
+                self.push(Value::Record(Arc::new(RecMeta { info, id: None, etag: None }), String::new()));
+            }
+            FileOp::PutRec { to } => {
+                let to_id = if *to { Some(self.pop_s()?) } else { None };
+                let rv = self.pop()?;
+                let Value::Record(meta, t) = rv else {
+                    return Err(Raise::new("value.wrong_kind", "write takes a record value (from read(...), read_or_new(...) or new(...))"));
+                };
+                let info = meta.info.clone();
+                let fv = FileVar { name: info.name.clone(), ks: info.keyspace, info: Some((*info).clone()) };
+                self.need(&fv, crate::Need::Write)?;
+                let (id, creating) = match (&to_id, &meta.id) {
+                    (Some(i), _) => (i.clone(), true),
+                    (None, Some(i)) => (i.clone(), false),
+                    (None, None) => {
+                        return Err(Raise::new("record.no_id", format!("this {} record has no id yet: write it with `write record to 'ID'`", info.name)));
+                    }
+                };
+                if id.is_empty() {
+                    return Err(Raise::new("sys.file.illegal_id", "Illegal record id: it is empty"));
+                }
+                if let Err(why) = catalog::idrule::check(&id) {
+                    return Err(Raise::new("sys.file.illegal_id", format!("Illegal record id {:?}: {}", crate::error::clip(&id), why)));
+                }
+                let (stored, unfit) = to_stored(&info, &t)?;
+                if stored.len() > text::MAX_STRING_BYTES {
+                    return Err(Raise::fatal("sys.limit.memory", "Operation exceeds the maximum string size"));
+                }
+                self.invalid.written += unfit;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                if let Err(e) = d.session.lock_record(info.keyspace, id.as_bytes(), Mode::Update) {
+                    return self.failed(e, Clauses::default());
+                }
+                let cur = match d.session.read(info.keyspace, id.as_bytes()) {
+                    Ok(c) => c,
+                    Err(e) => return self.failed(e, Clauses::default()),
+                };
+                let verdict: Option<Raise> = if creating {
+                    cur.as_ref().map(|_| Raise::new("record.duplicate", format!("{} already has a record {}: `write record` changes it, `write record to` only creates", info.name, id)))
+                } else {
+                    match (&meta.etag, &cur) {
+                        (Some(h), Some(b)) if *h == crate::records::etag_of(&String::from_utf8_lossy(b)) => None,
+                        (None, None) => None,
+                        (Some(_), None) => Some(Raise::new("record.conflict", format!("{} {} was deleted after it was read", info.name, id))),
+                        _ => Some(Raise::new("record.conflict", format!("{} {} changed after it was read (read it again, or write from the record you last wrote)", info.name, id))),
+                    }
+                };
+                if let Some(r) = verdict {
+                    if !d.session.in_transaction() {
+                        d.session.unlock_record(info.keyspace, id.as_bytes());
+                    }
+                    return Err(r);
+                }
+                match d.session.write_waiting(info.keyspace, id.as_bytes(), stored.as_bytes()) {
+                    Ok(()) => {
+                        self.status = 0;
+                        if !d.session.in_transaction() {
+                            d.session.unlock_record(info.keyspace, id.as_bytes());
+                        }
+                    }
+                    Err(e) => return self.failed(e, Clauses::default()),
+                }
+                let tag = crate::records::etag_of(&stored);
+                self.push(Value::Record(Arc::new(RecMeta { info, id: Some(id), etag: Some(tag) }), stored));
+            }
+            FileOp::DelRec => {
+                let id = self.pop_s()?;
+                let fname = self.pop_s()?;
+                let (info, fv) = self.file_named(&fname)?;
+                self.need(&fv, crate::Need::Delete)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                match d.session.read(info.keyspace, id.as_bytes()) {
+                    Err(e) => return self.failed(e, Clauses::default()),
+                    Ok(None) => return Err(Raise::new("record.missing", format!("{} has no record {} to delete", info.name, id))),
+                    Ok(Some(_)) => {}
+                }
+                match d.session.delete_waiting(info.keyspace, id.as_bytes()) {
+                    Ok(()) => {
+                        self.status = 0;
+                        if !d.session.in_transaction() {
+                            d.session.unlock_record(info.keyspace, id.as_bytes());
+                        }
+                    }
+                    Err(e) => return self.failed(e, Clauses::default()),
+                }
+            }
+            FileOp::TaskLock => {
+                let n = self.pop_i()?;
+                if !(0..=63).contains(&n) {
+                    return Err(Raise::new("sys.program.invalid_task_lock", "Invalid task lock number"));
+                }
+                let d = self.db.as_ref().ok_or_else(no_db)?;
+                let t = Target::Record(u32::MAX, vec![n as u8]);
+                if let Err(LockError::Locked { holder }) = d.db.locks().acquire(d.session.id(), t, Mode::Update, std::time::Duration::ZERO) {
+                    self.flag = 1;
+                    self.status = holder as i64;
+                }
+            }
+            FileOp::TaskUnlock(has) => {
+                let n = if *has { Some(self.pop_i()?) } else { None };
+                if matches!(n, Some(x) if !(0..=63).contains(&x)) {
+                    return Err(Raise::new("sys.program.invalid_task_lock", "Invalid task lock number"));
+                }
+                let d = self.db.as_ref().ok_or_else(no_db)?;
+                for (t, _) in d.db.locks().held_by(d.session.id()) {
+                    if let Target::Record(u32::MAX, id) = &t {
+                        if n.is_none() || id.as_slice() == [n.unwrap() as u8] {
+                            d.db.locks().release(d.session.id(), &t);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// RECORDLOCKED(f, id): 0 free; 1 / 2 held shared / update by this session; -1 / -2 by another.
+    pub(crate) fn recordlocked(&mut self, a: &[Value]) -> R<Value> {
+        let f = self.file_of(&a[0])?;
+        let id = sv(&a[1])?.to_string();
+        let d = self.db.as_ref().ok_or_else(no_db)?;
+        let me = d.session.id();
+        let mut r = 0;
+        let mut holder = 0;
+        for li in d.db.locks().list() {
+            if li.waiting {
+                continue;
+            }
+            let hit = match &li.target {
+                Target::Record(k, i) => *k == f.ks && i.as_slice() == id.as_bytes(),
+                Target::File(k) => *k == f.ks,
+            };
+            if !hit {
+                continue;
+            }
+            let strong = li.mode != Mode::Shared;
+            let v: i64 = if li.session == me { if strong { 2 } else { 1 } } else if strong { -2 } else { -1 };
+            if r == 0 || v.abs() > i64::abs(r) {
+                r = v;
+                holder = li.session;
+            }
+        }
+        self.status = if r < 0 { holder as i64 } else { 0 };
+        Ok(Value::int(r))
+    }
+}

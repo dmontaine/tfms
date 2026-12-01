@@ -1,0 +1,176 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! Settings an admin in admin mode may read and change: the system's and a database's.  Which
+//! settings there are, their types, ranges and what they mean is the registry's (`settings`): this
+//! module is made from that table and names none.  Every change is an audit entry with the old and the
+//! new value; a name that is not a setting, a value that does not read and a value out of range are
+//! refused (422 `settings.invalid`) before anything is changed.
+
+use crate::err::{ApiError, ApiResult};
+use crate::paging;
+use crate::users::actor_of;
+use crate::Ctx;
+use auth::jx;
+use http::Response;
+use settings::{Def, Scope, Ty, Value};
+use text::json::Json;
+
+/// A setting's value as the API shows it: a number, a boolean or text.
+fn value_json(v: &Value) -> Json {
+    v.to_json()
+}
+
+fn system_body(ctx: &Ctx) -> ApiResult<String> {
+    let o = ctx.api.sys.system_overrides().map_err(ApiError::internal)?;
+    let mut items: Vec<(String, Json)> = settings::defs(Scope::System).map(|d| (d.name.to_string(), value_json(&o.value(d)))).collect();
+    items.push(("version".to_string(), jx::s(env!("CARGO_PKG_VERSION"))));
+    Ok(Json::Obj(items).to_text())
+}
+
+fn db_body(ctx: &Ctx) -> ApiResult<String> {
+    let o = ctx.api.sys.db_overrides(ctx.param("db")).map_err(ApiError::internal)?;
+    Ok(Json::Obj(settings::defs(Scope::Database).map(|d| (d.name.to_string(), value_json(&o.value(d)))).collect()).to_text())
+}
+
+/// The registry as the studio's Settings page reads it: every setting with its scope, type, range,
+/// delivered value, tighter direction and the catalog code of its words.
+pub fn get_registry(ctx: &mut Ctx) -> ApiResult<Response> {
+    // The registry is small and fixed: one page holds all of it (`next` is null).
+    let Json::Arr(items) = registry_items() else { unreachable!("an array") };
+    Ok(paging::respond(ctx, items, None))
+}
+
+/// The limits of the system (the `limits` registry): what each bounds, its value and unit, where the number
+/// comes from, whether an administrator can change it, and what happens at it.  Values only: nothing in the
+/// table is secret, so any signed-in person or token reads it.  The table is longer than a default page, so
+/// it is answered whole (`next` is null) unless the request asks for pages with `page_size` or `cursor`.
+pub fn get_limits(ctx: &mut Ctx) -> ApiResult<Response> {
+    let items: Vec<Json> = limits::ALL.iter().map(|l| text::json::parse(&limits::limit_json(l)).map_err(ApiError::internal)).collect::<ApiResult<Vec<Json>>>()?;
+    if ctx.req.query_param("page_size").is_some() || ctx.req.query_param("cursor").is_some() {
+        return paging::respond_list(ctx, items);
+    }
+    Ok(paging::respond(ctx, items, None))
+}
+
+fn def_json(d: &Def) -> Json {
+    let mut items = vec![
+        ("name", jx::s(d.name)),
+        ("scope", jx::s(d.scope.word())),
+        ("type", jx::s(d.ty.word())),
+        ("default", value_json(&d.default_value())),
+        ("tighter", jx::s(d.tighter.word())),
+        ("shown_in_audit", jx::b(d.shown)),
+        ("code", jx::s(&d.code())),
+        ("meaning", jx::s(d.meaning)),
+        ("opens", jx::s(d.opens)),
+        ("unit", jx::s(d.unit)),
+        ("allowed", jx::s(&d.allowed())),
+    ];
+    if let Ty::Seconds { min, max } | Ty::Count { min, max } | Ty::Bytes { min, max } = d.ty {
+        items.push(("min", jx::n(min)));
+        items.push(("max", jx::n(max)));
+    }
+    jx::obj(items)
+}
+
+fn registry_items() -> Json {
+    Json::Arr(settings::ALL.iter().map(def_json).collect())
+}
+
+/// The new name of a setting that was renamed to end in `_seconds` (`_secs` and `_ms` are retired), when there is one.
+fn renamed(name: &str) -> Option<String> {
+    let stem = name.strip_suffix("_secs").or_else(|| name.strip_suffix("_ms"))?;
+    let new = format!("{}_seconds", stem);
+    settings::find(&new).map(|d| d.name.to_string())
+}
+
+/// Reads the members of a PATCH body against the registry: Err is the first refusal, and nothing has
+/// been changed.
+fn parse_patch(ctx: &Ctx, scope: Scope) -> ApiResult<Vec<(&'static Def, Value)>> {
+    let b = ctx.json_body()?;
+    let Json::Obj(items) = &b else {
+        return Err(ApiError::new(422, "settings.invalid", "The body is not an object of settings. Send an object of setting names and values."));
+    };
+    let mut out: Vec<(&'static Def, Value)> = Vec::new();
+    for (name, v) in items {
+        if let Some(new) = renamed(name) {
+            return Err(ApiError::new(422, "settings.invalid", format!("The setting {} is called {} now. Send it under that name.", name, new)).with("setting", jx::s(name)).with("use", jx::s(&new)));
+        }
+        let def = settings::lookup(scope, name).map_err(|m| ApiError::new(422, "settings.invalid", sentence(m)).with("setting", jx::s(name)))?;
+        if out.iter().any(|(d, _)| d.name == def.name) {
+            return Err(ApiError::new(422, "settings.invalid", format!("The setting {} is sent twice. Send it once.", def.name)).with("setting", jx::s(def.name)));
+        }
+        let val = def.from_json(v).map_err(|m| ApiError::new(422, "settings.invalid", sentence(m)).with("setting", jx::s(def.name)))?;
+        out.push((def, val));
+    }
+    Ok(out)
+}
+
+/// A message of the settings crate as a problem's sentence: capital first letter, full stop last.
+fn sentence(m: String) -> String {
+    // A setting's name is never capitalised: the message that starts with one gets "The setting" before it.
+    let first = m.split([' ', ':']).next().unwrap_or("");
+    let mut s = if settings::find(first).is_some() {
+        format!("The setting {}", m)
+    } else {
+        let mut c = m.chars();
+        match c.next() {
+            Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+            None => return m,
+        }
+    };
+    if !s.ends_with(['.', '?', '!']) {
+        s.push('.');
+    }
+    s
+}
+
+pub fn get_system(ctx: &mut Ctx) -> ApiResult<Response> {
+    Ok(Response::new(200).json(system_body(ctx)?))
+}
+
+pub fn patch_system(ctx: &mut Ctx) -> ApiResult<Response> {
+    let changes = parse_patch(ctx, Scope::System)?;
+    let actor = actor_of(ctx.ident()?);
+    for (def, v) in changes {
+        ctx.api.sys.set_system_setting_value(def.name, v, &actor, &ctx.client).map_err(|m| ApiError::new(422, "settings.invalid", sentence(m)).with("setting", jx::s(def.name)))?;
+    }
+    Ok(Response::new(200).json(system_body(ctx)?))
+}
+
+pub fn get_db(ctx: &mut Ctx) -> ApiResult<Response> {
+    Ok(Response::new(200).json(db_body(ctx)?))
+}
+
+pub fn patch_db(ctx: &mut Ctx) -> ApiResult<Response> {
+    let changes = parse_patch(ctx, Scope::Database)?;
+    let actor = actor_of(ctx.ident()?);
+    let db = ctx.param("db").to_string();
+    for (def, v) in changes {
+        ctx.api.sys.set_db_setting_value(&db, def.name, v, &actor, &ctx.client).map_err(|m| ApiError::new(422, "settings.invalid", sentence(m)).with("setting", jx::s(def.name)))?;
+    }
+    Ok(Response::new(200).json(db_body(ctx)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_duration_name_is_matched_to_its_new_one() {
+        assert_eq!(renamed("elevate_window_secs").as_deref(), Some("elevate_window_seconds"));
+        assert_eq!(renamed("ai_timeout_secs").as_deref(), Some("ai_timeout_seconds"));
+        assert_eq!(renamed("session_idle_secs").as_deref(), Some("session_idle_seconds"));
+        assert_eq!(renamed("session_idle_seconds"), None);
+        assert_eq!(renamed("nothing_secs"), None);
+    }
+
+    #[test]
+    fn a_message_becomes_a_sentence() {
+        assert_eq!(sentence("the value is odd".to_string()), "The value is odd.");
+        assert_eq!(sentence("elevate_window_seconds is a number".to_string()), "The setting elevate_window_seconds is a number.");
+        assert_eq!(sentence("Done.".to_string()), "Done.");
+    }
+}

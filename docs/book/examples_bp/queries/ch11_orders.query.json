@@ -1,0 +1,19 @@
+{
+"tfmd": 1,
+"title": "Orders of at least an amount",
+"params": [{"name": "min", "type": "number", "label": "Smallest order"}],
+"tree": {
+  "verb": "list", "file": "ORDERS",
+  "columns": [
+    {"expr": {"path": ["CUSTOMER", "NAME"]}, "as": "CUSTOMER"},
+    {"expr": {"path": ["ORDER_DATE"]}, "as": "DATE"},
+    {"expr": {"path": ["STATUS"]}},
+    {"expr": {"path": ["AMOUNT"]}},
+    {"expr": {"path": ["LINES", "ITEM"]}, "as": "ITEM"},
+    {"expr": {"path": ["LINES", "QTY"]}, "as": "QTY"},
+    {"expr": {"path": ["LINES", "PRICE"]}, "as": "PRICE"}
+  ],
+  "where": {"test": {"quant": "any", "expr": {"path": ["AMOUNT"]}, "op": ">=", "value": {"param": "min"}}},
+  "sort": [{"expr": {"path": ["ORDER_DATE"]}, "desc": false, "explode": false}]
+}
+}

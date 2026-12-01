@@ -1,0 +1,15 @@
+[package]
+name = "querycli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+crypto = { path = "../crypto" }
+db = { path = "../db" }
+store = { path = "../store" }
+text = { path = "../text" }
+catalog = { path = "../catalog" }
+query = { path = "../query" }
+oslayer = { path = "../oslayer" }
+programs = { path = "../programs" }

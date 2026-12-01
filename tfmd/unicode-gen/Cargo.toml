@@ -1,0 +1,18 @@
+[package]
+name = "unicode-gen"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+description = "Generator of the pinned Unicode tables of the text crate (run by hand, not by build.rs)"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "unicode-gen"
+path = "src/main.rs"
+
+[dependencies]
+
+[dev-dependencies]
+text = { path = "../text" }

@@ -1,0 +1,19 @@
+# Pinned third-party JavaScript for the studio (E7). name version tarball-url sha512-integrity (from registry.npmjs.org, 23 Nov 2026).
+# Fetched by thirdparty/fetch.sh with curl and checked against the integrity value; no npm. All MIT.
+@codemirror/state 6.7.6 https://registry.npmjs.org/@codemirror/state/-/state-6.7.6.tgz sha512-kAz+AncRtKuIknedxT1bq4XwXv4UowhbkHU1myPrtVb/jZtImWuV5BXzv5vK6i3kYACsdiZiQKFQQ5Mq7elW8w==
+@codemirror/view 6.43.15 https://registry.npmjs.org/@codemirror/view/-/view-6.43.15.tgz sha512-HHsfpqFeHyXLs983pSRe38Xajs0vFWZQ2BuX0m7Ki8w3jZ5iD8cuR3lBz2/5/X53Dhf32SBHKh6rtSTB6tKeGw==
+@codemirror/language 6.13.1 https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz sha512-zfvU2r3TyylQLMj/te+5CnQ0rSqZi8B1oTCBbQkagcLW4Xc6imab6qN+pEJhsuNOLaJqiRyBXp9UhWA1DhVvDw==
+@codemirror/commands 6.11.1 https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.1.tgz sha512-O/4hG3SC1YwcmQ0d2UVNDs+AsaNWd1iHVxbTeEBuqH+6bExAiPK3iS/BvpY6rZGURALv4ZD3sIgcCmRvw3ehBg==
+@codemirror/search 6.7.2 https://registry.npmjs.org/@codemirror/search/-/search-6.7.2.tgz sha512-gUYkYhT2+n/+VGZ+8EzE5WFkYZUZYm1VOKDudIsNqh42uRVQJ0a6Yss9sdKT3MeOYfuL1N6AZA57oza0Oyr0LA==
+@codemirror/autocomplete 6.20.4 https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz sha512-yF8RhOf2SXlg00+qtupzLhrglcas61boqaONiNcbPIebHCpJocpqTBA6dyrtUrQO47hqyTdeob/3XnYilT7TaQ==
+@codemirror/lint 6.9.8 https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.8.tgz sha512-qNvtcE73xUto/D1RvtgSRI4A1Hg8ekxlvtZpjHpdpisLBnhyu82EUEJMEgaxkjuQCA8vqnrylENWKOsEDCOHcw==
+@codemirror/streamparser 6.0.0 https://registry.npmjs.org/@codemirror/streamparser/-/streamparser-6.0.0.tgz sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w==
+@lezer/common 1.5.6 https://registry.npmjs.org/@lezer/common/-/common-1.5.6.tgz sha512-NZxu3q49ck+YYbEJPuIPIyFP37XneBvzPIarBHEXBLBVfkZqQieZ/Y2boYnGNYtmjpOZLnAKs/lwqtmDpi365w==
+@lezer/highlight 1.2.5 https://registry.npmjs.org/@lezer/highlight/-/highlight-1.2.5.tgz sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w==
+@lezer/lr 1.4.12 https://registry.npmjs.org/@lezer/lr/-/lr-1.4.12.tgz sha512-On9HU4oMMiHPMkQDgoTnGahjgG5n/MkN38CgG77sMraKLL+3JBbeQNi1FcCXV9QRqwF9/BUXP3caHyJC1fBOTQ==
+style-mod 4.1.5 https://registry.npmjs.org/style-mod/-/style-mod-4.1.5.tgz sha512-WQ2llCZa9sZSkJA+aOwpg5DkfbAXFKGh//t3MRTBeruFiSBC+GXUmbBzrw3bXyboCWAbtCW9InDfBsXrRD/rAg==
+w3c-keyname 2.2.8 https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==
+crelt 1.0.7 https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==
+@marijn/find-cluster-break 1.0.4 https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==
+@xterm/xterm 6.0.0 https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==
+@esbuild/linux-x64 0.28.2 https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.28.2.tgz sha512-4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ==

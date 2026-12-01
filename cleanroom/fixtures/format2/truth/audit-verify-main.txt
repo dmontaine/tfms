@@ -1,0 +1,2 @@
+main: audit chain of 145 entries verifies; head 6e35c45caa9d215f2b2d576df95a2c4e3678c5cf5df19413eeac079a9d22af18
+main: 55 transaction archive frame(s) authenticate, and the anchors between the journals match

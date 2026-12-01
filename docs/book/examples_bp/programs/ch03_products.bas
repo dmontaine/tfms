@@ -1,0 +1,15 @@
+* Chapter 3, section 3.3: The products, bikes and parts
+rec = 'Roadster':fm:'bike':fm:'449.99':fm:'red':vm:'black'
+write rec to products, 'P100'
+rec = 'Gravel Pro':fm:'bike':fm:'799.00':fm:'green'
+write rec to products, 'P101'
+rec = 'City Commuter':fm:'bike':fm:'389.50':fm:'blue':vm:'white':vm:'black'
+write rec to products, 'P102'
+rec = 'Helmet':fm:'part':fm:'39.90':fm:'black':vm:'white'
+write rec to products, 'P200'
+rec = 'Chain':fm:'part':fm:'12.50'
+write rec to products, 'P201'
+rec = 'Lock':fm:'part':fm:'24.00'
+write rec to products, 'P202'
+print 'written six products'
+end

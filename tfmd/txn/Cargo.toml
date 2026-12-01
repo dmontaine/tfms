@@ -1,0 +1,14 @@
+[package]
+name = "txn"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+store = { path = "../store" }
+locks = { path = "../locks" }
+journal = { path = "../journal" }
+text = { path = "../text" }
+
+[dev-dependencies]
+crypto = { path = "../crypto" }

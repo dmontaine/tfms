@@ -1,0 +1,25 @@
+{
+"tfmd": 1,
+"title": "Orders by status",
+"data": {"query": "ch11_orders"},
+"params": [{"name": "min", "type": "number", "default": 0, "label": "Smallest order"}],
+"page_header": [
+  {"text": "{title}", "width": 70, "bold": true}, {"page": true, "align": "right", "width": 30},
+  {"text": "Status", "width": 40, "row": 2, "bold": true}, {"text": "Orders", "width": 30, "row": 2, "bold": true, "align": "right"},
+  {"text": "Amount", "width": 30, "row": 2, "bold": true, "align": "right"},
+  {"line": true, "row": 3}
+],
+"breaks": [
+  {"field": "STATUS",
+   "footer": [
+     {"text": "{STATUS}", "width": 40},
+     {"text": "{count}", "width": 30, "align": "right"},
+     {"aggregate": {"fn": "sum", "field": "AMOUNT"}, "decimals": 2, "thousands": true, "width": 30}
+   ]}
+],
+"report_footer": [
+  {"text": "All", "width": 40, "bold": true},
+  {"text": "{count}", "width": 30, "align": "right", "bold": true},
+  {"aggregate": {"fn": "sum", "field": "AMOUNT"}, "decimals": 2, "thousands": true, "width": 30, "bold": true}
+]
+}

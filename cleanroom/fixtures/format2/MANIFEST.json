@@ -1,0 +1,993 @@
+{
+ "made": "2026-11-25",
+ "commit": "e8e042d",
+ "binary_sha256": "95f3ec72fcc6fdcbe83a6bc1d69d3d30bc0fcd8f84e184ec429d5e2e9d9a6c5e",
+ "data_format": 2,
+ "format1_build_for_the_O2_adjustment": {
+  "commit": "38557ea",
+  "sha256": "fcf0f3e14225af38a5dcdd22172e3334def7ae8903e638c6b50347897518ce8a"
+ },
+ "test_key": "master.hex is the format-1 fixture's made-up test key; it protects nothing",
+ "credentials_are_made_up": true,
+ "passwords": {
+  "dev": "dev-sign-in-pw-1",
+  "kim": "kim-sign-in-pw-2",
+  "tom": "tom-sign-in-pw-2",
+  "uma": "uma-sign-in-pw-1",
+  "format": "format-sign-in-pw-1",
+  "ann": "ann-sign-in-pw-1",
+  "lockme": "lockme-sign-in-pw-1"
+ },
+ "admin_passwords": {
+  "kim": "kim-ADMIN-pw-8",
+  "ann": "ann-ADMIN-pw-9"
+ },
+ "totp_secrets": {
+  "tom": "4244TJCYVWWWLOTQ27FN6F6T24FX6XIO",
+  "kim": "37S7IV3GTUWI4QKPYEIELQKYF37OE6VB"
+ },
+ "people": {
+  "kim": "admin made by this build: second factor enrolled through the API, admin password set",
+  "tom": "user of main and shop made by this build: second factor enrolled with `tfmd user totp`",
+  "svc": "service user owned by dev, developer of shop",
+  "ann": "the format-1 fixture's admin: her second-factor secret was never kept, so she cannot sign in fully",
+  "dev": "developer of main and shop; holds decrypt on main CUSTOMERS.TAXID and shop ITEMS.SKU",
+  "lockme": "locked out in format 1 (the lock has long expired)"
+ },
+ "tokens": [
+  {
+   "name": "f2-cli-full",
+   "made": "command line",
+   "user": "dev",
+   "db": "main",
+   "scopes": [
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "token": "tfmd_90b295c4e945_nZxZTdtfTxHyb8iz8Q-sJcD2bjASWmu-dgsiwnjsmW4",
+   "revoked": false,
+   "id": "90b295c4e945",
+   "expires_at": "2027-11-25T14:13:02.768Z"
+  },
+  {
+   "name": "f2-svc-cli",
+   "made": "command line",
+   "user": "svc",
+   "db": "shop",
+   "scopes": [
+    "read",
+    "create",
+    "update"
+   ],
+   "token": "tfmd_a5f610375bd5_9nNEVSfRuCuB8kAsHpY0Bo6nrGN_dLfmUq6mEV7tqJI",
+   "revoked": false,
+   "id": "a5f610375bd5",
+   "expires_at": "2028-11-24T14:13:03.135Z"
+  },
+  {
+   "name": "f2-api-read",
+   "made": "API",
+   "user": "dev",
+   "db": "main",
+   "scopes": [
+    "read"
+   ],
+   "token": "tfmd_29cfcce6ed13_YbS7kCG91t3GhrAUk-F_2fUlauAoNFHTNp7MSZs56G8",
+   "id": "29cfcce6ed13",
+   "expires_at": "2027-11-25T14:13:03.651Z",
+   "revoked": false
+  },
+  {
+   "name": "f2-revoked",
+   "made": "API",
+   "user": "dev",
+   "db": "main",
+   "scopes": [
+    "read",
+    "create"
+   ],
+   "token": "tfmd_6a1b289c0078_b40AZq8q7yhcESgdK4OnpDzGUuXprWH_dtkv9UHUT_8",
+   "id": "6a1b289c0078",
+   "expires_at": "2027-11-25T14:13:03.654Z",
+   "revoked": true
+  },
+  {
+   "name": "f2-svc-api",
+   "made": "API, by the admin",
+   "user": "svc",
+   "db": "shop",
+   "scopes": [
+    "read",
+    "run"
+   ],
+   "token": "tfmd_4ce63a79f7de_miZDAV5gPxGF2IgLC5el8htniRJtuRrmDcwlZwFMKMU",
+   "id": "4ce63a79f7de",
+   "expires_at": "2028-11-24T14:13:06.276Z",
+   "revoked": false
+  }
+ ],
+ "databases": {
+  "main": [
+   "CUSTOMERS",
+   "ORDERS",
+   "NOTES"
+  ],
+  "shop": [
+   "ITEMS",
+   "SALES"
+  ]
+ },
+ "system": "system",
+ "plaintexts_of_encrypted_values": [
+  "TX-ADA-9",
+  "TX-ADA-1",
+  "TX-BOB-2",
+  "TX-CAFE-3",
+  "TX-NEW-7",
+  "SKU-777",
+  "SKU-888",
+  "SKU-889",
+  "a private note"
+ ],
+ "plaintexts_of_plain_values": [
+  "Ada Ltd",
+  "bob@example.test",
+  "Lamp shade",
+  "New Co"
+ ],
+ "audit_at_the_end": {
+  "main": {
+   "entries": 145,
+   "head": "6e35c45caa9d215f2b2d576df95a2c4e3678c5cf5df19413eeac079a9d22af18",
+   "frames": 55
+  },
+  "shop": {
+   "entries": 69,
+   "head": "ee5cac41934f72eaaeb25c534d720a2da1862a86e97f6ef8881f2a805f45bf5b",
+   "frames": 31
+  },
+  "system": {
+   "entries": 217,
+   "head": "4daa61208bbb984cc8752a3c5826b5c5ef4895dbf45f1988cd6da1c7aace07f9",
+   "frames": 71
+  }
+ },
+ "audit_after_the_move_from_format_1": {
+  "main": {
+   "entries": 118,
+   "head": "e7b91423d1b500dca5a27b5baf9531dc11b32bc5ac002854084a27d6a38f538d",
+   "frames": 44
+  },
+  "system": {
+   "entries": 114,
+   "head": "684ba1aca0e948576a2176ceba48a45c7a4faaf00667fb84dda5a7b3773c1c5f",
+   "frames": 36
+  }
+ },
+ "notes": [
+  "blocker (the format-1 fixture's database that refuses the move) is left out",
+  "data/main.format1 and data/system.format1 are the format-1 files this build kept when it moved them: main's are the ADJUSTED ones",
+  "the format-1 tokens `reader` and `agent` are carried but their texts were never recorded; they expire on 2026-12-24",
+  "main's live deployment (version 1, a program with a dotted name, trusted) and its job are as format 1 left them",
+  "the job `nightly` of main is skipped once at every server start after its hour: that adds a run and audit entries, never a record"
+ ],
+ "steps": [
+  {
+   "step": "A: the format-1 fixture is the one made on 24 Nov 2026 (SHA256SUMS)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "A: a copy of the format-1 fixture's system and main (blocker left out)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "A: the administrator's adjustment of O2 with the format-1 build (as the storage checks do)",
+   "ok": true,
+   "detail": "adjusted\n"
+  },
+  {
+   "step": "format1-adjusted: dump main CUSTOMERS (the format-1 build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "format1-adjusted: dump main ORDERS (the format-1 build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "format1-adjusted: dump main NOTES (the format-1 build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "format1-adjusted: dump --catalog main (the format-1 build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "A: db migrate system (format 1 to 2, by this build)",
+   "ok": true,
+   "detail": "OLDING until each has moved to storage format 2 and taken its own: main (3 row(s))\ntfmd: system is in storage format 1; moving it to format 2 (16 rows; the old files are kept in /tmp/claude-1000/f2mk/data/system.format1)\ntfmd: system: completed the move to storage format 2 that an earlier run began\n"
+  },
+  {
+   "step": "A: db migrate main (format 1 to 2, by this build)",
+   "ok": true,
+   "detail": "n undo or a run of them is refused as expired\n  the undo of bulk update 67c558ccf26d1bfc\ntfmd: main is in storage format 1; moving it to format 2 (56 rows; the old files are kept in /tmp/claude-1000/f2mk/data/main.format1)\ntfmd: main: completed the move to storage format 2 that an earlier run began\n"
+  },
+  {
+   "step": "stageA: dump main CUSTOMERS (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "stageA: dump main ORDERS (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "stageA: dump main NOTES (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "stageA: dump --catalog main (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "A: catalog show main",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "stageA: audit verify main",
+   "ok": true,
+   "detail": "dit chain of 118 entries verifies; head e7b91423d1b500dca5a27b5baf9531dc11b32bc5ac002854084a27d6a38f538d\nmain: 44 transaction archive frame(s) authenticate, and the anchors between the journals match\n"
+  },
+  {
+   "step": "stageA: audit verify system",
+   "ok": true,
+   "detail": "t chain of 114 entries verifies; head 684ba1aca0e948576a2176ceba48a45c7a4faaf00667fb84dda5a7b3773c1c5f\nsystem: 36 transaction archive frame(s) authenticate, and the anchors between the journals match\n"
+  },
+  {
+   "step": "A: main.format1/ holds the four format-1 files",
+   "ok": true,
+   "detail": "['main.wal-archive', 'main.audit', 'main.key', 'main.tfmd']"
+  },
+  {
+   "step": "A: system.format1/ holds the four format-1 files",
+   "ok": true,
+   "detail": "['system.wal-archive', 'system.audit', 'system.key', 'system.tfmd']"
+  },
+  {
+   "step": "B: user kim (admin)",
+   "ok": true,
+   "detail": "created user kim with the admin role (the admin password and the second factor are set at the first sign-in)\n"
+  },
+  {
+   "step": "B: user tom",
+   "ok": true,
+   "detail": "created user tom\n"
+  },
+  {
+   "step": "B: user totp tom (a second factor enrolled at the command line)",
+   "ok": true,
+   "detail": "secret: 4244TJCYVWWWLOTQ27FN6F6T24FX6XIO\nuri: otpauth://totp/tfmd:tom?secret=4244TJCYVWWWLOTQ27FN6F6T24FX6XIO&issuer=tfmd&algorithm=SHA1&digits=6&period=30\n"
+  },
+  {
+   "step": "B: service user svc, owned by dev",
+   "ok": true,
+   "detail": "created service user svc owned by dev; it has no password and never signs in\nnext: give it a grant (`tfmd user grant`), turn on its api flag (`tfmd user api svc on`), then make its token (`tfmd token create --user svc ...`)\n"
+  },
+  {
+   "step": "B: user api dev on",
+   "ok": true,
+   "detail": "api access of dev is on\n"
+  },
+  {
+   "step": "B: system setting session_idle_seconds 1200 (command line)",
+   "ok": true,
+   "detail": "session_idle_seconds: 900 (delivered) -> 1200 (looser)\n"
+  },
+  {
+   "step": "B: role kim developer in main",
+   "ok": true,
+   "detail": "kim is developer of main\n"
+  },
+  {
+   "step": "B: role tom user in main",
+   "ok": true,
+   "detail": "tom is user of main\n"
+  },
+  {
+   "step": "B: db api main on",
+   "ok": true,
+   "detail": "API tokens in main are on\n"
+  },
+  {
+   "step": "B: an equality (blind) index on the encrypted CUSTOMERS.TAXID",
+   "ok": true,
+   "detail": "{\"file\":\"CUSTOMERS\",\"field\":\"TAXID\",\"index\":\"ready\"}\n"
+  },
+  {
+   "step": "B: token of dev in main, every record scope (command line)",
+   "ok": true,
+   "detail": "tfmd_90b295c4e945_nZxZTdtfTxHyb8iz8Q-sJcD2bjASWmu-dgsiwnjsmW4\ntoken 90b295c4e945 created for dev on main as developer with scopes read,create,update,delete; it is shown only now and expires 2027-11-25T14:13:02.768Z\n"
+  },
+  {
+   "step": "C: db create shop (made by this build, never moved)",
+   "ok": true,
+   "detail": "created database shop\n"
+  },
+  {
+   "step": "C: time zone +01:00",
+   "ok": true,
+   "detail": "{\"time_zone\":\"+01:00\"}\n"
+  },
+  {
+   "step": "C: define ITEMS",
+   "ok": true,
+   "detail": "{\"file\":\"ITEMS\",\"keyspace\":40}\n"
+  },
+  {
+   "step": "C: ITEMS NAME text required",
+   "ok": true,
+   "detail": "{\"file\":\"ITEMS\",\"field\":\"NAME\",\"id\":1,\"pos\":1}\n"
+  },
+  {
+   "step": "C: ITEMS PRICE number(2)",
+   "ok": true,
+   "detail": "{\"file\":\"ITEMS\",\"field\":\"PRICE\",\"id\":2,\"pos\":2}\n"
+  },
+  {
+   "step": "C: ITEMS SKU text, encrypted, with an equality index",
+   "ok": true,
+   "detail": "{\"file\":\"ITEMS\",\"field\":\"SKU\",\"id\":3,\"pos\":3}\n"
+  },
+  {
+   "step": "C: define SALES",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"keyspace\":41}\n"
+  },
+  {
+   "step": "C: SALES ITEM ref ITEMS",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"ITEM\",\"id\":1,\"pos\":1}\n"
+  },
+  {
+   "step": "C: SALES SOLD_ON date",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"SOLD_ON\",\"id\":2,\"pos\":2}\n"
+  },
+  {
+   "step": "C: SALES ORDERED integer",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"ORDERED\",\"id\":3,\"pos\":3}\n"
+  },
+  {
+   "step": "C: SALES SHIPPED integer",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"SHIPPED\",\"id\":4,\"pos\":4}\n"
+  },
+  {
+   "step": "C: SALES group PARTS: SIZE",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"SIZE\",\"id\":5,\"pos\":5}\n"
+  },
+  {
+   "step": "C: SALES group PARTS: QTY",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"QTY\",\"id\":6,\"pos\":6}\n"
+  },
+  {
+   "step": "C: SALES TAGS, a list outside a group",
+   "ok": true,
+   "detail": "{\"file\":\"SALES\",\"field\":\"TAGS\",\"id\":7,\"pos\":7}\n"
+  },
+  {
+   "step": "C: role dev developer in shop",
+   "ok": true,
+   "detail": "dev is developer of shop\n"
+  },
+  {
+   "step": "C: role kim developer in shop",
+   "ok": true,
+   "detail": "kim is developer of shop\n"
+  },
+  {
+   "step": "C: role svc developer in shop",
+   "ok": true,
+   "detail": "svc is developer of shop\n"
+  },
+  {
+   "step": "C: role tom user in shop",
+   "ok": true,
+   "detail": "tom is user of shop\n"
+  },
+  {
+   "step": "C: decrypt grant: dev on ITEMS SKU",
+   "ok": true,
+   "detail": "dev is developer of shop\n"
+  },
+  {
+   "step": "C: user api svc on",
+   "ok": true,
+   "detail": "api access of svc is on\n"
+  },
+  {
+   "step": "C: db api shop on",
+   "ok": true,
+   "detail": "API tokens in shop are on\n"
+  },
+  {
+   "step": "C: shop setting apps_enabled true (command line)",
+   "ok": true,
+   "detail": "apps_enabled in shop: false (delivered) -> true (looser)\n"
+  },
+  {
+   "step": "C: shop setting users_read_raw true (command line)",
+   "ok": true,
+   "detail": "users_read_raw in shop: false (delivered) -> true (looser)\n"
+  },
+  {
+   "step": "C: token of the service user svc in shop, 730 days (command line)",
+   "ok": true,
+   "detail": "tfmd_a5f610375bd5_9nNEVSfRuCuB8kAsHpY0Bo6nrGN_dLfmUq6mEV7tqJI\ntoken a5f610375bd5 created for svc on shop as developer with scopes read,create,update; it is shown only now and expires 2028-11-24T14:13:03.135Z\n"
+  },
+  {
+   "step": "B: dev signs in",
+   "ok": true,
+   "detail": "(200, \"{'state': 'active', 'user': 'dev', 'role': 'none', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'QixUB6PtGrQ2M3xT2Eh8r4LApySmdwP5', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "B: main CUSTOMERS C7 (a new encrypted value)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'C7\\', \\'etag\\': \\'\"8e50886535909929df378a2377c6c7b0\"\\', \\'fields\\': {\\'NAME\\': \\'New Co\\', \\'EMAIL\\': \\'new@example.test\\', \\'TAXID\\': \\'TX-NEW-7\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "B: main CUSTOMERS C1 edited: TAXID (an encrypted value sealed again by this build)",
+   "ok": true,
+   "detail": "(200, '{\\'id\\': \\'C1\\', \\'etag\\': \\'\"a88edbcf6c1c9cb308dc3659cef8319f\"\\', \\'fields\\': {\\'NAME\\': \\'Ada Ltd\\', \\'EMAIL\\': \\'ada@example.test\\', \\'TAXID\\': \\'TX-ADA-9\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "B: main catalog change: ORDERS PAID number(2)",
+   "ok": true,
+   "detail": "(200, \"{'file': 'ORDERS', 'field': 'PAID', 'id': 11, 'pos': 10}\")"
+  },
+  {
+   "step": "B: main ORDERS O7 (a group of two rows, a list)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'O7\\', \\'etag\\': \\'\"695e273d1d474601b1e60d77fc50c295\"\\', \\'fields\\': {\\'DOUBLE\\': \\'120.00\\', \\'CUSTOMER\\': \\'C7\\', \\'ODATE\\': \\'2026-11-25\\', \\'OTIME\\': \\'09:30:00\\', \\'OWHEN\\': \\'2026-11-25T08:30:00Z\\', \\'AMOUNT\\': \\'60.00\\', \\'STATUS\\': \\'OPEN\\', \\'LINES\\': [{\\'PRODUCT\\': \\'nib\\'"
+  },
+  {
+   "step": "B: main ORDERS O1 edited: PAID 40.00",
+   "ok": true,
+   "detail": "(200, '{\\'id\\': \\'O1\\', \\'etag\\': \\'\"2ad64bbbb2b892393be791e91809086b\"\\', \\'fields\\': {\\'DOUBLE\\': \\'200.00\\', \\'CUSTOMER\\': \\'C1\\', \\'ODATE\\': \\'2026-04-01\\', \\'OTIME\\': \\'07:05:00\\', \\'OWHEN\\': \\'2026-04-01T05:05:00Z\\', \\'AMOUNT\\': \\'100.00\\', \\'STATUS\\': \\'OPEN\\', \\'LINES\\': [{\\'PRODUCT\\': \\'pen\\"
+  },
+  {
+   "step": "B: main ORDERS O2 edited: PAID 250.50",
+   "ok": true,
+   "detail": "(200, '{\\'id\\': \\'O2\\', \\'etag\\': \\'\"563fe2d4ccaee0f3a095738662649987\"\\', \\'fields\\': {\\'DOUBLE\\': \\'501.00\\', \\'CUSTOMER\\': \\'C2\\', \\'ODATE\\': \\'2026-04-09\\', \\'OTIME\\': \\'07:05:00\\', \\'OWHEN\\': \\'2026-04-09T22:30:15Z\\', \\'AMOUNT\\': \\'250.50\\', \\'STATUS\\': \\'VOID\\', \\'LINES\\': [{\\'PRODUCT\\': \\'pad\\"
+  },
+  {
+   "step": "B: main ORDERS O8 (written to be deleted)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'O8\\', \\'etag\\': \\'\"7b1657906f2e90b9f8144c08cea9d59c\"\\', \\'fields\\': {\\'DOUBLE\\': \\'2.00\\', \\'CUSTOMER\\': \\'C1\\', \\'ODATE\\': \\'\\', \\'OTIME\\': \\'\\', \\'OWHEN\\': \\'\\', \\'AMOUNT\\': \\'1.00\\', \\'STATUS\\': \\'VOID\\', \\'LINES\\': [], \\'TAGS\\': [], \\'PAID\\': \\'\\'}, \\'masked\\': [], \\'invalid\\':"
+  },
+  {
+   "step": "B: main ORDERS O8 deleted",
+   "ok": true,
+   "detail": "(204, '{}')"
+  },
+  {
+   "step": "B: token of dev in main, read only (API)",
+   "ok": true,
+   "detail": "(201, \"{'token': 'tfmd_29cfcce6ed13_YbS7kCG91t3GhrAUk-F_2fUlauAoNFHTNp7MSZs56G8', 'id': '29cfcce6ed13', 'name': 'f2-api-read', 'user': 'dev', 'db': 'main', 'role': 'developer', 'created_at': '2026-11-25T14:13:03.652Z', 'expires_at': '2027-11-25T14:13:03.651Z', 'revok\")"
+  },
+  {
+   "step": "B: token of dev in main, to be revoked (API)",
+   "ok": true,
+   "detail": "(201, \"{'token': 'tfmd_6a1b289c0078_b40AZq8q7yhcESgdK4OnpDzGUuXprWH_dtkv9UHUT_8', 'id': '6a1b289c0078', 'name': 'f2-revoked', 'user': 'dev', 'db': 'main', 'role': 'developer', 'created_at': '2026-11-25T14:13:03.654Z', 'expires_at': '2027-11-25T14:13:03.654Z', 'revoke\")"
+  },
+  {
+   "step": "B: ... and revoked",
+   "ok": true,
+   "detail": "(204, '{}')"
+  },
+  {
+   "step": "C: shop ITEMS I1 (an encrypted, indexed SKU)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'I1\\', \\'etag\\': \\'\"b522f3130dd66435a5068dcba59a0c5c\"\\', \\'fields\\': {\\'NAME\\': \\'Lamp\\', \\'PRICE\\': \\'19.90\\', \\'SKU\\': \\'SKU-777\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop ITEMS I2 (an encrypted, indexed SKU)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'I2\\', \\'etag\\': \\'\"b36bbc0cb5629e12d68a386f95e6b03f\"\\', \\'fields\\': {\\'NAME\\': \\'Desk\\', \\'PRICE\\': \\'120.00\\', \\'SKU\\': \\'SKU-888\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop ITEMS I3 (an encrypted, indexed SKU)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'I3\\', \\'etag\\': \\'\"65b45a93f75c7e38e680dacc38deb465\"\\', \\'fields\\': {\\'NAME\\': \\'Lamp shade\\', \\'PRICE\\': \\'7.50\\', \\'SKU\\': \\'SKU-777\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop SALES S1 (a group of two rows, a list)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'S1\\', \\'etag\\': \\'\"ab7a19647b274bc8090919838c6615d2\"\\', \\'fields\\': {\\'ITEM\\': \\'I1\\', \\'SOLD_ON\\': \\'2026-11-20\\', \\'ORDERED\\': \\'10\\', \\'SHIPPED\\': \\'4\\', \\'PARTS\\': [{\\'SIZE\\': \\'L\\', \\'QTY\\': \\'2\\'}, {\\'SIZE\\': \\'M\\', \\'QTY\\': \\'5\\'}], \\'TAGS\\': [\\'rush\\', \\'gift\\']}, \\'masked\\"
+  },
+  {
+   "step": "C: shop SALES S2",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'S2\\', \\'etag\\': \\'\"0f5103b55897b777f75037ec35a9c0d9\"\\', \\'fields\\': {\\'ITEM\\': \\'I2\\', \\'SOLD_ON\\': \\'2026-11-21\\', \\'ORDERED\\': \\'3\\', \\'SHIPPED\\': \\'3\\', \\'PARTS\\': [], \\'TAGS\\': []}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop SALES, the next sequential id",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'1\\', \\'etag\\': \\'\"d87f69672df7255b2f28f19a6aadfaf1\"\\', \\'fields\\': {\\'ITEM\\': \\'I3\\', \\'SOLD_ON\\': \\'2026-11-22\\', \\'ORDERED\\': \\'6\\', \\'SHIPPED\\': \\'1\\', \\'PARTS\\': [], \\'TAGS\\': []}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop ITEMS I2 edited: PRICE 110.00",
+   "ok": true,
+   "detail": "(200, '{\\'id\\': \\'I2\\', \\'etag\\': \\'\"399bbbb3c4a495d37042bbc2709666f4\"\\', \\'fields\\': {\\'NAME\\': \\'Desk\\', \\'PRICE\\': \\'110.00\\', \\'SKU\\': \\'SKU-888\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop ITEMS I2 edited: SKU (an encrypted value changed)",
+   "ok": true,
+   "detail": "(200, '{\\'id\\': \\'I2\\', \\'etag\\': \\'\"1767e146c8bc5b73b909bb2480a481bf\"\\', \\'fields\\': {\\'NAME\\': \\'Desk\\', \\'PRICE\\': \\'110.00\\', \\'SKU\\': \\'SKU-889\\'}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop SALES S9 (written to be deleted)",
+   "ok": true,
+   "detail": "(201, '{\\'id\\': \\'S9\\', \\'etag\\': \\'\"03599c1a43eed77676e98f7f4c6763aa\"\\', \\'fields\\': {\\'ITEM\\': \\'I1\\', \\'SOLD_ON\\': \\'\\', \\'ORDERED\\': \\'1\\', \\'SHIPPED\\': \\'0\\', \\'PARTS\\': [], \\'TAGS\\': []}, \\'masked\\': [], \\'invalid\\': {}}')"
+  },
+  {
+   "step": "C: shop SALES S9 deleted",
+   "ok": true,
+   "detail": "(204, '{}')"
+  },
+  {
+   "step": "C: deploy to shop: a form (where and a rule comparing two fields), two saved queries (field against field), an app",
+   "ok": true,
+   "detail": "(201, \"{'version': 1, 'state': 'candidate', 'live': None, 'digest': 'd7610ccba10684905a56486acb516a7abb475f95e5aa0e01bcd3807be3f699b7', 'programs': [], 'files': ['forms/backlog.form.json', 'queries/backlog.query.json', 'queries/done.query.json', 'apps/ship.app.json']\")"
+  },
+  {
+   "step": "B: kim signs in (the second factor is owed)",
+   "ok": true,
+   "detail": "(200, \"{'state': 'mfa_enrol', 'user': 'kim', 'role': 'admin', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'UIo6Q3cFzscn-xuszFaYUsKUD0JkGyGd', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "B: kim asks for a second factor (API)",
+   "ok": true,
+   "detail": "(200, \"{'state': 'mfa_enrol', 'user': 'kim', 'role': 'admin', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'UIo6Q3cFzscn-xuszFaYUsKUD0JkGyGd', 'language': None, 'locale': None, 'secret': '37S7IV3GTUWI4QKPYEIELQKYF37OE6VB', 'uri': 'otpau\")"
+  },
+  {
+   "step": "B: kim confirms it with a code",
+   "ok": true,
+   "detail": "(200, \"{'state': 'admin_password', 'user': 'kim', 'role': 'admin', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'UIo6Q3cFzscn-xuszFaYUsKUD0JkGyGd', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "B: kim sets the admin password",
+   "ok": true,
+   "detail": "(200, \"{'state': 'active', 'user': 'kim', 'role': 'admin', 'admin_password_set': True, 'elevated': False, 'expires_at': None, 'csrf': 'UIo6Q3cFzscn-xuszFaYUsKUD0JkGyGd', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "B: kim enters admin mode",
+   "ok": true,
+   "detail": "(200, \"{'state': 'active', 'user': 'kim', 'role': 'admin', 'admin_password_set': True, 'elevated': True, 'expires_at': '2026-11-25T14:23:06.260Z', 'csrf': 'UIo6Q3cFzscn-xuszFaYUsKUD0JkGyGd', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "C: kim promotes shop's version",
+   "ok": true,
+   "detail": "(200, \"{'from': None, 'to': 1, 'state': 'live', 'digest': 'd7610ccba10684905a56486acb516a7abb475f95e5aa0e01bcd3807be3f699b7', 'changes': {'from': 0, 'to': 1, 'added': ['app/ship', 'form/backlog', 'frozen/backlog', 'query/backlog', 'query/done'], 'removed': [], 'chang\")"
+  },
+  {
+   "step": "C: the app ship's audience: users, and dev",
+   "ok": true,
+   "detail": "(200, \"{'audience': {'roles': ['user'], 'people': ['dev']}, 'exact': {'app': 'ship', 'version': 1, 'forms': [{'name': 'backlog', 'file': 'SALES', 'capabilities': ['read', 'update'], 'row_scope': 'SHIPPED < ORDERED', 'fields': [{'key': 'item', 'name': 'ITEM', 'type': \")"
+  },
+  {
+   "step": "B: system setting deployments_keep 12 (API, admin mode)",
+   "ok": true,
+   "detail": "(200, \"{'elevate_window_seconds': 600, 'session_idle_seconds': 1200, 'session_absolute_seconds': 43200, 'http_max_body': 67108864, 'deployments_keep': 12, 'bulk_undo_days': 7, 'bulk_max_records': 100000, 'table_count_cap': 100000, 'table_min_count': 5, 'ai_tokens_per\")"
+  },
+  {
+   "step": "C: shop setting developers_promote true (API, admin mode)",
+   "ok": true,
+   "detail": "(200, \"{'users_read_raw': True, 'developers_promote': True, 'apps_enabled': True, 'apps_paused': False, 'ai_enabled': False, 'api_enabled': True, 'helper_enabled': False, 'helper_provider': '', 'helper_allow_outside': '', 'report_printers': '[]', 'time_zone': '+01:00\")"
+  },
+  {
+   "step": "C: token of the service user svc in shop, made by the admin (API)",
+   "ok": true,
+   "detail": "(201, \"{'token': 'tfmd_4ce63a79f7de_miZDAV5gPxGF2IgLC5el8htniRJtuRrmDcwlZwFMKMU', 'id': '4ce63a79f7de', 'name': 'f2-svc-api', 'user': 'svc', 'db': 'shop', 'role': 'developer', 'created_at': '2026-11-25T14:13:06.277Z', 'expires_at': '2028-11-24T14:13:06.276Z', 'revoke\")"
+  },
+  {
+   "step": "B: tom signs in (the second factor is owed)",
+   "ok": true,
+   "detail": "(200, \"{'state': 'mfa_required', 'user': 'tom', 'role': 'none', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'C4wi_jTD7QGd0g3-KhY07BCtQ2J_QT0F', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "B: ... the answer says mfa_required",
+   "ok": true,
+   "detail": "{'state': 'mfa_required', 'user': 'tom', 'role': 'none', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'C4wi_jTD7QGd0g3-KhY07BCtQ2J_QT0F', 'language': None, 'locale': None}"
+  },
+  {
+   "step": "B: tom answers with a code",
+   "ok": true,
+   "detail": "(200, \"{'state': 'active', 'user': 'tom', 'role': 'none', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'C4wi_jTD7QGd0g3-KhY07BCtQ2J_QT0F', 'language': None, 'locale': None}\")"
+  },
+  {
+   "step": "B: ... and is active",
+   "ok": true,
+   "detail": "{'state': 'active', 'user': 'tom', 'role': 'none', 'admin_password_set': False, 'elevated': False, 'expires_at': None, 'csrf': 'C4wi_jTD7QGd0g3-KhY07BCtQ2J_QT0F', 'language': None, 'locale': None}"
+  },
+  {
+   "step": "truth: records main CUSTOMERS as kim",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'C1', 'fields': {'NAME': 'Ada Ltd', 'EMAIL': 'ada@example.test', 'TAXID': '***'}, 'masked': ['TAXID'], 'invalid': {}}, {'id': 'C2', 'fields': {'NAME': 'Bob Co', 'EMAIL': 'bob@example.test', 'T\")"
+  },
+  {
+   "step": "truth: etags main CUSTOMERS as kim",
+   "ok": true,
+   "detail": "(200, '{\\'C1\\': \\'\"f29326ad5bf03147a53e260ab9f0adfb\"\\', \\'C2\\': \\'\"7c488bd87eb38de40cb0fd35d72e6333\"\\', \\'C7\\': \\'\"c6095f9e638ad3c7b03149b1be115a24\"\\', \\'Café\\': \\'\"8bd30624a6e30db87026e848af4ff1a2\"\\'}')"
+  },
+  {
+   "step": "truth: records main CUSTOMERS as dev",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'C1', 'fields': {'NAME': 'Ada Ltd', 'EMAIL': 'ada@example.test', 'TAXID': 'TX-ADA-9'}, 'masked': [], 'invalid': {}}, {'id': 'C2', 'fields': {'NAME': 'Bob Co', 'EMAIL': 'bob@example.test', 'TAX\")"
+  },
+  {
+   "step": "truth: etags main CUSTOMERS as dev",
+   "ok": true,
+   "detail": "(200, '{\\'C1\\': \\'\"a88edbcf6c1c9cb308dc3659cef8319f\"\\', \\'C2\\': \\'\"0db64835a7ca20be5bd3e405027aebfa\"\\', \\'C7\\': \\'\"8e50886535909929df378a2377c6c7b0\"\\', \\'Café\\': \\'\"98d5933ceac7352b5894ac638797d7c4\"\\'}')"
+  },
+  {
+   "step": "truth: records main ORDERS as kim",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'O1', 'fields': {'DOUBLE': '200.00', 'CUSTOMER': 'C1', 'ODATE': '2026-04-01', 'OTIME': '07:05:00', 'OWHEN': '2026-04-01T05:05:00Z', 'AMOUNT': '100.00', 'STATUS': 'OPEN', 'LINES': [{'PRODUCT': \")"
+  },
+  {
+   "step": "truth: etags main ORDERS as kim",
+   "ok": true,
+   "detail": "(200, '{\\'O1\\': \\'\"2ad64bbbb2b892393be791e91809086b\"\\', \\'O2\\': \\'\"563fe2d4ccaee0f3a095738662649987\"\\', \\'O3\\': \\'\"ca1dd762928495d2d43cf853180d11f6\"\\', \\'O5\\': \\'\"c2fccdfd5e53c6315e896bd0861deb20\"\\', \\'O7\\': \\'\"695e273d1d47460')"
+  },
+  {
+   "step": "truth: records main ORDERS as dev",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'O1', 'fields': {'DOUBLE': '200.00', 'CUSTOMER': 'C1', 'ODATE': '2026-04-01', 'OTIME': '07:05:00', 'OWHEN': '2026-04-01T05:05:00Z', 'AMOUNT': '100.00', 'STATUS': 'OPEN', 'LINES': [{'PRODUCT': \")"
+  },
+  {
+   "step": "truth: etags main ORDERS as dev",
+   "ok": true,
+   "detail": "(200, '{\\'O1\\': \\'\"2ad64bbbb2b892393be791e91809086b\"\\', \\'O2\\': \\'\"563fe2d4ccaee0f3a095738662649987\"\\', \\'O3\\': \\'\"ca1dd762928495d2d43cf853180d11f6\"\\', \\'O5\\': \\'\"c2fccdfd5e53c6315e896bd0861deb20\"\\', \\'O7\\': \\'\"695e273d1d47460')"
+  },
+  {
+   "step": "truth: records main NOTES as kim",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'N1', 'fields': {'BODY': '***'}, 'masked': ['BODY'], 'invalid': {}}]\")"
+  },
+  {
+   "step": "truth: etags main NOTES as kim",
+   "ok": true,
+   "detail": "(200, '{\\'N1\\': \\'\"5066b6984713e0cc9aec9bc875b86b25\"\\'}')"
+  },
+  {
+   "step": "truth: records main NOTES as dev",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'N1', 'fields': {'BODY': '***'}, 'masked': ['BODY'], 'invalid': {}}]\")"
+  },
+  {
+   "step": "truth: etags main NOTES as dev",
+   "ok": true,
+   "detail": "(200, '{\\'N1\\': \\'\"5066b6984713e0cc9aec9bc875b86b25\"\\'}')"
+  },
+  {
+   "step": "truth: records shop ITEMS as kim",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'I1', 'fields': {'NAME': 'Lamp', 'PRICE': '19.90', 'SKU': '***'}, 'masked': ['SKU'], 'invalid': {}}, {'id': 'I2', 'fields': {'NAME': 'Desk', 'PRICE': '110.00', 'SKU': '***'}, 'masked': ['SKU']\")"
+  },
+  {
+   "step": "truth: etags shop ITEMS as kim",
+   "ok": true,
+   "detail": "(200, '{\\'I1\\': \\'\"a65bd47128ebd4b886d27a6ef45ded3e\"\\', \\'I2\\': \\'\"270c45b46b6bee0bfa84554263507b20\"\\', \\'I3\\': \\'\"285fbcec6bb94aca7fc238321074a6fc\"\\'}')"
+  },
+  {
+   "step": "truth: records shop ITEMS as dev",
+   "ok": true,
+   "detail": "(200, \"[{'id': 'I1', 'fields': {'NAME': 'Lamp', 'PRICE': '19.90', 'SKU': 'SKU-777'}, 'masked': [], 'invalid': {}}, {'id': 'I2', 'fields': {'NAME': 'Desk', 'PRICE': '110.00', 'SKU': 'SKU-889'}, 'masked': [], \")"
+  },
+  {
+   "step": "truth: etags shop ITEMS as dev",
+   "ok": true,
+   "detail": "(200, '{\\'I1\\': \\'\"b522f3130dd66435a5068dcba59a0c5c\"\\', \\'I2\\': \\'\"1767e146c8bc5b73b909bb2480a481bf\"\\', \\'I3\\': \\'\"65b45a93f75c7e38e680dacc38deb465\"\\'}')"
+  },
+  {
+   "step": "truth: records shop SALES as kim",
+   "ok": true,
+   "detail": "(200, \"[{'id': '1', 'fields': {'ITEM': 'I3', 'SOLD_ON': '2026-11-22', 'ORDERED': '6', 'SHIPPED': '1', 'PARTS': [], 'TAGS': []}, 'masked': [], 'invalid': {}}, {'id': 'S1', 'fields': {'ITEM': 'I1', 'SOLD_ON': \")"
+  },
+  {
+   "step": "truth: etags shop SALES as kim",
+   "ok": true,
+   "detail": "(200, '{\\'1\\': \\'\"d87f69672df7255b2f28f19a6aadfaf1\"\\', \\'S1\\': \\'\"ab7a19647b274bc8090919838c6615d2\"\\', \\'S2\\': \\'\"0f5103b55897b777f75037ec35a9c0d9\"\\'}')"
+  },
+  {
+   "step": "truth: records shop SALES as dev",
+   "ok": true,
+   "detail": "(200, \"[{'id': '1', 'fields': {'ITEM': 'I3', 'SOLD_ON': '2026-11-22', 'ORDERED': '6', 'SHIPPED': '1', 'PARTS': [], 'TAGS': []}, 'masked': [], 'invalid': {}}, {'id': 'S1', 'fields': {'ITEM': 'I1', 'SOLD_ON': \")"
+  },
+  {
+   "step": "truth: etags shop SALES as dev",
+   "ok": true,
+   "detail": "(200, '{\\'1\\': \\'\"d87f69672df7255b2f28f19a6aadfaf1\"\\', \\'S1\\': \\'\"ab7a19647b274bc8090919838c6615d2\"\\', \\'S2\\': \\'\"0f5103b55897b777f75037ec35a9c0d9\"\\'}')"
+  },
+  {
+   "step": "truth: query shop: equality on the encrypted, indexed SKU (two records)",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME', 'PRICE'], 'rows': [['I1', 'Lamp', '19.90'], ['I3', 'Lamp shade', '7.50']], 'row_count': 2}\")"
+  },
+  {
+   "step": "truth: query shop: equality on a SKU changed by an edit",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME'], 'rows': [['I2', 'Desk']], 'row_count': 1}\")"
+  },
+  {
+   "step": "truth: query shop: the SKU the edit replaced finds nothing",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME'], 'rows': [], 'row_count': 0}\")"
+  },
+  {
+   "step": "truth: query shop: a ref followed, a group, a list, sorted",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'ITEM.NAME', 'SOLD_ON', 'PARTS.SIZE', 'PARTS.QTY', 'TAGS'], 'rows': [['S1', 'Lamp', '2026-11-20', ['L', 'M'], [2, 5], ['rush', 'gift']], ['S2', 'Desk', '2026-11-21', [], [], []], ['\")"
+  },
+  {
+   "step": "truth: query shop: a field compared with a field",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'ORDERED', 'SHIPPED'], 'rows': [['1', 6, 1], ['S1', 10, 4]], 'row_count': 2}\")"
+  },
+  {
+   "step": "truth: plan shop: the SKU equality uses the blind index",
+   "ok": true,
+   "detail": "(200, 'index')"
+  },
+  {
+   "step": "truth: saved query shop: backlog (a sentence comparing two fields), run by tom through the app",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'ITEM.NAME', 'ORDERED', 'SHIPPED'], 'rows': [['1', 'Lamp shade', 6, 1], ['S1', 'Lamp', 10, 4]], 'row_count': 2}\")"
+  },
+  {
+   "step": "truth: saved query shop: done (where_fixed, a tree comparing two fields), run by tom through the app",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'ITEM', 'ORDERED', 'SHIPPED'], 'rows': [['S2', 'I2', 3, 3]], 'row_count': 1}\")"
+  },
+  {
+   "step": "truth: form shop: backlog's records inside its row scope (SHIPPED < ORDERED), as tom",
+   "ok": true,
+   "detail": "(200, \"[{'id': '1', 'fields': {'item': 'I3', 'sold_on': '2026-11-22', 'ordered': '6', 'shipped': '1'}, 'masked': [], 'invalid': {}}, {'id': 'S1', 'fields': {'item': 'I1', 'sold_on': '2026-11-20', 'ordered': \")"
+  },
+  {
+   "step": "truth: form shop: backlog's frozen rule (SHIPPED >= ORDERED)",
+   "ok": true,
+   "detail": "(200, \"[['backlog', [['SHIPPED >= ORDERED', 'readonly', ['sold_on']]]]]\")"
+  },
+  {
+   "step": "truth: query main: equality on the encrypted TAXID sealed by the move from format 1 (blind index made by this build)",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME'], 'rows': [['C2', 'Bob Co']], 'row_count': 1}\")"
+  },
+  {
+   "step": "truth: query main: equality on a TAXID written by this build",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME'], 'rows': [['C7', 'New Co']], 'row_count': 1}\")"
+  },
+  {
+   "step": "truth: query main: equality on a TAXID edited by this build",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME'], 'rows': [['C1', 'Ada Ltd']], 'row_count': 1}\")"
+  },
+  {
+   "step": "truth: query main: the TAXID the edit replaced finds nothing",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'NAME'], 'rows': [], 'row_count': 0}\")"
+  },
+  {
+   "step": "truth: query main: a field compared with a field",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'AMOUNT', 'PAID'], 'rows': [['O1', '100.00', '40.00']], 'row_count': 1}\")"
+  },
+  {
+   "step": "truth: query main: a ref followed, a condition, sorted",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'CUSTOMER.NAME', 'AMOUNT', 'STATUS'], 'rows': [['O7', 'New Co', '60.00', 'OPEN'], ['O3', 'Cafe Nfd', '75.25', 'OPEN'], ['O1', 'Ada Ltd', '100.00', 'OPEN']], 'row_count': 3}\")"
+  },
+  {
+   "step": "truth: query main: a date condition in ISO",
+   "ok": true,
+   "detail": "(200, \"{'columns': ['ID', 'ODATE', 'AMOUNT'], 'rows': [['O2', '2026-04-09', '250.50'], ['O3', '2026-05-01', '75.25'], ['O7', '2026-11-25', '60.00']], 'row_count': 3}\")"
+  },
+  {
+   "step": "truth: plan main: the TAXID equality uses the blind index",
+   "ok": true,
+   "detail": "(200, 'index')"
+  },
+  {
+   "step": "truth: history main CUSTOMERS C1 (written in format 1, edited by this build)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 70, 'at': '2026-11-24T08:22:30.957Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'CUSTOMERS', 'id': 'C1', 'fields': ['NAME', 'EMAIL', 'TAXID'], 'action': 'write', 'outcome': 'suc\")"
+  },
+  {
+   "step": "truth: history main CUSTOMERS C2 (format 1 only)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 72, 'at': '2026-11-24T08:22:30.959Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'CUSTOMERS', 'id': 'C2', 'fields': ['NAME', 'EMAIL', 'TAXID'], 'action': 'write', 'outcome': 'suc\")"
+  },
+  {
+   "step": "truth: history main ORDERS O1 (written in format 1, edited by this build)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 76, 'at': '2026-11-24T08:22:30.963Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'ORDERS', 'id': 'O1', 'fields': ['CUSTOMER', 'ODATE', 'OTIME', 'OWHEN', 'AMOUNT', 'STATUS', 'PROD\")"
+  },
+  {
+   "step": "truth: history main ORDERS O8 (written and deleted by this build)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 137, 'at': '2026-11-25T14:13:03.648Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'ORDERS', 'id': 'O8', 'fields': ['CUSTOMER', 'ODATE', 'OTIME', 'OWHEN', 'AMOUNT', 'STATUS'], 'ac\")"
+  },
+  {
+   "step": "truth: history main CUSTOMERS C7 (written by this build)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 124, 'at': '2026-11-25T14:13:03.629Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'CUSTOMERS', 'id': 'C7', 'fields': ['NAME', 'EMAIL', 'TAXID'], 'action': 'write', 'outcome': 'su\")"
+  },
+  {
+   "step": "truth: deployments main",
+   "ok": true,
+   "detail": "(200, \"[{'version': 2, 'state': 'candidate', 'live': False, 'created_at': '2026-11-24T08:22:33.443Z', 'by': 'dev', 'programs': 1, 'files': 3, 'digest': '11e857de2fd8d3567d6f2f979709e67d5600136560c558596fd2a0\")"
+  },
+  {
+   "step": "truth: trust main",
+   "ok": true,
+   "detail": "(200, \"[{'name': 'order.total', 'digest': 'f0191bfa1ffb81c4603cd921ce819c998113be7735271537637691ee2a62d6d7', 'definer': True, 'os': [], 'os_change': [], 'trusted_by': 'tfmd (command line)', 'trusted_at': '2\")"
+  },
+  {
+   "step": "truth: settings main",
+   "ok": true,
+   "detail": "(200, \"{'users_read_raw': True, 'developers_promote': False, 'apps_enabled': True, 'apps_paused': False, 'ai_enabled': True, 'api_enabled': True, 'helper_enabled': False, 'helper_provider': '', 'helper_allow\")"
+  },
+  {
+   "step": "truth: history shop ITEMS I2 (written and edited twice)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 45, 'at': '2026-11-25T14:13:03.661Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'ITEMS', 'id': 'I2', 'fields': ['NAME', 'PRICE', 'SKU'], 'action': 'write', 'outcome': 'success',\")"
+  },
+  {
+   "step": "truth: history shop SALES S9 (written and deleted)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 59, 'at': '2026-11-25T14:13:03.680Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'SALES', 'id': 'S9', 'fields': ['ITEM', 'SOLD_ON', 'ORDERED', 'SHIPPED'], 'action': 'write', 'out\")"
+  },
+  {
+   "step": "truth: history shop SALES S1 (written once)",
+   "ok": true,
+   "detail": "(200, \"[{'seq': 49, 'at': '2026-11-25T14:13:03.666Z', 'actor': 'dev', 'client': 'unix', 'session': 1, 'file': 'SALES', 'id': 'S1', 'fields': ['ITEM', 'SOLD_ON', 'ORDERED', 'SHIPPED', 'SIZE', 'QTY', 'TAGS'], \")"
+  },
+  {
+   "step": "truth: deployments shop",
+   "ok": true,
+   "detail": "(200, \"[{'version': 1, 'state': 'live', 'live': True, 'created_at': '2026-11-25T14:13:03.685Z', 'by': 'dev', 'programs': 0, 'files': 4, 'digest': 'd7610ccba10684905a56486acb516a7abb475f95e5aa0e01bcd3807be3f6\")"
+  },
+  {
+   "step": "truth: settings shop",
+   "ok": true,
+   "detail": "(200, \"{'users_read_raw': True, 'developers_promote': True, 'apps_enabled': True, 'apps_paused': False, 'ai_enabled': False, 'api_enabled': True, 'helper_enabled': False, 'helper_provider': '', 'helper_allow\")"
+  },
+  {
+   "step": "truth: settings system",
+   "ok": true,
+   "detail": "(200, \"{'elevate_window_seconds': 600, 'session_idle_seconds': 1200, 'session_absolute_seconds': 43200, 'http_max_body': 67108864, 'deployments_keep': 12, 'bulk_undo_days': 7, 'bulk_max_records': 100000, 'ta\")"
+  },
+  {
+   "step": "truth: users (without last_signin_at)",
+   "ok": true,
+   "detail": "(200, \"[{'name': 'ann', 'display': 'ann', 'state': 'active', 'role': 'admin', 'totp_enrolled': True, 'admin_password_set': True, 'created_at': '2026-11-24T08:22:28.324Z', 'ai': False, 'api': False, 'kind': '\")"
+  },
+  {
+   "step": "truth: tokens, every one (the revoked one revoked)",
+   "ok": true,
+   "detail": "(200, \"[{'id': '29cfcce6ed13', 'name': 'f2-api-read', 'user': 'dev', 'db': 'main', 'role': 'developer', 'created_at': '2026-11-25T14:13:03.652Z', 'expires_at': '2027-11-25T14:13:03.651Z', 'revoked': False, '\")"
+  },
+  {
+   "step": "truth: dump main CUSTOMERS (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: dump main ORDERS (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: dump main NOTES (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: dump --catalog main (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: catalog show main",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: every index of main equals a scan (before any later move)",
+   "ok": true,
+   "detail": "CUSTOMERS: every index equals what a scan gives\nNOTES: every index equals what a scan gives\nORDERS: every index equals what a scan gives\n"
+  },
+  {
+   "step": "truth: dump shop ITEMS (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: dump shop SALES (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: dump --catalog shop (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: catalog show shop",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: every index of shop equals a scan (before any later move)",
+   "ok": true,
+   "detail": "ITEMS: every index equals what a scan gives\nSALES: every index equals what a scan gives\n"
+  },
+  {
+   "step": "truth: dump --catalog system (this build)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: tfmd settings export",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: tfmd user list",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "truth: tfmd token list",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "every token's text, id and expiry are recorded",
+   "ok": true,
+   "detail": "[{'name': 'f2-cli-full', 'made': 'command line', 'user': 'dev', 'db': 'main', 'scopes': ['read', 'create', 'update', 'delete'], 'token': 'tfmd_90b295c4e945_nZxZTdtfTxHyb8iz8Q-sJcD2bjASWmu-dgsiwnjsmW4', 'revoked': False, 'id': '90b295c4e945', 'expires_at': '2027-11-25T14:13:02.768Z'}, {'name': 'f2-sv"
+  },
+  {
+   "step": "truth: audit verify main",
+   "ok": true,
+   "detail": "dit chain of 145 entries verifies; head 6e35c45caa9d215f2b2d576df95a2c4e3678c5cf5df19413eeac079a9d22af18\nmain: 55 transaction archive frame(s) authenticate, and the anchors between the journals match\n"
+  },
+  {
+   "step": "truth: audit verify shop",
+   "ok": true,
+   "detail": "udit chain of 69 entries verifies; head ee5cac41934f72eaaeb25c534d720a2da1862a86e97f6ef8881f2a805f45bf5b\nshop: 31 transaction archive frame(s) authenticate, and the anchors between the journals match\n"
+  },
+  {
+   "step": "truth: audit verify system",
+   "ok": true,
+   "detail": "t chain of 217 entries verifies; head 4daa61208bbb984cc8752a3c5826b5c5ef4895dbf45f1988cd6da1c7aace07f9\nsystem: 71 transaction archive frame(s) authenticate, and the anchors between the journals match\n"
+  }
+ ]
+}

@@ -1,0 +1,418 @@
+Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
+
+# Security: what is on by default, and how it works
+
+tfmd is delivered **tight**: nothing is switched on that exposes data, and the protections below need no setup. Where this page says
+"observed", the behaviour was seen in a run on 23 November 2026; "by design" means it is specified and built but was not exercised in
+those runs; "not yet" means not built. This page describes the program; it is not legal advice, and a security review of your own
+installation is still needed.
+
+## 1. Encryption at rest, whole file (on, always)
+
+Every database file is an encrypted SQLite file (SQLCipher, AES-256 with a check on every page). Ids, indexes and the catalog are
+inside the encryption, not only the record values. There is no unencrypted mode.
+
+- **Observed:** the first bytes of `main.tfmd` are random (not the SQLite header), and the text of the records, the ids and the
+  audit entries appear in none of the files (`main.tfmd`, its write-ahead file, `main.audit`, `main.wal-archive`).
+- **Observed:** damage is detected and the database is refused, never read as best it can. A byte changed inside `main.tfmd`
+  gives `corrupt: database disk image is malformed`, and inside `main.audit` gives `main.audit: the database key does not open this file`; a missing `main.key` gives `... main.key is missing`; the wrong
+  master key gives `key file: the master key does not open the key file`. Every refusal exits with status 2.
+
+### Keys
+
+- A **master key** (256 bits) opens a small file per database (`main.key`), which holds that database's own random data key, wrapped by
+  the master key. Rotating the master key therefore means re-wrapping a few small files (`tfmd key rotate`, [backups.md](backups.md)).
+- In a development run the master key is the file `system.master` in the data folder, created with mode 0600 by `tfmd db create`
+  ("a development convenience: keep it apart from the data"). A key file that other users can read is refused. Anyone who can read
+  both the data folder and that file can read the database, so on a real machine keep them apart.
+- **By design, `tfmd install`:** generates the key, seals it with `systemd-creds` (bound to the machine's TPM where there is one),
+  and hands it to the service through `ImportCredential=` (two names: `tfmd.master`, and `tfmd.master.next` only while a master key rotation runs); it is never in a configuration file or the log. The installer was
+  rehearsed into a scratch folder only and is **not yet tested on a real machine**; this sealing is therefore **not yet verified**.
+- **Backups are built** ([backups.md](backups.md)): nightly, verified, sealed as delivered (a backup restores only with the machine's
+  master key); `backup_security open` is the plain, warned loosening for learning and hobbies, set only at the machine's terminal.
+- **Restoring is built** ([backups.md](backups.md)): a restore is prepared into a checked copy and swapped in only on an administrator's
+  word (the word `swap` typed at a terminal, or `--yes` in a script), never by a token or an agent; the old data is kept; a restored
+  database **starts quiet** (jobs paused, AI, API and helper off); the system database - people, tokens, grants - is restored from the
+  machine only, and the swap keeps what is tighter in the live system (a revoked token, a locked person, a setting the restore would loosen).
+- **Restore drills are built** ([backups.md](backups.md)): every week the newest backup and the changes since it are replayed into a
+  scratch folder and compared with the live database, and the sums of every backup kept are checked again; a drill only reads, it has
+  no API route and no agent tool, and while a failed drill stands prune removes none of that database's backups.
+- **The recovery key is built** ([backups.md](backups.md)): a short random secret - 115 bits, 25 characters in 5 groups of 5 with two
+  check characters, `TFMD-K2-` on paper - that **opens** the master key through a 134-byte lock every backup carries (Argon2id at 64 MiB
+  and 3 passes, then XChaCha20-Poly1305: a stolen backup offers no cheaper way in than guessing 115 bits); it is shown, written to a new
+  owner-only file or proven by typing it back, group by group and visible as it is typed on the terminal's own second screen (cleared when
+  you finish or press Ctrl-C), with `tfmd backup kit`; the secret is kept sealed in the system database, never in clear, and the command
+  line opens it in its own process: it never crosses the administration socket, an argument, an environment variable, a log or the audit
+  (only the kit's id); the commands that hold it are
+  hardened (no core dump, no ptrace of the process, a fixed panic message). The kit is the stricter choice you make by printing it - and
+  holding it is the one way to lose everything to a thief who also gets a backup; the tighter alternative is no kit, and then losing the
+  server loses the data. `tfmd install --restore` and `tfmd key restore` bring a machine or its key back, all or nothing.
+- **The recovery kit has four levels of proof** (`backup_kit_proof`): `open` (open backups, no kit needed), `stick` (delivered, for
+  convenience: the kit may be kept on any storage off this machine, whoever can read it can read every backup; no reminder, and a lost
+  machine with no kit leaves sealed backups unreadable), `passphrase` and `paper` (the tightest) - see [backups.md](backups.md).
+- **The routine master key rotation is built** (`tfmd key rotate`, `tfmd key status`; [backups.md](backups.md)): a new master key, every key
+  file sealed again under it, the recovery kit kept, or replaced with `--new-kit`. The after-theft rotation (new database keys and field
+  roots, every value sealed again) is not built.
+- **Not yet built:** key rotation from the console, the after-theft rotation and key escrow. The passphrase-sealed kit file and off-site copies are built
+  ([backups.md](backups.md)): the passphrase is never an option, argument, variable or log; the sealed file's cost is bounded before any
+  key is derived; off-site copies are off as delivered, need the recovery key proven kept, and trust only the ledger the system keeps.
+
+## 2. Encryption per field (a field marked encrypted)
+
+A field marked `encrypted` ([catalog.md](catalog.md): `tfmd catalog field ... --encrypted`) is encrypted **again**, with its own key
+(XChaCha20-Poly1305), stored `e2:` and bound to the file's id, the field's id and the record id, so a stored value cannot be moved to
+another record, field or file. The key is derived (nothing is stored) from the master key, the database's id, the file's id and the
+field's id - 128-bit random ids made with the database and the file - so renaming a file, a field or the database changes no key
+([upgrading.md](upgrading.md), "Keys and encrypted values"). A field made encrypted has the values already stored in it sealed in the
+same change. Only users
+granted `decrypt` on that field see it. Everyone else - administrators included, unless granted - gets a masked value. **Observed**
+with `PATIENTS` field 2 (`SSN`):
+
+- the developer granted `decrypt`: `{"id":"P1","etag":"...","fields":{"NAME":"Pat Example","SSN":"000-00-0000","BORN":"1980-05-17"},"masked":[],"invalid":{}}`
+- someone without it: `{"id":"P1","etag":"...","fields":{"NAME":"Pat Example","SSN":"***","BORN":"1980-05-17"},"masked":["SSN"],"invalid":{}}`,
+  and the same `***` in a query answer
+- **writing** an encrypted field also needs the right: `403 permission.denied` with `reason: "field"` and the member `field`
+  (sending the mask `***` back keeps the value and is no change)
+- a query condition on it by someone without the right: `query.encrypted` (SSN is encrypted and you may not decrypt it: it cannot
+  select records)
+
+Grant the right with `tfmd user role NAME developer --db DB && tfmd user grant NAME --db DB --decrypt FILE=FIELD` (the command line names the field, as the API does) or
+`PUT /system/users/NAME/grants/DB` with `{"role":"developer","decrypt":{"PATIENTS":["SSN"]}}` (the API names the field). An encrypted field cannot be sorted or searched by range. Searching it by equality
+needs the decrypt right, and an index on the field (`tfmd catalog index`) makes it fast: a **blind index** holds a keyed hash of each value
+(the key derives from the field's key), so equality is found without the index holding anything readable. (The storage move seals the
+values it carries with a nonce derived from the value and its slot, so a restore from the move's backup gives the same bytes; every
+ordinary write uses a random nonce.)
+
+**Break glass** (`POST /dbs/{db}/breakglass`, an admin **in admin mode** only, see section 5): temporary `decrypt` on one field with a
+stated reason; always audited and visible to every admin. It works only while the session stays in admin mode: leaving admin mode,
+or its time running out, closes the glass again (checked by the project's tests).
+
+## 3. The audit journal
+
+Each database has a separate encrypted audit file (`main.audit`), so restoring data never rewrites the trail. The system database has
+its own (users, sign-ins, grants, tokens). An entry records: when (UTC), who (a user, or `token <id> (<user>)`), from which client
+address, which session, which file, record id and **field names**, what (`read`, `write`, `delete`, `sign-in`, `permission change`)
+and whether it succeeded.
+
+- **Observed:** every write is an entry; every sign-in failure is an entry (`sign-in`, `denied`, `wrong password`, then `locked out
+  after repeated failures`); creating a token and changing a grant are entries; none of the entries read held a password or token.
+- **Reads of sensitive data:** a file marked `sensitive` has every read audited. **Observed:** a developer's read of an encrypted
+  field is `read ... fields ["SSN"]`, a read of the file by someone without `decrypt` is `read ... fields []` (nothing decrypted) and a
+  query is `read ... fields ["NAME", "SSN"]` (a field the catalog does not name is `F<n>`).
+- **Admin mode is on the trail** (checked by the project's tests): entering it, every refusal, leaving it, its time running out, and
+  every request an admin makes while in it are entries that name the person and say "elevated" (for example `elevated: admin mode on
+  for 900 seconds`, `elevated: GET /api/v1/system/users`, and the entry of a change itself under `alice (elevated)`).
+- Who sees it: an admin in admin mode, through `GET /dbs/{db}/audit?file=&id=&user=&from=&to=` and the studio's Activity page (times in the viewer's own zone, a write shown as before -> after in plain words), and the
+  system trail at `GET /system/audit`. Anyone else is refused with `403 permission.denied`: a person without the admin role, or a token, with
+  `reason: "role"`; an admin who has not entered admin mode with `reason: "admin_mode"`. The `user` filter finds a person's entries however they were
+  made: as themself, through a token, or in admin mode.
+- Failing closed: by design, an audit write that fails fails the operation.
+- **Credentials are never in the trail.** The system trail records that a sign-in password, an admin password, an authenticator
+  (second factor) or a token was set, changed, reset or revoked ("password changed", "admin password set", "second factor
+  enrolled", "second factor reset", "token created", "token revoked") - never the value. A change to a person's or token's record
+  is shown with `hash`, `admin_hash` and `totp` as `(secret)` (not changed by that write) or `(secret changed)`. What may appear
+  is an allow-list (name, display, state, times, role, ai, api, kind, owner, unlocks_at, grants; for a token its id, name, person, database,
+  role, times, revoked and scopes); any other field is shown as `(withheld)`, so a field added later is hidden until it is listed.
+  The redaction is made when the entry is written. Entries written by an older version, which held whole records, are redacted
+  **when read**: the routes and the studio's Activity page redact before and after of every system user and token record. The
+  stored entries are not rewritten (the hash chain is over them), so `tfmd audit verify` still passes; the older stored bytes stay
+  in `system.audit`, which is encrypted under the installation's key - protect that file and its backups like the key itself.
+- A write to an encrypted field of a database file is audited with the field masked (`***`), as every viewer sees it.
+
+### Tamper-evidence, and how to verify it
+
+Each entry carries the hash of the one before it (a BLAKE2b chain), the file is itself encrypted with authentication, and the server
+writes the chain's **head** (entry count and hash) to its log at every start and stop, and hourly by design. **Observed**, at startup:
+
+```
+{"ts":"2026-11-23T18:08:29.301Z","level":"info","msg":"audit head","why":"start","database":"main","entries":1,"hash":"73229191ef69b4d1d5b05b0e7004f109ea424582c6591a801f01bebd45926fff"}
+```
+
+Send that log (systemd's journal, when installed) somewhere the database administrator cannot rewrite; cutting entries off the end of the
+audit file is then visible against a head already published.
+
+**Verify it on demand: `tfmd audit verify`.** It recomputes the whole chain, authenticates every frame of the transaction archive,
+and checks that the audit journal and the archive agree with each other. It prints the head, which you can note down elsewhere.
+It works with the server stopped and with it running (with it running, the command goes to the server through its administration
+socket, as root or the `tfmd` user, and answers the same lines), and for the system database too, which holds users and sign-ins:
+
+```
+tfmd audit verify --db main --data-dir /srv/mydata
+tfmd audit verify --db system --data-dir /srv/mydata
+```
+
+```
+main: audit chain of 54 entries verifies; head d03dd5c99aa8aba2f7644c137387802ac3fd5fa7ad27d79d62800aeed2afac93
+main: 19 transaction archive frame(s) authenticate, and the anchors between the journals match
+system: audit chain of 16 entries verifies; head 50ff32caf48904a7e81bae096fe758ebffa3d128cd2c0a8637b0d112ce3830a5
+system: 5 transaction archive frame(s) authenticate, and the anchors between the journals match
+```
+
+Exit status 0 when intact, 1 on any break (naming the first broken entry), 2 when it cannot run. On a scratch copy, one changed byte
+in `main.audit` gave `tfmd audit verify: BROKEN: d3/main.audit: the database key does not open this file`, and a commit archive
+cut short gave `BROKEN: the transaction archive ends at frame 47 but the audit journal anchored frame 48`; both exit 1.
+
+The same check is an API route, for a person who is not at the machine: ask the server from a console session that is in admin
+mode (a token never carries admin rights, so a token is refused):
+
+```
+curl -s -b "__Host-tfmd=$SESSION" http://127.0.0.1:8080/api/v1/dbs/main/audit/verify
+```
+
+```
+{"ok":true,"entries":60,"head":"6b7ed38b17e9d438e45e657d19dbb46f21f2f18f012096ca87ca8ec9c7f465d4","archive_frames":21,"verified_at":"2026-11-23T18:20:00.000Z"}
+```
+
+Without admin mode the answer is `403 permission.denied` with `reason: "admin_mode"` (`reason: "role"` for someone who does not hold the admin role).
+`GET /system/audit/verify` verifies the system database's chain the same way. A chain that does not verify is `409 audit.broken`.
+
+## 4. Who may do what
+
+Users are central (they are not tied to one database), and there are **three roles**:
+
+| Role | Where | May |
+|---|---|---|
+| `admin` | the whole system, **only in admin mode** | manage users and their roles, grants, databases, keys, settings, the audit trail, trust, backups |
+| `developer` | per database | design and write: the files, the catalog, programs and their deployment (a candidate version; an admin makes it live unless `developers_promote` is on), saved queries and lists, test data, the raw record endpoints, calling API subroutines, the per-database OpenAPI document, jobs |
+| `user` | per database | use what was written for them: sign in, see their own access, and the published apps. **No** raw record endpoints, no record browser, no catalog, no deployment, no direct call of a subroutine, no saved lists or per-database OpenAPI document: a user reaches code and data only through an app |
+
+The admin role belongs to the person, not to a database: there is no per-database admin. The old roles `reader`, `owner` and the
+per-database `admin` no longer exist; naming one in a command, in the API or in a stored database is an error that names the three
+roles (it is never quietly mapped to another). A read-only person is a `user` whose grants allow reading only.
+
+A grant narrows a developer or a user to particular files and rights (`read`, `create`, `update`, `delete`, `run`) with
+`--file FILE=read,create,update`, and gives `decrypt` on encrypted fields. Grants never widen a role. (The rights of earlier
+releases that these replace are refused with a message naming the new ones, and a grant stored with them reads as the new rights;
+[changelog.md](changelog.md) lists them.)
+
+**Once a grant names any file, the person reaches only the files it names.** `--file CUSTOMERS=read` gives that person CUSTOMERS, read
+only, and nothing else: ORDERS, and every file made later, answers `403` exactly as if it were named with no rights (`--file ORDERS=`).
+A grant that names no file keeps the role's rights on every file. Decrypt grants are separate and unchanged. This is one rule
+everywhere a grant is read - the API (records, queries, bulk, tables, reports, apps), a program run by hand, a **job** (it runs as the
+person who last defined it, with that person's grants as they stand when it runs), MCP and the AI helper's queries - because they all
+ask the same function. `GET /system/session/access` shows the narrowing in words (`"narrowing":"only CUSTOMERS (read)"`) and `tfmd user list`
+prints it beside the role (`main=user (only CUSTOMERS (read))`). Every refusal for a grant is `403 permission.denied` with `reason: "grant"`.
+
+**Administering from the studio.** The studio's administration pages (People, Activity, System; [studio.md](studio.md)) are the API's
+administration routes with a face: a page adds no access, the server is the wall, and every one of them works only in admin mode
+(an admin who has not entered it, or a person who is not an admin, sees the page greyed with the reason and nothing is read). Every
+change is shown first as exactly what will be sent, in plain words, with Cancel the default button; what cannot be undone or is wide
+(removing a person, forgetting an authenticator or an admin password, giving the admin role) needs the person's name typed. A change is
+an audit entry naming the admin and "elevated", like every request in admin mode. Every person, admin or not, has the My access page:
+what they may do and why - their role, the databases and how each is narrowed, the encrypted fields they read in clear, the `ai`
+flag, whether admin mode is on - read only, with no control that could change anything.
+
+**Settings: delivered tight, loosened on purpose.** What can be set is one registry (the table in [api.md](api.md#settings)): each setting has
+its type, its allowed range, the value it is **delivered** with and the direction that is **tighter**. Everything that opens something is
+delivered closed. A name that is not in the registry (it is refused with the nearest) and a value that does not read or lies out of range
+(it is refused, never made a default) change nothing; every change is **one audit entry with the old and the new value**; setting the
+delivered value removes the override. `tfmd settings apply FILE` shows each change of a configuration file called **tighter** or **looser**
+before it is applied (`--apply`). A database's settings are kept in that database, so a backup of the database holds its switches and a
+copy of it does not borrow another's.
+
+**Users reading raw records (off as delivered).** Each database has the setting `users_read_raw`. Off, a user reaches the data only
+through the applications and API subroutines written for them (the answer to a raw request is `403 permission.denied` with `reason: "gate"` and `gate: "users_read_raw"`). On, every
+user of that database may **read** (never write) raw records through the record `GET` endpoints, the query endpoints and the
+event stream, under their grants; the catalog and everything that changes data stay a developer's. Only an admin in admin mode may
+change it (`PATCH /dbs/{db}/settings`, or the studio's System page, where its [?] says what turning it on means), and the change is an audit entry. Turn it on only when every
+user of that database may see the records their grants allow. **It bypasses every app's narrowing**: an app shows a user only the
+fields of its forms inside the form's row scope, but a user who may read raw records reads every field of every record their
+grants allow, hidden fields and rows outside any app's scope included.
+
+**Apps (off as delivered).** A user reaches code and data through published apps. Publishing is an admin's act, in admin mode and
+audited: the setting `apps_enabled` of the database, then the audience of each app (roles and / or people), shown first with exactly
+the forms, fields, capabilities and handlers (with `RUNS AS` and what they CALL) it reaches; an audience member whose grants could not
+use something is refused, with the list. An app the caller may not see answers `404 app.not_found`, never "not for you". The app
+narrows and never widens the caller's grants; every app read and write is audited naming the app and the form; the ETags of the
+app routes are keyed (an HMAC with a key of the database's own) so they reveal nothing of a field the form does not show.
+`apps_paused` withdraws every app (503) for a maintenance window; `apps_enabled` off closes them (`403 permission.denied`, `reason: "gate"`).
+
+`tfmd user ai NAME on|off` sets a per-user flag for AI assistants; it is **off by default** (see section 7). A token is for one person,
+one database and a role no higher than the person's there, so **never admin**; it expires (90 days unless chosen; at most 365, a
+service user's at most 730), is shown once and stored only as a keyed hash, and **cannot create tokens**, be elevated, or administer.
+Its **scopes** (`read` always; `create`, `update`, `delete`, `run`, `deploy` when its maker names them) narrow it further, whatever the
+person may do. An admin can make a token for someone else only in admin mode, and never above that person's own role. `tfmd user remove NAME`
+deactivates a user and deletes the password, second factor, grants and tokens; the record stays so that old audit entries still show
+a name.
+
+### Token access is closed as delivered: the `api` flag and `api_enabled`
+
+A token is made and used only when **both** switches are on, and **both are off as delivered**:
+
+- the person's **`api` flag** (`tfmd user api NAME on|off`, or `PATCH /system/users/{name}` with `{"api":true}`), and
+- the database's **`api_enabled` setting** (`tfmd db api DB on|off`, or `PATCH /dbs/{db}/settings` with `{"api_enabled":true}`).
+
+Only an admin in admin mode, or local administration, sets either; each change is an audit entry (`api access on` / `api access off`,
+`api_enabled on` / `api_enabled off`). They are checked **when a token is made and at every request that carries one**, so turning
+either off makes the existing tokens stop working at once; **nothing is deleted or revoked**, and the same tokens work again when the
+switch is turned back on. The refusal is `403 permission.denied` with `reason: "gate"`, and the member `gate` says which switch it is: `api`
+(the person's flag, and a service user disabled with its owner, below) or `api_enabled` (the database's setting). A person's own signed-in
+session is not a token and is not affected by either switch. Opening this is a decision for the administrator: a token carries what its
+person may do in that database (never admin), so turn `api_enabled` on only in databases whose programs should reach it, and the
+`api` flag only for people who need it.
+
+**The `ai` and `api` flags are separate and both are needed by an agent.** An AI agent's credential is an ordinary token, so the
+person needs the `api` flag and the database `api_enabled` to hold it, and then the `ai` flag and `ai_enabled` for the agent door
+(MCP) to serve it. `api` without `ai` is a program's token; `ai` without `api` is nothing (the agent's token cannot be made).
+
+### Service users
+
+A **service user** is an identity for an integration (a web shop posting orders, a nightly export) that must not depend on a person
+staying: no password, **never signs in** (a sign-in with any password is refused and is an audit entry under its own name), tokens
+only. It has its own grants and its tokens are audited as `token <id> (<service user>)`, the same scopes, expiry and refusals as a
+person's token, except that a token may last up to **730 days** (a person's: 365). It needs the `api` flag like anyone and never holds the admin role or a
+second factor. It is made by an admin in admin mode (`POST /system/users` with `{"name","service":true,"owner":"PERSON"}`) or by local
+administration (`tfmd user add NAME --service --owner PERSON`) and is listed with its kind (`service`) and owner on the people page,
+in `GET /system/users` and in `tfmd user list`.
+
+Each service user has an **owning person** (an ordinary user, not another service user) who answers for it. **When the owner is
+locked or removed, the service user is disabled with them** (its tokens are kept and answer `403 permission.denied`, `reason: "gate"`, `gate: "api"`) **unless an
+admin handed it to another person first** (`tfmd user owner NAME PERSON`, or `PATCH /system/users/NAME` with `{"owner":"PERSON"}`). After
+the owner comes back, the service user stays disabled until an admin unlocks it; unlocking it is refused while its owner is locked or
+removed, so the order is: reassign, then unlock (one request may do both).
+
+Checked by the project's tests: every role, in admin mode and out of it, was run against every endpoint of the API (generated from the
+routing table, so none is missed) and each answer was the one this table gives; every route without a token or session gave `401`.
+
+## 5. Signing in
+
+- **Passwords** are hashed with Argon2id (by design, libsodium's moderate setting). A password set by an administrator (or generated
+  by `--generate-password`) is one-time: it must be changed at the first sign-in (observed).
+- **A second factor** (TOTP, an authenticator app) is required for everyone who holds the admin role (observed: after the password
+  change the console's state was `mfa_enrol`). The secret is stored encrypted. A code works once.
+- **Sign-in lock-out survives a restart.** The count of wrong passwords and the 15-minute lock are stored per person in the system
+  database - in the keyspace `SIGNIN_STATE` (the failures in a row and when the lock ends), **not on the user's record**, so that a
+  failed sign-in does not churn the user's audit history - so restarting the server does not give an attacker fresh guesses;
+  `tfmd user unlock NAME` clears them. The same holds for admin mode (`ELEVATE_STATE`) and for the last second-factor step accepted
+  for each person and purpose (`TOTP_STEPS`). The rate limits per address and per token are kept in memory only, and a restart
+  resets them.
+- **Admin by elevation, not by account.** There is no shared admin account: everyone signs in as themself, and what they hold shows in
+  the console as their role. A person who holds the admin role has **two passwords**: the sign-in password and a separate **admin
+  password** (both Argon2id; the system refuses to set either equal to the other, by verifying one against the other's hash), plus
+  the second factor. Signed in, they work with their developer and user rights only. To administer they **enter admin mode**
+  (`POST /system/session/elevate` with the admin password and a current code; the console's "Enter admin mode"). Admin mode belongs to that
+  one session: it lasts a window (15 minutes as delivered; the setting `elevate_window_seconds`, changed in the studio's System page
+  or with `PATCH /system/settings`), and ends when the window runs out, on "Leave admin mode" (`DELETE /system/session/elevate`), on
+  sign-out, or when the session's own idle (15 minutes) or absolute (12 hours) time ends. It also ends at once if the person loses
+  the admin role or their admin password is changed or forgotten. The console shows the time left; the administration pages are
+  greyed, with the reason, until it is entered. **Five wrong elevations in a row lock admin mode for that person for 15 minutes**,
+  apart from the sign-in lock-out (the person can still sign in and work with their own rights). The answer to a wrong admin
+  password or a wrong code is the same, and a code works once. The failure count, the lock and the last accepted code step (for
+  sign-in, for admin mode and for confirming enrolment) are kept in the system database (`SIGNIN_STATE`, `ELEVATE_STATE`, `TOTP_STEPS`), so **a restart of the server forgets
+  none of them**: a lock set before a restart still refuses after it, and a code accepted before it is refused after it.
+  `tfmd user unlock NAME` (local administration) clears an admin-mode lock as well as a sign-in lock-out.
+- **The first admin.** `tfmd install` makes the first admin from the person who ran it (`$SUDO_USER`, or `--user NAME`; never `root`):
+  the admin role and developer of `main`, with a one-time sign-in password shown once. At the first sign-in the console walks them
+  through three steps, in this order and each required before anything else works: change the password, set up the authenticator,
+  choose the admin password (each unfinished step answers `401` with its own code: `auth.password_change_required`,
+  `auth.mfa_enrol_required`, `auth.admin_password_required`).
+- **Local administration** on the server (root, or the `tfmd` user, over the administration socket) is the machine-level way in and
+  needs no admin mode: it creates the first admin and recovers a lost admin password. `tfmd user admin-password-reset NAME` forgets
+  the admin password (the person sets a new one at their next sign-in, after the password and the second factor);
+  `tfmd user role NAME admin|none` gives or takes the admin role (taking it also forgets the admin password);
+  `tfmd user role NAME developer --db DB|user` sets a role in a database.
+- **Tokens never carry admin rights** and cannot be elevated: the admin routes answer a token `403 permission.denied` with `reason: "role"`
+  even when the person behind it holds the admin role. Programs get admin powers only through definer-rights subroutines an admin **trusted**
+  (`tfmd trust`, by the digest of the source).
+- **The two refusals of an admin route** differ in their `reason`: `role` for someone who does not hold the admin role (or a token),
+  `admin_mode` for an admin who has not entered admin mode (both are `403 permission.denied`).
+- **Lock-out:** five wrong passwords lock the user for 15 minutes. Observed: five `auth.invalid_credentials`, then `auth.locked`
+  (`429`, with `Retry-After`), and the entries in the audit trail. The same answer is given for an unknown name, a wrong password and
+  a user an administrator locked, so names cannot be probed. `tfmd user lock` and `unlock` do it by hand.
+- **Sessions:** a random 256-bit id in a cookie `__Host-tfmd` with `HttpOnly; Secure; SameSite=Strict; Path=/` (observed), stored
+  hashed; idle timeout 15 minutes and an absolute 12 hours by design (the cookie's `Max-Age` was 43200); every state-changing request
+  needs the session's CSRF token (`X-CSRF-Token`; observed: `403 auth.csrf` without it). Restarting the server ends every session.
+- **Web hardening:** the console is served by tfmd with a strict `Content-Security-Policy` (`script-src 'self'`, no inline script,
+  `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff` and no-store caching (observed). The console's script uses no
+  `innerHTML` or `eval` (the project's check).
+- **Apps that sign people in (OAuth), off as delivered:** an app never sees a password. The person signs in on tfmd's own page and
+  agrees, every time, to what the app gets; the token is opaque, hashed at rest, scoped to one database and one audience (`api` or
+  `mcp`: an agent's token never works on the raw API, so it cannot skip the approval of its writes), and never more than the person
+  has right now. PKCE `S256` only, redirect addresses matched byte for byte (only a loopback port is free), a code lives 60 seconds
+  and once, refresh tokens rotate and a copied one revokes the sign-in and tells the person, a device sign-in is read-only by default,
+  confirmed by the person who sees who asked, and lasts 7 days at most. Wrong passwords locking a person out never sign them out of
+  their apps. CORS is absent until an administrator lists exact origins (a documented loosening). [oauth.md](oauth.md) has all of it.
+- **Network:** the server listens on `127.0.0.1` and a Unix socket only ("delivered closed"). TLS and certificates are Caddy's job
+  in front of it; that arrangement is part of the untested installer.
+
+## 6. What a HIPAA-minded administrator should know
+
+The design targets the technical safeguards of 45 CFR 164.312. Where each stands today:
+
+| Safeguard | In tfmd | State |
+|---|---|---|
+| Access control: unique user ids | each person has a named user; no shared sign-in is needed | built |
+| Access control: automatic logoff | idle and absolute session timeouts | built (by design values; not timed here) |
+| Access control: encryption and decryption | whole-file encryption, per-field encryption with `decrypt` grants | built |
+| Audit controls | audit journal of who, what, when, from where; sensitive reads logged; `tfmd audit verify` | built; no export to a monitoring system or configurable retention yet |
+| Integrity | authenticated encryption on every page, hash-chained audit, commit archive checked at open | built |
+| Person or entity authentication | passwords + TOTP | built; passkeys not yet |
+| Transmission security | TLS at Caddy | designed; installer **not yet tested on a real machine** |
+| Emergency access | break glass, only in admin mode, always audited | built; tested |
+| Least privilege for administrators | the admin role works only in a timed admin mode behind a second password and a code | built; tested |
+
+Also: back up the **whole** data folder and the master key separately and keep both (a backup without the key is unreadable by
+design); the commit archive and audit files are meant to be kept with the data. Retain audit files for the period your policy
+requires (HIPAA documentation is often six years) - configurable retention is **not yet built**.
+
+**One owner per database.** A database file has exactly one program holding it at a time: `tfmd serve` takes an exclusive lock on
+every database (and the system database) it serves. Every other `tfmd` command that would open one - `catalog`, `user`, `token`,
+`query`, `dump`, `audit`, `conv --into`, `basic run --db` - is refused with a message naming the server and its process number, and
+changes nothing. This matters for security as much as for tidiness: in earlier test runs a command-line write beside a running
+server left the commit archive inconsistent and the database was then (correctly) refused as damaged; a lock the program insists on
+removes that whole class of mistake, and the audit trail has a single writer. It is not an access control (anyone who can run
+`tfmd` on the machine and read the key can still use it with the server stopped); use the operating system's permissions on the
+data folder and the master key for that ([getting-started.md](getting-started.md)).
+
+## 7. AI agents (MCP): closed as delivered, read by default, writes only through a person, never above the person
+
+An AI agent reaches tfmd only through an API token and the MCP endpoint ([agents.md](agents.md)). By design and by test:
+
+| Rule | How it is held |
+|---|---|
+| Off as delivered, twice | the person's `ai` flag and the database's `ai_enabled` are both off; only an admin in admin mode (or local administration) sets either, and each change is audited |
+| The token itself is closed too | an agent's credential is an API token, so the person's `api` flag and the database's `api_enabled` are also needed, and both are off as delivered (section 4); the MCP endpoint checks them first (the gates `api` and `api_enabled`) and an approval waits (`approval.api_off`) while either is off |
+| Developer role only | a person who is a user in the database, or a token whose role is user, is refused (`mcp.developer_only`) |
+| Never above the person | every tool is an ordinary API request made as the token's person, through the same router: grants, masked fields, row limits, audit and rate limits apply unchanged; the tool list and the route table are held together by a test |
+| Never admin, never promote, bulk or definer rights | there is no tool for them (a call it asks for is refused when the subroutine has definer rights), and the routes refuse a token anyway |
+| Never decrypt | an agent reads encrypted fields masked even when its person may decrypt them, may not ask to change one, and an approved request runs without the right to decrypt and without admin mode |
+| Read by default | a token's scopes are `read` unless its maker adds more; a read token cannot change anything through any route (the API checks the scope before anything else), is offered no write tool, and a call for one is refused as for a tool that does not exist |
+| Writes need a person | `put_record`, `delete_record`, `deploy_candidate` and `call_subroutine` (scopes `create` or `update`, `delete`, `deploy`, `run`) never act: each makes a pending approval with a description tfmd builds from the actual parameters (text only, masked as the person sees it). The person approves in a signed-in session, never a token and never another person (an admin in admin mode may reject, not approve). The stored request is MAC'd to its route, headers, body and description, kept in the encrypted system database, expires in 15 minutes, runs once as the person with the ETag it had when asked, and is refused if it was changed, if the agent's token or the `ai` switches are gone, or (a deploy) if the live version moved. There is no setting that turns the approval off. Every step is audited |
+| A person is not flooded | at most 100 approvals wait for one person; a no-op or a bundle that does not check is never put to them |
+| Text from data is data | tool names, descriptions, schemas, resource names and error templates are fixed text in the program; catalog names, record values, program text and error details are returned only as values inside results (a test plants hostile text in each and looks for it elsewhere) |
+| Results belong to the token | a held query answer can be paged only by the token that ran the query, not by the person's other tokens or sessions |
+| Audit | every MCP request is a system audit entry: the person and token, "via mcp" or "via mcp stdio", the method and tool, and the client's own name and version, marked **unverified** |
+| Limits | 600 MCP requests a minute per token; a tool result is at most 512 KiB; a request body at most 1 MiB |
+
+What this does **not** protect against: an agent's own model can still be misled by text it reads (that is why a person reads what it
+asks for before anything is done; a person who approves without reading approves what the description says, so read it), a person
+who approves a description whose meaning they misjudge (the description is exact about what is written, not about what a
+subroutine's program does besides: a call is described by its name, RUNS AS and arguments), and whatever a person may read, their
+agent may read (an administrator who gives `ai` to someone who may read sensitive files has decided that; the reads are audited as
+the token's).
+
+## 8. The built-in AI helper: closed as delivered, nothing returned is run, the key and the standing text stay with the admin
+
+The server itself calls an AI provider an elevated admin configured ([ai-helper.md](ai-helper.md)). By design and by test (against a fake
+provider; no real service was used):
+
+| Rule | How it is held |
+|---|---|
+| Off as delivered, three times | no provider exists; each database's helper switch is off; a person needs their `ai` flag. Each is an elevated admin's act, audited |
+| The key | sealed under the master key in the system database; never returned by any route (only "set" and its last four characters), never logged, never in the audit trail, sent only to its provider |
+| Where data goes | every provider carries where data is processed and its training terms, shown where it is chosen; plain http only to this machine or network; an https provider only through the loopback Caddy listener (`egress_base`) |
+| Sensitive data | a database with sensitive files or fields refuses a provider that processes data outside this machine unless an elevated admin allows that provider for it (a loosening, audited, ended by naming another provider) |
+| As the person | the helper describes only what the person may read (masked fields named, nothing more), never a record value, key, token, the audit trail or another database |
+| Nothing run unseen | a query comes back as a tree and its sentence and runs only when the person sends it as themself; a BASIC draft is only shown; the helper changes no data and saves nothing |
+| The standing text | sent first with every request, never in a preview, an answer or the audit trail, counted in the size; at most 4,000 characters; refused when it holds a key, token or password assignment (the refusal audited without the text); readable and editable only in admin mode |
+| Limits | tokens per person per day, request and reply size, time out and longest answer, each refused by name |
+| Audit | every request: who, database, provider, feature, sizes, tokens, outcome - never the content |
+
+What this does **not** protect against: a provider sees everything sent to it, including the standing text, and may keep or train on it
+as its terms say; a model can be talked into repeating its instructions; a person who runs a query the model wrote runs what it says.
+
+## Not yet built, in one list
+
+Audit export and retention settings; the after-theft key rotation and escrow (the recovery key itself, the routine master key rotation, its passphrase-sealed file and off-site copies are built); object-storage copies;
+scheduled encrypted backups and point-in-time recovery; passkeys; the studio page for agent approvals (the routes and the event are
+built; a client can use them now); the real-machine tests of signing in for apps with a browser and named MCP clients (the checks drive it with made-up clients over HTTP); a real-machine test of the installer, `systemd-creds` sealing and Caddy.

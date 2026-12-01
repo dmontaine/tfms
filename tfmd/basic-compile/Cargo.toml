@@ -1,0 +1,12 @@
+[package]
+name = "basic-compile"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+basic-syntax = { path = "../basic-syntax" }
+basic-check = { path = "../basic-check" }

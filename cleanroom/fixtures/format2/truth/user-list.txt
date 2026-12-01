@@ -1,0 +1,8 @@
+ann	active	admin	totp	main=developer	person	-	no-api
+dev	active	-	no-totp	blocker=developer,main=developer,shop=developer	person	-	api
+format	active	-	no-totp	main=user	person	-	no-api
+kim	active	admin	totp	main=developer,shop=developer	person	-	no-api
+lockme	active	-	no-totp	main=user	person	-	no-api
+svc	active	-	no-totp	shop=developer	service	dev	api
+tom	active	-	totp	main=user,shop=user	person	-	no-api
+uma	active	-	no-totp	main=user	person	-	no-api

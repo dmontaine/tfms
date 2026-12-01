@@ -1,0 +1,7 @@
+{
+"tfmd": 1,
+"title": "Orders with a mistake",
+"data": {"query": "ch11_orders"},
+"breaks": [{"field": "CUSTOMER", "footer": [{"aggregate": {"fn": "sum", "field": "AMOUNT"}}]}],
+"detail": [{"field": "AMOUNTT", "decimals": 2}, {"field": "DATE", "decimals": 2}, {"field": "AMOUNT", "format": "#,##0.00"}]
+}

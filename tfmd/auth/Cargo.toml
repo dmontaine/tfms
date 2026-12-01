@@ -1,0 +1,20 @@
+[package]
+name = "auth"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+limits = { path = "../limits" }
+crypto = { path = "../crypto" }
+store = { path = "../store" }
+settings = { path = "../settings" }
+journal = { path = "../journal" }
+txn = { path = "../txn" }
+db = { path = "../db" }
+text = { path = "../text" }
+http = { path = "../http" }
+oslayer = { path = "../oslayer" }
+
+[dev-dependencies]
+catalog = { path = "../catalog" }

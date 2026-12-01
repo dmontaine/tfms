@@ -1,0 +1,20 @@
+[package]
+name = "query"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+[dependencies]
+limits = { path = "../limits" }
+store = { path = "../store" }
+txn = { path = "../txn" }
+text = { path = "../text" }
+record = { path = "../record" }
+catalog = { path = "../catalog" }
+oslayer = { path = "../oslayer" }
+
+[dev-dependencies]
+locks = { path = "../locks" }
+db = { path = "../db" }
+crypto = { path = "../crypto" }
+journal = { path = "../journal" }

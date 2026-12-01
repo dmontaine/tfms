@@ -1,0 +1,3 @@
+{"clock":"2026-11-24T10:00:00","seed":1,
+ "files":{"customer":{"fields":[{"name":"name","type":"text"},{"name":"state","type":"text"},{"name":"since","type":"date"},{"name":"phone","type":"text"},{"name":"credit_limit","type":"number(2)"}]}},
+ "fixtures":[{"file":"customer","id":"C1","fields":["Test Shop","CA","2026-01-01","555-0000","1000.00"]}]}

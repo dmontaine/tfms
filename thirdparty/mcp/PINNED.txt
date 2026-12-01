@@ -1,0 +1,6 @@
+MCP 2026-07-28 JSON Schema, vendored for tfmd's tests only (it does not ship). Downloaded 23 Nov 2026 with the owner's word.
+Source:  https://github.com/modelcontextprotocol/modelcontextprotocol/blob/ac00313ff7f5e9f47b0e0d1ebdf9c0ad6411380b/schema/2026-07-28/schema.json
+Commit:  ac00313ff7f5e9f47b0e0d1ebdf9c0ad6411380b (2026-11-16T04:15:09Z, the last commit touching the file)
+sha256:  907dcebce6aaeb16c21421ffef8c207093d88b9442fee340658a99cacb06b551  schema.json  (main and the pinned commit gave the same bytes)
+Size:    181,976 bytes; draft 2020-12; 155 definitions
+Licence: LICENSE (the MCP project: Apache-2.0 for new specification contributions, MIT for unrelicensed older ones)

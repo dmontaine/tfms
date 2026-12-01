@@ -1,0 +1,194 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The OS layer (PROCESS.md, "Portability"): every operating-system-specific call, constant or
+//! convention of the server lives here, so a port to another OS is a new layer and not a change
+//! to the server. Linux today: signals through the C library, the group database in `/etc/group`.
+
+pub mod capture;
+pub mod confine;
+pub mod secret;
+pub mod tz;
+
+#[repr(C)]
+struct Ucred {
+    pid: i32,
+    uid: u32,
+    gid: u32,
+}
+
+extern "C" {
+    fn getsockopt(fd: i32, level: i32, name: i32, value: *mut Ucred, len: *mut u32) -> i32;
+}
+
+const SOL_SOCKET: i32 = 1;
+const SO_PEERCRED: i32 = 17;
+
+/// The user id of the process at the other end of a Unix-domain connection, as the kernel
+/// recorded it when the connection was made (SO_PEERCRED): it cannot be forged by the peer.
+pub fn peer_uid(s: &std::os::unix::net::UnixStream) -> Option<u32> {
+    use std::os::unix::io::AsRawFd;
+    let mut c = Ucred { pid: 0, uid: 0, gid: 0 };
+    let mut len = std::mem::size_of::<Ucred>() as u32;
+    // SAFETY: `getsockopt` is given an open socket descriptor (borrowed from `s`), a pointer to a
+    // properly sized and aligned `ucred` that lives for the call, and a pointer to its length.
+    let r = unsafe { getsockopt(s.as_raw_fd(), SOL_SOCKET, SO_PEERCRED, &mut c, &mut len) };
+    (r == 0 && len as usize == std::mem::size_of::<Ucred>()).then_some(c.uid)
+}
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
+
+extern "C" {
+    fn signal(signum: i32, handler: usize) -> usize;
+    fn flock(fd: i32, operation: i32) -> i32;
+}
+
+const LOCK_EX: i32 = 2;
+const LOCK_NB: i32 = 4;
+
+/// Takes an exclusive advisory lock on the open file without waiting; true when it is held.
+/// The lock belongs to the open file and ends with it - or with the process that holds it, so a
+/// crashed owner leaves no lock behind.
+pub fn try_lock_exclusive(f: &std::fs::File) -> bool {
+    use std::os::unix::io::AsRawFd;
+    // SAFETY: `flock` takes a descriptor that is open for as long as `f` is borrowed and two
+    // flag bits; it touches no memory.
+    unsafe { flock(f.as_raw_fd(), LOCK_EX | LOCK_NB) == 0 }
+}
+
+extern "C" {
+    fn isatty(fd: i32) -> i32;
+}
+
+/// True when file descriptor `fd` (0 standard input, 1 standard output) is a terminal.
+pub fn is_terminal(fd: i32) -> bool {
+    // SAFETY: `isatty` takes a descriptor number and touches no memory; a descriptor that is not open gives 0.
+    unsafe { isatty(fd) == 1 }
+}
+
+/// The leading fields of the C library's `struct statvfs` on 64-bit Linux (glibc and musl), then
+/// room for the rest of it (the real structure is 112 bytes).
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+#[repr(C)]
+struct StatVfs {
+    f_bsize: u64,
+    f_frsize: u64,
+    f_blocks: u64,
+    f_bfree: u64,
+    f_bavail: u64,
+    rest: [u64; 16],
+}
+
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+extern "C" {
+    fn statvfs(path: *const std::os::raw::c_char, buf: *mut StatVfs) -> i32;
+}
+
+/// The bytes a process without special rights can still write on the file system that holds
+/// `path` (which must exist); None when the system does not say.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+pub fn free_bytes(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let p = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut s = StatVfs { f_bsize: 0, f_frsize: 0, f_blocks: 0, f_bfree: 0, f_bavail: 0, rest: [0; 16] };
+    // SAFETY: `p` is a valid NUL-terminated path that outlives the call; `s` is a properly
+    // aligned writable buffer larger than the C structure the call fills in.
+    let r = unsafe { statvfs(p.as_ptr(), &mut s) };
+    (r == 0).then(|| s.f_bavail.saturating_mul(if s.f_frsize != 0 { s.f_frsize } else { s.f_bsize }))
+}
+
+#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+pub fn free_bytes(_path: &Path) -> Option<u64> {
+    None
+}
+
+/// The `f_type` of `statfs` for `path` (which must exist): the kind of file system that holds it (tmpfs 0x01021994, ramfs 0x858458f6,
+/// overlayfs 0x794c7630 ...); None when the system does not say.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+pub fn fs_type(path: &Path) -> Option<i64> {
+    use std::os::unix::ffi::OsStrExt;
+    extern "C" {
+        fn statfs(path: *const std::os::raw::c_char, buf: *mut u8) -> i32;
+    }
+    let p = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // `struct statfs` is 120 bytes on 64-bit Linux and starts with the type as one `long`; a larger buffer is safe.
+    let mut buf = [0u8; 512];
+    // SAFETY: `p` is a valid NUL-terminated path that outlives the call; `buf` is a writable buffer larger than the structure the call fills.
+    let r = unsafe { statfs(p.as_ptr(), buf.as_mut_ptr()) };
+    (r == 0).then(|| i64::from_ne_bytes(buf[..8].try_into().expect("eight bytes")))
+}
+
+#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+pub fn fs_type(_path: &Path) -> Option<i64> {
+    None
+}
+
+extern "C" fn on_signal(_signum: i32) {
+    // Only an atomic store: that is all a signal handler may safely do.
+    STOP_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+/// From now on SIGTERM and SIGINT only set the flag `stop_requested` reports. (The standard
+/// library has no way to catch a signal.)
+pub fn install_stop_signals() {
+    let handler = on_signal as extern "C" fn(i32) as usize;
+    // SAFETY: `signal` is given two valid signal numbers and the address of an `extern "C"`
+    // function with the signature a handler needs, which touches nothing but an atomic. The
+    // return values (the old handlers) are not used.
+    unsafe {
+        signal(SIGTERM, handler);
+        signal(SIGINT, handler);
+    }
+}
+
+pub fn stop_requested() -> bool {
+    STOP_REQUESTED.load(Ordering::SeqCst)
+}
+
+/// The numeric id of a group, from the system's group file.
+pub fn group_id(name: &str) -> Option<u32> {
+    let text = std::fs::read_to_string("/etc/group").ok()?;
+    text.lines()
+        .filter_map(|l| {
+            let mut p = l.split(':');
+            let (n, _, g) = (p.next()?, p.next()?, p.next()?);
+            (n == name).then(|| g.parse().ok()).flatten()
+        })
+        .next()
+}
+
+/// The numeric id of a user, from the system's password file.
+pub fn user_id(name: &str) -> Option<u32> {
+    let text = std::fs::read_to_string("/etc/passwd").ok()?;
+    text.lines()
+        .filter_map(|l| {
+            let mut p = l.split(':');
+            let (n, _, u) = (p.next()?, p.next()?, p.next()?);
+            (n == name).then(|| u.parse().ok()).flatten()
+        })
+        .next()
+}
+
+/// The effective user id of this process (0 is root), read from `/proc/self/status`.
+pub fn effective_uid() -> Option<u32> {
+    let text = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = text.lines().find(|l| l.starts_with("Uid:"))?;
+    line.split_whitespace().nth(2)?.parse().ok()
+}
+
+/// Gives a file or directory to a user and a group, without following a symbolic link.
+pub fn set_owner(path: &Path, uid: u32, gid: u32) -> std::io::Result<()> {
+    std::os::unix::fs::lchown(path, Some(uid), Some(gid))
+}
+
+/// Gives a file (a socket) to a group.
+pub fn set_group(path: &Path, gid: u32) -> std::io::Result<()> {
+    std::os::unix::fs::chown(path, None, Some(gid))
+}

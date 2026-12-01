@@ -1,0 +1,20 @@
+SUBROUTINE CREDIT.CHECK(CUST.ID, AMOUNT, OK)
+* CREDIT.CHECK - OK is 1 when AMOUNT (in cents) is within the customer's credit limit
+* Chapter 18: an old subroutine, as it was written for an SD / QM / Pick system.
+   OK = 0
+   OPEN 'CUSTOMER' TO CUST.F ELSE RETURN
+   READU CUST FROM CUST.F, CUST.ID LOCKED
+      CRT 'CUSTOMER ':CUST.ID:' IS BEING CHANGED'
+      RETURN
+   END ELSE
+      CRT 'NO SUCH CUSTOMER ':CUST.ID
+      RETURN
+   END
+   LIMIT = CUST<5>
+   IF AMOUNT <= LIMIT THEN OK = 1
+   IF AMOUNT > LIMIT AND LIMIT > 0 OR CUST<2> = 'WA' THEN
+      CRT 'CHECK WITH THE OFFICE: ':CUST<1>
+   END
+   RELEASE CUST.F, CUST.ID
+   RETURN
+END
