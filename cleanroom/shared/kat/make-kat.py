@@ -578,8 +578,103 @@ out["recovery_lock_rotated"] = {
     "lock_hex": _rlock.hex(), "lock_len": len(_rlock), "lock_b64url": b64url(_rlock),
     "witnesses": {"argon2id": "the same K as `recovery_lock`", "xchacha20poly1305": "pure Python seals, libsodium opens", "tampering": f"{_rflip} single-bit flips refused by libsodium"}}
 
+# --- rotation R2 (key-rotation-names.md sections 14-15, decided 1 Dec 2026): e3 values, generation-2 blind entries, the G form of
+# TOTP / provider rows.  Every key, id and nonce below is made up; each sealed value is made by the pure-Python XChaCha20-Poly1305
+# above and OPENED by libsodium (the second witness); keyed BLAKE2b by hashlib.
+def _kh(key, msg):
+    return hashlib.blake2b(msg, key=key, digest_size=32).digest()
+
+
+def _sod_open(key, nonce24, ad, ct):
+    buf = ctypes.create_string_buffer(len(ct))
+    n = ctypes.c_ulonglong(0)
+    kb = ctypes.create_string_buffer(key, 32)
+    rc = _sod.crypto_aead_xchacha20poly1305_ietf_decrypt(buf, ctypes.byref(n), None, ct, ctypes.c_ulonglong(len(ct)), ad,
+                                                         ctypes.c_ulonglong(len(ad)), nonce24, kb)
+    return buf.raw[:n.value] if rc == 0 else None
+
+
+def _u32(n):
+    return n.to_bytes(4, "big")
+
+
+R2_ROOT1 = bytes(range(0x40, 0x60))            # field root, generation 1
+R2_ROOT2 = bytes(range(0x60, 0x80))            # field root, generation 2 (after an after-theft)
+R2_DBID = "0123456789abcdef0123456789abcdef"
+R2_FILEID = "fedcba9876543210fedcba9876543210"
+R2_FID = 7                                      # the KEY fid (FileRow::key_fid), decimal in the label, u32 BE in the AD
+R2_RID = "O1001"
+R2_PLAIN = "Ada Lovelace".encode()
+R2_NONCE_V = bytes(range(0xc0, 0xd8))           # 24 bytes, the value's nonce (a real re-seal uses a fresh random one)
+
+
+def _fkey(root):
+    return _kh(root, f"tfmd field key v2\0{R2_DBID}\0{R2_FILEID}\0{R2_FID}".encode())
+
+
+def _ad_tail():
+    return _u32(len(R2_FILEID)) + R2_FILEID.encode() + _u32(R2_FID) + _u32(len(R2_RID)) + R2_RID.encode()
+
+
+_fk1, _fk2 = _fkey(R2_ROOT1), _fkey(R2_ROOT2)
+_ad2 = b"e2" + _ad_tail()
+_ad3 = b"e3" + _u32(2) + _ad_tail()
+_ct2 = xchacha20poly1305(_fk1, R2_NONCE_V, _ad2, R2_PLAIN)
+_ct3 = xchacha20poly1305(_fk2, R2_NONCE_V, _ad3, R2_PLAIN)
+assert _sod_open(_fk1, R2_NONCE_V, _ad2, _ct2) == R2_PLAIN, "libsodium does not open the e2 value"
+assert _sod_open(_fk2, R2_NONCE_V, _ad3, _ct3) == R2_PLAIN, "libsodium does not open the e3 value"
+assert _sod_open(_fk1, R2_NONCE_V, _ad3, _ct3) is None and _sod_open(_fk2, R2_NONCE_V, _ad2, _ct3) is None
+_e2 = b"\x01e2:" + b64url(R2_NONCE_V + _ct2).encode()
+_e3 = b"\x01e3:2:" + b64url(R2_NONCE_V + _ct3).encode()
+out["r2_values"] = {
+    "_about": "key-rotation-names.md 14-15 item 1: one plaintext sealed as e2 (field root generation 1) and as e3 (generation 2); the field key = keyed BLAKE2b(root, "
+              "'tfmd field key v2\\0' DBID '\\0' FILEID '\\0' FID) with FID the KEY fid in decimal; AD e2 = 'e2' || u32 len(file_id) || file_id || u32 fid || u32 len(record_id) || "
+              "record_id; AD e3 = 'e3' || u32 G || the same tail; the text = '\\x01e2:' or '\\x01e3:' G ':' + base64url(nonce || ciphertext || tag), unpadded.  Sealed by pure "
+              "Python, opened by libsodium; each key refuses the other's AD.",
+    "root_g1_hex": R2_ROOT1.hex(), "root_g2_hex": R2_ROOT2.hex(), "db_id": R2_DBID, "file_id": R2_FILEID, "key_fid": R2_FID, "record_id": R2_RID,
+    "plaintext": R2_PLAIN.decode(), "nonce_hex": R2_NONCE_V.hex(), "field_key_g1_hex": _fk1.hex(), "field_key_g2_hex": _fk2.hex(),
+    "ad_e2_hex": _ad2.hex(), "ad_e3_hex": _ad3.hex(), "e2_text": _e2.decode("latin-1"), "e3_text": _e3.decode("latin-1"),
+    "e2_hex": _e2.hex(), "e3_hex": _e3.hex()}
+
+R2_TYPED_KEY = b"\x02Ada Lovelace"              # stands for the type's key bytes (`ty.key_n`): opaque here, the same input both generations
+_bk1 = _kh(_fk1, b"tfmd blind index v1")
+_bk2 = _kh(_fk2, b"tfmd blind index v1")
+_h1 = _kh(_bk1, b"\x01" + R2_TYPED_KEY)
+_h2 = _kh(_bk2, b"\x01" + R2_TYPED_KEY)
+out["r2_blind_entries"] = {
+    "_about": "key-rotation-names.md 15 item 2: the blind hash key = keyed BLAKE2b(field key, 'tfmd blind index v1'); H = keyed BLAKE2b(hash key, 0x01 || typed_key); "
+              "generation 1's entry = [3] || H (as built); generation G >= 2 = [4] || u32 BE G || H_G; the same typed key and ids as r2_values",
+    "typed_key_hex": R2_TYPED_KEY.hex(), "blind_key_g1_hex": _bk1.hex(), "blind_key_g2_hex": _bk2.hex(),
+    "entry_g1_hex": (b"\x03" + _h1).hex(), "entry_g2_hex": (b"\x04" + _u32(2) + _h2).hex()}
+
+R2_TOTP_KEY = bytes(range(0x80, 0xa0))
+R2_AI_KEY = bytes(range(0xa0, 0xc0))
+R2_NONCE_T = bytes(range(0xd8, 0xf0))
+_tsec = b"JBSWY3DPEHPK3PXP"
+_tad = b"ada" + _u32(2)
+_tct = xchacha20poly1305(R2_TOTP_KEY, R2_NONCE_T, _tad, _tsec)
+assert _sod_open(R2_TOTP_KEY, R2_NONCE_T, _tad, _tct) == _tsec and _sod_open(R2_TOTP_KEY, R2_NONCE_T, b"ada", _tct) is None
+_pkey = b"sk-made-up-provider-key-0001"
+_pad = b"deepseek" + _u32(2)
+_pct = xchacha20poly1305(R2_AI_KEY, R2_NONCE_T, _pad, _pkey)
+assert _sod_open(R2_AI_KEY, R2_NONCE_T, _pad, _pct) == _pkey
+out["r2_system_rows"] = {
+    "_about": "key-rotation-names.md 15 D6: a TOTP secret / provider key of system-key generation G >= 2 is stored as G ':' + base64url(nonce || ciphertext || tag), the "
+              "associated data the user name (provider name) then u32 BE G; generation 1 has no prefix and the bare name as AD (as built).  Made-up keys and secrets; "
+              "sealed by pure Python, opened by libsodium; the G-less AD refuses the G = 2 value.",
+    "totp_key_hex": R2_TOTP_KEY.hex(), "ai_key_hex": R2_AI_KEY.hex(), "nonce_hex": R2_NONCE_T.hex(),
+    "totp": {"user": "ada", "secret": _tsec.decode(), "ad_hex": _tad.hex(), "stored": "2:" + b64url(R2_NONCE_T + _tct)},
+    "provider": {"name": "deepseek", "key": _pkey.decode(), "ad_hex": _pad.hex(), "stored": "2:" + b64url(R2_NONCE_T + _pct)}}
+
+out["r2_intent"] = {
+    "_about": "key-rotation-names.md 15 item 4: NAME.rotate.intent, UTF-8 JSON, one object, LF-terminated, these members in this order (made-up values); `state` "
+              "`building` or `swapping`; no key, no path",
+    "text": json.dumps({"kind": "rotate.intent/1", "db": "main", "db_id": R2_DBID, "state": "swapping", "db_key_from": 1, "db_key_to": 2,
+                        "db_key_id_from": "00112233445566ff", "db_key_id_to": "8899aabbccddeeff", "field_root_from": 1, "field_root_to": 2,
+                        "archive_seq": 42, "archive_hash": "ab" * 32, "audit_head": "cd" * 32}) + "\n"}
+
 text = json.dumps(out, indent=1, ensure_ascii=False) + "\n"
-if len(sys.argv) > 1:                     # python3 -I make-kat.py cleanroom/shared/kat/kat.json  - writes the committed file
+if len(sys.argv) > 1:                    # python3 -I make-kat.py cleanroom/shared/kat/kat.json  - writes the committed file
     with open(sys.argv[1], "w", encoding="utf-8") as f:
         f.write(text)
     print(f"make-kat: wrote {sys.argv[1]} ({len(text)} bytes; the RFC 5869 and RFC 6238 self-checks passed)")
