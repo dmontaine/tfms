@@ -147,6 +147,9 @@ impl System {
         if self.rotation_busy() {
             return Err(BackupError::new(Kind::Busy, "a master key rotation is starting: no key file is written until it has finished (`tfmd key status`)".to_string()));
         }
+        if db::rekey::is_held(d) {
+            return Err(BackupError::new(Kind::Busy, format!("{} is being rekeyed (its files are rebuilt under a new key for a few seconds): try again", name)));
+        }
         let open = self.backup_settings().open;
         // every sealed backup carries the lock that opens the master key with the recovery secret (K11); the secret is made now when there is none (K14)
         let recovery = match self.recovery_member(!open, actor, client) {
@@ -260,6 +263,26 @@ impl System {
         let rep = prune::prune_open(&self.backups_root(), db, &self.master, dry_run)?;
         if !dry_run {
             self.audit_backup(actor, client, true, db, "backup.pruned", format!("the open backups of {} removed early: {}", db, rep.removed.len()), |n| n.n("removed", rep.removed.len() as u64).b("open_only", true));
+        }
+        Ok(rep)
+    }
+
+    /// `backup prune --retired`: the backups of retired generations (a key rotation or a rekey changed what opens them) and the archives a
+    /// rekey closed, removed once a verified backup under the current keys stands in for them.  `dry_run` removes nothing.
+    pub fn backup_prune_retired(&self, db: &str, dry_run: bool, actor: &str, client: &str) -> Result<Report, BackupError> {
+        let live = self.backup_target(db)?;
+        // with the off-site setting on, a retired backup goes only while its off-site copy under the current keys exists too (row 17)
+        let block = self.offsite_retire_block(db, &live);
+        let mut rep = prune::prune_retired_with(&self.backups_root(), db, &live, &self.master, dry_run, block.as_deref())?;
+        // the retired copies in the off-site folder, under the database's one lock (the ledger is updated as retention does)
+        let local_stands = list::of_database(&self.backups_root(), db, Some(&self.master)).iter().any(|e| e.state == State::Verified && prune::is_current(&live, e));
+        if block.is_none() && local_stands {
+            let _lock = if dry_run { None } else { Some(db::backup::lock(&self.backups_root(), db)?) };
+            let far = self.offsite_prune_retired(db, &live, dry_run, actor, client);
+            rep.removed.extend(far);
+        }
+        if !dry_run && !rep.removed.is_empty() {
+            self.audit_backup(actor, client, true, db, "backup.pruned", format!("the retired backups of {} removed: {}", db, rep.removed.len()), |n| n.n("removed", rep.removed.len() as u64).b("retired_only", true));
         }
         Ok(rep)
     }

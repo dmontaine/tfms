@@ -924,7 +924,7 @@ fn programs_audit(dbh: &DbHandle, p: &Principal, ctx: &Ctx, what: &str, ok: bool
         before: None,
         after: None,
     };
-    dbh.db.journals().audit.append(&[e]).map(|_| ()).map_err(|e| e.to_string())
+    dbh.audit_append(&[e])
 }
 
 // ---------------------------------------------------------------------------- the OpenAPI document of one database

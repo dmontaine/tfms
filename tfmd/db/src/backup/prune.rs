@@ -16,7 +16,7 @@ use super::names;
 use super::{db_dir, lock, BackupError, Kind};
 use crate::Database;
 use crypto::SecretKey;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The retention rule of one run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +195,102 @@ pub fn prune_open(root: &Path, name: &str, master: &SecretKey, dry_run: bool) ->
         }
         if !rep.removed.is_empty() {
             super::make::sync_dir(&db_dir(root, name))?;
+        }
+    }
+    Ok(rep)
+}
+
+/// `backup prune --retired` (key-rotation-names.md row 17, s15 D5): removes the backups of `name` that are of a RETIRED generation - one
+/// that needs an old kit, or whose database key is not the live database's (the same `db_id`, another `db_key_id`: a rekey changed it) - and the
+/// archives a rekey closed (`NAME.wal-archive.G`, G below the generation in use), only while a verified backup under the current key exists.
+/// A retired backup stays `verified` (a current kit opens it) until this removes it.  `dry_run` removes nothing.
+pub fn prune_retired(root: &Path, name: &str, live: &Database, master: &SecretKey, dry_run: bool) -> Result<Report, BackupError> {
+    prune_retired_with(root, name, live, master, dry_run, None)
+}
+
+/// True when the backup is of the live database (same `db_id`) under its CURRENT database key.
+pub fn is_current(live: &Database, e: &Entry) -> bool {
+    let live_key = super::manifest::key_id(live.key_file().db_key.key(), "tfmd database key id v1");
+    e.manifest.db_id == live.db_id() && e.manifest.db_key_id == live_key
+}
+
+/// True when the backup is RETIRED (s15 D5): it needs an old kit, or it is of the live database under another database key.
+pub fn is_retired(live: &Database, e: &Entry) -> bool {
+    matches!(e.state, State::NeedsKit(_)) || (e.manifest.db_id == live.db_id() && !is_current(live, e) && e.manifest.data_format != 0)
+}
+
+/// As `prune_retired`; `offsite_block` is the reason a retired backup may not be removed even though a verified backup under the current
+/// keys exists here: the off-site setting is on and its off-site copy does not exist (or cannot be looked at).  None: nothing holds it.
+pub fn prune_retired_with(root: &Path, name: &str, live: &Database, master: &SecretKey, dry_run: bool, offsite_block: Option<&str>) -> Result<Report, BackupError> {
+    if !names::valid_db_name(name) {
+        return Err(BackupError::new(Kind::NotFound, format!("{} is not a database name", name)));
+    }
+    let _lock = if dry_run { None } else { Some(lock(root, name)?) };
+    let entries = list::of_database(root, name, Some(master));
+    let current = |e: &Entry| is_current(live, e);
+    let retired = |e: &Entry| is_retired(live, e);
+    let mut rep = Report { db: name.to_string(), dry_run, as_of_ms: journal::audit::now_ms(), ..Report::default() };
+    let local_stands_in = entries.iter().any(|e| e.state == State::Verified && current(e));
+    let stands_in = local_stands_in && offsite_block.is_none();
+    for e in &entries {
+        if !retired(e) {
+            rep.keep.push(e.folder.clone());
+        } else if local_stands_in && !stands_in {
+            let why = offsite_block.unwrap_or("");
+            rep.keep.push(format!("{} (retired; kept because {})", e.folder, why));
+            rep.note = Some(format!("no retired backup was removed: {}", why));
+        } else if !stands_in {
+            rep.keep.push(format!("{} (retired; kept because no verified backup of {} under its current keys exists yet: make one with `tfmd backup now`)", e.folder, name));
+            rep.note = Some("no retired backup was removed: there is no verified backup under the current keys to stand in for them yet".into());
+        } else if marker_exists(root, name, &e.stamp) {
+            rep.keep.push(format!("{} (retired; in use)", e.folder));
+        } else {
+            rep.removed.push(Removal { stamp: e.stamp.clone(), folder: e.folder.clone(), reason: "a backup of a retired key generation".into() });
+        }
+    }
+    // the archives a rekey closed: under a key that was changed
+    let mut closed: Vec<PathBuf> = Vec::new();
+    let paths = live.paths();
+    if let (Some(dir), Some(base)) = (paths.archive.parent(), paths.archive.file_name().map(|n| n.to_string_lossy().into_owned())) {
+        let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().into_owned();
+                if let Some(g) = n.strip_prefix(&format!("{}.", base)).and_then(|g| g.parse::<u32>().ok()) {
+                    if g < live.generations().1 {
+                        closed.push(e.path());
+                    }
+                }
+            }
+        }
+    }
+    closed.sort();
+    if stands_in || entries.is_empty() {
+        for p in &closed {
+            let f = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            rep.removed.push(Removal { stamp: String::new(), folder: f, reason: "the archive a rekey closed (under the old database key)".into() });
+        }
+    } else {
+        for p in &closed {
+            rep.keep.push(format!("{} (a closed archive, kept until a verified backup under the current keys exists)", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        }
+    }
+    if !dry_run {
+        for r in &rep.removed {
+            if r.stamp.is_empty() {
+                let p = paths.archive.with_file_name(&r.folder);
+                std::fs::remove_file(&p).map_err(BackupError::from)?;
+            } else {
+                super::make::remove_tree(&db_dir(root, name).join(&r.folder))?;
+            }
+        }
+        if rep.removed.iter().any(|r| !r.stamp.is_empty()) {
+            super::make::sync_dir(&db_dir(root, name))?;
+        }
+        if rep.removed.iter().any(|r| r.stamp.is_empty()) {
+            if let Some(d) = paths.archive.parent().filter(|d| !d.as_os_str().is_empty()) {
+                super::make::sync_dir(d)?;
+            }
         }
     }
     Ok(rep)

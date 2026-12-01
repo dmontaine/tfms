@@ -19,7 +19,7 @@ use crate::dates::{nfc_id, MoveKeys};
 use crate::layout::{Layout, MovedFile};
 use crate::migrate::for_each_row;
 use crate::{Error, Result};
-use catalog::state::{blind_hash_key, BlindKeys};
+use catalog::state::BlindKeys;
 use catalog::{FieldType, IndexSpec, IndexState};
 use record::{FIELD_MARK, SUBVALUE_MARK, VALUE_MARK};
 use std::collections::{BTreeMap, BTreeSet};
@@ -248,7 +248,7 @@ pub(crate) fn verify_indexes(old: &RawFile, new: &RawFile, layout: &Layout, keys
             let key_fid = nrow.key_fid(fd.pos);
             let blind = if encrypted {
                 let open = keys.v2_key_in(&db_id, &nrow.id, key_fid).ok_or_else(|| fail("no key to read a blind index with".into()))?;
-                Some(BlindKeys { hash: blind_hash_key(&open), open })
+                Some(BlindKeys::gen1(open))
             } else {
                 None
             };

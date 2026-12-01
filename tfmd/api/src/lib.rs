@@ -590,17 +590,40 @@ impl Api {
         let authorised = self.authorise(&mut ctx, route);
         *rl = ctx.rate;
         authorised?;
+        // phase 1 of a rekey of this database: a write is refused for the seconds the copy takes (reads continue)
+        if let Some(h) = &ctx.db {
+            // (a read of a sensitive file writes an audit entry, so it is refused too)
+            let writes = !matches!(req.method.as_str(), "GET" | "HEAD" | "OPTIONS") || ctx.file.as_ref().is_some_and(|f| f.sensitive);
+            if writes && db::rekey::is_held(&h.db) {
+                return Err(h.rekey_busy());
+            }
+        }
         *who = ctx.ident.as_ref().map(|i| i.user.name.clone());
         // a replay of a request with an Idempotency-Key answers the first answer; Prefer: respond-async starts an operation
         let pending = match idempotency::begin(&ctx, route)? {
             idempotency::Step::Replay(r) => return Ok(r),
             idempotency::Step::Go(p) => p,
         };
-        let result = match operations::maybe_start(&mut ctx, route) {
+        let _ = record::enc::take_retired();
+        let _ = db::rekey::take_busy_read();
+        let mut result = match operations::maybe_start(&mut ctx, route) {
             Ok(Some(r)) => Ok(r),
             Ok(None) => (route.handler)(&mut ctx),
             Err(e) => Err(e),
         };
+        // a read that would have written an audit entry while the files of a rekey are rebuilt is refused, not left waiting
+        if db::rekey::take_busy_read() {
+            if let Some(h) = &ctx.db {
+                result = Err(h.rekey_busy());
+            }
+        }
+        // a read that met a value of a retired generation answers `key.generation_retired` (row 30), never the masked value
+        if let Some(g) = record::enc::take_retired() {
+            if matches!(req.method.as_str(), "GET" | "HEAD" | "POST") {
+                let date = ctx.db.as_ref().map_or_else(|| "an unrecorded date".to_string(), |h| db::rekey::retired_on(&h.db, g));
+                result = Err(ApiError::new(500, "key.generation_retired", format!("The value is of generation {}, retired on {}: the server holds no key for it. Restore it from a backup made since, or ask an administrator.", g, date)));
+            }
+        }
         match pending {
             None => result,
             Some(p) => {

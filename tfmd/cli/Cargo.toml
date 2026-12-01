@@ -22,7 +22,8 @@ query = { path = "../query" }
 
 [dev-dependencies]
 catalog = { path = "../catalog" }
-db = { path = "../db" }
+record = { path = "../record" }
+db ={ path = "../db" }
 store = { path = "../store" }
 studio = { path = "../studio" }
 text = { path = "../text" }

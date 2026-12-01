@@ -206,6 +206,8 @@ fn make_in(root: &Path, ndir: &Path, part: &Path, stamp: &str, created_ms: u64, 
     let to = paths_in(part, &name);
     // The data and the audit: SQLite's online backup of the pinned moment, each copy keyed as its original.
     let records = records_of_pin(&pin.data)?;
+    // the format the pinned file declares: 3, or 4 once a rekey rebuilt it (an older build refuses 4 rather than read `e3` as plain text)
+    let data_format = pin.data.format()?;
     let cipher = pin.data.cipher_settings();
     pin.data.copy_to(&to.data)?;
     pin.audit.file.copy_to(&to.audit)?;
@@ -260,13 +262,21 @@ fn make_in(root: &Path, ndir: &Path, part: &Path, stamp: &str, created_ms: u64, 
         bytes += size;
         entries.push(FileEntry { name: n.clone(), size, sha256: sha });
     }
+    // a backup taken while a rekey's values are being sealed again holds two root generations in the copied data file: the top-level member
+    // `field_root_generations: [G, G+1]` says so (absent otherwise: s16 item 3); an older reader keeps it and the MAC still covers it
+    let mut extra: Vec<(String, text::json::Json)> = Vec::new();
+    if let Some(st) = pin.data.get(store::ks::ACTION_CONFIRMATIONS, crate::rekey::STATE_KEY)?.and_then(|v| std::str::from_utf8(&v).ok().and_then(|t| text::json::parse(t).ok())).and_then(|j| crate::rekey::RotState::from_json(&j)) {
+        if st.phase == crate::rekey::PHASE_VALUES {
+            extra.push(("field_root_generations".into(), text::json::Json::Arr(vec![text::json::Json::Num(st.field_root_from.to_string()), text::json::Json::Num(st.field_root_to.to_string())])));
+        }
+    }
     let m = Manifest {
         db: name.clone(),
         db_id: db.db_id().to_string(),
         stamp: stamp.to_string(),
         created_ms,
         tfmd_version: env!("CARGO_PKG_VERSION").to_string(),
-        data_format: store::FORMAT,
+        data_format,
         archive_magic: "TFMDWAL3".to_string(),
         cipher,
         position: pos.seq,
@@ -292,7 +302,7 @@ fn make_in(root: &Path, ndir: &Path, part: &Path, stamp: &str, created_ms: u64, 
         files: entries.clone(),
         erasure_ledger: None,
         recovery: opts.recovery.clone(),
-        extra: Vec::new(),
+        extra,
     };
     let text = m.encode(db_key);
     let mpath = part.join(super::MANIFEST_FILE);

@@ -618,7 +618,7 @@ pub(crate) fn audit_app(ctx: &Ctx, a: &AppCtx, info: &FileInfo, id: &[u8], actio
         before: None,
         after: Some(format!("app {} form {} {}", a.app, form, what).into_bytes()),
     };
-    a.dbh.db.journals().audit.append(&[e]).map(|_| ()).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))
+    a.dbh.audit_append(&[e]).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))
 }
 
 // ---- queries over a form (the row scope, filters, sorts) -----------------------------------------

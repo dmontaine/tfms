@@ -51,8 +51,16 @@ inside the encryption, not only the record values. There is no unencrypted mode.
   convenience: the kit may be kept on any storage off this machine, whoever can read it can read every backup; no reminder, and a lost
   machine with no kit leaves sealed backups unreadable), `passphrase` and `paper` (the tightest) - see [backups.md](backups.md).
 - **The routine master key rotation is built** (`tfmd key rotate`, `tfmd key status`; [backups.md](backups.md)): a new master key, every key
-  file sealed again under it, the recovery kit kept, or replaced with `--new-kit`. The after-theft rotation (new database keys and field
-  roots, every value sealed again) is not built.
+  file sealed again under it, the recovery kit kept, or replaced with `--new-kit`. The after-theft rotation for the whole installation is
+  not built.
+- **One database can be given new keys** (`tfmd key rekey DB`, type `REKEY`): a new database key and a new field root, its data file, audit
+  journal and transaction archive rebuilt under them and every encrypted value sealed again (stored `e3:2:`, the number being the field root's
+  generation, bound into the value; a value of generation 1 stays `e2:`). The master key and the recovery kit do not change. While the files
+  are rebuilt (seconds; longer for a big database) writes to that database are refused with `backup.busy` and a `Retry-After`; reads go on.
+  Every record's ETag changes with the new root, and bulk undo records and pending bulk plans of that database lapse. The old archive is kept
+  as `NAME.wal-archive.G` (it is under the old key) and the backups made before stay `verified` - a current kit opens them - until
+  `tfmd backup prune --retired` removes them with it. The data file then declares storage format 4: an older build refuses it rather than
+  read an `e3:` value as plain text.
 - **Not yet built:** key rotation from the console, the after-theft rotation and key escrow. The passphrase-sealed kit file and off-site copies are built
   ([backups.md](backups.md)): the passphrase is never an option, argument, variable or log; the sealed file's cost is bounded before any
   key is derived; off-site copies are off as delivered, need the recovery key proven kept, and trust only the ledger the system keeps.

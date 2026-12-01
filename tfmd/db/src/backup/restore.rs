@@ -92,6 +92,11 @@ pub struct Prepared {
     pub base_position: u64,
     /// The line number of the live database when the copy was made.
     pub from_line: u64,
+    /// The copy was of a backup of a retired database key and was brought to the keys in use (the answer's `rotated`).
+    pub rekeyed: bool,
+    /// Where the copy's archive ends: `last_transaction`, or later when bringing it to the keys in use sealed its values again (those
+    /// commits are frames of the new line after the fork point `last_transaction`).
+    pub archive_position: u64,
 }
 
 pub fn valid_restore_id(s: &str) -> bool {
@@ -235,12 +240,15 @@ pub(super) struct Chosen<'a> {
     instant_ms: u64,
     last_line: u64,
     from_line: Line,
+    /// The base backup is of a RETIRED database key (s15 D5: another `db_key_id` than the live database's, the same `db_id`): its copy is
+    /// built under the old key and must be brought to the live keys before it can be swapped (`rekey_copy`).
+    retired: bool,
 }
 
 fn key_file_of(req: &Request<'_>, e: &Entry) -> Result<KeyFile, BackupError> {
     let name = req.name;
-    if e.manifest.data_format != store::FORMAT {
-        return Err(refused(format!("the backup {} of {} is in storage format {}, and this build restores storage format {} only", e.stamp, name, e.manifest.data_format, store::FORMAT)));
+    if e.manifest.data_format != store::FORMAT && e.manifest.data_format != store::FORMAT_ROTATED {
+        return Err(refused(format!("the backup {} of {} is in storage format {}, and this build restores storage formats {} and {} only", e.stamp, name, e.manifest.data_format, store::FORMAT, store::FORMAT_ROTATED)));
     }
     match &e.state {
         State::Verified => {
@@ -274,6 +282,11 @@ fn key_file_of(req: &Request<'_>, e: &Entry) -> Result<KeyFile, BackupError> {
 }
 
 pub(super) fn choose<'a>(req: &Request<'a>) -> Result<Chosen<'a>, BackupError> {
+    choose_with(req, false)
+}
+
+/// As `choose`; `allow_retired` accepts a base backup of a retired database key (a prepared copy for a swap: it ends rekeyed).
+fn choose_with<'a>(req: &Request<'a>, allow_retired: bool) -> Result<Chosen<'a>, BackupError> {
     let name = req.name;
     let all = list::of_database(req.root, name, Some(req.master));
     let from_line = list::current_line(req.root, name, &all);
@@ -323,9 +336,15 @@ pub(super) fn choose<'a>(req: &Request<'a>) -> Result<Chosen<'a>, BackupError> {
     };
     let key = key_file_of(req, base)?;
     let db_key = key.db_key.key().clone();
+    let mut retired = false;
     if let Some(l) = req.live {
-        if l.db_id() != base.manifest.db_id || l.generations().1 != base.manifest.db_key_gen {
-            return Err(refused(format!("the backup {} was made under another database key than {} has now: restoring it needs a key rotation tool that is not built yet", base.stamp, name)));
+        if l.db_id() != base.manifest.db_id {
+            return Err(refused(format!("the backup {} is of another database than {} has now (it has another id)", base.stamp, name)));
+        }
+        let live_key_id = super::manifest::key_id(l.key_file().db_key.key(), "tfmd database key id v1");
+        retired = l.generations().1 != base.manifest.db_key_gen || (!base.manifest.db_key_id.is_empty() && base.manifest.db_key_id != live_key_id);
+        if retired && !allow_retired {
+            return Err(refused(format!("the backup {} was made under another database key than {} has now (a `tfmd key rekey` changed it since): prepare a restore of it with `tfmd backup restore {} --backup {}` (without --as): the prepared copy is brought to the keys in use before it can be swapped in", base.stamp, name, name, base.stamp)));
         }
     }
     if base.manifest.state_position != base.manifest.position {
@@ -424,7 +443,7 @@ pub(super) fn choose<'a>(req: &Request<'a>) -> Result<Chosen<'a>, BackupError> {
             }
         }
     }
-    Ok(Chosen { base: base.clone(), key, srcs, parts, stop: at, instant_ms, last_line, from_line })
+    Ok(Chosen { base: base.clone(), key, srcs, parts, stop: at, instant_ms, last_line, from_line, retired })
 }
 
 fn copy_new(from: &Path, to: &Path) -> std::io::Result<u64> {
@@ -536,6 +555,8 @@ fn write_record(dir: &Path, p: &Prepared, db: &str) -> std::io::Result<()> {
         ("bytes".into(), jn(p.bytes)),
         ("base_position".into(), jn(p.base_position)),
         ("from_line".into(), jn(p.from_line)),
+        ("archive_position".into(), jn(p.archive_position)),
+        ("rekeyed".into(), Json::Bool(p.rekeyed)),
     ]);
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dir.join(RECORD_FILE))?;
     f.write_all(format!("{}\n", body.to_text()).as_bytes())?;
@@ -557,6 +578,9 @@ pub struct PreparedInfo {
     pub bytes: u64,
     pub base_position: u64,
     pub from_line: u64,
+    /// Where the copy's archive ends (the swap checks it): `last_transaction` unless the copy was brought to the keys in use.
+    pub archive_position: u64,
+    pub rekeyed: bool,
 }
 
 /// The prepared copy of `name`, when there is one whose record reads.
@@ -564,11 +588,12 @@ pub fn prepared_of(data_dir: &Path, name: &str) -> Option<PreparedInfo> {
     let t = std::fs::read_to_string(prepared_dir(data_dir, name).join(RECORD_FILE)).ok()?;
     let Json::Obj(o) = json::parse(t.trim()).ok()? else { return None };
     let expires_ms = jnum(&o, "expires_ms")?;
+    let last_transaction = jnum(&o, "last_transaction")?;
     Some(PreparedInfo {
         restore_id: jstr(&o, "restore_id").filter(|s| valid_restore_id(s))?,
         db: jstr(&o, "db")?,
         backup: jstr(&o, "backup")?,
-        last_transaction: jnum(&o, "last_transaction")?,
+        last_transaction,
         line: jnum(&o, "line")?,
         created_ms: expires_ms.saturating_sub(EXPIRES_AFTER_MS),
         expires_ms,
@@ -577,6 +602,8 @@ pub fn prepared_of(data_dir: &Path, name: &str) -> Option<PreparedInfo> {
         bytes: jnum(&o, "bytes").unwrap_or(0),
         base_position: jnum(&o, "base_position").unwrap_or(0),
         from_line: jnum(&o, "from_line").unwrap_or(0),
+        archive_position: jnum(&o, "archive_position").unwrap_or(last_transaction),
+        rekeyed: matches!(jget(&o, "rekeyed"), Some(Json::Bool(true))),
     })
 }
 
@@ -659,13 +686,23 @@ pub fn prepare(req: &Request<'_>) -> Result<Prepared, BackupError> {
         }
     }
     let _lock = lock(req.lock_root, req.name)?;
-    let ch = choose(req)?;
+    // a backup of a retired database key is prepared too (a copy for a swap): it ends brought to the keys in use
+    let ch = choose_with(req, req.as_name.is_none())?;
     let partial = partial_dir(req.data_dir, target);
     let _ = super::make::remove_tree(&partial);
     std::fs::create_dir(&partial).map_err(|e| BackupError::failed(format!("{}: {}", partial.display(), crate::master::reason(&e))))?;
     std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o700))?;
     let result = (|| -> Result<Prepared, BackupError> {
         let built = build(req, &ch, target, &partial, true)?;
+        let (rekeyed, archive_position, bytes) = match (ch.retired, req.live) {
+            (true, Some(live)) => {
+                // (the copy is made in `partial`, which a start removes when it was left half made: a half-keyed copy is never visible)
+                let pos = crate::rekey::rekey_copy(&partial, req.name, target, &ch.key, live, req.master, req.master_gen)?;
+                let tp = crate::Paths::of(&partial.join(target));
+                (true, pos, super::make::file_len(&tp.data) + super::make::file_len(&tp.archive))
+            }
+            _ => (false, ch.stop, built.bytes),
+        };
         let live_last = req.live.map(|l| l.journals().archive.last_seq());
         let mut p = Prepared {
             db: req.name.to_string(),
@@ -680,9 +717,11 @@ pub fn prepare(req: &Request<'_>) -> Result<Prepared, BackupError> {
             instant_ms: ch.instant_ms,
             replaced: None,
             ledger: built.ledger,
-            bytes: built.bytes,
+            bytes,
             base_position: ch.base.manifest.position,
             from_line: ch.from_line.number,
+            rekeyed,
+            archive_position,
         };
         match req.as_name {
             Some(a) => finish_copy(req, &ch, &p, &partial, a, false)?,
@@ -746,6 +785,8 @@ pub fn prepare_as_is(req: &Request<'_>) -> Result<Prepared, BackupError> {
             bytes: built.bytes,
             base_position: ch.base.manifest.position,
             from_line: ch.from_line.number,
+            rekeyed: false,
+            archive_position: ch.stop,
         };
         finish_copy(req, &ch, &p, &partial, target, true)?;
         Ok(p)

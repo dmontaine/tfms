@@ -31,7 +31,7 @@ use std::sync::{Arc, RwLock};
 use txn::{Change, IndexDef, Session, Trigger, TxnError};
 
 pub use model::{Computed, FieldDef, FileDef, GroupDef, IndexState, RefSpec, Shape};
-pub use state::{blind_entry, decode_index_key, index_ks, index_values, index_values_for, BlindKeys, FieldKeys, FileMeta, FileRow, IndexSpec, Rev, State};
+pub use state::{blind_entries, blind_entry, blind_entry_gen, decode_index_key, index_ks, index_values, index_values_for, index_values_try, BlindKeys, FieldKeys, FileMeta, FileRow, IndexSpec, Rev, State};
 pub use value::{FieldType, Validity};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +89,8 @@ pub struct Catalog {
     pub(crate) keys: FieldKeys,
     /// Stored computed fields (file, field id) whose values the change in progress must fill.
     pub(crate) backfill: std::sync::Mutex<Vec<(String, u32)>>,
+    /// Phase 2 of a rekey is running: no change adds or removes encryption or changes a key id (`backup.busy`).
+    pub(crate) encryption_frozen: std::sync::atomic::AtomicBool,
     /// A number for this open catalog, unique in the process: the evaluator of computed fields
     /// keeps one program set per scope (one per database).
     pub scope: u64,
@@ -115,6 +117,7 @@ impl Catalog {
             progress: std::sync::atomic::AtomicU64::new(0),
             keys,
             backfill: std::sync::Mutex::new(Vec::new()),
+            encryption_frozen: std::sync::atomic::AtomicBool::new(false),
             scope: NEXT_SCOPE.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
             notices: std::sync::Mutex::new(Vec::new()),
         });
@@ -128,6 +131,12 @@ impl Catalog {
             None => Ok(()),
         })));
         Ok(c)
+    }
+
+    /// While a database's values are being sealed again after a rekey, a catalog change that adds or removes encryption or changes a
+    /// key id is refused (`backup.busy`).
+    pub fn set_encryption_frozen(&self, on: bool) {
+        self.encryption_frozen.store(on, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Text indexes written before format 2 hold the bytes of the text, not collation keys, so
@@ -268,6 +277,11 @@ fn needs_trigger(st: &State, name: &str) -> bool {
     if st.keys.0.is_none() && m.def.as_ref().is_some_and(|d| d.indexes.keys().any(|id| d.field_by_id(*id).is_some_and(|f| m.is_encrypted(f.pos)))) {
         return true;
     }
+    // A blind index is kept from the values as they open: a value that does not open must refuse the write, never leave the index short
+    // (key-rotation-names.md s15 item 2: the silent skip of the index writer is an error on write paths).
+    if st.keys.0.is_some() && m.def.as_ref().is_some_and(|d| d.indexes.keys().any(|id| d.field_by_id(*id).is_some_and(|f| m.is_encrypted(f.pos)))) {
+        return true;
+    }
     st.reverse_of(name).iter().any(|r| st.field_of(&r.file, r.field_id).is_some_and(|f| f.checked))
 }
 
@@ -278,6 +292,13 @@ fn run_trigger(st: &State, s: &mut Session, ch: &Change) -> txn::Result<()> {
         return Err(TxnError::Trigger(format!("{} has an index on an encrypted field, and this process holds no field keys, so the index could not be kept: write through the server", meta.row.name)));
     }
     if let Some(new) = &ch.new {
+        if st.keys.0.is_some() {
+            for spec in st.index_specs(&meta.row.name).iter().filter(|s| s.encrypted && s.blind.is_some()) {
+                if let Err(e) = state::index_values_try(spec, &ch.id, new) {
+                    return Err(TxnError::Trigger(format!("an encrypted value of {} {} does not open ({}), so its index cannot be kept: nothing is written", meta.row.name, String::from_utf8_lossy(&ch.id), e)));
+                }
+            }
+        }
         let mut data = new.clone();
         // A checked fixed-scale number is stored with exactly its scale, whoever wrote it.
         if let Some(fixed) = rules::normalise_checked(meta, new) {

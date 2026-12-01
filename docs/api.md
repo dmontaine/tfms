@@ -474,6 +474,7 @@ answers it, with no sign-in), so it cannot drift from the server; each route's o
 | 500 | `backup.failed` | The backup could not be made or did not verify, and nothing of it was kept. The detail says why; the last attempt's reason is also in the backup status. |
 | 500 | `call.invalid_output` | The subroutine returned a value that does not fit its declared type. |
 | 500 | `handler.fault` | The form's handler failed and nothing was saved. Quote the request id to an administrator. |
+| 500 | `key.generation_retired` | The value was sealed under a key generation the server no longer holds. The detail names the generation and the date it was retired; restore the value from a backup made since. |
 | 500 | `list.save_failed` | The list could not be saved. Try again. |
 | 500 | `operation.interrupted` | The server stopped while the operation was running. Start the work again if it is still wanted. |
 | 500 | `query.audit` | The audit trail could not be written, so the read was refused. Tell an administrator. |

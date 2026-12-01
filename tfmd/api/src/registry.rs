@@ -277,6 +277,7 @@ pub static PROBLEMS: &[Problem] = &[
     // ---- backups (backups stages 1 and 2)
     p("backup.not_found", 404, "There is no such database, or no such backup of it. List the backups first (GET /api/v1/system/backups).", &["database"]),
     p("backup.busy", 409, "A backup, verification or prune of that database is running now. Try again when it has ended.", &["database"]),
+    p("key.generation_retired", 500, "The value was sealed under a key generation the server no longer holds. The detail names the generation and the date it was retired; restore the value from a backup made since.", &[]),
     p("backup.space", 507, "There is not enough free space for the backup: nothing was written. Free space where the backups are kept, or prune older backups.", &["database"]),
     p("backup.failed", 500, "The backup could not be made or did not verify, and nothing of it was kept. The detail says why; the last attempt's reason is also in the backup status.", &["database"]),
     // ---- restores (backups stage 3)

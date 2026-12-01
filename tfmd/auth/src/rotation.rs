@@ -403,9 +403,24 @@ impl System {
         let mut dbs: Vec<Json> = Vec::new();
         let mut live: Vec<&KeyFileInfo> = files.iter().filter(|k| k.live && !k.v1).collect();
         live.sort_by_key(|k| (k.name != crate::SYSTEM_NAME, k.name.clone()));
+        let rekeying = self.rekey_active();
         for k in live {
-            let (dk, fr) = keyfile::read_v2(&db::Paths::of(&k.base()), &self.master).map(|f| (f.db_key_gen(), f.field_root_gen())).unwrap_or((0, 0));
-            dbs.push(jx::obj(vec![("db", jx::s(&k.name)), ("master_generation", jx::n(k.gen as u64)), ("db_key_generation", jx::n(dk as u64)), ("field_root_generation", jx::n(fr as u64)), ("state", jx::s(if k.fp == me { "current" } else { "waiting" }))]));
+            let paths = db::Paths::of(&k.base());
+            let kf = keyfile::read_v2(&paths, &self.master).ok();
+            let (dk, fr) = kf.as_ref().map(|f| (f.db_key_gen(), f.field_root_gen())).unwrap_or((0, 0));
+            // a rekey's place (row 25): `files` while its intent stands, `next` once the next slots are written, `values` while phase 2 runs
+            let state = if k.fp != me {
+                "waiting"
+            } else if db::rekey::intent_path(&paths).exists() {
+                "files"
+            } else if kf.as_ref().is_some_and(|f| f.db_key.next.is_some()) {
+                "next"
+            } else if rekeying.as_ref().is_some_and(|r| r.db == k.name) {
+                "values"
+            } else {
+                "current"
+            };
+            dbs.push(jx::obj(vec![("db", jx::s(&k.name)), ("master_generation", jx::n(k.gen as u64)), ("db_key_generation", jx::n(dk as u64)), ("field_root_generation", jx::n(fr as u64)), ("state", jx::s(state))]));
         }
         let rotation = match &active {
             None => Json::Null,

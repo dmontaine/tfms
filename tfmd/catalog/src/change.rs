@@ -74,6 +74,18 @@ impl Catalog {
                     // holds: no write can slip between the commit and the hooks.
                     let mut st = State::load(&SessionReader(std::cell::RefCell::new(&mut s)))?;
                     st.keys = self.keys.clone();
+                    // phase 2 of a rekey is running: a change that adds or removes encryption or changes a key id would leave values the
+                    // re-seal does not know of (key-rotation-names.md s15 item 6): refused until the database is `done`
+                    if self.encryption_frozen.load(Ordering::SeqCst) {
+                        let cur = self.state();
+                        let altered = st.files.iter().any(|(n, m)| cur.files.get(n).map_or(!m.row.encrypted.is_empty(), |c| c.row.encrypted != m.row.encrypted || c.row.key_fids != m.row.key_fids))
+                            || cur.files.iter().any(|(n, c)| !st.files.contains_key(n) && !c.row.encrypted.is_empty());
+                        if altered {
+                            s.rollback();
+                            self.backfill.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                            return Err(Error::Invalid("backup.busy: the database's encrypted values are being sealed again after a rekey: a change that adds or removes encryption, or changes an encrypted field's key id, waits until that has finished".into()));
+                        }
+                    }
                     if let Some(g) = guard {
                         if let Err(why) = g(&self.state(), &st) {
                             s.rollback();
@@ -886,10 +898,10 @@ impl Catalog {
                 let bound = record::enc::Bound { file_id: &row.id, fid: kfid };
                 // sealed means: it OPENS, for this record, with this field's key (a text that only begins like a
                 // sealed value, planted or left by another build, is plaintext and is sealed)
-                if record::enc::is_v2(slice) && record::enc::open_v2(key, bound, id, slice).is_ok() {
+                if record::enc::is_encrypted(slice) && record::enc::open_value(key, bound, id, slice).is_ok() {
                     continue;
                 }
-                let sealed = record::enc::seal_v2(key, bound, id, slice);
+                let sealed = record::enc::seal_value(key, bound, id, slice);
                 s.put_raw(row.ks, id, Some(&rec::set_field(data, pos, &sealed)))?;
                 n += 1;
             }
@@ -1166,9 +1178,7 @@ impl Catalog {
             let Some(k) = &self.keys.0 else {
                 return bad(format!("{} is encrypted: this process holds no field keys, so its index cannot be built here (use the server)", f.name));
             };
-            let open = k(&meta.row.id, meta.row.key_fid(f.pos));
-            let hash = state::blind_hash_key(&open);
-            Some(state::BlindKeys { open, hash })
+            Some(state::BlindKeys::new(k(&meta.row.id, meta.row.key_fid(f.pos))))
         } else {
             None
         };
@@ -1196,7 +1206,8 @@ impl Catalog {
                 break;
             }
             for (id, data) in &page {
-                for e in state::index_values_for(&spec, id, data) {
+                let entries = state::index_values_try(&spec, id, data).map_err(|e| Error::Invalid(format!("an encrypted value of {} {} does not open ({}): its index cannot be built", meta.row.name, String::from_utf8_lossy(id), e)))?;
+                for e in entries {
                     s.put_raw(spec.ks, &txn::index_key(&e, id), Some(&[]))?;
                 }
             }
@@ -1291,8 +1302,8 @@ impl Catalog {
             let kfid = meta.row.key_fid(*pos);
             let key = keys(&meta.row.id, kfid);
             let bound = record::enc::Bound { file_id: &meta.row.id, fid: kfid };
-            let plain = record::enc::open_v2(&key, bound, old.as_bytes(), slice).map_err(|e| Error::Invalid(format!("the encrypted value at position {} of {} {} does not open ({}): it is not renamed", pos, meta.row.name, old, e)))?;
-            let sealed = record::enc::seal_v2(&key, bound, new.as_bytes(), &plain);
+            let plain = record::enc::open_value(&key, bound, old.as_bytes(), slice).map_err(|e| Error::Invalid(format!("the encrypted value at position {} of {} {} does not open ({}): it is not renamed", pos, meta.row.name, old, e)))?;
+            let sealed = record::enc::seal_value(&key, bound, new.as_bytes(), &plain);
             data = rec::set_field(&data, *pos, &sealed);
         }
         s.write(meta.row.ks, new.as_bytes(), &data)?;

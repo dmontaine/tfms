@@ -119,6 +119,7 @@
 "problem.job.invalid": "The job is not acceptable. Read the detail and correct it.",
 "problem.job.not_found": "There is no such job.",
 "problem.job.running": "The job is running now. Wait for it to finish.",
+"problem.key.generation_retired": "The value was sealed under a key generation the server no longer holds. The detail names the generation and the date it was retired; restore the value from a backup made since.",
 "problem.list.not_found": "There is no such saved list.",
 "problem.list.save_failed": "The list could not be saved. Try again.",
 "problem.lock.busy": "The session already waits for a lock. Wait for it to be granted first.",

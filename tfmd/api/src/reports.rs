@@ -478,8 +478,8 @@ fn audit_print(ctx: &Ctx, job: &Job, p: &report::printers::Printer, pages: usize
         after: Some(jx::obj(items).to_text().into_bytes()),
     };
     // a print that cannot be recorded is still a print that happened: the trouble goes to the log, not to the person
-    if let Err(e) = job.dbh.db.journals().audit.append(&[e]) {
-        ctx.api.log("error", "print audit failed", vec![("error", jx::s(&e.to_string()))]);
+    if let Err(e) = job.dbh.audit_append(&[e]) {
+        ctx.api.log("error", "print audit failed", vec![("error", jx::s(&e))]);
     }
 }
 

@@ -292,7 +292,8 @@ pub fn swap(req: &SwapRequest<'_>) -> Result<(Swapped, Database), BackupError> {
     let db_key = live.key_file().db_key.key().clone();
     let parch = Archive::open_read_only(&rd.paths.archive, &db_key).map_err(|e| BackupError::failed(format!("the prepared copy's archive does not authenticate: {}", e)))?;
     let ppos = parch.position();
-    if ppos.seq != info.last_transaction || parch.db_id() != live.db_id() {
+    // (a copy brought to the keys in use ends past the restore point: the frames of its values sealed again)
+    if ppos.seq != info.archive_position || parch.db_id() != live.db_id() {
         return Err(BackupError::failed("the prepared copy is not the one its record says (its archive is another database's or ends elsewhere): prepare it again"));
     }
     // the new line: one more than the highest the database ever had

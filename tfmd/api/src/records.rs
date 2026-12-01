@@ -100,7 +100,7 @@ fn body_fields_in(b: &Json, url_id: Option<&[u8]>, item: bool) -> ApiResult<Json
 /// Records one read of a record in the audit journal (the file is sensitive).
 fn audit_read(ctx: &Ctx, file: &FileInfo, id: &[u8], fields: Vec<u32>) -> ApiResult<()> {
     let (dbh, p) = (ctx.dbh()?, ctx.principal()?);
-    dbh.db.journals().audit.append(&[read_entry(ctx, dbh, p, file, id, fields)]).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
+    dbh.audit_append(&[read_entry(ctx, dbh, p, file, id, fields)]).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
     Ok(())
 }
 
@@ -192,7 +192,7 @@ pub fn list_records(ctx: &mut Ctx) -> ApiResult<Response> {
         });
     }
     if !entries.is_empty() {
-        dbh.db.journals().audit.append(&entries).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
+        dbh.audit_append(&entries).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
     }
     let next = match rows.last() {
         Some((id, _)) if more => Some(format!("k:{}", String::from_utf8_lossy(id))),
@@ -312,7 +312,7 @@ pub fn records_get(ctx: &mut Ctx) -> ApiResult<Response> {
         }
     }
     if !entries.is_empty() {
-        dbh.db.journals().audit.append(&entries).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
+        dbh.audit_append(&entries).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
     }
     Ok(Response::new(200).json(jx::obj(vec![("items", Json::Arr(items)), ("missing", Json::Arr(missing))]).to_text()))
 }

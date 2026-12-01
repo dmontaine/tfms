@@ -10,15 +10,16 @@ use crate::computed::Built;
 use crate::model::{FieldDef, FileDef, IndexState};
 use crate::value::{self, FieldType};
 use crypto::SecretKey;
+use record::enc::FieldRing;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use store::{ks, Keyspace};
 
-/// Gives the key of one encrypted field: `(the file's id, the field's key id)`. A process that
-/// holds the database's keys installs it (`db` does, from the master key and the database's id);
-/// without it an index on an encrypted field cannot be kept, so writes to such a file are refused.
+/// Gives the keys of one encrypted field across key generations: `(the file's id, the field's key id)` -> a `FieldRing` (the generation in use
+/// and the older ones kept for reading). A process that holds the database's keys installs it (`db` does, from the key file's field root slots
+/// and the database's id); without it an index on an encrypted field cannot be kept, so writes to such a file are refused.
 #[derive(Clone, Default)]
-pub struct FieldKeys(pub Option<Arc<dyn Fn(&str, u32) -> SecretKey + Send + Sync>>);
+pub struct FieldKeys(pub Option<Arc<dyn Fn(&str, u32) -> FieldRing + Send + Sync>>);
 
 impl std::fmt::Debug for FieldKeys {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -26,22 +27,43 @@ impl std::fmt::Debug for FieldKeys {
     }
 }
 
-/// What an index on an encrypted field needs: the key that opens the field, and the key of
-/// the keyed hash that is what the index holds.
+/// What an index on an encrypted field needs: the keys that open the field's values (every generation the database may read), and for each
+/// of those generations the key of the keyed hash that is what the index holds.
 #[derive(Clone, Debug)]
 pub struct BlindKeys {
-    pub open: SecretKey,
-    pub hash: SecretKey,
+    pub open: FieldRing,
+    /// `(generation, blind hash key)` for each generation of `open` that may be read, the one in use first.
+    pub hashes: Vec<(u32, SecretKey)>,
+}
+
+impl BlindKeys {
+    /// The blind keys of a ring: one hash key per generation the ring may read.
+    pub fn new(open: FieldRing) -> BlindKeys {
+        let hashes = open.generations().into_iter().filter_map(|g| open.key_for(g).map(|k| (g, blind_hash_key(k)))).collect();
+        BlindKeys { open, hashes }
+    }
+
+    /// The blind keys of a database that has only generation 1 (what the storage move and its verification use).
+    pub fn gen1(key: SecretKey) -> BlindKeys {
+        BlindKeys::new(FieldRing::single(1, key))
+    }
+
+    /// The hash key of generation `gen`.
+    pub fn hash_for(&self, gen: u32) -> Option<&SecretKey> {
+        self.hashes.iter().find(|(g, _)| *g == gen).map(|(_, k)| k)
+    }
 }
 
 pub const SECTION_BLIND: u8 = 3;
+/// The section byte of a blind entry of generation 2 or more: `[4] || u32 BE G || H_G` (key-rotation-names.md section 15 item 2).
+pub const SECTION_BLIND_GEN: u8 = 4;
 
 /// The key of the blind index of an encrypted field, derived from the field's key.
 pub fn blind_hash_key(field_key: &SecretKey) -> SecretKey {
     SecretKey::from_bytes(&crypto::keyed_hash(field_key, b"tfmd blind index v1"))
 }
 
-/// The index entry of a value (given as its typed key) in a blind index: one section byte
+/// The index entry of a value (given as its typed key) in a blind index of generation 1: one section byte
 /// then the keyed BLAKE2b-256 of the key.
 pub fn blind_entry(hash: &SecretKey, typed_key: &[u8]) -> Vec<u8> {
     let mut input = vec![1u8];
@@ -49,6 +71,26 @@ pub fn blind_entry(hash: &SecretKey, typed_key: &[u8]) -> Vec<u8> {
     let mut e = vec![SECTION_BLIND];
     e.extend_from_slice(&crypto::keyed_hash(hash, &input));
     e
+}
+
+/// The entry of a value of key generation `gen`: generation 1 is `[3] || H`, generation 2 and more `[4] || u32 BE gen || H_gen` (`hash` is
+/// generation `gen`'s hash key).  An entry is always of the generation of the VALUE it was computed from.
+pub fn blind_entry_gen(gen: u32, hash: &SecretKey, typed_key: &[u8]) -> Vec<u8> {
+    if gen <= 1 {
+        return blind_entry(hash, typed_key);
+    }
+    let mut input = vec![1u8];
+    input.extend_from_slice(typed_key);
+    let mut e = vec![SECTION_BLIND_GEN];
+    e.extend_from_slice(&gen.to_be_bytes());
+    e.extend_from_slice(&crypto::keyed_hash(hash, &input));
+    e
+}
+
+/// Every entry a lookup of `typed_key` must try: one per generation the database may read (the union of the generations while a re-seal
+/// is running; just the current one afterwards).
+pub fn blind_entries(bk: &BlindKeys, typed_key: &[u8]) -> Vec<Vec<u8>> {
+    bk.hashes.iter().map(|(g, h)| blind_entry_gen(*g, h, typed_key)).collect()
 }
 
 /// The format of the text indexes.  Absent or 1: text keys were the bytes of the text (code point
@@ -314,11 +356,7 @@ impl State {
                 let encrypted = m.is_encrypted(f.pos);
                 let key_fid = m.row.key_fid(f.pos);
                 let blind = if encrypted {
-                    self.keys.0.as_ref().map(|k| {
-                        let open = k(&m.row.id, key_fid);
-                        let hash = blind_hash_key(&open);
-                        BlindKeys { open, hash }
-                    })
+                    self.keys.0.as_ref().map(|k| BlindKeys::new(k(&m.row.id, key_fid)))
                 } else {
                     None
                 };
@@ -342,35 +380,40 @@ pub fn index_values(spec: &IndexSpec, data: &[u8]) -> Vec<Vec<u8>> {
 /// As `index_values`, for the record `id`: a blind index opens the encrypted field (the record
 /// id is part of what the ciphertext is bound to) and holds the keyed hash of each value.
 pub fn index_values_for(spec: &IndexSpec, id: &[u8], data: &[u8]) -> Vec<Vec<u8>> {
+    index_values_try(spec, id, data).unwrap_or_default()
+}
+
+/// As `index_values_for`, but a value of an encrypted field that does not open is an ERROR, not an empty answer: a write path (the catalog's
+/// trigger at commit, the re-seal, the verification scan) must never keep an index quietly short of an entry (key-rotation-names.md s15 item 2).
+/// A field with no value, and an index whose keys this process does not hold, give no entries and no error.
+pub fn index_values_try(spec: &IndexSpec, id: &[u8], data: &[u8]) -> Result<Vec<Vec<u8>>, record::enc::FieldError> {
     let stored = crate::rec::field_slice(data, spec.pos);
     let plain: Vec<u8>;
+    let mut value_gen = 1u32;
     let field: &[u8] = if spec.encrypted {
-        let Some(k) = &spec.blind else { return Vec::new() };
+        let Some(k) = &spec.blind else { return Ok(Vec::new()) };
         if stored.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        match record::enc::open_v2(&k.open, record::enc::Bound { file_id: &spec.file_id, fid: spec.key_fid }, id, stored) {
-            Ok(p) => {
-                plain = p;
-                &plain
-            }
-            Err(_) => return Vec::new(),
-        }
+        value_gen = record::enc::value_generation(stored).unwrap_or(1);
+        plain = record::enc::open_value(&k.open, record::enc::Bound { file_id: &spec.file_id, fid: spec.key_fid }, id, stored)?;
+        &plain
     } else {
         stored
     };
     let mut out: Vec<Vec<u8>> = Vec::new();
     if spec.encrypted {
-        let hk = &spec.blind.as_ref().expect("keys").hash;
+        // the entry is of the generation of the VALUE it was computed from
+        let hk = spec.blind.as_ref().and_then(|b| b.hash_for(value_gen)).ok_or(record::enc::FieldError::Retired(value_gen))?;
         for (_, _, leaf) in crate::rec::leaves(field, spec.shape) {
             if let Some(k) = spec.ty.key_n(&leaf, spec.ci, spec.natural) {
-                let e = blind_entry(hk, &k);
+                let e = blind_entry_gen(value_gen, hk, &k);
                 if !out.contains(&e) {
                     out.push(e);
                 }
             }
         }
-        return out;
+        return Ok(out);
     }
     for (_, _, leaf) in crate::rec::leaves(field, spec.shape) {
         let e = match spec.ty.key_n(&leaf, spec.ci, spec.natural) {
@@ -381,7 +424,7 @@ pub fn index_values_for(spec: &IndexSpec, id: &[u8], data: &[u8]) -> Vec<Vec<u8>
             out.push(e);
         }
     }
-    out
+    Ok(out)
 }
 
 /// Splits an index key into its value part and the record id.

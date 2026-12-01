@@ -38,7 +38,8 @@ fn a_new_file_declares_the_current_format() {
 fn an_older_or_a_newer_format_is_refused_and_nothing_is_written() {
     let d = TempDir::new("fmt");
     made(&d, 100);
-    for (n, older) in [(1u32, true), (2, true), (4, false), (9, false)] {
+    // (format 4 is a data file a key rotation rebuilt: understood since step R2a, see `format_four_is_read_and_five_is_newer`)
+    for (n, older) in [(1u32, true), (2, true), (5, false), (9, false)] {
         stamp(&d, n);
         let before = std::fs::read(d.db()).unwrap();
         let r = SqlStore::open(&d.db(), Some(&test_key(5)));
@@ -58,6 +59,33 @@ fn an_older_or_a_newer_format_is_refused_and_nothing_is_written() {
     // A file whose declared format is not a number is not a tfmd database.
     stamp(&d, 0);
     assert!(matches!(SqlStore::open(&d.db(), Some(&test_key(5))), Err(Error::Corrupt(_))));
+}
+
+#[test]
+fn format_four_is_read_and_a_rekeyed_copy_declares_it() {
+    use store::{FORMAT_ROTATED, Reader};
+    let d = TempDir::new("fmt");
+    made(&d, 20);
+    assert_eq!(FORMAT_ROTATED, 4);
+    // a file of format 4 opens (it is what a rekey makes)
+    stamp(&d, 4);
+    assert!(SqlStore::open(&d.db(), Some(&test_key(5))).is_ok());
+    stamp(&d, 3);
+    // a pinned moment copied under another key: every row carried over, the format stamped, readable only with the new key
+    let st = SqlStore::open(&d.db(), Some(&test_key(5))).unwrap();
+    let new_key = test_key(9);
+    let out = d.db().with_extension("rekeyed");
+    {
+        let pin = st.backup_pin().unwrap();
+        assert_eq!(pin.format().unwrap(), 3);
+        pin.copy_rekeyed_to(&out, &new_key, FORMAT_ROTATED).unwrap();
+        assert!(matches!(pin.copy_rekeyed_to(&out, &new_key, FORMAT_ROTATED), Err(Error::Exists)), "an existing file is refused");
+    }
+    assert_eq!(RawFile::open(&out, &new_key, Access::ReadOnly).unwrap().format().unwrap(), 4);
+    assert!(RawFile::open(&out, &test_key(5), Access::ReadOnly).is_err(), "the old key does not open the copy");
+    let copy = SqlStore::open(&out, Some(&new_key)).unwrap();
+    assert_eq!(copy.range(16, None, None, store::Direction::Forward, None).unwrap(), st.range(16, None, None, store::Direction::Forward, None).unwrap());
+    assert_eq!(copy.range(17, None, None, store::Direction::Forward, None).unwrap(), st.range(17, None, None, store::Direction::Forward, None).unwrap());
 }
 
 #[test]

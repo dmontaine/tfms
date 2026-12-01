@@ -166,9 +166,10 @@ fn open(arg: &str, a: &Args) -> Result<Database, String> {
 }
 
 /// The command line sees every file; it holds no field keys, so encrypted fields are masked.
-struct CliHost;
+/// A value of a generation no key of the database reads (retired) is noted: the run ends with `key.generation_retired`.
+struct CliHost<'a>(&'a db::Crypt);
 
-impl Host for CliHost {
+impl Host for CliHost<'_> {
     fn may_read(&self, _file: &str) -> bool {
         true
     }
@@ -176,6 +177,7 @@ impl Host for CliHost {
         false
     }
     fn present(&self, _file: &str, _ks: u32, _id: &[u8], stored: &[u8], encrypted: &[u32]) -> Vec<u8> {
+        db::rekey::note_retired_values(self.0, stored, encrypted);
         let mut fields: Vec<Vec<u8>> = stored.split(|&b| b == 0x1d).map(|f| f.to_vec()).collect();
         for p in encrypted {
             if let Some(f) = fields.get_mut(*p as usize - 1) {
@@ -434,7 +436,7 @@ pub fn run_query(raw: &[Vec<u8>]) -> i32 {
     };
     let eng = Engine::new();
     if a.flag("explain") {
-        return match eng.explain(&snap.as_ref(), &st, &CliHost, "command line", input, &params, &RunCtx::default()) {
+        return match eng.explain(&snap.as_ref(), &st, &CliHost(database.crypt()), "command line", input, &params, &RunCtx::default()) {
             Ok(p) => {
                 if json {
                     oslayer::outln!("{}", p.to_text());
@@ -450,9 +452,14 @@ pub fn run_query(raw: &[Vec<u8>]) -> i32 {
         };
     }
     let mut ctx = RunCtx { no_indexes: a.flag("no-index"), ..RunCtx::default() };
-    match eng.run(&snap.as_ref(), &st, &CliHost, "command line", input, &params, &mut ctx) {
+    let _ = db::rekey::take_retired_message(&database);
+    match eng.run(&snap.as_ref(), &st, &CliHost(database.crypt()), "command line", input, &params, &mut ctx) {
         Ok(out) => {
             drop(snap);
+            // a value of a retired generation is an error (row 30), never a masked cell
+            if let Some(m) = db::rekey::take_retired_message(&database) {
+                return fail("query", &m);
+            }
             for w in &out.result.warnings {
                 oslayer::errln!("warning: {}", w);
             }

@@ -281,7 +281,7 @@ fn note(api: &Api, a: &Approval, state: &str, actor: &str, client: &str, outcome
             before: None,
             after: Some(jx::obj(vec![("tool", jx::s(&a.tool)), ("detail", jx::s(&detail))]).to_text().into_bytes()),
         };
-        dbh.db.journals().audit.append(&[e]).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
+        dbh.audit_append(&[e]).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))?;
         dbh.hub.notify();
     }
     Ok(())

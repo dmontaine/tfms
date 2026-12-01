@@ -15,6 +15,7 @@ pub mod model;
 pub mod oauth;
 pub mod offsite;
 pub mod redact;
+pub mod rekey;
 pub mod restores;
 pub mod rotation;
 mod settings_io;

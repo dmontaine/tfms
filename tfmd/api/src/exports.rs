@@ -68,6 +68,10 @@ pub(crate) fn stream(ctx: &mut Ctx, format: Format) -> ApiResult<Response> {
     if ctx.raw_view()? {
         return Err(ApiError::bad("An export shows the fields by name. Leave out ?view=raw."));
     }
+    // a sensitive file's export writes an audit entry per record: refused while the files of a rekey are rebuilt (the stream cannot say so later)
+    if file.sensitive && db::rekey::is_held(&dbh.db) {
+        return Err(dbh.rekey_busy());
+    }
     let lens = Lens::of(ctx)?;
     lens.check_view(false)?;
     let wanted = fields_param(ctx, &lens, false)?;

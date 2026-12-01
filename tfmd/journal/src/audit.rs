@@ -328,6 +328,16 @@ impl AuditJournal {
         Ok(AuditPin { entries: g.seq, head: g.hash, file })
     }
 
+    /// Closes every connection of the audit file and refuses every later use of it (a key rotation's swap puts another file under
+    /// the name: a connection of the old file that closed late would delete the write-ahead log of the NEW one).  True when none
+    /// is left within `wait`; true for a journal that is not a file.
+    pub fn close_for_replacement(&self, wait: std::time::Duration) -> bool {
+        match &self.file {
+            Some(f) => f.close_for_replacement(wait),
+            None => true,
+        }
+    }
+
     /// From now on every entry passes through `f` before it is stored and chained, whichever
     /// way it arrives (a commit, a security event, a direct append). Set once; a second call is
     /// ignored.

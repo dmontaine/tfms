@@ -107,6 +107,22 @@ pub struct DbHandle {
 }
 
 impl DbHandle {
+    /// Writes audit entries of this database.  While its files are rebuilt for a rekey (phase 1) nothing is appended: the call refuses
+    /// at once and says so (`db::rekey::note_busy_read`), so the request is answered `409 backup.busy` with `Retry-After` instead of
+    /// waiting on the journal.  Every audit write of the API goes through here.
+    pub fn audit_append(&self, entries: &[journal::audit::Entry]) -> Result<(), String> {
+        if db::rekey::is_held(&self.db) {
+            db::rekey::note_busy_read();
+            return Err("the database is being rekeyed".to_string());
+        }
+        self.db.journals().audit.append(entries).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// `409 backup.busy` with `Retry-After`: what a request gets while phase 1 of a rekey of this database rebuilds its files.
+    pub fn rekey_busy(&self) -> ApiError {
+        ApiError::new(409, "backup.busy", format!("The database {} is being rekeyed: its files are rebuilt under a new key and it takes writes and audited reads again when that is done. Try again in a few seconds.", self.name)).header("Retry-After", "5")
+    }
+
     /// The catalog as it stands now: read again when a file record was made or changed behind
     /// its back (`tfmd conv` writes them too).
     pub fn catalog_state(&self) -> ApiResult<Arc<catalog::State>> {
@@ -138,6 +154,12 @@ impl DbHandle {
     /// database's id, the file's id and the field's key id, so no key is stored.
     pub fn field_key(&self, file: &FileInfo, pos: u32) -> SecretKey {
         self.db.crypt().field_key(&file.id, file.key_fid(pos))
+    }
+
+    /// The keys of the encrypted field at `pos` across key generations: the one in use seals, and the live read path opens a value of the
+    /// generation it names (an older one only while the database's values are being sealed again after a rekey).
+    pub fn field_ring(&self, file: &FileInfo, pos: u32) -> record::enc::FieldRing {
+        self.db.crypt().field_ring(&file.id, file.key_fid(pos))
     }
 
     /// What a value at the encrypted position `pos` is bound to, besides the record id.
@@ -172,13 +194,22 @@ impl DbHandle {
                 continue;
             }
             if self.may_decrypt(p, &file.name, f) {
-                match record::enc::decrypt_field_v2(&self.field_key(file, f), self.bound(file, f), id, f as usize, &data) {
+                match record::enc::decrypt_field_ring(&self.field_ring(file, f), self.bound(file, f), id, f as usize, &data) {
                     Ok(d) => {
                         data = d;
                         clear.push(f);
                     }
                     // an empty field holds nothing to open
                     Err(_) if catalog::rec::field_slice(&data, f).is_empty() => clear.push(f),
+                    // a value of a generation no key of this database opens (retired): the request is answered `key.generation_retired`
+                    // (row 30) by the layer that answers it, not shown masked
+                    Err(record::enc::FieldError::Retired(g)) => {
+                        record::enc::note_retired(g);
+                        if let Ok(d) = record::enc::mask_field(f as usize, &data, MASK) {
+                            data = d;
+                        }
+                        masked.push(f);
+                    }
                     // a value that does not open is never shown as it is stored (it may be plaintext put there,
                     // or a value that is not this record's): it is masked, and listed as masked
                     Err(_) => {
@@ -246,7 +277,7 @@ impl DbHandle {
                     return Err(ApiError::denied("field", "Changing an encrypted field needs the right to decrypt it. Ask an administrator for that grant.").with("field", auth::jx::s(&crate::recshape::name_at(self, &file.name, f))));
                 }
             } else if !new_field.is_empty() {
-                data = record::enc::encrypt_field_v2(&self.field_key(file, f), self.bound(file, f), id, f as usize, &data).map_err(ApiError::internal)?;
+                data = record::enc::encrypt_field_ring(&self.field_ring(file, f), self.bound(file, f), id, f as usize, &data).map_err(ApiError::internal)?;
             }
         }
         Ok(data)

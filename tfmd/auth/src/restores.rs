@@ -165,6 +165,10 @@ impl System {
                 return Err(self.refused(actor, client, name, e));
             }
         }
+        // while a rekey is active a restore (or `--as` copy) of ANY database is refused (key-rotation-names.md s15 "Restores")
+        if let Some(e) = self.rekey_blocks_restore() {
+            return Err(self.refused(actor, client, name, e));
+        }
         if is_system && (r.as_name.is_some() || r.from.is_some()) {
             return Err(BackupError::new(Kind::Refused, "the system database is restored in place only, from the machine: a second system database of people and tokens is never made (no --as, no --from)").into());
         }
@@ -225,6 +229,11 @@ impl System {
         self.rotation_active().map(|r| BackupError::new(Kind::Busy, format!("a master key rotation (to generation {}) is {}: the system database is neither restored nor swapped until it has finished; `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.to, r.state)))
     }
 
+    /// While a rekey is running no database is restored, swapped or copied (`backup.busy`): its files are being rebuilt under new keys.
+    fn rekey_blocks_restore(&self) -> Option<BackupError> {
+        self.rekey_active().map(|r| BackupError::new(Kind::Busy, format!("a rekey of {} is running: no restore or swap is made until it has finished; `tfmd key rekey {}` goes on with it", r.db, r.db)))
+    }
+
     fn refused(&self, actor: &str, client: &str, db: &str, e: BackupError) -> RestoreError {
         self.audit_restore_refused(actor, client, db, &e.kind);
         RestoreError::Backup(e)
@@ -265,7 +274,8 @@ impl System {
             }
             None => (false, Json::Null),
         };
-        items.push(("rotated", jx::b(rotated)));
+        // (a prepared copy of a backup of a retired database key was brought to the keys in use: s15 "Restores")
+        items.push(("rotated", jx::b(rotated || p.rekeyed)));
         items.push(("kit_generation", kit_gen));
         if let Some(d) = diff {
             items.push(("security_difference", d));
@@ -343,6 +353,9 @@ impl System {
         if !names::valid_db_name(db) {
             return Err(BackupError::new(Kind::NotFound, format!("{} is not a database name", db)).into());
         }
+        if let Some(e) = self.rekey_blocks_restore() {
+            return Err(self.refused(actor, client, db, e));
+        }
         let info = match self.restore_info(db, id) {
             Ok(i) => i,
             Err(RestoreError::Backup(e)) => {
@@ -407,6 +420,9 @@ impl System {
     /// the one this `System` holds: it is closed by the swap, and this `System` must not be used afterwards.
     pub fn restore_swap_system(&self, id: &str, actor: &str, client: &str) -> Result<Json, RestoreError> {
         if let Some(e) = self.rotation_blocks_system_restore() {
+            return Err(self.refused(actor, client, names::SYSTEM, e));
+        }
+        if let Some(e) = self.rekey_blocks_restore() {
             return Err(self.refused(actor, client, names::SYSTEM, e));
         }
         let info = self.restore_info(names::SYSTEM, id)?;
@@ -529,12 +545,12 @@ impl System {
             batch.put(ks::SYS_SETTINGS, settings::KEY, &merged.encode(Scope::System));
         }
         // the rotation records: the live ones are newer and win - a rotation's history never goes back with a restore (section 12 item 4)
-        {
-            let end = store::prefix_end(crate::rotation::PREFIX.as_bytes());
-            for (key, _) in st.range(ks::ACTION_CONFIRMATIONS, Some(crate::rotation::PREFIX.as_bytes()), end.as_deref(), store::Direction::Forward, None).map_err(|e| e.to_string())? {
+        for prefix in [crate::rotation::PREFIX, crate::rekey::PREFIX] {
+            let end = store::prefix_end(prefix.as_bytes());
+            for (key, _) in st.range(ks::ACTION_CONFIRMATIONS, Some(prefix.as_bytes()), end.as_deref(), store::Direction::Forward, None).map_err(|e| e.to_string())? {
                 batch.delete(ks::ACTION_CONFIRMATIONS, &key);
             }
-            for (key, v) in self.db.store().range(ks::ACTION_CONFIRMATIONS, Some(crate::rotation::PREFIX.as_bytes()), end.as_deref(), store::Direction::Forward, None).map_err(|e| e.to_string())? {
+            for (key, v) in self.db.store().range(ks::ACTION_CONFIRMATIONS, Some(prefix.as_bytes()), end.as_deref(), store::Direction::Forward, None).map_err(|e| e.to_string())? {
                 batch.put(ks::ACTION_CONFIRMATIONS, &key, &v);
             }
         }

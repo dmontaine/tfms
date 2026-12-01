@@ -20,7 +20,7 @@ const BACKUP_USAGE: &str = "Usage:
   tfmd backup list [--db DB] [--format json|text]         the backups, newest first (state, when, position, records, sealed or open)
   tfmd backup verify DB [STAMP]                           open the backup(s) the way a restore will; a wrong one is renamed FAILED-STAMP
                                                            (exit 1), one that cannot be checked is left alone (exit 2), all right is exit 0
-  tfmd backup prune [DB...] [--keep-days N --keep-min M] [--dry-run [--as-of TIME]] [--open]
+  tfmd backup prune [DB...] [--keep-days N --keep-min M] [--dry-run [--as-of TIME]] [--open | --retired]
                                                            remove what the retention rule says (after a verified backup of the database);
                                                            --dry-run shows it without changing anything, --as-of TIME (RFC 3339) as of then;
                                                            --keep-min 0 is refused; --open removes the open backups early
@@ -155,8 +155,8 @@ fn code_of(e: &BackupError) -> i32 {
 pub fn run_backup(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(
         raw,
-        &["data-dir", "key-file", "db", "format", "keep-days", "keep-min", "as-of", "to", "before", "backup", "as", "from", "key-id", "kit-id", "make", "where", "reason", "typed-id", "nonce", "proof", "ok", "marked", "key-file-written", "sealed", "source", "folder", "id", "unit", "kind", "new-kit-id", "new-kit-no"],
-        &["all", "dry-run", "open", "typed-open", "help", "latest", "swap", "yes", "exactly", "typed-swap", "show-lost"],
+        &["data-dir", "key-file", "db", "format", "keep-days", "keep-min", "as-of", "to", "before", "backup", "as", "from", "key-id", "kit-id", "make", "where", "reason", "typed-id", "nonce", "proof", "ok", "marked", "key-file-written", "sealed", "source", "folder", "id", "unit", "kind", "new-kit-id", "new-kit-no", "free-bytes"],
+        &["all", "dry-run", "open", "typed-open", "help", "latest", "swap", "yes", "exactly", "typed-swap", "show-lost", "retired"],
     ) {
         Ok(a) => a,
         Err(m) => return usage("backup", &format!("{}\n{}", m, BACKUP_USAGE)),
@@ -328,6 +328,9 @@ fn run_inner(a: &Args) -> Result<i32, String> {
             if a.flag("open") && (kd.is_some() || km.is_some()) {
                 return Err(uerr("--open removes the open backups: it takes no --keep-days or --keep-min"));
             }
+            if a.flag("retired") && (a.flag("open") || kd.is_some() || km.is_some()) {
+                return Err(uerr("--retired removes the backups of retired key generations: it takes no --open, --keep-days or --keep-min"));
+            }
             let rule = if kd.is_some() || km.is_some() { Some(Rule { keep_days: kd.unwrap_or(s.keep_days), keep_min: km.unwrap_or(s.keep_min) }) } else { None };
             if let Some(r) = &rule {
                 if let Err(e) = db::backup::prune::check_rule(r) {
@@ -346,7 +349,13 @@ fn run_inner(a: &Args) -> Result<i32, String> {
             let mut worst = 0;
             let mut items = Vec::new();
             for t in &targets {
-                let r = if a.flag("open") { sys.backup_prune_open(t, a.flag("dry-run"), &who, "local") } else { sys.backup_prune(t, rule, as_of, a.flag("dry-run"), &who, "local") };
+                let r = if a.flag("open") {
+                    sys.backup_prune_open(t, a.flag("dry-run"), &who, "local")
+                } else if a.flag("retired") {
+                    sys.backup_prune_retired(t, a.flag("dry-run"), &who, "local")
+                } else {
+                    sys.backup_prune(t, rule, as_of, a.flag("dry-run"), &who, "local")
+                };
                 match r {
                     Ok(rep) => {
                         if !json {

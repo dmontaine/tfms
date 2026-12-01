@@ -253,8 +253,9 @@ impl Run<'_> {
                 let Some(spec) = self.st.ready_index(&rq.file, *fid) else { continue };
                 let Some(bk) = spec.blind.as_ref() else { continue };
                 let entries: Option<Vec<Vec<u8>>> = match &t.op {
-                    ROp::Cmp(Cmp::Eq, l) => Some(vec![catalog::blind_entry(&bk.hash, &l.key)]),
-                    ROp::In(list) => Some(list.iter().map(|l| catalog::blind_entry(&bk.hash, &l.key)).collect()),
+                    // every generation the database may read: while a key rotation re-seals the values both generations' entries exist
+                    ROp::Cmp(Cmp::Eq, l) => Some(catalog::blind_entries(bk, &l.key)),
+                    ROp::In(list) => Some(list.iter().flat_map(|l| catalog::blind_entries(bk, &l.key)).collect()),
                     _ => None,
                 };
                 if let Some(e) = entries {

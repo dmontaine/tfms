@@ -108,8 +108,8 @@ fn choose_all(backups: &Path, key: &SecretKey) -> Result<Vec<Chosen>, String> {
                 backups.join(&name).display()
             ));
         }
-        if newest.manifest.data_format != store::FORMAT {
-            return Err(format!("the backup {} of {} is in storage format {}, and this build restores storage format {} only", newest.stamp, name, newest.manifest.data_format, store::FORMAT));
+        if newest.manifest.data_format != store::FORMAT && newest.manifest.data_format != store::FORMAT_ROTATED {
+            return Err(format!("the backup {} of {} is in storage format {}, and this build restores storage formats {} and {} only", newest.stamp, name, newest.manifest.data_format, store::FORMAT, store::FORMAT_ROTATED));
         }
         // the proof: its key file is authenticate-unwrapped under the typed key and every file is checked, now
         match verify::check_dir(&newest.dir, &name, &newest.stamp, key, newest.manifest.master_gen) {

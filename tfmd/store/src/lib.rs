@@ -24,6 +24,10 @@ pub use sql::{engine_limits, BackupPin, EngineLimits, ReadOnlyStore, SqlStore};
 /// `IDEMPOTENCY` and `OPERATIONS` as keyspaces of their own).  A database moved to 3 is refused by every
 /// older build.
 pub const FORMAT: u32 = 3;
+/// The newest storage format this build reads: 4 is a data file a key rotation rebuilt (`tfmd key rekey`, key-rotation-names.md section 15
+/// "Older builds"): same layout as 3, but its encrypted values may be `e3` ones, so a build that knows only `e1` / `e2` refuses it
+/// (`Error::NewerFormat`) instead of reading `e3` as plain text.  Nothing creates a database in format 4: only a rekey's swap makes one.
+pub const FORMAT_ROTATED: u32 = 4;
 /// The first storage format whose settings and state are as the moved layout keeps them (the move of
 /// format 1 made it): a database in this format or a later one needs nothing of the system database's
 /// holding record of its old switches.

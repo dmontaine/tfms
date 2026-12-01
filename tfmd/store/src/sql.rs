@@ -517,6 +517,67 @@ impl BackupPin {
         Ok(if s.step().map_err(m)? { s.column_i64(0).max(0) as u64 } else { 0 })
     }
 
+    /// The storage format the pinned file declares (`meta.format`).
+    pub fn format(&self) -> Result<u32> {
+        declared_format(&self.conn)
+    }
+
+    /// Copies the pinned moment of the file into a NEW file at `dest` under ANOTHER key (`new_key`), row by row, and stamps it with the
+    /// storage format `format` (a key rotation's rebuilt file: `FORMAT_ROTATED`).  Every row of `kv` and `meta` is carried over as it is
+    /// (the values are not touched: re-sealing is another step).  The file is created here (mode 0600, an existing `dest` is refused), is a
+    /// plain file in rollback-journal mode with no write-ahead log beside it, and is fsynced.
+    pub fn copy_rekeyed_to(&self, dest: &Path, new_key: &SecretKey, format: u32) -> Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dest) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(Error::Exists),
+            Err(e) => return Err(Error::Io(format!("{}: {}", dest.display(), e))),
+        }
+        let m = |r: Raw| map_raw(&r, true, false);
+        let done = (|| -> Result<()> {
+            let d = connect(dest, Some(new_key), false)?;
+            d.exec("BEGIN IMMEDIATE").map_err(m)?;
+            d.exec("CREATE TABLE kv (ks INTEGER NOT NULL, k BLOB NOT NULL, v BLOB NOT NULL, PRIMARY KEY (ks, k)) WITHOUT ROWID").map_err(m)?;
+            d.exec("CREATE TABLE meta (name TEXT NOT NULL PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID").map_err(m)?;
+            {
+                let mut put = d.prepare("INSERT INTO kv (ks, k, v) VALUES (?1, ?2, ?3)").map_err(m)?;
+                let mut rows = self.conn.prepare("SELECT ks, k, v FROM kv ORDER BY ks, k").map_err(m)?;
+                while rows.step().map_err(m)? {
+                    put.bind_i64(1, rows.column_i64(0)).map_err(m)?;
+                    put.bind_blob(2, &rows.column_blob(1)).map_err(m)?;
+                    put.bind_blob(3, &rows.column_blob(2)).map_err(m)?;
+                    put.step().map_err(m)?;
+                    put.reset();
+                }
+            }
+            {
+                let mut put = d.prepare("INSERT INTO meta (name, value) VALUES (?1, ?2)").map_err(m)?;
+                let mut rows = self.conn.prepare("SELECT name, value FROM meta ORDER BY name").map_err(m)?;
+                while rows.step().map_err(m)? {
+                    let name = rows.column_text(0);
+                    let value = if name == "format" { format.to_string().into_bytes() } else { rows.column_blob(1) };
+                    put.bind_blob(1, name.as_bytes()).map_err(m)?;
+                    put.bind_blob(2, &value).map_err(m)?;
+                    put.step().map_err(m)?;
+                    put.reset();
+                }
+            }
+            d.exec("COMMIT").map_err(m)?;
+            d.rows_text("PRAGMA journal_mode = DELETE").map_err(m)?;
+            Ok(())
+        })();
+        for ext in ["-wal", "-shm"] {
+            let mut s = dest.as_os_str().to_owned();
+            s.push(ext);
+            let _ = std::fs::remove_file(PathBuf::from(s));
+        }
+        if let Err(e) = done {
+            let _ = std::fs::remove_file(dest);
+            return Err(e);
+        }
+        std::fs::File::open(dest).and_then(|f| f.sync_all()).map_err(|e| Error::Io(format!("{}: {}", dest.display(), e)))
+    }
+
     /// The SQLCipher settings the file is opened with (page size, KDF, cipher, HMAC), as the library reports them.
     pub fn cipher_settings(&self) -> Vec<(String, String)> {
         let one = |pragma: &str| self.conn.rows_text(&format!("PRAGMA {}", pragma)).ok().and_then(|r| r.into_iter().next()).unwrap_or_default();
@@ -618,7 +679,7 @@ pub(crate) fn declared_format(c: &Conn) -> Result<u32> {
 
 fn check_format(c: &Conn, oldest: u32) -> Result<()> {
     let n = declared_format(c)?;
-    if n > crate::FORMAT {
+    if n > crate::FORMAT_ROTATED {
         Err(Error::NewerFormat(n))
     } else if n < oldest {
         Err(Error::OldFormat(n))

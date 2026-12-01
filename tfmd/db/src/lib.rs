@@ -19,6 +19,7 @@ pub mod migrate;
 pub mod moverec;
 pub mod recovery;
 pub mod recoveryin;
+pub mod rekey;
 pub mod sealedkit;
 pub mod share;
 mod verifymove;
@@ -416,6 +417,9 @@ impl Database {
         let lock = take_lock(&paths, &name)?;
         // A swap that stopped half way is undone or finished before anything is opened (backup design 3).
         let pending = backup::swap::recover(&paths, &name)?;
+        // a rekey that stopped part way is finished forward (its `.next` files are complete) or discarded (they are not) before the key
+        // file is read: the key file's slots and the files must agree
+        rekey::recover(&paths, master)?;
         let read = keyfile::read_any(&paths, master)?;
         let db_key = read.db_key().clone();
         let mut moved_now = false;
@@ -552,10 +556,19 @@ impl Database {
         // database, before any write can happen; if they cannot be loaded, it is not opened.
         // The keys of encrypted fields come with the master key, so an index on one is kept by
         // every process that can write the database.
-        let crypt = Crypt::named(kf.field_root.key().clone(), &kf.db_id, &name);
+        // the field roots: the one in use seals; the kept ones are read only while this database's values are being re-sealed
+        // (`rotstate/` says phase 2 is running) - once it is `done` the live read path accepts only the current generation
+        let kept: Vec<(u32, SecretKey)> = kf.field_root.kept.iter().map(|s| (s.gen, s.key.clone())).collect();
+        // (a database swapped to a new root that has no state record yet - a stop between the swap and the first commit of phase 2 - is in
+        // phase 2 as well: its values are still of the older generation)
+        // (a state of an EARLIER rekey beside a root that is newer, with a kept root, is phase 2 owed as well: the old crash that left it must
+        // not make the values unreadable - `rekey::owed_from` is the one rule)
+        let reseal_running = rekey::owed_from(rekey::read_state(sql.as_ref()).as_ref(), kf.field_root.gen(), kf.db_key_gen(), !kept.is_empty()) != rekey::Owed::No;
+        let crypt = Crypt::with_roots(kf.field_root.gen(), kf.field_root.key().clone(), kept, reseal_running, &kf.db_id, &name);
         let c = crypt.clone();
-        let keys = catalog::FieldKeys(Some(Arc::new(move |file_id, fid| c.field_key(file_id, fid))));
+        let keys = catalog::FieldKeys(Some(Arc::new(move |file_id, fid| c.field_ring(file_id, fid))));
         let catalog = catalog::Catalog::attach_with(&txn, keys).map_err(|e| Error::Catalog(e.to_string()))?;
+        catalog.set_encryption_frozen(reseal_running);
         Ok(Database { name, paths, sql, locks, journals, txn, catalog, crypt, keyfile: Arc::new(kf), _lock: Arc::new(lock) })
     }
 

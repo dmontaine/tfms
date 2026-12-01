@@ -58,7 +58,7 @@ impl query::Host for ApiHost<'_> {
             before: None,
             after: None,
         };
-        self.dbh.db.journals().audit.append(&[e]).is_ok()
+        self.dbh.audit_append(&[e]).is_ok()
     }
 }
 
@@ -429,6 +429,8 @@ pub fn get_catalog(ctx: &mut Ctx) -> ApiResult<Response> {
 
 pub(crate) fn catalog_error(e: catalog::Error) -> ApiError {
     match e {
+        // phase 2 of a rekey is running (`catalog::Catalog::set_encryption_frozen`): the same code as the write hold of phase 1
+        catalog::Error::Invalid(m) if m.starts_with("backup.busy: ") => ApiError::new(409, "backup.busy", sentence_of(m.trim_start_matches("backup.busy: "))).header("Retry-After", "30"),
         catalog::Error::Invalid(m) => ApiError::new(422, "catalog.invalid", sentence_of(&m)),
         catalog::Error::NotFound(m) => ApiError::new(404, "catalog.not_found", sentence_of(&m)),
         catalog::Error::Exists(m) => ApiError::new(409, "catalog.exists", sentence_of(&m)),

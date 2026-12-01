@@ -220,6 +220,11 @@ impl Server {
                 }
             }));
         }
+        {
+            // a rekey that stopped part way (its record says `started`) goes on at every start, from wherever its database stands
+            let api = api.clone();
+            bg.push(std::thread::spawn(move || api.sys.rekey_resume("system", "local")));
+        }
         api.set_ready(true);
         api.log("info", "listening", vec![("socket", socket.as_ref().map_or(text::json::Json::Null, |p| auth::jx::s(&p.display().to_string()))), ("port", tcp.map_or(text::json::Json::Null, |a| auth::jx::n(a.port() as u64)))]);
         Ok(Server { running: Some(running), api, bg, quit, socket, tcp, admin_socket: cfg.admin_socket.clone(), data_dir: cfg.data_dir.clone() })

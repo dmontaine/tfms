@@ -54,6 +54,9 @@ const KEY_USAGE: &str = "Usage:
                                            FILE (or shown on the terminal) and, at the kit levels passphrase and paper, typed back; the old
                                            paper is void and the backups made before need it until they age out
   tfmd key rotate --resume                 finishes a rotation that stopped part way
+  tfmd key rekey DB [--format json|text]   a NEW database key and a NEW field root for one database (its master key and the kit do not
+                                           change): its files are rebuilt under them and every encrypted value is sealed again. Type REKEY
+                                           when asked (at a terminal, or as the first line of standard input)
   tfmd key restore (--recovery-key-stdin | --kit-file FILE) [--format json|text]
                                            the same machine, its master key lost: type the recovery key (one line on standard input, or
                                            group by group at a terminal), or open a sealed kit file; the key is checked against this installation's system database
@@ -1005,7 +1008,8 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
         Some("restore") => {}
         Some("status") => return crate::rotcli::run_status(&a),
         Some("rotate") => return crate::rotcli::run_rotate(&a),
-        Some(other) => return usage("key", &format!("{:?} is not a key command: there are `restore`, `status` and `rotate`\n{}", if other.to_ascii_uppercase().starts_with("TFMD") { "(that)" } else { other }, KEY_USAGE)),
+        Some("rekey") => return crate::rotcli::run_rekey(&a),
+        Some(other) => return usage("key", &format!("{:?} is not a key command: there are `restore`, `status`, `rotate` and `rekey`\n{}", if other.to_ascii_uppercase().starts_with("TFMD") { "(that)" } else { other }, KEY_USAGE)),
         None => return usage("key", &format!("say what to do\n{}", KEY_USAGE)),
     }
     if let Err(c) = refuse_words(&a, 1, "key") {

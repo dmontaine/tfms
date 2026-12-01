@@ -237,6 +237,49 @@ impl System {
         }
     }
 
+    /// Why `backup prune --retired` may not remove the retired backups of `db` (row 17): the off-site setting is on and there is no
+    /// off-site copy of a verified backup under the current keys that the ledger vouches for (or the folder cannot be looked at).  None:
+    /// the setting is off, or that copy exists.
+    pub(crate) fn offsite_retire_block(&self, db: &str, live: &db::Database) -> Option<String> {
+        let folder = self.offsite_folder()?;
+        if let Err(m) = self.offsite_mounted(&folder) {
+            return Some(format!("the off-site folder cannot be looked at, so no off-site copy of a backup under the current keys can be shown ({})", m));
+        }
+        let stands = list::of_database(&folder, db, Some(&self.master)).iter().any(|e| e.state == State::Verified && prune::is_current(live, e) && self.offsite_trusted(&folder, db, &e.stamp));
+        if stands {
+            None
+        } else {
+            Some(format!("no off-site copy of a verified backup of {} under its current keys exists yet: make one with `tfmd backup offsite now {}`", db, db))
+        }
+    }
+
+    /// The off-site half of `backup prune --retired`: the copies in the folder that the ledger vouches for and that are retired (an old
+    /// kit's, or under another database key than the live one) are removed, their ledger records with them, one audit entry each, as the
+    /// retention rule does for its own removals.  The caller has made sure a current copy stands in for them.  `dry_run` names and removes nothing.
+    pub(crate) fn offsite_prune_retired(&self, db: &str, live: &db::Database, dry_run: bool, actor: &str, client: &str) -> Vec<prune::Removal> {
+        let mut removed = Vec::new();
+        let Some(folder) = self.offsite_folder() else { return removed };
+        if self.offsite_mounted(&folder).is_err() {
+            return removed;
+        }
+        for e in list::of_database(&folder, db, Some(&self.master)) {
+            if !prune::is_retired(live, &e) || !self.offsite_trusted(&folder, db, &e.stamp) {
+                continue;
+            }
+            let reason = "an off-site copy of a backup of a retired key generation".to_string();
+            if !dry_run {
+                if far::remove_stamp(&folder, db, &e.stamp).is_err() {
+                    continue;
+                }
+                self.offsite_del(&format!("{}{}/{}", COPY_PREFIX, db, e.stamp));
+                let note = Note::new("backup.offsite_pruned", format!("the off-site copy {} of {} was removed: {}", e.stamp, db, reason)).s("db", db).s("stamp", &e.stamp).s("reason", &reason);
+                self.offsite_note(actor, client, true, db, note);
+            }
+            removed.push(prune::Removal { stamp: e.stamp.clone(), folder: format!("off-site {}", e.stamp), reason });
+        }
+        removed
+    }
+
     /// `backup now` and the nightly run: copy `db`'s backups off-site in the same run.  None while the setting is off; else Ok, or the
     /// reason the copy failed (the local backup stands either way).
     pub fn offsite_after_backup(&self, db: &str, actor: &str, client: &str) -> Option<Result<(), String>> {

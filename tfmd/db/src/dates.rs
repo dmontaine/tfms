@@ -37,7 +37,7 @@
 use crate::layout::MovedFile;
 use catalog::model::FieldDef;
 use catalog::rec;
-use catalog::state::{blind_hash_key, BlindKeys};
+use catalog::state::BlindKeys;
 use catalog::value::{self, Validity};
 use catalog::{FieldType, IndexSpec, State};
 use crypto::SecretKey;
@@ -425,7 +425,7 @@ impl MovedFile {
             let Some(state) = def.indexes.get(fid) else { continue };
             let encrypted = self.row.encrypted.contains(&f.pos);
             let key_fid = self.row.key_fid(f.pos);
-            let blind = if encrypted { keys.v2_key(&self.row.id, key_fid).map(|open| BlindKeys { hash: blind_hash_key(&open), open }) } else { None };
+            let blind = if encrypted { keys.v2_key(&self.row.id, key_fid).map(BlindKeys::gen1) } else { None };
             let spec = IndexSpec {
                 field_id: f.id,
                 pos: f.pos,

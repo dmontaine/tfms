@@ -401,7 +401,7 @@ fn plan_audit(ctx: &Ctx, db: &str, actor: &str, file: u32, what: &str, after: &s
         before: None,
         after: Some(after.as_bytes().to_vec()),
     };
-    ctx.dbh()?.db.journals().audit.append(&[e]).map(|_| ()).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))
+    ctx.dbh()?.audit_append(&[e]).map_err(|e| ApiError::internal(format!("audit journal: {}", e)))
 }
 
 fn undo_seal(ctx: &Ctx) -> ApiResult<crypto::SecretKey> {

@@ -96,7 +96,19 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
             let r = sys.rotation_finish(who, client)?;
             oslayer::outln!("{}", jx::obj(vec![("state", jx::s(&r.state))]).to_text());
         }
-        _ => return Err(uerr("rotate-note: status, kit-new, kit-made, kit-kept, begin or finish")),
+        // `tfmd key rekey DB` (R2a): the whole rekey of one database runs here - in the server when one runs, else in this process.  A refusal
+        // (nothing made) and a stop (journaled: the next start or `key rekey` goes on) are told in the answer, never as an error.
+        "rekey" => {
+            use auth::rekey::RekeyError;
+            let free_hook = a.opt("free-bytes").and_then(|v| v.trim().parse::<u64>().ok());
+            let answer = match sys.rekey_database_with(need("db")?, who, client, free_hook) {
+                Ok(r) => r.answer_json(),
+                Err(RekeyError::Refused(m)) => jx::obj(vec![("refused", jx::s(&m))]),
+                Err(RekeyError::Stopped(m)) => jx::obj(vec![("stopped", jx::s(&m))]),
+            };
+            oslayer::outln!("{}", answer.to_text());
+        }
+        _ => return Err(uerr("rotate-note: status, kit-new, kit-made, kit-kept, begin, finish or rekey")),
     }
     Ok(0)
 }
@@ -159,6 +171,85 @@ pub(crate) fn run_status(a: &Args) -> i32 {
         for o in old {
             oslayer::outln!("Kit {} (id {}) is void since {}{}.", o.num("kit_no").unwrap_or(0), g(Some(o), "kit_id"), g(Some(o), "void_since"), o.str("needed_until").map_or(String::new(), |d| format!(", still needed for backups up to {}", &d[..d.len().min(10)])));
         }
+    }
+    0
+}
+
+// ---- tfmd key rekey -------------------------------------------------------------------------------------------------------------------
+
+/// `tfmd key rekey DB` (names table rows 4, 9, 22, 27-29): one database's new database key and new field root; the master key and the
+/// kit do not change.  The word `REKEY` is typed after the plain sentence (a terminal) or is the first line of standard input.  Exit 0
+/// done, 1 refused (nothing made), 2 usage or a rekey that stopped part way (the record says where; the next start or `key rekey` goes on).
+pub(crate) fn run_rekey(a: &Args) -> i32 {
+    let names: Vec<&String> = a.pos.iter().skip(1).collect();
+    for o in ["kit-out", "kit-file"] {
+        if a.opt(o).is_some() {
+            return usage("key", &format!("--{} is not an option of `rekey`: the master key and the kit do not change", o));
+        }
+    }
+    for f in ["new-kit", "passphrase", "resume", "recovery-key-stdin"] {
+        if a.flag(f) {
+            return usage("key", &format!("--{} is not an option of `rekey`", f));
+        }
+    }
+    let name = match names.as_slice() {
+        [n] => n.as_str(),
+        [] => return usage("key", "say which database: `tfmd key rekey DB` (one name)"),
+        _ => return usage("key", "`tfmd key rekey` takes one database name only"),
+    };
+    let json = match json_format(a) {
+        Ok(j) => j,
+        Err(m) => return crate::admin::fail_or_usage("key", &m),
+    };
+    let data = a.data_dir();
+    let installed = installed_form(a);
+    if installed && !may_seal() {
+        return fail("key", "rekeying a database of an installed machine needs root: run it with sudo, naming `root`");
+    }
+    // one `tfmd key rotate` / `rekey` at a time (section 12 item 2): the exclusive lock on the data directory, held until this command ends
+    let _one_at_a_time = match take_rotate_lock(&data) {
+        Ok(l) => l,
+        Err(m) => return fail("key", &m.replace("tfmd key rotate", "tfmd key rotate or rekey")),
+    };
+    let sent = format!(
+        "This makes a NEW database key and a NEW field root for {}: its files are rebuilt under them and every encrypted value is sealed again. While its files are rebuilt (seconds; longer for a big database) writes to {} are refused with a request to try again - reads go on - and every bulk undo and pending bulk plan of {} lapses. The master key and the recovery kit you hold do not change; the backups made before stay readable with your kit until `tfmd backup prune --retired` removes them.",
+        name, name, name
+    );
+    oslayer::errln!("{}", sent);
+    if oslayer::is_terminal(0) {
+        eprint!("Type REKEY to go on: ");
+    }
+    match read_word() {
+        Some(w) if w == "REKEY" => {}
+        _ => return fail("key", "the word REKEY was not typed: nothing was made"),
+    }
+    // the server that does the work does not hold this process's `TFMD_BACKUP_FREE_BYTES`: the value goes with the request
+    let hook = std::env::var(db::backup::FREE_BYTES_ENV).ok().filter(|v| v.trim().parse::<u64>().is_ok());
+    let mut kv: Vec<(&str, &str)> = vec![("db", name)];
+    if let Some(h) = hook.as_deref() {
+        kv.push(("free-bytes", h));
+    }
+    let answer = match note(a, "rekey", &kv) {
+        Ok(j) => j,
+        Err(m) => return fail("key", &m),
+    };
+    if let Some(m) = answer.str("refused") {
+        return fail("key", m);
+    }
+    if let Some(m) = answer.str("stopped") {
+        oslayer::errln!("tfmd key: {}", m);
+        return 2;
+    }
+    if json {
+        oslayer::outln!("{}", answer.to_text());
+    } else {
+        oslayer::outln!(
+            "{} rekeyed: database key generation {}, field root generation {} ({})",
+            answer.str("db").unwrap_or(name),
+            answer.num("db_key_generation").unwrap_or(0),
+            answer.num("field_root_generation").unwrap_or(0),
+            answer.str("state").unwrap_or("finished")
+        );
     }
     0
 }
