@@ -228,6 +228,7 @@ fn install_restore(s: &Subcommand, rest: &[Vec<u8>]) -> i32 {
 fn usage() -> i32 {
     println!("Usage:");
     println!("  tfmd <subcommand> {{arguments}}");
+    println!("  tfmd --version        print the version (also -V, version)");
     println!();
     println!("A database belongs to the one server process that has it open: while tfmd serve runs, user, token, db, settings, dump, audit, query, lists, catalog, deploy, promote, check, trust and job go to it");
     println!("through its administration socket (as root or the tfmd user, e.g. `sudo tfmd user list`); the others that open a database are refused (use the API).");
@@ -241,6 +242,15 @@ fn usage() -> i32 {
 
 fn main() {
     let mut args: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_vec()).collect();
+    // `tfmd --version` (also `-V`, `version`): one line, nothing opened; with any extra argument it is a usage error
+    if matches!(args.first().map(|a| a.as_slice()), Some(b"--version") | Some(b"-V") | Some(b"version")) {
+        if args.len() == 1 {
+            println!("tfmd {}", env!("CARGO_PKG_VERSION"));
+            std::process::exit(0);
+        }
+        usage();
+        std::process::exit(2);
+    }
     // the kit level `open` IS open backups (names table 130'): `settings set backup_kit_proof open` asks what `backup security open` asks
     if args.len() >= 4 && args[0] == b"settings" && args[1] == b"set" && args[2] == b"backup_kit_proof" && args[3] == b"open" {
         let mut v: Vec<Vec<u8>> = vec![b"backup".to_vec(), b"security".to_vec(), b"open".to_vec()];
