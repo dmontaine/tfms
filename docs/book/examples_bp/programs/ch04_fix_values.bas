@@ -1,4 +1,4 @@
-* Chapter 4, section 4.6: Mend the record, then check it
+// Chapter 4, section 4.6: Mend the record, then check it
 if not has(customers, 'C1099') then
    stop 'no C1099'
 end if

@@ -1,4 +1,4 @@
-* Chapter 6, section 6.10: Collections and lists
+// Chapter 6, section 6.10: Collections and lists
 bike = { name: 'Roadster', price: 449.99, tags: ['road', 'steel'], in_stock: true }
 print bike{'name'}
 print bike{'tags'}[2]

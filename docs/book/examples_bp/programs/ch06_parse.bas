@@ -1,4 +1,4 @@
-* Chapter 6, section 6.4: Numbers - parse and Invalid values
+// Chapter 6, section 6.4: Numbers - parse and Invalid values
 typed = '12.50'
 qty = parse(typed, 'number')
 print qty * 3

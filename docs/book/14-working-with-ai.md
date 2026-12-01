@@ -246,8 +246,8 @@ stop
   "feature": "ask",
   "provider": "local",
   "question": "how many customers are in CA?",
-  "bytes": 2774,
-  "estimated_tokens": 694,
+  "bytes": 2770,
+  "estimated_tokens": 693,
   "standing_text": "included in the size, sent first, never shown"
 }
 FILES (what this person may read):
@@ -280,8 +280,8 @@ whole system and, if wanted, one per database. The people who ask never see it, 
 not in the audit trail either; they can see its size.
 
 tfmd has a default (what tfmd is, its query language, that changes need approval). The administrator's text **replaces** it, and "back
-to the default" restores it. At most 4,000 characters. The block reads the system's text (the default is in use and has 998
-characters), sets one for the database, and shows that dan's preview grows by its 51 characters (2774 became 2825) and still does not
+to the default" restores it. At most 4,000 characters. The block reads the system's text (the default is in use and has 994
+characters), sets one for the database, and shows that dan's preview grows by its 51 characters (2770 became 2821) and still does not
 show them:
 
 ```tfmd-run
@@ -297,9 +297,9 @@ stop
 ```
 
 ```output
-{"custom":false,"length":998,"max_chars":4000}
+{"custom":false,"length":994,"max_chars":4000}
 {"text":"Our shop sells bicycles. Answer in short sentences.","custom":true,"max_chars":4000,"length":51}
-{"bytes":2825,"standing_text":"included in the size, sent first, never shown"}
+{"bytes":2821,"standing_text":"included in the size, sent first, never shown"}
 ```
 
 The standing text goes to an outside service with every request, so tfmd **refuses to save one that looks like a secret**: an API key,

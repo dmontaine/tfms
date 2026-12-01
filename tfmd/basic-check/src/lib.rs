@@ -44,7 +44,7 @@ use json::J;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub use diag::{apply_fixes, diagnostics_json, Diagnostic, Edit, Fix};
+pub use diag::{apply_fixes, apply_fixes_mapped, diagnostics_json, Diagnostic, Edit, Fix};
 pub use project::Project;
 
 /// An exported catalog: file names to their field names (lower case), and what the catalog says of each field.

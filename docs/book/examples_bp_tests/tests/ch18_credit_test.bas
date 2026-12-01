@@ -1,5 +1,5 @@
 test 'credit check reserves credit'
-* Chapter 18, section 18.10: a test of CREDIT.CHECK
+// Chapter 18, section 18.10: a test of CREDIT.CHECK
 call ch18_credit_check('C1', 100, ok)
 assert ok = 1, 'an amount within the limit is accepted'
 call ch18_credit_check('C1', 950, ok)

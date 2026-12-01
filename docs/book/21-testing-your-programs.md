@@ -27,7 +27,7 @@ First a program to test. It is a **subroutine**, a program that is called by oth
 answer back in one of its arguments. This one adds tax to a price:
 
 ```tfmd-basic file=ch21_vat_total.bas
-* Chapter 21, section 21.1: the amount to charge - the net price plus tax
+// Chapter 21, section 21.1: the amount to charge - the net price plus tax
 subroutine ch21_vat_total(net, rate, byref total)
    total = net * (1 + rate)
    return
@@ -38,9 +38,9 @@ Its test calls it with a hundred and a rate of 20 percent, and says that the ans
 `examples_bp_tests/programs/`, **not** in the project with the program it tests (section 21.6 says why):
 
 ```
-* examples_bp_tests/programs/ch21_vat_total_test.bas
+// examples_bp_tests/programs/ch21_vat_total_test.bas
 test 'vat on a hundred'
-* Chapter 21, section 21.1: the first test
+// Chapter 21, section 21.1: the first test
 call ch21_vat_total(100, 0.2, total)
 assert total = 120, 'a hundred plus twenty percent'
 print 'total ':total
@@ -105,9 +105,9 @@ A test that fails is more useful than one that passes: it must say what was expe
 expectation, and it prints a line before and after the check:
 
 ```
-* examples_bp_tests/programs/ch21_vat_wrong_test.bas
+// examples_bp_tests/programs/ch21_vat_wrong_test.bas
 test 'vat on a hundred, with a wrong expectation'
-* Chapter 21, section 21.2: a test that fails, to read what a failure prints
+// Chapter 21, section 21.2: a test that fails, to read what a failure prints
 print 'before'
 call ch21_vat_total(100, 0.2, total)
 assert total = 121, 'a hundred plus twenty percent'
@@ -161,7 +161,7 @@ moment the test says, and the same moment on every run.
 The program under test charges a fee of 5.00 when an invoice is paid after its due date:
 
 ```tfmd-basic file=ch21_late_fee.bas
-* Chapter 21, section 21.3: a fee of 5.00 when an invoice is paid after its due date
+// Chapter 21, section 21.3: a fee of 5.00 when an invoice is paid after its due date
 subroutine ch21_late_fee(due, byref fee)
    fee = 0
    if today() > due then fee = 5
@@ -177,9 +177,9 @@ what the test needs apart from its own lines. Here it holds one key, `clock`:
 ```
 
 ```
-* examples_bp_tests/programs/ch21_late_fee_test.bas
+// examples_bp_tests/programs/ch21_late_fee_test.bas
 test 'late fee'
-* Chapter 21, section 21.3: the clock is frozen at 2026-11-24, so "late" never depends on the day you run the test
+// Chapter 21, section 21.3: the clock is frozen at 2026-11-24, so "late" never depends on the day you run the test
 call ch21_late_fee('2026-11-20', fee)
 assert fee = 5, 'an invoice due on the 20th is late on the 24th'
 call ch21_late_fee('2026-11-24', fee)
@@ -222,7 +222,7 @@ The program under test counts the open orders and adds up what they come to. It 
 `order_date`, `amount`, `status`:
 
 ```tfmd-basic file=ch21_open_orders_total.bas
-* Chapter 21, section 21.4: how many orders are open, and what they come to
+// Chapter 21, section 21.4: how many orders are open, and what they come to
 subroutine ch21_open_orders_total(byref count, byref total)
    select orders
    count = 0
@@ -261,9 +261,9 @@ must print:
 ```
 
 ```
-* examples_bp_tests/programs/ch21_open_orders_total_test.bas
+// examples_bp_tests/programs/ch21_open_orders_total_test.bas
 test 'open orders total'
-* Chapter 21, section 21.4: the orders file is made by the sidecar, in memory; no database is touched
+// Chapter 21, section 21.4: the orders file is made by the sidecar, in memory; no database is touched
 call ch21_open_orders_total(count, total)
 assert count = 2, 'two orders are open'
 assert total = 110, 'and they come to 110.00'
@@ -325,7 +325,7 @@ Here the courier's price comes from a subroutine, and the delivery cost adds a h
 flat 4.00 for each kilogram; in life it would ask the courier.)
 
 ```tfmd-basic file=ch21_courier_quote.bas
-* Chapter 21, section 21.5: the courier's price for a parcel (a flat 4.00 for each kilogram)
+// Chapter 21, section 21.5: the courier's price for a parcel (a flat 4.00 for each kilogram)
 subroutine ch21_courier_quote(weight, byref quote)
    quote = weight * 4
    return
@@ -333,7 +333,7 @@ end
 ```
 
 ```tfmd-basic file=ch21_delivery_cost.bas
-* Chapter 21, section 21.5: the cost to deliver a parcel - the courier's price plus 2.50 for handling
+// Chapter 21, section 21.5: the cost to deliver a parcel - the courier's price plus 2.50 for handling
 subroutine ch21_delivery_cost(weight, byref cost)
    call ch21_courier_quote(weight, quote)
    cost = quote + 2.50
@@ -344,9 +344,9 @@ end
 First a test with **no** stub. The real courier subroutine is in the project, so it runs, and 3 kilograms cost 12.00 plus 2.50:
 
 ```
-* examples_bp_tests/programs/ch21_delivery_real_test.bas
+// examples_bp_tests/programs/ch21_delivery_real_test.bas
 test 'delivery with the real courier'
-* Chapter 21, section 21.5: no stub, so the real ch21_courier_quote runs: 3 kg at 4.00 plus 2.50
+// Chapter 21, section 21.5: no stub, so the real ch21_courier_quote runs: 3 kg at 4.00 plus 2.50
 call ch21_delivery_cost(3, cost)
 assert cost = 14.5, 'courier 12.00 plus handling 2.50'
 print 'cost ':cost
@@ -371,9 +371,9 @@ value that each argument has when the call returns: `null` for an argument that 
 ```
 
 ```
-* examples_bp_tests/programs/ch21_delivery_cost_test.bas
+// examples_bp_tests/programs/ch21_delivery_cost_test.bas
 test 'delivery with a stubbed courier'
-* Chapter 21, section 21.5: the courier's price is a fixed answer, so this test is about the handling fee only
+// Chapter 21, section 21.5: the courier's price is a fixed answer, so this test is about the handling fee only
 call ch21_delivery_cost(3, cost)
 assert cost = 9.5, 'courier 7.00 plus handling 2.50'
 print 'cost ':cost

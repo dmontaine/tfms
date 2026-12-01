@@ -1,4 +1,4 @@
-* Chapter 6, section 6.3: Text
+// Chapter 6, section 6.3: Text
 shop = 'Zürich Bikes'
 print len(shop)
 print upcase(shop)

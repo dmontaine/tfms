@@ -1,4 +1,4 @@
-* Chapter 6, section 6.6: Repeating
+// Chapter 6, section 6.6: Repeating
 total = 0
 for i = 1 to 5
    total = total + i

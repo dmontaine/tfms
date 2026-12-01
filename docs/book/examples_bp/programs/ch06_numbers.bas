@@ -1,4 +1,4 @@
-* Chapter 6, section 6.4: Numbers
+// Chapter 6, section 6.4: Numbers
 print 0.1 + 0.2
 print 19.99 * 3
 print 7 / 2

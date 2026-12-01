@@ -19,10 +19,10 @@ tfmd basic run programs/ch06_hello.bas
 ## 6.1 Your first program
 
 A BASIC program is a plain text file whose name ends in `.bas`. You write it in any editor and run it with `tfmd basic run`. The
-program below keeps a shop's name in a variable and prints two lines. A line that starts with `*` is a comment: tfmd ignores it.
+program below keeps a shop's name in a variable and prints two lines. A line that starts with `//` is a comment: tfmd ignores it, and so it ignores the rest of a line after `//`. (A line that starts with `*` is the older form: tfmd still reads it, and `tfmd basic convert` rewrites it to `//`.)
 
 ```tfmd-basic file=ch06_hello.bas
-* Chapter 6, section 6.1: Your first program
+// Chapter 6, section 6.1: Your first program
 name = 'Zürich Bikes'
 print 'Hello, ':name
 print 'Characters: ':len(name)
@@ -54,7 +54,7 @@ A variable holds one value. The value can be text, a whole number, a number with
 You do not say which: the variable takes what it is given.
 
 ```tfmd-basic file=ch06_values.bas
-* Chapter 6, section 6.2: Values and variables
+// Chapter 6, section 6.2: Values and variables
 model = 'Roadster'
 frame_size = 56
 price = 449.99
@@ -79,7 +79,7 @@ text values may hold any character. A name is not case sensitive: `Price` and `p
 assigns, tfmd refuses to run the program, and where it can it says which name you probably meant:
 
 ```tfmd-basic file=ch06_typo.bas
-* Chapter 6, section 6.2: Values and variables - a misspelt name
+// Chapter 6, section 6.2: Values and variables - a misspelt name
 price = 449.99
 print 'The price is ':prise
 ```
@@ -103,7 +103,7 @@ The message gives the code (`B0111`), the file, line and column, the line itself
 Text is a sequence of characters. These functions are the ones you will use most; each takes the text first.
 
 ```tfmd-basic file=ch06_text.bas
-* Chapter 6, section 6.3: Text
+// Chapter 6, section 6.3: Text
 shop = 'Zürich Bikes'
 print len(shop)
 print upcase(shop)
@@ -150,7 +150,7 @@ chain + tyre + saddle
 Numbers are **exact decimals**. There is no binary rounding error to explain to an accountant:
 
 ```tfmd-basic file=ch06_numbers.bas
-* Chapter 6, section 6.4: Numbers
+// Chapter 6, section 6.4: Numbers
 print 0.1 + 0.2
 print 19.99 * 3
 print 7 / 2
@@ -206,7 +206,7 @@ A value is **kept** in one form and **shown** in another. `format(value, name, o
 optional; the options are written as `name = value` and may come in any order. This program shows the ones you will use first:
 
 ```tfmd-basic file=ch06_format.bas
-* Chapter 6, section 6.4: Numbers - format
+// Chapter 6, section 6.4: Numbers - format
 price = 1349.97
 print format(price, 'money')
 print format(price, 'number')
@@ -256,7 +256,7 @@ When the text does not fit the kind, the program does **not** stop. `parse` give
 came from:
 
 ```tfmd-basic file=ch06_parse.bas
-* Chapter 6, section 6.4: Numbers - parse and Invalid values
+// Chapter 6, section 6.4: Numbers - parse and Invalid values
 typed = '12.50'
 qty = parse(typed, 'number')
 print qty * 3
@@ -294,7 +294,7 @@ you want to tell them. A program that adds text to a number is wrong, and you wa
 stops, says which value and which line, and changes nothing:
 
 ```tfmd-basic file=ch06_bad_number.bas
-* Chapter 6, section 6.4: Numbers - text where a number is needed
+// Chapter 6, section 6.4: Numbers - text where a number is needed
 qty = 'three'
 print 'before'
 print qty + 1
@@ -311,7 +311,7 @@ The line before the error was printed; the line after was never reached. The pro
 knows it failed. Dividing by zero stops the same way:
 
 ```tfmd-basic file=ch06_divide.bas
-* Chapter 6, section 6.4: Numbers - division by zero
+// Chapter 6, section 6.4: Numbers - division by zero
 orders = 0
 print 'start'
 print 100 / orders
@@ -341,7 +341,7 @@ value may be: a single value, a list, a range with `to` (both ends included), or
 each `case` is a condition. The first branch that matches runs, and `case else` runs when none does.
 
 ```tfmd-basic file=ch06_decisions.bas
-* Chapter 6, section 6.5: Deciding - if and begin case
+// Chapter 6, section 6.5: Deciding - if and begin case
 stock = 7
 if stock = 0 then
    print 'sold out'
@@ -391,7 +391,7 @@ Two words save a long chain of comparisons. `a between low and high` is true whe
 (x, y, z)` is true when `a` equals one of the listed values. Both have a `not` form.
 
 ```tfmd-basic file=ch06_between_in.bas
-* Chapter 6, section 6.5: Deciding - between, in, and, or
+// Chapter 6, section 6.5: Deciding - between, in, and, or
 price = 450
 print price between 100 and 500
 print price not between 100 and 500
@@ -421,7 +421,7 @@ Mixing `and` with `or` in one condition without parentheses is an **error**. Lan
 will not guess for you:
 
 ```tfmd-basic file=ch06_mixed.bas
-* Chapter 6, section 6.5: Deciding - and and or mixed
+// Chapter 6, section 6.5: Deciding - and and or mixed
 a = 1
 b = 0
 if a = 1 or b = 0 and a = 2 then print 'mixed'
@@ -445,7 +445,7 @@ Write the parentheses you mean, as the last line of `ch06_between_in.bas` does.
 `for` counts, `loop` repeats until you say stop. In both, `exit` leaves the loop and `continue` skips to the next round.
 
 ```tfmd-basic file=ch06_loops.bas
-* Chapter 6, section 6.6: Repeating
+// Chapter 6, section 6.6: Repeating
 total = 0
 for i = 1 to 5
    total = total + i
@@ -518,7 +518,7 @@ Joining pieces with `:` works, and gets hard to read. A text that starts with `$
 worked out and joined in place.
 
 ```tfmd-basic file=ch06_interpolation.bas
-* Chapter 6, section 6.7: Text with expressions inside
+// Chapter 6, section 6.7: Text with expressions inside
 model = 'Roadster'
 qty = 3
 unit = 449.99
@@ -548,7 +548,7 @@ subroutine is run with `call`. A routine's names are its own: what it assigns do
 program's variable says `shared name` at its top). A **constant** is a name for a value that never changes (section 6.9).
 
 ```tfmd-basic file=ch06_procedures.bas
-* Chapter 6, section 6.8: Procedures and functions
+// Chapter 6, section 6.8: Procedures and functions
 const vat = 0.2
 
 function with_vat(net) as number
@@ -586,7 +586,7 @@ an argument by its **name**, after the positional ones, in any order. A name tha
 closest one.
 
 ```tfmd-basic file=ch06_arguments.bas
-* Chapter 6, section 6.8: Arguments - byref, defaults, names
+// Chapter 6, section 6.8: Arguments - byref, defaults, names
 subroutine bump(n, byref total)
    n = n + 1
    total = total + n
@@ -635,7 +635,7 @@ A3 AIR 1
 value, and you write them as `enumname.member`. Both are fixed when the program is compiled; assigning one is an error.
 
 ```tfmd-basic file=ch06_constants.bas
-* Chapter 6, section 6.9: Constants and enumerations
+// Chapter 6, section 6.9: Constants and enumerations
 const rate = 0.2
 
 enum status
@@ -664,7 +664,7 @@ A **collection** holds named values; a **list** holds values by position (the fi
 the JSON of the web. You read an element with braces, `bike{'name'}`, and a position in a list with square brackets, `bike{'tags'}[2]`.
 
 ```tfmd-basic file=ch06_collections.bas
-* Chapter 6, section 6.10: Collections and lists
+// Chapter 6, section 6.10: Collections and lists
 bike = { name: 'Roadster', price: 449.99, tags: ['road', 'steel'], in_stock: true }
 print bike{'name'}
 print bike{'tags'}[2]
@@ -747,7 +747,7 @@ Asking for an element that is not there is an error, never an empty answer: `pri
 The old forms do not run. A program that uses several of them is refused with one message for each, each naming what to write instead:
 
 ```tfmd-basic file=ch06_old_forms.bas
-* Chapter 6, coming from MV: the old forms
+// Chapter 6, coming from MV: the old forms
 crt 'old way'
 x = 1
 if x # 2 then gosub show

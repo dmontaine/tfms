@@ -1,4 +1,4 @@
-* Chapter 21, section 21.4: how many orders are open, and what they come to
+// Chapter 21, section 21.4: how many orders are open, and what they come to
 subroutine ch21_open_orders_total(byref count, byref total)
    select orders
    count = 0

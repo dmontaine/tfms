@@ -1,4 +1,4 @@
-* Chapter 6, exercise 1: a receipt for three chains
+// Chapter 6, exercise 1: a receipt for three chains
 const vat = 0.2
 qty = 3
 unit = 12.5

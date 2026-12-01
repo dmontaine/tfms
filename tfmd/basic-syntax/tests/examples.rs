@@ -383,11 +383,16 @@ fn comments_survive() {
     let src = "* header\nx = 1 ;* why\n\n\n* about y\ny = 2\n";
     let p = ok(src);
     let text = format_program(&p);
-    assert!(text.contains("* header"));
+    // (a `*` comment is written `//`, the current form: names row 239)
+    assert!(text.contains("// header"));
     assert!(text.contains("x = 1 // why"), "the one trailing comment form is //");
-    assert!(text.contains("* about y"));
+    assert!(text.contains("// about y"));
     // one blank line is kept, two collapse
-    assert!(text.contains("\n\n* about y"));
+    assert!(text.contains("\n\n// about y"));
+    // a `//` comment stays, a `!` comment is written `//`, and the formatter's output is its own fixed point
+    let again = format_program(&ok(&text));
+    assert_eq!(again, text);
+    assert!(format_program(&ok("! bang\n// slashes\nx = 1\n")).starts_with("// bang\n// slashes\n"));
     assert!(!text.contains("\n\n\n"));
 }
 

@@ -1,4 +1,4 @@
-* Chapter 6, section 6.4: Numbers - format
+// Chapter 6, section 6.4: Numbers - format
 price = 1349.97
 print format(price, 'money')
 print format(price, 'number')

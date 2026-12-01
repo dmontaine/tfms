@@ -1,4 +1,4 @@
-* Chapter 6, section 6.5: Deciding - if and begin case
+// Chapter 6, section 6.5: Deciding - if and begin case
 stock = 7
 if stock = 0 then
    print 'sold out'

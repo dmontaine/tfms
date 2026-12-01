@@ -1,4 +1,4 @@
-* Chapter 18, section 18.9: CREDIT.CHECK, converted
+// Chapter 18, section 18.9: CREDIT.CHECK, converted
 subroutine ch18_credit_check(cust_id, amount, byref ok)
    ok = 0
    transaction

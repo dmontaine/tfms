@@ -45,7 +45,7 @@ Now write a record. A program does it; the program below builds the record in a 
 id. The new words are `write`, `fm` and `dcount`:
 
 ```tfmd-basic file=ch03_first_customer.bas
-* Chapter 3, section 3.1: Write a record before you describe it
+// Chapter 3, section 3.1: Write a record before you describe it
 rec = ''
 rec<1> = 'Zürich Bikes'
 rec<2> = 'CA'
@@ -90,7 +90,7 @@ never part of the fields. The shop uses `C1001` for a customer and `O1` for an o
 - **An id is never empty.** The next program tries to write one:
 
 ```tfmd-basic file=ch03_empty_id.bas
-* Chapter 3, section 3.2: An id must not be empty
+// Chapter 3, section 3.2: An id must not be empty
 rec = 'No Name':fm:'XX'
 write rec to trial, ''
 print 'this line is never reached'
@@ -119,7 +119,7 @@ The error has a code, `sys.file.illegal_id`, and names the line. A program stops
   such a pair is the single character, so both spellings name **one** record:
 
 ```tfmd-basic file=ch03_ids.bas
-* Chapter 3, section 3.2: Ids, and what tfmd does to them
+// Chapter 3, section 3.2: Ids, and what tfmd does to them
 plain = 'caf':char(233)
 combined = 'cafe':char(769)
 print 'plain id has ':len(plain):' characters'
@@ -185,7 +185,7 @@ a name.
 The next program reads the record back and looks at its parts:
 
 ```tfmd-basic file=ch03_show_customer.bas
-* Chapter 3, section 3.3: Read a record back and look at its parts
+// Chapter 3, section 3.3: Read a record back and look at its parts
 if not has(customers, 'C1001') then
    stop 'no C1001'
 end if
@@ -225,7 +225,7 @@ The rest of the shop's records follow. The marks are written out in these progra
 one line: a colon joins pieces, `fm` ends a field and `vm` ends a value.
 
 ```tfmd-basic file=ch03_more_customers.bas
-* Chapter 3, section 3.3: More customers, with the marks written out
+// Chapter 3, section 3.3: More customers, with the marks written out
 rec = 'Acme Tools':fm:'NY':fm:'20260220':fm:'555-0142':fm:'shop'
 write rec to customers, 'C1002'
 rec = 'Blue Fox':fm:'CA':fm:'20260302':fm:'555-0188':vm:'555-0189':fm:'shop':vm:'mobile'
@@ -241,7 +241,7 @@ end
 Customer `C1004` has no phone, so her record has three fields only. A field that is not there is empty.
 
 ```tfmd-basic file=ch03_products.bas
-* Chapter 3, section 3.3: The products, bikes and parts
+// Chapter 3, section 3.3: The products, bikes and parts
 rec = 'Roadster':fm:'bike':fm:'449.99':fm:'red':vm:'black'
 write rec to products, 'P100'
 rec = 'Gravel Pro':fm:'bike':fm:'799.00':fm:'green'
@@ -275,8 +275,8 @@ of the order: the product, the quantity and the unit price, one value of each fo
 | 7 | the total of the order | one |
 
 ```tfmd-basic file=ch03_orders.bas
-* Chapter 3, section 3.3: The orders, each with its lines
-* fields: customer, date, status, then the lines (product, quantity, unit price), then the total
+// Chapter 3, section 3.3: The orders, each with its lines
+// fields: customer, date, status, then the lines (product, quantity, unit price), then the total
 rec = 'C1001':fm:'20260401':fm:'OPEN':fm:'P100':vm:'P200':fm:'1':vm:'1':fm:'449.99':vm:'39.90':fm:'489.89'
 write rec to orders, 'O1'
 rec = 'C1001':fm:'20260409':fm:'PAID':fm:'P201':fm:'3':fm:'12.50':fm:'37.50'

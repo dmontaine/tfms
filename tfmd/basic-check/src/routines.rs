@@ -147,7 +147,7 @@ fn byref_edits(src: &str, start: usize, params: &[Param], assigned: &BTreeSet<St
 
 /// The fix of `local subroutine name ... end`: the routine written the one way (names stage 4): no `local`, the program's names it
 /// uses listed in a `shared` line, the closer `end subroutine`.
-fn local_fix(info: &SourceInfo, a: &Analysis, s: &Stmt, kind: &str, params: &[Param], body: &[Stmt]) -> Option<Fix> {
+fn local_fix(info: &SourceInfo, a: &Analysis, s: &Stmt, kind: &str, name: &str, params: &[Param], body: &[Stmt], all: &[Stmt]) -> Option<Fix> {
     let src = info.src;
     let start = s.span.start;
     let head = src.get(start..start + 5)?;
@@ -171,6 +171,36 @@ fn local_fix(info: &SourceInfo, a: &Analysis, s: &Stmt, kind: &str, params: &[Pa
     // a parameter the subroutine assigns was passed by reference: it is `byref` now (an argument goes by value unless it says so)
     if kind == "subroutine" {
         edits.extend(byref_edits(src, start, params, &assigned_names(body)));
+    }
+    // a subroutine named like a built-in function or a word of the language cannot keep its name (B0247 / B0229): it gains `_` where it
+    // is written (its header and each CALL / GOSUB of it)
+    if kind == "subroutine" && (is_builtin_name(name) && name != "status" || tables::RESERVED_PROGRAM_NAMES.contains(&name)) {
+        let new = format!("{}_", name);
+        let taken = a.assigned.contains_key(&new) || a.declared.contains(&new) || a.functions.contains(&new) || a.consts.contains(&new) || a.equates.contains_key(&new);
+        if taken {
+            return None;
+        }
+        let hdr = src.get(start..line_end(src, start))?;
+        let low = hdr.to_ascii_lowercase();
+        let at = low.find("subroutine")? + "subroutine".len();
+        let gap = hdr[at..].len() - hdr[at..].trim_start().len();
+        let ns = start + at + gap;
+        if !low[at + gap..].starts_with(name) {
+            return None;
+        }
+        edits.push(Edit { start: ns + name.len(), end: ns + name.len(), replacement: "_".into() });
+        walk_stmts(all, &mut |x| {
+            if let StmtKind::Generic { verb, items, .. } = &x.kind {
+                if verb == "call" || verb == "gosub" {
+                    match items.first() {
+                        Some(Item::Expr(Expr::Name(n, sp))) | Some(Item::Expr(Expr::Call(n, _, sp))) if n == name => {
+                            edits.push(Edit { start: sp.start + name.len(), end: sp.start + name.len(), replacement: "_".into() });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        });
     }
     let free = free_names(a, params, body);
     if !free.is_empty() {
@@ -394,6 +424,27 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, _opts: &Options
         }
     }
 
+    // a file of routines only (a library a program CALLs): each of its closed subroutines takes its arguments by value now too, so a
+    // parameter it assigns - also through a path (`rec.amount = 5`, `rec<3> = x`) - says `byref` where the caller's variable is meant to change
+    let routines_only = !program.body.is_empty()
+        && program.body.iter().any(|s| matches!(&s.kind, StmtKind::Routine { .. }))
+        && program.body.iter().all(|s| matches!(&s.kind, StmtKind::Routine { .. } | StmtKind::Comment { .. } | StmtKind::Directive { .. }));
+    if routines_only {
+        for s in &program.body {
+            if let StmtKind::Routine { prefix, kind, name, params, flags, body } = &s.kind {
+                if kind != "subroutine" || name.is_empty() || prefix.iter().any(|p| p == "local") || flags.iter().any(|f| f == "api") {
+                    continue;
+                }
+                let edits = byref_edits(src, s.span.start, params, &assigned_names(body));
+                if !edits.is_empty() {
+                    let mut d = mk(file, s.span, "B0254", Severity::Warning, format!("a parameter this {} assigns is passed by value now (it was by reference): write `byref` before it if the caller's variable should change", kind));
+                    d.fix = Some(Fix { description: "write `byref` before the parameters it assigns".into(), edits: edits.into() });
+                    out.push(d);
+                }
+            }
+        }
+    }
+
     walk_stmts(&program.body, &mut |s| {
         match &s.kind {
             StmtKind::Routine { prefix, kind, name, params, flags, body } if matches!(kind.as_str(), "subroutine" | "function") && !name.is_empty() => {
@@ -401,7 +452,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, _opts: &Options
                 let safe = prefix.iter().any(|p| p == "safe");
                 // ---- `local subroutine` / `local function`
                 if local {
-                    let fix = local_fix(info, a, s, kind, params, body);
+                    let fix = local_fix(info, a, s, kind, name, params, body, &program.body);
                     push(
                         &mut out,
                         s.span,

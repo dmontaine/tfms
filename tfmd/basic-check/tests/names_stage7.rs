@@ -92,8 +92,8 @@ fn row_235_a_readu_write_pair_is_a_transaction() {
 fn row_236_a_lock_held_across_input_is_reported_with_its_line_and_not_rewritten() {
     let src = "x = 0\nopen 'orders' to f else stop 'no orders'\nreadu r from f, 'O1' else stop 'no O1'\ninput x\nr<3> = x\nwrite r to f, 'O1'\n";
     let r = conv(src);
-    // (the line is the line of the converted text: the OPEN above it is gone)
-    assert!(r.reports.iter().any(|x| x.code == "B0260" && x.line == 2 && x.col >= 1), "{:?}\n{}", r.reports, r.text);
+    // (the line is the READU's line of the program as written, the OPEN above it counted: names row 13)
+    assert!(r.reports.iter().any(|x| x.code == "B0260" && x.line == 3 && x.col >= 1), "{:?}\n{}", r.reports, r.text);
     assert_eq!(r.text.lines().nth(1), Some("readu r from orders, 'O1' else stop 'no O1'"), "{}", r.text);
     assert!(r.text.contains("readu r from orders, 'O1'") && !r.text.contains("transaction"), "{}", r.text);
 }
@@ -222,7 +222,7 @@ fn row_253_the_legacy_forms_line_goes_and_each_day_number_use_is_reported() {
     assert!(!r.text.to_ascii_lowercase().contains("legacy"), "{}", r.text);
     let day: Vec<_> = r.reports.iter().filter(|x| x.kind == "day number").collect();
     assert_eq!(day.len(), 2, "{:?}", r.reports);
-    assert_eq!((day[0].line, day[1].line), (2, 3), "the lines of the converted text");
+    assert_eq!((day[0].line, day[1].line), (3, 4), "the lines of the program as written (names row 13), the $legacy_forms line counted");
 }
 
 // ---------------------------------------------------------------- the answer of the command

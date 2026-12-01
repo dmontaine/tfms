@@ -1,4 +1,4 @@
-* Chapter 18, section 18.9: a caller of CREDIT.CHECK
+// Chapter 18, section 18.9: a caller of CREDIT.CHECK
 call ch18_credit_check('C1001', 1200.50, ok)
 print 'C1001, 1200.50: ':ok
 call ch18_credit_check('C1001', 4000, ok)

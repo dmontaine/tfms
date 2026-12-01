@@ -289,7 +289,7 @@ Now a program writes a customer with a date written the way an American writes i
 list:
 
 ```tfmd-basic file=ch04_bad_values.bas
-* Chapter 4, section 4.6: A record with values that do not fit
+// Chapter 4, section 4.6: A record with values that do not fit
 rec = 'Dot Matrix Cycles':fm:'CA':fm:'11/12/26':fm:'555-0199':fm:'office'
 write rec to customers, 'C1099'
 print 'written C1099'
@@ -347,7 +347,7 @@ Mend the record, check again, and turn checking on for the two fields. A program
 and the kind from the allowed list.
 
 ```tfmd-basic file=ch04_fix_values.bas
-* Chapter 4, section 4.6: Mend the record, then check it
+// Chapter 4, section 4.6: Mend the record, then check it
 if not has(customers, 'C1099') then
    stop 'no C1099'
 end if
@@ -379,7 +379,7 @@ From now on a write that would put a bad value in a checked field is **refused**
 record and which field:
 
 ```tfmd-basic file=ch04_refused.bas
-* Chapter 4, section 4.6: A checked field refuses a bad value
+// Chapter 4, section 4.6: A checked field refuses a bad value
 if not has(customers, 'C1099') then
    stop 'no C1099'
 end if
@@ -402,7 +402,7 @@ sys.trigger.refused: A trigger refused the change: CUSTOMERS C1099: PHONE_KIND h
 A **checked reference** is checked too: an order must name a customer who exists.
 
 ```tfmd-basic file=ch04_bad_order.bas
-* Chapter 4, section 4.6: A checked reference refuses a customer that does not exist
+// Chapter 4, section 4.6: A checked reference refuses a customer that does not exist
 rec = 'C9999':fm:'20261101':fm:'OPEN':fm:'P201':fm:'1':fm:'12.50':fm:'12.50'
 write rec to orders, 'O9'
 print 'this line is not reached'
@@ -431,7 +431,7 @@ Some data should not be readable by everyone who can read the file it is in: a t
 how the keys are kept.
 
 ```tfmd-basic file=ch04_tax_ids.bas
-* Chapter 4, section 4.7: A value in an encrypted field
+// Chapter 4, section 4.7: A value in an encrypted field
 if not has(customers, 'C1001') then
    stop 'no C1001'
 end if
@@ -518,7 +518,7 @@ tfmd catalog field REPAIRS DUE --pos 5 --type date --data-dir shop_data --db sho
 The program writes the three values in their ISO forms, and prints what it reads back, which is the stored form:
 
 ```tfmd-basic file=ch04_repair.bas
-* Chapter 4, section 4.8: A repair, with a date, a time and a datetime
+// Chapter 4, section 4.8: A repair, with a date, a time and a datetime
 rec = ''
 rec<1> = 'C1002'
 rec<2> = 'Replace the rear wheel'
@@ -568,7 +568,7 @@ A program sees the stored digits, and uses `format` to show them and `add_days` 
 names a date works in either form:
 
 ```tfmd-basic file=ch04_dates.bas
-* Chapter 4, section 4.8: Dates as the program sees them
+// Chapter 4, section 4.8: Dates as the program sees them
 if not has(customers, 'C1001') then
    stop 'no C1001'
 end if

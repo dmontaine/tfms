@@ -1,4 +1,4 @@
-* Chapter 6, section 6.9: Constants and enumerations
+// Chapter 6, section 6.9: Constants and enumerations
 const rate = 0.2
 
 enum status

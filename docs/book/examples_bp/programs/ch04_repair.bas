@@ -1,4 +1,4 @@
-* Chapter 4, section 4.8: A repair, with a date, a time and a datetime
+// Chapter 4, section 4.8: A repair, with a date, a time and a datetime
 rec = ''
 rec<1> = 'C1002'
 rec<2> = 'Replace the rear wheel'

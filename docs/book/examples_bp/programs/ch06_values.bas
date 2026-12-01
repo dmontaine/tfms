@@ -1,4 +1,4 @@
-* Chapter 6, section 6.2: Values and variables
+// Chapter 6, section 6.2: Values and variables
 model = 'Roadster'
 frame_size = 56
 price = 449.99

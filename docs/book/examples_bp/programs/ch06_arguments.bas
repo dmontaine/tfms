@@ -1,4 +1,4 @@
-* Chapter 6, section 6.8: Arguments - byref, defaults, names
+// Chapter 6, section 6.8: Arguments - byref, defaults, names
 subroutine bump(n, byref total)
    n = n + 1
    total = total + n

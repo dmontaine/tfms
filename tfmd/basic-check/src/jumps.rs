@@ -180,6 +180,32 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
         }
     }
 
+    // where the labels that are not directly in the main program are (so a report says where the label is, never that it is not there)
+    let mut elsewhere: BTreeMap<String, String> = BTreeMap::new();
+    for s in body.iter() {
+        let place = match &s.kind {
+            StmtKind::Label(_) => continue,
+            StmtKind::Routine { name, kind, .. } if !name.is_empty() => format!("the {} {}", kind, name.to_uppercase()),
+            _ => "a nested block (an IF, FOR, LOOP or CASE)".to_string(),
+        };
+        let mut inner: Vec<String> = Vec::new();
+        walk_stmts(std::slice::from_ref(s), &mut |x| {
+            if let StmtKind::Label(n) = &x.kind {
+                inner.push(n.clone());
+            }
+        });
+        for n in inner {
+            elsewhere.entry(n).or_insert_with(|| place.clone());
+        }
+    }
+    let why_elsewhere = |n: &str, place: &str| -> String {
+        format!(
+            "the label {} is inside {}: a block entered by GOSUB there shares that routine's variables, so it is not made a routine mechanically - write it as its own subroutine, passing the variables it uses (byref the ones it changes), or as an `if` / `loop`",
+            n.to_uppercase(),
+            place
+        )
+    };
+
     // sites that name each label
     let refs_of = |name: &str| -> Vec<&Site> { all_sites.iter().filter(|s| s.labels.iter().any(|(n, _)| n == name)).collect() };
 
@@ -253,6 +279,32 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
         verdict.insert(name.clone(), r);
     }
 
+    // a block that GOSUBs a block which cannot be made a routine cannot be made one either (its CALL would name nothing): the reason
+    // says which block it is and why that one stays, so a person has one place to decide (found again until nothing changes)
+    loop {
+        let mut changed = false;
+        let names: Vec<String> = verdict.keys().cloned().collect();
+        for m in names {
+            let Ok(j) = verdict[&m] else { continue };
+            let i = top_idx[&m][0];
+            let (lo, hi) = (body[i].span.end, body[j].span.end);
+            let bad = all_sites.iter().filter(|s| s.kind == Kind::Gosub && s.stmt.span.start >= lo && s.stmt.span.start < hi).find_map(|s| {
+                let (n, _) = s.labels.first()?;
+                match verdict.get(n) {
+                    Some(Err(e)) if e != "unreferenced" => Some((n.clone(), e.clone())),
+                    _ => None,
+                }
+            });
+            if let Some((n, e)) = bad {
+                verdict.insert(m.clone(), Err(format!("the block of {} calls the block of {} with GOSUB, and that one stays: {}", m.to_uppercase(), n.to_uppercase(), e)));
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
     // labels that share an ON ... GOSUB are converted together or not at all
     let mut comp: BTreeMap<String, String> = top_idx.keys().map(|n| (n.clone(), n.clone())).collect();
     fn root(comp: &BTreeMap<String, String>, n: &str) -> String {
@@ -315,7 +367,13 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
             Kind::Gosub => {
                 let (n, _) = s.labels.first()?;
                 if !top_idx.contains_key(n) {
-                    return Some(format!("the label {} is not defined in the main program (it may be a routine or undefined)", n.to_uppercase()));
+                    return Some(match elsewhere.get(n) {
+                        Some(place) => why_elsewhere(n, place),
+                        None if a.functions.contains(n.as_str()) || body.iter().any(|x| matches!(&x.kind, StmtKind::Routine { name, .. } if name == n)) => {
+                            format!("{} is a routine, not a labelled block: write `call {}` (a GOSUB to a routine has no meaning in the current language)", n.to_uppercase(), n)
+                        }
+                        None => format!("the label {} is not defined anywhere in the program: write the block, or remove the GOSUB", n.to_uppercase()),
+                    });
                 }
                 None
             }
@@ -496,8 +554,10 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
                 let refs = all_sites.iter().filter(|x| x.labels.iter().any(|(n, _)| n == name)).count();
                 if refs == 0 {
                     d.fix = Some(Fix { description: "remove the label: nothing jumps to it".into(), edits: vec![Edit { start: sp.start, end: sp.end, replacement: String::new() }].into() });
+                } else if let Some(place) = elsewhere.get(name) {
+                    d.fix_declined = Some(why_elsewhere(name, place));
                 } else {
-                    d.fix_declined = Some("the label is inside a routine or a nested block, or is defined twice".into());
+                    d.fix_declined = Some(format!("the label {} is defined more than once: a person must say which block each GOSUB means", name.to_uppercase()));
                 }
             }
         }

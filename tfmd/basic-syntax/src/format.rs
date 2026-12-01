@@ -112,6 +112,15 @@ fn coll_key(k: &str) -> String {
     }
 }
 
+/// The marker a comment line is written with: `//` (a `*` or `!` comment is written `//`; a `rem` stays).
+fn comment_marker(m: &str) -> &str {
+    if m == "*" || m == "!" {
+        "//"
+    } else {
+        m
+    }
+}
+
 fn expr(e: &Expr) -> String {
     match e {
         Expr::Num(n, _) => n.clone(),
@@ -311,7 +320,7 @@ impl Fmt {
             if let StmtKind::Comment { marker, text, trailing: true } = &s.kind {
                 if self.out.is_empty() {
                     let _ = marker;
-                    self.line(depth, &format!("*{}", text));
+                    self.line(depth, &format!("//{}", text));
                 } else {
                     self.trailing(marker, text);
                 }
@@ -332,7 +341,10 @@ impl Fmt {
 
     fn stmt(&mut self, s: &Stmt, depth: usize) {
         match &s.kind {
-            StmtKind::Comment { marker, text, .. } => self.line(depth, &format!("{}{}", marker, text)),
+            // `//` is the one spelling of a comment line now: a `*` or `!` comment is written `//` (a `rem` stays)
+            StmtKind::Comment { marker, text, .. } => {
+                self.line(depth, &format!("{}{}", comment_marker(marker), text))
+            }
             StmtKind::Label(l) => self.line(0, &format!("{}:", l)),
             StmtKind::Directive { name, args } => {
                 if args.is_empty() {
@@ -417,7 +429,7 @@ impl Fmt {
                 self.line(depth, &format!("enum {}", name));
                 for m in members {
                     for (mk, mt) in &m.notes {
-                        self.line(depth + 1, &format!("{}{}", mk, mt));
+                        self.line(depth + 1, &format!("{}{}", comment_marker(mk), mt));
                     }
                     match &m.value {
                         Some(v) => self.line(depth + 1, &format!("{} = {}", m.name, expr(v))),
@@ -425,7 +437,7 @@ impl Fmt {
                     }
                 }
                 for (mk, mt) in tail {
-                    self.line(depth + 1, &format!("{}{}", mk, mt));
+                    self.line(depth + 1, &format!("{}{}", comment_marker(mk), mt));
                 }
                 self.line(depth, "end enum");
             }

@@ -1,4 +1,4 @@
-* Chapter 18, section 18.7: ORDER.TOTAL, converted
+// Chapter 18, section 18.7: ORDER.TOTAL, converted
 input order_id
 if not has(ORDERS, order_id) then
    print 'no such order ':order_id

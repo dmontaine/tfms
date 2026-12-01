@@ -1,4 +1,4 @@
-* Chapter 6, section 6.7: Text with expressions inside
+// Chapter 6, section 6.7: Text with expressions inside
 model = 'Roadster'
 qty = 3
 unit = 449.99

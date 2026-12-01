@@ -49,14 +49,14 @@ the API (`api` at the end of its first line). Given an order's id and a tax rate
 order is its amount; naming the field is better, and a later version will, but it is not yet available at run time.)
 
 ```text
-* Chapter 15, section 15.2: the amount of an order with tax added
+// Chapter 15, section 15.2: the amount of an order with tax added
 subroutine order_price(order_id as text, rate as number, total as number out) api
 if not has(ORDERS, order_id) then
    total = 0
    return
 end if
 rec = read(ORDERS, order_id)
-* field 3 of an order is its AMOUNT
+// field 3 of an order is its AMOUNT
 total = round(rec<3> * (1 + rate), 2)
 return
 end
@@ -343,7 +343,7 @@ To make it live: tfmd deployment promote 2 --db shop
 The program (section 15.7 explains its second line):
 
 ```text
-* Chapter 15, section 15.7: the sum of every open order, whoever asks
+// Chapter 15, section 15.7: the sum of every open order, whoever asks
 subroutine shop_totals(open_total as number out) api runs as developer
 open_total = 0
 select ORDERS
@@ -353,7 +353,7 @@ loop
       continue loop
    end if
    rec = read(ORDERS, id)
-   * field 3 of an order is its AMOUNT, field 4 its STATUS
+   // field 3 of an order is its AMOUNT, field 4 its STATUS
    if rec<4> = 'OPEN' then open_total += rec<3>
 repeat
 return
@@ -416,11 +416,11 @@ stop
 ```
 
 ```output
-order_price	subroutine	-	b6c2ca7fd1d0c989cabc3e5d681ed49a9fc77b4cdc77889bc5d3885b494c16b9	not trusted
-shop_totals	subroutine	developer	3a51d3a645177d394f6a65294a32e5de4c067fcef53761fd6c0404e0e8c30395	not trusted
-trusted shop_totals (3a51d3a645177d394f6a65294a32e5de4c067fcef53761fd6c0404e0e8c30395)
-order_price	subroutine	-	b6c2ca7fd1d0c989cabc3e5d681ed49a9fc77b4cdc77889bc5d3885b494c16b9	not trusted
-shop_totals	subroutine	developer	3a51d3a645177d394f6a65294a32e5de4c067fcef53761fd6c0404e0e8c30395	trusted
+order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
+shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	not trusted
+trusted shop_totals (42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c)
+order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
+shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	trusted
 {"out":{"OPEN_TOTAL":100},"output":""}
 ```
 
@@ -440,12 +440,12 @@ tfmd trust --list --db shop --data-dir data
 
 ```output
 diff --git a/programs/shop_totals.bas b/programs/shop_totals.bas
-index 47ca6e6..35de919 100644
+index 8d17ae7..7374790 100644
 --- a/programs/shop_totals.bas
 +++ b/programs/shop_totals.bas
 @@ -1,4 +1,4 @@
--* Chapter 15, section 15.7: the sum of every open order, whoever asks
-+* Chapter 15, section 15.7: the sum of every open order, whoever asks, with the developer's rights
+-// Chapter 15, section 15.7: the sum of every open order, whoever asks
++// Chapter 15, section 15.7: the sum of every open order, whoever asks, with the developer's rights
  subroutine shop_totals(open_total as number out) api runs as developer
  open_total = 0
  select ORDERS
@@ -455,8 +455,8 @@ The shop project: one program, a saved query, a form and an app
 deployed version 3 as a CANDIDATE: 2 programs, 3 files. It is not live: nothing changed for anyone else.
 To make it live: tfmd deployment promote 3 --db shop
 version 3 is live now (was 2): 0 added, 0 removed, 1 changed, 0 app(s) affected
-order_price	subroutine	-	b6c2ca7fd1d0c989cabc3e5d681ed49a9fc77b4cdc77889bc5d3885b494c16b9	not trusted
-shop_totals	subroutine	developer	8d7d778d01b74964c9ff7b5e36bb12b48264e67fe31532e8f82a24bd8ef87205	trust is of an older source
+order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
+shop_totals	subroutine	developer	a0dbe010221217845474ae0dd99aec6aed8a9e603862b09d4c9d1b8960092ba8	trust is of an older source
 ```
 
 The new text has a new digest, so the old trust **does not carry over**: "trust is of an older source". A program with definer
@@ -473,11 +473,11 @@ tfmd trust --list --db shop --data-dir data
 
 ```output
 version 2 is live now (was 3): 0 added, 0 removed, 1 changed, 0 app(s) affected
-order_price	subroutine	-	b6c2ca7fd1d0c989cabc3e5d681ed49a9fc77b4cdc77889bc5d3885b494c16b9	not trusted
-shop_totals	subroutine	developer	3a51d3a645177d394f6a65294a32e5de4c067fcef53761fd6c0404e0e8c30395	trusted
+order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
+shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	trusted
 withdrew the trust of shop_totals
-order_price	subroutine	-	b6c2ca7fd1d0c989cabc3e5d681ed49a9fc77b4cdc77889bc5d3885b494c16b9	not trusted
-shop_totals	subroutine	developer	3a51d3a645177d394f6a65294a32e5de4c067fcef53761fd6c0404e0e8c30395	not trusted
+order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
+shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	not trusted
 ```
 
 Two more rules. **Access to the operating system** (`os`: running a command, reading a file outside the database) is trusted the same
@@ -520,9 +520,9 @@ pulled/programs/shop_totals.bas
 pulled/queries/open_orders.query.json
 diff -r -x .git -x files -x reports pulled/programs/shop_totals.bas shop-project/programs/shop_totals.bas
 1c1
-< * Chapter 15, section 15.7: the sum of every open order, whoever asks
+< // Chapter 15, section 15.7: the sum of every open order, whoever asks
 ---
-> * Chapter 15, section 15.7: the sum of every open order, whoever asks, with the developer's rights
+> // Chapter 15, section 15.7: the sum of every open order, whoever asks, with the developer's rights
 ```
 
 **Try it.** Pull into a new folder, `git init` it, commit, and compare with `shop-project` using `git diff --no-index`.

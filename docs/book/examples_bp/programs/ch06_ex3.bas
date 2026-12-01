@@ -1,4 +1,4 @@
-* Chapter 6, exercise 3: a frame size class
+// Chapter 6, exercise 3: a frame size class
 function size_class(cm) as text
    begin case
       case cm < 52

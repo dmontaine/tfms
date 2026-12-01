@@ -323,7 +323,10 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
         };
         if why.is_none() {
             if let (Some(h), Some(c)) = (hdr, last_commit) {
-                let f = fix_of("write `transaction`; its end commits", vec![Edit { start: s.span.start, end: h, replacement: "transaction".into() }, delete_line(src, c.span)]);
+                // (a block with no closer of its own - `begin transaction` ... `commit` alone - gets its `end transaction` where the COMMIT was)
+                let closed = src.get(c.span.end..s.span.end).is_some_and(|t| t.to_ascii_lowercase().contains("end"));
+                let tail = if closed { delete_line(src, c.span) } else { Edit { start: c.span.start, end: c.span.end, replacement: "end transaction".to_string() } };
+                let f = fix_of("write `transaction`; its end commits", vec![Edit { start: s.span.start, end: h, replacement: "transaction".into() }, tail]);
                 shared.insert(s.span.start, f.clone());
                 shared.insert(c.span.start, f);
             }
@@ -502,7 +505,7 @@ fn shared_diag(file: &str, span: Span, msg: String, fix: Option<&Fix>, why: Opti
 fn read_fix(src: &str, a: &Analysis, s: &Stmt, verb: &str, items: &[Item], clauses: &[Clause], fs: usize) -> Result<Vec<Edit>, String> {
     let Some(fe) = named_file(a, item_expr(items, fs)) else {
         return Err(match item_expr(items, fs) {
-            Some(Expr::Name(f, _)) => format!("{} is a variable: its OPEN is dropped first, and then this READ is written (run `tfmd basic convert` again if it was not)", f.to_uppercase()),
+            Some(Expr::Name(f, _)) => format!("{} holds the file by a variable: this READ is written once its OPEN is gone (the OPEN's own report says what keeps it)", f.to_uppercase()),
             _ => "the file is not a name: write `x = read(file, id)` by hand".to_string(),
         });
     };
@@ -577,7 +580,7 @@ fn delete_fix(src: &str, a: &Analysis, s: &Stmt, items: &[Item], clauses: &[Clau
     let Some(fs) = slot("delete", items) else { return Err("the DELETE names no file".into()) };
     let Some(fe) = named_file(a, item_expr(items, fs)) else {
         return Err(match item_expr(items, fs) {
-            Some(Expr::Name(f, _)) => format!("{} is a variable: its OPEN is dropped first, and then this DELETE is written", f.to_uppercase()),
+            Some(Expr::Name(f, _)) => format!("{} holds the file by a variable: this DELETE is written once its OPEN is gone (the OPEN's own report says what keeps it)", f.to_uppercase()),
             _ => "the file is not a name".to_string(),
         });
     };

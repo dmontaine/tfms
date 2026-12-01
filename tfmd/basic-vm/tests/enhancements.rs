@@ -488,7 +488,8 @@ fn enum_is_compile_time_only_and_keeps_comments() {
     let src = "enum colour\n   * the first\n   red\n   green ;* trailing\n   blue = 5\nend enum\nprint colour.blue\n";
     assert_eq!(out(src), "5\n");
     let f = basic_check::format_source("t.bas", src).unwrap();
-    assert!(f.contains("* the first") && f.contains("end enum"), "{}", f);
+    // (the formatter writes the current comment form, `//`: names row 239)
+    assert!(f.contains("// the first") && f.contains("end enum"), "{}", f);
 }
 
 // ---------------------------------------------------------------- 8. the library functions

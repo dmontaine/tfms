@@ -819,13 +819,26 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, opts: &Options)
     // a variable's kind: from what it is assigned (several different kinds: unknown)
     let mut seen: BTreeMap<String, Vec<K>> = BTreeMap::new();
     let mut order: Vec<(String, &Expr)> = Vec::new();
+    // (`x = ''` says "nothing yet" - what the converter writes where a record may be missing - and gives the variable no kind of its
+    // own: a variable that is a record elsewhere stays a record; one that is only ever set to '' is text)
+    let mut empties: Vec<String> = Vec::new();
     walk_stmts(&program.body, &mut |s| {
         if let StmtKind::Assign { target: Expr::Name(n, _), op, value } = &s.kind {
             if op == "=" {
-                order.push((n.clone(), value));
+                if matches!(value, Expr::Str(t, _, _) if t.is_empty()) {
+                    empties.push(n.clone());
+                } else {
+                    order.push((n.clone(), value));
+                }
             }
         }
     });
+    for n in &empties {
+        if !order.iter().any(|(m, _)| m == n) {
+            p.vars.insert(n.clone(), K::Text);
+            seen.entry(n.clone()).or_default().push(K::Text);
+        }
+    }
     for (n, v) in &order {
         let k = p.kind(v);
         p.vars.insert(n.clone(), k.clone());

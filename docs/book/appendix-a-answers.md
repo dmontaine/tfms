@@ -27,7 +27,7 @@ The commands expect the folder of chapter 3, with the database `shop` in `shop_d
 values of field 2 and `back<2, 2>` is the second one.
 
 ```tfmd-basic file=ch03_ex1.bas
-* Chapter 3, exercise 1: a record with a list of values
+// Chapter 3, exercise 1: a record with a list of values
 rec = ''
 rec<1> = 'Helmet'
 rec<2, 1> = 'black'
@@ -82,7 +82,7 @@ The commands expect the shop at the end of chapter 4 (or later); the file `TRIAL
 field. A name such as `WHEN` is refused, because it is a query keyword:
 
 ```tfmd-basic file=ch04_ex1.bas
-* Chapter 4, exercise 1: a date written as ISO text into a described field
+// Chapter 4, exercise 1: a date written as ISO text into a described field
 rec = ''
 rec<1> = 'Christmas'
 rec<2> = '2026-12-25'
@@ -212,7 +212,7 @@ C1003  Blue Fox
 with two decimals in a column of eight:
 
 ```tfmd-basic file=ch06_ex1.bas
-* Chapter 6, exercise 1: a receipt for three chains
+// Chapter 6, exercise 1: a receipt for three chains
 const vat = 0.2
 qty = 3
 unit = 12.5
@@ -235,7 +235,7 @@ total    45.00
 **2. Every fifth number.** `mod(n, 5)` is 0 for a multiple of 5:
 
 ```tfmd-basic file=ch06_ex2.bas
-* Chapter 6, exercise 2: every fifth number
+// Chapter 6, exercise 2: every fifth number
 for n = 1 to 20
    if mod(n, 5) = 0 then print n
 next n
@@ -252,7 +252,7 @@ end
 **3. A size class.** A `begin case` with no value after it takes a condition on each `case`; the first that is true returns.
 
 ```tfmd-basic file=ch06_ex3.bas
-* Chapter 6, exercise 3: a frame size class
+// Chapter 6, exercise 3: a frame size class
 function size_class(cm) as text
    begin case
       case cm < 52
@@ -519,9 +519,9 @@ one). Copy them beside the others: `cp examples_bp_tests/programs/ch21_ex* tests
 **1. Fifteen percent on 200.** The total must be 230:
 
 ```
-* examples_bp_tests/programs/ch21_ex1_test.bas
+// examples_bp_tests/programs/ch21_ex1_test.bas
 test 'vat at fifteen percent'
-* Chapter 21, exercise 1: tax at 15 percent on 200
+// Chapter 21, exercise 1: tax at 15 percent on 200
 call ch21_vat_total(200, 0.15, total)
 assert total = 230, 'two hundred plus fifteen percent'
 print 'total ':total
@@ -542,9 +542,9 @@ PASSED  vat at fifteen percent  (tests21/ch21_ex1_test.bas)
 yesterday is late, due today is not.
 
 ```
-* examples_bp_tests/programs/ch21_ex2_test.bas
+// examples_bp_tests/programs/ch21_ex2_test.bas
 test 'late fee on the last day of the year'
-* Chapter 21, exercise 2: the clock is frozen on the last day of 2026
+// Chapter 21, exercise 2: the clock is frozen on the last day of 2026
 call ch21_late_fee('2026-12-30', fee)
 assert fee = 5, 'due yesterday is late'
 call ch21_late_fee('2026-12-31', fee)

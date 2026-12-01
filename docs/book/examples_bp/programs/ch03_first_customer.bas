@@ -1,4 +1,4 @@
-* Chapter 3, section 3.1: Write a record before you describe it
+// Chapter 3, section 3.1: Write a record before you describe it
 rec = ''
 rec<1> = 'Zürich Bikes'
 rec<2> = 'CA'

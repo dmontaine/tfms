@@ -1,4 +1,4 @@
-* Chapter 18, section 18.8: OPEN.ORDERS, converted
+// Chapter 18, section 18.8: OPEN.ORDERS, converted
 select ORDERS
 cutoff = parse('04/05/2026', 'date')
 old_count = 0

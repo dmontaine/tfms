@@ -1,4 +1,4 @@
-* Chapter 6, section 6.8: Procedures and functions
+// Chapter 6, section 6.8: Procedures and functions
 const vat = 0.2
 
 function with_vat(net) as number

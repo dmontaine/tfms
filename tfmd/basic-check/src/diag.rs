@@ -167,6 +167,13 @@ pub fn diagnostics_json(ds: &[Diagnostic]) -> String {
 /// overlaps an edit already accepted, the fix is skipped.  Returns the new text and the number of
 /// fixes applied.
 pub fn apply_fixes(src: &str, ds: &[Diagnostic]) -> (String, usize) {
+    let (t, n, _) = apply_fixes_mapped(src, ds);
+    (t, n)
+}
+
+/// `apply_fixes`, and what it did to the text: for each accepted edit, in order of place, `(start, end, replacement length)` in the
+/// old text (what the converter reads to map a line of the new text back to the line it came from).
+pub fn apply_fixes_mapped(src: &str, ds: &[Diagnostic]) -> (String, usize, Vec<(usize, usize, usize)>) {
     use std::collections::{BTreeMap, BTreeSet};
     let mut accepted: Vec<Edit> = Vec::new();
     // the accepted replacements (never overlapping each other) by start, and the accepted insertions' offsets: a conflict is
@@ -220,7 +227,8 @@ pub fn apply_fixes(src: &str, ds: &[Diagnostic]) -> (String, usize) {
     for e in accepted.iter().rev() {
         out.replace_range(e.start..e.end, &e.replacement);
     }
-    (out, applied)
+    let placed = accepted.iter().map(|e| (e.start, e.end, e.replacement.len())).collect();
+    (out, applied, placed)
 }
 
 fn bracket_rank(s: &str) -> u8 {

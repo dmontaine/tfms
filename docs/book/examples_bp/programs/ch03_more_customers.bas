@@ -1,4 +1,4 @@
-* Chapter 3, section 3.3: More customers, with the marks written out
+// Chapter 3, section 3.3: More customers, with the marks written out
 rec = 'Acme Tools':fm:'NY':fm:'20260220':fm:'555-0142':fm:'shop'
 write rec to customers, 'C1002'
 rec = 'Blue Fox':fm:'CA':fm:'20260302':fm:'555-0188':vm:'555-0189':fm:'shop':vm:'mobile'

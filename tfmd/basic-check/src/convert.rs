@@ -48,6 +48,8 @@ pub struct FileResult {
     /// Errors the program had before and after, by code (what the rewrite did not touch).
     pub errors_before: usize,
     pub errors_after: usize,
+    /// The source line of each line of `text` (1-based): what a report's `line` is made from.
+    pub line_map: Vec<u32>,
 }
 
 fn is_batch(d: &Diagnostic) -> bool {
@@ -315,7 +317,10 @@ fn shows_new_language(src: &str, opts: &Options) -> bool {
     use basic_syntax::lexer::{lex, Tok};
     lex(src).lines.iter().any(|ln| {
         let first_alone = ln.toks.len() == 1 && matches!(&ln.toks[0].tok, Tok::Name(w) if w == "transaction");
+        // (a routine closed `end subroutine` / `end function` is written in the current language: its dots are members)
+        let closer = ln.toks.len() == 2 && matches!(&ln.toks[0].tok, Tok::Name(w) if w == "end") && matches!(&ln.toks[1].tok, Tok::Name(w) if w == "subroutine" || w == "function");
         first_alone
+            || closer
             || ln.toks.iter().enumerate().any(|(i, t)| {
                 matches!(t.tok, Tok::Op(".."))
                     || (matches!(&t.tok, Tok::Name(w) if matches!(w.as_str(), "read" | "read_or_new" | "new")) && ln.toks.get(i + 1).is_some_and(|n| n.tok == Tok::P('(') && !n.space_before))
@@ -342,6 +347,62 @@ fn counted_check(file: &str, src: &str, opts: &Options) -> Vec<Diagnostic> {
     check_source(file, src, opts)
 }
 
+/// The byte offsets where each line of `t` begins.
+fn line_starts(t: &str) -> Vec<usize> {
+    let mut v = vec![0];
+    for (i, b) in t.bytes().enumerate() {
+        if b == b'\n' && i + 1 < t.len() {
+            v.push(i + 1);
+        }
+    }
+    v
+}
+
+/// The source line of each line of the text after `edits` (`(start, end, replacement length)` in `old`, in order of place) were applied
+/// to it, given the source line of each line of `old`.  A line a rewrite wrote says the line the rewrite began at.
+fn remap_lines(lm: &[u32], old: &str, new: &str, edits: &[(usize, usize, usize)]) -> Vec<u32> {
+    let old_starts = line_starts(old);
+    let old_line = |off: usize| -> usize { old_starts.partition_point(|s| *s <= off).saturating_sub(1) };
+    // where each edit's replacement begins in the new text, and the shift after it
+    let mut news: Vec<(usize, usize, usize, isize)> = Vec::with_capacity(edits.len());
+    let mut delta: isize = 0;
+    for (s, e, r) in edits {
+        let ns = (*s as isize + delta) as usize;
+        delta += *r as isize - (*e as isize - *s as isize);
+        news.push((ns, *r, *s, delta));
+    }
+    let mut out = Vec::new();
+    for p in line_starts(new) {
+        let i = news.partition_point(|n| n.0 <= p);
+        let off = if i == 0 {
+            p
+        } else {
+            let (ns, rlen, es, after) = news[i - 1];
+            if p < ns + rlen {
+                es
+            } else {
+                (p as isize - after).max(0) as usize
+            }
+        };
+        let l = old_line(off.min(old.len().saturating_sub(1)));
+        out.push(lm.get(l).or(lm.last()).copied().unwrap_or(1));
+    }
+    out
+}
+
+/// The line map of a text that kept its line structure (or lost the odd line): the lines it has, the source lines they had.
+fn same_lines(lm: &[u32], new: &str) -> Vec<u32> {
+    let n = line_starts(new).len();
+    (0..n).map(|i| lm.get(i).or(lm.last()).copied().unwrap_or(1)).collect()
+}
+
+fn source_line(lm: &[u32], line: u32) -> u32 {
+    if line == 0 {
+        return 0;
+    }
+    lm.get(line as usize - 1).copied().unwrap_or(line)
+}
+
 pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<Validator>) -> FileResult {
     let mut own = opts.clone();
     own.old_dotted_names = !shows_new_language(src, opts);
@@ -355,6 +416,9 @@ pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<V
     let mut text = src.to_string();
     let mut edits: Vec<AppliedEdit> = word_edits;
     let mut last_after = before.clone();
+    // the source line of each line of `text` (what every report's line is read from)
+    let mut lm: Vec<u32> = (1..=line_starts(src).len() as u32).collect();
+    let mut settled = false;
 
     // acceptable: nothing gained that the program did not already have (by the checker, and by the compiler when given)
     let acceptable = |cand: &str| -> (bool, Vec<Diagnostic>) {
@@ -373,16 +437,23 @@ pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<V
         let owned: Vec<Diagnostic> = fixes.iter().map(|d| (*d).clone()).collect();
         if owned.is_empty() {
             last_after = ds;
+            settled = true;
             break;
         }
-        let (cand, applied) = apply_fixes(&text, &owned);
+        let (cand, applied, placed) = apply_fixes_mapped(&text, &owned);
         if applied == 0 || cand == text {
             last_after = ds;
+            settled = true;
             break;
         }
         let (ok, _) = acceptable(&cand);
         if ok {
+            let n0 = edits.len();
             record(&mut edits, &text, &owned, &cand);
+            for e in &mut edits[n0..] {
+                e.line = source_line(&lm, e.line);
+            }
+            lm = remap_lines(&lm, &text, &cand, &placed);
             text = cand;
             continue;
         }
@@ -406,20 +477,51 @@ pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<V
         refused_why.extend(turned_down);
         if kept.is_empty() {
             last_after = ds;
+            settled = true;
             break;
         }
-        let (t, _) = apply_fixes(&text, &kept);
+        let (t, _, placed) = apply_fixes_mapped(&text, &kept);
+        let n0 = edits.len();
         record(&mut edits, &text, &kept, &t);
+        for e in &mut edits[n0..] {
+            e.line = source_line(&lm, e.line);
+        }
+        lm = remap_lines(&lm, &text, &t, &placed);
         text = t;
     }
-    let (stext, sedits, sreports) = convert_execute_literals(&text);
+    let mut passes_report: Vec<Report> = Vec::new();
+    if !settled {
+        passes_report.push(Report {
+            code: "passes".into(),
+            line: 1,
+            col: 1,
+            kind: "passes".into(),
+            why: "the converter stopped after 16 passes with rewrites still to make: the program changes at every pass; the first lines of it are the place to look".into(),
+        });
+    }
+    let (stext, mut sedits, mut sreports) = convert_execute_literals(&text);
+    for e in &mut sedits {
+        e.line = source_line(&lm, e.line);
+    }
+    for r in &mut sreports {
+        r.line = source_line(&lm, r.line);
+    }
+    lm = same_lines(&lm, &stext);
     text = stext;
     edits.extend(sedits);
     // the rewrites the checker has no finding for (it still accepts the old spelling): the `*` comment, `dcount`
-    let (t7, e7) = crate::convert7::star_comments(&text);
+    let (t7, mut e7) = crate::convert7::star_comments(&text);
+    for e in &mut e7 {
+        e.line = source_line(&lm, e.line);
+    }
+    lm = same_lines(&lm, &t7);
     text = t7;
     edits.extend(e7);
-    let (t7, e7) = crate::convert7::dcount(&text);
+    let (t7, mut e7) = crate::convert7::dcount(&text);
+    for e in &mut e7 {
+        e.line = source_line(&lm, e.line);
+    }
+    lm = same_lines(&lm, &t7);
     text = t7;
     edits.extend(e7);
     let after = counted_check(file, &text, opts);
@@ -452,6 +554,15 @@ pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<V
             }
         }
     }
+    // a report's line is the line of the program as the person wrote it (names row 13): the converted text's lines are mapped back
+    if edits.iter().any(|e| e.code == "B0263") {
+        reports.extend(crate::convert7::day_numbers(&text));
+    }
+    reports.extend(short_circuit_reports(file, &text, opts));
+    for r in &mut reports {
+        r.line = source_line(&lm, r.line);
+    }
+    reports.extend(passes_report);
     reports.extend(sreports);
     // a variable named like a file was renamed: said once for each, with its line, so a person can look at the new name
     for e in edits.iter().filter(|e| e.code == "B0228") {
@@ -463,15 +574,10 @@ pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<V
             why: format!("the variable {} was named like a file; it is {} everywhere in the program now, and its fields are read by name", e.original, e.replacement),
         });
     }
-    // the line `$LEGACY_FORMS` is gone: each place a date was used as a count of days is listed
-    if edits.iter().any(|e| e.code == "B0263") {
-        reports.extend(crate::convert7::day_numbers(&text));
-    }
-    reports.extend(short_circuit_reports(file, &text, opts));
     // (read from the program as it was given: the old `collection {` word that shows a key's case is meant is gone from the rewritten text)
     reports.extend(meaning_reports(orig));
     reports.sort_by(|a, b| (a.line, a.col, &a.code).cmp(&(b.line, b.col, &b.code)));
-    FileResult { file: file.to_string(), original: orig.to_string(), text, edits, reports, errors_before, errors_after }
+    FileResult { file: file.to_string(), original: orig.to_string(), text, edits, reports, errors_before, errors_after, line_map: lm }
 }
 
 /// Adds to `kept` the rewrites of `slice` the program can take on top of what `kept` holds already.  `known_bad`: the whole
@@ -769,6 +875,15 @@ pub fn run(prog: &str, args: &[String], validator: Option<Validator>) -> i32 {
                     progressed = true;
                 }
                 // one result per file: the first round's findings plus what this round did, and the reports of the last
+                // (this round read the text the first round wrote: its lines go back through the first round's map to the source)
+                let first_map = results[i].line_map.clone();
+                for rep in &mut r.reports {
+                    rep.line = source_line(&first_map, rep.line);
+                }
+                for e in &mut r.edits {
+                    e.line = source_line(&first_map, e.line);
+                }
+                r.line_map = r.line_map.iter().map(|l| source_line(&first_map, *l)).collect();
                 let prev = std::mem::replace(&mut results[i].edits, Vec::new());
                 r.edits.splice(0..0, prev);
                 r.original = results[i].original.clone();

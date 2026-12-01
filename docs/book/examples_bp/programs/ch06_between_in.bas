@@ -1,4 +1,4 @@
-* Chapter 6, section 6.5: Deciding - between, in, and, or
+// Chapter 6, section 6.5: Deciding - between, in, and, or
 price = 450
 print price between 100 and 500
 print price not between 100 and 500

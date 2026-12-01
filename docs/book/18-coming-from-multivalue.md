@@ -539,19 +539,19 @@ tfmd basic convert work/bp | grep 'not rewritten'
   lock / transaction       rewritten     0   left     2
   matrix (DIM / MAT)       rewritten     0   left     2
   name spelling            rewritten     3   left     0
-work/bp/credit.check.bas:5:4: not rewritten [B0260] lock / transaction: the LOCKED clause names a lock held by someone else, which `transaction` does not wait on: it needs a person
-work/bp/credit.check.bas:11:4: not rewritten [B0240] bare end: the statement it closes is left for a person: its closer stays with it
-work/bp/credit.check.bas:17:4: not rewritten [B0260] lock / transaction: a lock held over other work needs a person: put the work that must not be interrupted inside `transaction` ... `end transaction`
+work/bp/credit.check.bas:6:4: not rewritten [B0260] lock / transaction: the LOCKED clause names a lock held by someone else, which `transaction` does not wait on: it needs a person
+work/bp/credit.check.bas:12:4: not rewritten [B0240] bare end: the statement it closes is left for a person: its closer stays with it
+work/bp/credit.check.bas:18:4: not rewritten [B0260] lock / transaction: a lock held over other work needs a person: put the work that must not be interrupted inside `transaction` ... `end transaction`
 work/bp/open.orders.bas:3:1: not rewritten [precision] PRECISION: PRECISION sets only how many places a computed number SHOWS; arithmetic keeps the full decimal and no longer rounds each step: write round(x, n) where the program relied on the rounding
 work/bp/open.orders.bas:4:1: not rewritten [B0202] COMMON: COMMON needs a person: which program owns each variable, and for how long it lives, decides the module
 work/bp/open.orders.bas:6:1: not rewritten [B0201] matrix (DIM / MAT): DIM needs a person: the shape of the data decides the list, collection or record value that replaces it
-work/bp/open.orders.bas:11:4: not rewritten [B0201] matrix (DIM / MAT): MATREAD needs a person: the shape of the data decides the list, collection or record value that replaces it
-work/bp/order.total.bas:22:17: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
-work/bp/order.total.bas:27:116: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
+work/bp/open.orders.bas:12:4: not rewritten [B0201] matrix (DIM / MAT): MATREAD needs a person: the shape of the data decides the list, collection or record value that replaces it
+work/bp/order.total.bas:19:17: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
+work/bp/order.total.bas:23:116: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
 ```
 
 The first line of the full output counts 61 edits and 9 items left for a person (the tail above starts below it). `order.total.bas` took the dotted names, `CRT`, `EQUATE`, the two `OPEN`s (dropped: a file is named where it is used), the `READ ... ELSE` lines (now `has` and `read`), `DCOUNT` (now `count`), the `GOSUB` block (now a `subroutine` that is called, with a `shared` line for the variables it uses), the
-`@VM` and the masks. It left two `OCONV(..., 'MD2')` for a person, and the note says why: the converter cannot know whether the value
+`@VM` and the masks. The comments changed too: a line that starts with `*` is the older form, which tfmd still reads, and the converter writes `//`. It left two `OCONV(..., 'MD2')` for a person, and the note says why: the converter cannot know whether the value
 is a stored decimal (`format(x, decimals = 2)`, no division) or a scaled integer that the program made (`x / 100`). That depends on your
 data, so it asks. Write the edits, and let `tfmd basic fmt` set the layout and the lower case:
 
@@ -563,8 +563,8 @@ cat work/bp/order.total.bas
 
 ```output
   name spelling            rewritten     3   left     0
-* ORDER.TOTAL - print one order and its total
-* Chapter 18: an old program, as it was written for an SD / QM / Pick system.
+// ORDER.TOTAL - print one order and its total
+// Chapter 18: an old program, as it was written for an SD / QM / Pick system.
 const line_width = 12
 input order_id
 if not has(orders, order_id) then
@@ -625,7 +625,7 @@ Here is the program written for the stored forms. Compared with the converter's 
 `order<2>` goes straight to `format`:
 
 ```tfmd-basic file=ch18_order_total.bas
-* Chapter 18, section 18.7: ORDER.TOTAL, converted
+// Chapter 18, section 18.7: ORDER.TOTAL, converted
 input order_id
 if not has(ORDERS, order_id) then
    print 'no such order ':order_id
@@ -736,7 +736,7 @@ Decide each one as a person. In this program:
 The built `EXECUTE 'SELECT ...'` is the last change, and the only one where tfmd's answer is not there yet:
 
 ```tfmd-basic file=ch18_execute.bas
-* Chapter 18, section 18.8: EXECUTE of a sentence does not run in BASIC yet
+// Chapter 18, section 18.8: EXECUTE of a sentence does not run in BASIC yet
 execute 'SELECT ORDERS WHERE STATUS = "OPEN" BY ORDER_DATE'
 end
 ```
@@ -756,7 +756,7 @@ each record with `if`, as the program below does. (The old program also sorted b
 refuses it in code that the API can reach (B0141), and a query takes a value as a **parameter** (`:name`; chapter 5).
 
 ```tfmd-basic file=ch18_open_orders.bas
-* Chapter 18, section 18.8: OPEN.ORDERS, converted
+// Chapter 18, section 18.8: OPEN.ORDERS, converted
 select ORDERS
 cutoff = parse('04/05/2026', 'date')
 old_count = 0
@@ -846,7 +846,7 @@ no `LOCKED` branch: a write in a transaction that meets a record someone else ho
 an error that the program can catch. The money is a decimal now, so the amounts are no longer cents:
 
 ```tfmd-basic file=ch18_credit_check.bas
-* Chapter 18, section 18.9: CREDIT.CHECK, converted
+// Chapter 18, section 18.9: CREDIT.CHECK, converted
 subroutine ch18_credit_check(cust_id, amount, byref ok)
    ok = 0
    transaction
@@ -874,7 +874,7 @@ subroutine is named like its file, `ch18_credit_check`.) A caller follows. `--pr
 the folder `programs`:
 
 ```tfmd-basic file=ch18_credit_demo.bas
-* Chapter 18, section 18.9: a caller of CREDIT.CHECK
+// Chapter 18, section 18.9: a caller of CREDIT.CHECK
 call ch18_credit_check('C1001', 1200.50, ok)
 print 'C1001, 1200.50: ':ok
 call ch18_credit_check('C1001', 4000, ok)
@@ -903,7 +903,7 @@ subroutine twice and checks the credit that is left. The files are in `examples_
 
 ```text
 test 'credit check reserves credit'
-* Chapter 18, section 18.10: a test of CREDIT.CHECK
+// Chapter 18, section 18.10: a test of CREDIT.CHECK
 call ch18_credit_check('C1', 100, ok)
 assert ok = 1, 'an amount within the limit is accepted'
 call ch18_credit_check('C1', 950, ok)

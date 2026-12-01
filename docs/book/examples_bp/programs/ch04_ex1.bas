@@ -1,4 +1,4 @@
-* Chapter 4, exercise 1: a date written as ISO text into a described field
+// Chapter 4, exercise 1: a date written as ISO text into a described field
 rec = ''
 rec<1> = 'Christmas'
 rec<2> = '2026-12-25'

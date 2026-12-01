@@ -1,4 +1,4 @@
-* Chapter 17, section 17.1: A program a job can run - how many orders are open and what they come to
+// Chapter 17, section 17.1: A program a job can run - how many orders are open and what they come to
 select orders
 count = 0
 total = 0

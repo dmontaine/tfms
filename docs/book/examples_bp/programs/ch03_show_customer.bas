@@ -1,4 +1,4 @@
-* Chapter 3, section 3.3: Read a record back and look at its parts
+// Chapter 3, section 3.3: Read a record back and look at its parts
 if not has(customers, 'C1001') then
    stop 'no C1001'
 end if

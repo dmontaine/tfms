@@ -1,4 +1,4 @@
-* Chapter 3, section 3.3: The products, bikes and parts
+// Chapter 3, section 3.3: The products, bikes and parts
 rec = 'Roadster':fm:'bike':fm:'449.99':fm:'red':vm:'black'
 write rec to products, 'P100'
 rec = 'Gravel Pro':fm:'bike':fm:'799.00':fm:'green'

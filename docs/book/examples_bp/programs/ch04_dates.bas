@@ -1,4 +1,4 @@
-* Chapter 4, section 4.8: Dates as the program sees them
+// Chapter 4, section 4.8: Dates as the program sees them
 if not has(customers, 'C1001') then
    stop 'no C1001'
 end if

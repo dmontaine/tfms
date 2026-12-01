@@ -1,5 +1,5 @@
-* Chapter 3, section 3.3: The orders, each with its lines
-* fields: customer, date, status, then the lines (product, quantity, unit price), then the total
+// Chapter 3, section 3.3: The orders, each with its lines
+// fields: customer, date, status, then the lines (product, quantity, unit price), then the total
 rec = 'C1001':fm:'20260401':fm:'OPEN':fm:'P100':vm:'P200':fm:'1':vm:'1':fm:'449.99':vm:'39.90':fm:'489.89'
 write rec to orders, 'O1'
 rec = 'C1001':fm:'20260409':fm:'PAID':fm:'P201':fm:'3':fm:'12.50':fm:'37.50'

@@ -1,4 +1,4 @@
-* Chapter 3, section 3.2: Ids, and what tfmd does to them
+// Chapter 3, section 3.2: Ids, and what tfmd does to them
 plain = 'caf':char(233)
 combined = 'cafe':char(769)
 print 'plain id has ':len(plain):' characters'

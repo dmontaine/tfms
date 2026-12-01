@@ -1,4 +1,4 @@
-* Chapter 3, exercise 1: a record with a list of values
+// Chapter 3, exercise 1: a record with a list of values
 rec = ''
 rec<1> = 'Helmet'
 rec<2, 1> = 'black'

@@ -47,7 +47,7 @@ alice is developer of shop
 A program to put five orders in the file:
 
 ```tfmd-basic file=ch17_load_orders.bas
-* Chapter 17, section 17.1: Load a few orders for the jobs to work on
+// Chapter 17, section 17.1: Load a few orders for the jobs to work on
 write '20260401':fm:'OPEN':fm:'100.00' to orders, 'o1'
 write '20260409':fm:'PAID':fm:'250.50' to orders, 'o2'
 write '20260410':fm:'OPEN':fm:'75.25' to orders, 'o3'
@@ -60,7 +60,7 @@ end
 And the program the jobs will run. It reads every order, counts the open ones and adds up what they come to:
 
 ```tfmd-basic file=ch17_open_orders.bas
-* Chapter 17, section 17.1: A program a job can run - how many orders are open and what they come to
+// Chapter 17, section 17.1: A program a job can run - how many orders are open and what they come to
 select orders
 count = 0
 total = 0
@@ -337,7 +337,7 @@ leaves a record, so nothing is lost silently.
 A program that fails. This one looks for an order that is not there and throws an error:
 
 ```tfmd-basic file=ch17_always_fails.bas
-* Chapter 17, section 17.4: A program that always fails, to see what a job records
+// Chapter 17, section 17.4: A program that always fails, to see what a job records
 if has(orders, 'o99') then
    order = read(orders, 'o99')
    print order<2>
@@ -369,7 +369,7 @@ A program that never ends is stopped by the **time limit**. Every run has one: t
 `--time-seconds` sets it for a job. This program counts for ever:
 
 ```tfmd-basic file=ch17_never_ends.bas
-* Chapter 17, section 17.4: A program that never ends, to see the time limit
+// Chapter 17, section 17.4: A program that never ends, to see the time limit
 n = 0
 loop
    n = n + 1
