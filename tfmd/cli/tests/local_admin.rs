@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Local administration through the real binary: with `tfmd serve` running, the administration
+//! Local administration through the real binary: with `wmv serve` running, the administration
 //! subcommands go to it through its administration socket (no key file, no lock trouble); with it
 //! stopped they work directly on the files. A caller that may not administer is refused.
 
@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn tfmd() -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_tfmd"));
-    c.env_remove("TFMD_MASTER_KEY_FILE").env_remove("CREDENTIALS_DIRECTORY");
+fn wmv() -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_wmv"));
+    c.env_remove("WMV_MASTER_KEY_FILE").env_remove("CREDENTIALS_DIRECTORY");
     c
 }
 
@@ -56,17 +56,17 @@ impl Fx {
 
     /// With the key file named: the way a direct run works (and what a running server ignores).
     fn stopped(&self, args: &[&str]) -> (i32, String, String) {
-        res(tfmd().args(args).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).output().unwrap())
+        res(wmv().args(args).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).output().unwrap())
     }
 
     /// With NO key file: only a running server can answer.
     fn running(&self, args: &[&str]) -> (i32, String, String) {
-        res(tfmd().args(args).arg("--data-dir").arg(&self.data).output().unwrap())
+        res(wmv().args(args).arg("--data-dir").arg(&self.data).output().unwrap())
     }
 
     fn start(&mut self) {
-        let sock = self.dir.join("tfmd.sock");
-        let mut child = tfmd()
+        let sock = self.dir.join("wmv.sock");
+        let mut child = wmv()
             .args(["serve", "--port", "0", "--socket"])
             .arg(&sock)
             .arg("--data-dir")
@@ -82,7 +82,7 @@ impl Fx {
         loop {
             let mut l = String::new();
             if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(30) {
-                panic!("tfmd serve did not start");
+                panic!("wmv serve did not start");
             }
             if l.contains("\"msg\":\"listening\"") {
                 break;
@@ -138,7 +138,7 @@ fn every_administration_command_works_through_a_running_server_and_directly_when
         let v = with_dump(r);
         let a: Vec<&str> = v.iter().map(String::as_str).collect();
         let out = if r[0] == "dump" {
-            res(tfmd().args(&a).arg("--key-file").arg(&fx.key).output().unwrap())
+            res(wmv().args(&a).arg("--key-file").arg(&fx.key).output().unwrap())
         } else {
             fx.stopped(&a)
         };
@@ -173,15 +173,15 @@ fn every_administration_command_works_through_a_running_server_and_directly_when
     assert!(ok(fx.running(&["deployment", "promote", "1", "--db", "main"])).contains("version 1 is live now"));
     assert!(ok(fx.running(&["project", "check", &p, "--format", "json"])).contains("\"ok\":true"));
     // A relative path means what the caller meant (the server's own directory is elsewhere).
-    let r = res(tfmd().current_dir(&fx.dir).args(["project", "deploy", "proj", "--db", "main", "--data-dir"]).arg(&fx.data).output().unwrap());
+    let r = res(wmv().current_dir(&fx.dir).args(["project", "deploy", "proj", "--db", "main", "--data-dir"]).arg(&fx.data).output().unwrap());
     assert_eq!(r.0, 0, "{}{}", r.1, r.2);
     // A command the server does not carry out is not sent: `serve` itself, `basic`, `conv` run here.
-    let r = res(tfmd().args(["serve", "--port", "0", "--socket"]).arg(fx.dir.join("other.sock")).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap());
+    let r = res(wmv().args(["serve", "--port", "0", "--socket"]).arg(fx.dir.join("other.sock")).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap());
     assert_eq!(r.0, 1, "a second server is refused: {}{}", r.1, r.2);
 
     // Stopped again: direct again, and what was done through the server is there.
     fx.stop();
-    assert!(!fx.data.join("tfmd.admin").exists(), "the discovery file is removed at a stop");
+    assert!(!fx.data.join("wmv.admin").exists(), "the discovery file is removed at a stop");
     assert!(ok(fx.stopped(&["user", "list"])).contains("eve\t"));
     assert!(ok(fx.stopped(&["catalog", "show", "--db", "second"])).contains("THINGS"));
     ok(fx.stopped(&["audit", "verify", "--db", "main"]));
@@ -191,10 +191,10 @@ fn every_administration_command_works_through_a_running_server_and_directly_when
 #[test]
 fn a_stale_discovery_file_means_no_server_and_the_command_runs_directly() {
     let fx = Fx::new("stale");
-    std::fs::write(fx.data.join("tfmd.admin"), format!("{}\n", fx.dir.join("gone.sock").display())).unwrap();
+    std::fs::write(fx.data.join("wmv.admin"), format!("{}\n", fx.dir.join("gone.sock").display())).unwrap();
     assert!(ok(fx.stopped(&["user", "list"])).contains("admin1\t"));
     // An explicit --socket that nobody listens on is an error, not a silent direct run.
-    let r = res(tfmd().args(["user", "list", "--socket"]).arg(fx.dir.join("none.sock")).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap());
+    let r = res(wmv().args(["user", "list", "--socket"]).arg(fx.dir.join("none.sock")).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap());
     assert_eq!(r.0, 1);
     assert!(r.2.contains("none.sock"), "{}", r.2);
 }

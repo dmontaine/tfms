@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! The chapter 7 defects the checker owns (`modules/basic-2b2/brief-ch7-defects.md`, names decision 15): the functions that take rows

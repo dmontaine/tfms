@@ -1,4 +1,4 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -30,7 +30,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 
 __all__ = [
-    "TfmdError",
+    "WebMVError",
     "ConnectionFailed",
     "ApiError",
     "BadRequest",
@@ -52,15 +52,15 @@ __all__ = [
 ]
 
 
-class TfmdError(Exception):
+class WebMVError(Exception):
     """Base of every error this package raises on purpose."""
 
 
-class ConnectionFailed(TfmdError):
+class ConnectionFailed(WebMVError):
     """The server could not be reached, or the connection broke (including a TLS failure)."""
 
 
-class ApiError(TfmdError):
+class ApiError(WebMVError):
     """The server answered with an error.
 
     Attributes:
@@ -176,7 +176,7 @@ class Conflict(ApiError):
     read it.
 
     Attributes:
-        current: the record as it is now (a :class:`tfmd.records.Record` with its ETag), or None
+        current: the record as it is now (a :class:`webmv.records.Record` with its ETag), or None
             (the record no longer exists).
         etag: the current ETag, quoted as the server sent it, or None.
         index: for a transaction, the zero-based index of the operation that failed, else None

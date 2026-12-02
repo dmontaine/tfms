@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -10,7 +10,7 @@ pub struct Verb {
     pub name: &'static str,
     /// Words that are keywords inside this statement (besides the globally reserved ones).
     pub keywords: &'static str,
-    /// `c` takes THEN / ELSE / LOCKED / ON ERROR clauses; `n` needs a THEN or an ELSE; `r` removed in tfmd.
+    /// `c` takes THEN / ELSE / LOCKED / ON ERROR clauses; `n` needs a THEN or an ELSE; `r` removed in WebMV.
     pub flags: &'static str,
     /// Which items are assigned: `first`, `after:kw`, `until:kw`, `all`.
     pub targets: &'static str,
@@ -226,14 +226,14 @@ pub const VERBS: &[Verb] = &[
     v!("clearcommon", "", "", "", "declarations"),
     v!("inherit", "", "", "", "objects"),
     v!("disinherit", "", "", "", "objects"),
-    // removed in tfmd (a compile error naming the replacement)
+    // removed in WebMV (a compile error naming the replacement)
     v!("ttyset", "", "r", "", "removed"),
     v!("printer.pass", "", "r", "", "removed"),
     v!("enter", "", "r", "", "removed"),
 ];
 
 /// Statements that are removed (batch 2a), with what replaces them: `describe` marks them `removed` and
-/// `tfmd basic explain` says what to write.  (The parser still reads them, so the checker can name the fix.)
+/// `wmv basic explain` says what to write.  (The parser still reads them, so the checker can name the fix.)
 pub const REMOVED_STATEMENTS: &[(&str, &str)] = &[
     ("goto", "LOCAL SUBROUTINE and CALL, or LOOP"),
     ("gosub", "CALL of a LOCAL SUBROUTINE"),
@@ -247,8 +247,8 @@ pub const REMOVED_STATEMENTS: &[(&str, &str)] = &[
     ("locate", "find / insert.sorted"),
     ("ttyset", "nothing: terminal modes belong to the browser terminal"),
     ("printer.pass", "a document (PDF or text)"),
-    ("debug", "`tfmd basic test` and the structured run-time errors"),
-    ("pdump", "`tfmd basic test` and the structured run-time errors"),
+    ("debug", "`wmv basic test` and the structured run-time errors"),
+    ("pdump", "`wmv basic test` and the structured run-time errors"),
     // batch 2b: matrices and common are gone
     ("dim", "a list, a collection or a record value"),
     ("redim", "a list, a collection or a record value"),
@@ -338,7 +338,7 @@ pub const NAMED_VALUES: &[(&str, &str)] = &[
     ("session.language", "the language of the session (en)"),
 ];
 
-/// `@` variables that have a named form now, with the text that replaces them (`tfmd basic convert` writes it).
+/// `@` variables that have a named form now, with the text that replaces them (`wmv basic convert` writes it).
 pub const AT_REPLACEMENTS: &[(&str, &str)] = &[
     ("fm", "fm"),
     ("vm", "vm"),
@@ -399,7 +399,7 @@ pub const NOT_YET_STATEMENTS: &[&str] = &[
 /// Why a statement that parses does not run yet, and what to do meanwhile (`describe` carries it as `reason`).
 pub fn not_yet_reason(name: &str) -> &'static str {
     match name {
-        "execute" => "no program run by the server or `tfmd basic run` has a command processor yet: EXECUTE answers sys.feature.not_yet_available there (only `tfmd basic test` runs it, against stubs). Use a saved query through the API, or read the file with a loop meanwhile",
+        "execute" => "no program run by the server or `wmv basic run` has a command processor yet: EXECUTE answers sys.feature.not_yet_available there (only `wmv basic test` runs it, against stubs). Use a saved query through the API, or read the file with a loop meanwhile",
         _ => "the statement is recognised but does not run yet: it answers sys.feature.not_yet_available",
     }
 }
@@ -579,7 +579,7 @@ pub const DIRECTIVES: &[(&str, &str)] = &[
     ("no.symbols", "object table control"),
     ("no.xref", "object table control"),
     ("legacy.forms", "REMOVED: converted stored forms to day numbers and scaled integers"),
-    // removed in tfmd, kept in the table so the parser and checker can name them
+    // removed in WebMV, kept in the table so the parser and checker can name them
     ("execute", "REMOVED: ran a command at compile time"),
     ("nocase.strings", "REMOVED: case-blind comparisons"),
     ("debug", "REMOVED: debugging objects"),
@@ -642,13 +642,13 @@ pub const FUNCTIONS: &[&str] = &[
     "read", "read_or_new", "new", "add_days", "days_between", "fields",
 ];
 
-/// Functions SD refuses outside system programs (the compiler's disguised "matrix" error); tfmd names them.
+/// Functions SD refuses outside system programs (the compiler's disguised "matrix" error); WebMV names them.
 pub const RESTRICTED_FUNCTIONS: &[&str] = &["kernel", "option", "pterm", "testlock", "getlocks"];
 
-/// Functions removed in tfmd, with the replacement the diagnostic names.
+/// Functions removed in WebMV, with the replacement the diagnostic names.
 pub const REMOVED_FUNCTIONS: &[(&str, &str)] = &[
     ("ttyget", "terminal modes belong to the browser terminal; there is no replacement"),
-    ("debugging", "the debugging objects are removed; use `tfmd basic test` and the structured run-time errors"),
+    ("debugging", "the debugging objects are removed; use `wmv basic test` and the structured run-time errors"),
 ];
 
 /// Types allowed on an API subroutine signature.
@@ -679,7 +679,7 @@ pub const ARRAY_FUNCTIONS: &[&str] = &[
 /// The words of the BASIC language that cannot be a FIELD name (names table rows 72-73; `id` is refused apart).
 pub const RESERVED_FIELD_LANGUAGE: &[&str] = &["if", "end", "where", "any", "every", "no", "by", "to", "in", "is", "for"];
 
-/// The first words of tfmd's own error codes (the registry's families and `sys`): a program's `throw` may not begin with one, so it cannot
+/// The first words of WebMV's own error codes (the registry's families and `sys`): a program's `throw` may not begin with one, so it cannot
 /// forge `permission.denied` or `record.missing` (names table rows 161-162).
 pub const RESERVED_ERROR_FAMILIES: &[&str] = &[
     "sys", "record", "field", "file", "permission", "value", "collection", "name", "query", "format", "formula", "auth", "bulk", "approval", "ai", "table", "report", "lock",

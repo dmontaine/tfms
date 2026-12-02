@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -36,7 +36,7 @@ use text::json::{self, Json};
 
 /// `NAME.swap.intent` beside the database: the swap's journal record.
 pub const INTENT_SUFFIX: &str = ".swap.intent";
-/// `NAME.before-restore-STAMP`: where the old data and archive are kept (never removed by tfmd).
+/// `NAME.before-restore-STAMP`: where the old data and archive are kept (never removed by WebMV).
 pub const KEPT_INFIX: &str = ".before-restore-";
 
 pub fn intent_path(data_dir: &Path, name: &str) -> PathBuf {
@@ -225,10 +225,10 @@ struct Ready {
 fn ready(req: &SwapRequest<'_>) -> Result<Ready, BackupError> {
     let not_found = |m: String| BackupError::new(Kind::RestoreNotFound, m);
     if !restore::valid_restore_id(req.restore_id) {
-        return Err(not_found(format!("{:?} is not a restore id: it is the 32 hexadecimal digits `tfmd backup restore` answered", req.restore_id)));
+        return Err(not_found(format!("{:?} is not a restore id: it is the 32 hexadecimal digits `wmv backup restore` answered", req.restore_id)));
     }
     let Some(info) = restore::prepared_of(req.data_dir, req.name) else {
-        return Err(not_found(format!("there is no prepared copy of {}: prepare one with `tfmd backup restore {} ...`", req.name, req.name)));
+        return Err(not_found(format!("there is no prepared copy of {}: prepare one with `wmv backup restore {} ...`", req.name, req.name)));
     };
     if info.restore_id != req.restore_id || info.db != req.name {
         return Err(not_found(format!("the prepared copy of {} is not the restore {}", req.name, req.restore_id)));
@@ -398,7 +398,7 @@ pub fn swap(req: &SwapRequest<'_>) -> Result<(Swapped, Database), BackupError> {
     let reopened = Database::open(&base, req.master);
     let newdb = match (swapped, reopened) {
         (Ok(()), Ok(d)) => d,
-        (Err(e), Ok(_)) => return Err(BackupError::failed(format!("the swap of {} was interrupted ({}): the database was opened again and its swap was finished or undone; look at `tfmd backup status`", name, e))),
+        (Err(e), Ok(_)) => return Err(BackupError::failed(format!("the swap of {} was interrupted ({}): the database was opened again and its swap was finished or undone; look at `wmv backup status`", name, e))),
         (_, Err(e)) => return Err(BackupError::failed(format!("{} was swapped but cannot be opened: {} (the next start finishes or undoes the swap from {})", name, e, ipath.display()))),
     };
     let records = info.records;

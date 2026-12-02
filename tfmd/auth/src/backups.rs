@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -38,7 +38,7 @@ const RETRY_AFTER_MS: u64 = 15 * 60 * 1000;
 const LATE_AFTER_MS: u64 = (24 + 3) * 3600 * 1000;
 
 /// The message an `open` setting made anywhere but at the terminal is refused with.
-pub const OPEN_REFUSED: &str = "Open backups can be set only at the machine's terminal, by an administrator who types `open` after reading the warning: run `tfmd backup security open` there. They are never set through the API, the studio or an agent.";
+pub const OPEN_REFUSED: &str = "Open backups can be set only at the machine's terminal, by an administrator who types `open` after reading the warning: run `wmv backup security open` there. They are never set through the API, the studio or an agent.";
 
 impl System {
     /// The folder the backups are kept in (`DATA/backups`).
@@ -145,7 +145,7 @@ impl System {
     pub fn backup_handle(&self, d: &db::Database, actor: &str, client: &str) -> Result<Made, BackupError> {
         let name = d.name();
         if self.rotation_busy() {
-            return Err(BackupError::new(Kind::Busy, "a master key rotation is starting: no key file is written until it has finished (`tfmd key status`)".to_string()));
+            return Err(BackupError::new(Kind::Busy, "a master key rotation is starting: no key file is written until it has finished (`wmv key status`)".to_string()));
         }
         if db::rekey::is_held(d) {
             return Err(BackupError::new(Kind::Busy, format!("{} is being rekeyed (its files are rebuilt under a new key for a few seconds): try again", name)));
@@ -435,12 +435,12 @@ impl System {
             let newest = entries.iter().find(|e| e.state == State::Verified && !e.abandoned);
             let mut h = Vec::new();
             match newest {
-                None => h.push(health("no_backup", format!("{} has no verified backup", name), &format!("run `tfmd backup now {}`", name))),
+                None => h.push(health("no_backup", format!("{} has no verified backup", name), &format!("run `wmv backup now {}`", name))),
                 Some(e) => {
                     if e.created_ms() > now_ms + 5 * 60 * 1000 {
                         h.push(health("clock", format!("the newest backup of {} says it was made at {}, which is in the future", name, names::iso(e.created_ms())), "check the machine's clock; a backup from the future is never counted as fresh"));
                     } else if s.enabled && now_ms.saturating_sub(e.created_ms()) > LATE_AFTER_MS {
-                        h.push(health("stale", format!("the newest verified backup of {} is from {}, older than the schedule allows", name, names::iso(e.created_ms())), &format!("run `tfmd backup now {}` and look at `tfmd backup schedule`", name)));
+                        h.push(health("stale", format!("the newest verified backup of {} is from {}, older than the schedule allows", name, names::iso(e.created_ms())), &format!("run `wmv backup now {}` and look at `wmv backup schedule`", name)));
                     }
                 }
             }
@@ -449,23 +449,23 @@ impl System {
             }
             let nfailed = entries.iter().filter(|e| e.state == State::Failed).count();
             if nfailed > 0 {
-                h.push(health("failed_copy", format!("{} backup(s) of {} were checked and found wrong (FAILED-): they are never used and age out with the days", nfailed, name), &format!("run `tfmd backup verify {}`, and make a new backup", name)));
+                h.push(health("failed_copy", format!("{} backup(s) of {} were checked and found wrong (FAILED-): they are never used and age out with the days", nfailed, name), &format!("run `wmv backup verify {}`, and make a new backup", name)));
             }
             let open_n = entries.iter().filter(|e| e.security() == "open").count();
             // restores (stage 3): the line, the prepared copy, the kept folders, and what a restored database waits for
             let line = list::current_line(&root, &name, &entries);
             if line.number > 0 && !entries.iter().any(|e| e.state == State::Verified && !e.abandoned && e.manifest.line == line.number) {
-                h.push(health("line_base_missing", format!("{} is on line {} and has no verified backup on it: the backup taken after its restore failed, so a restore cannot start from this line yet", name, line.number), &format!("run `tfmd backup now {}`", name)));
+                h.push(health("line_base_missing", format!("{} is on line {} and has no verified backup on it: the backup taken after its restore failed, so a restore cannot start from this line yet", name, line.number), &format!("run `wmv backup now {}`", name)));
             }
             let prepared = db::backup::restore::prepared_of(&self.dir, &name);
             if let Some(p) = &prepared {
-                h.push(health("prepared_copy", format!("a prepared copy of {} waits (restore id {}, to the backup {} at {}); it expires at {}", name, p.restore_id, p.backup, names::iso(p.instant_ms), names::iso(p.expires_ms)), &format!("`tfmd backup swap {} {}` puts it in place, or let it expire", name, p.restore_id)));
+                h.push(health("prepared_copy", format!("a prepared copy of {} waits (restore id {}, to the backup {} at {}); it expires at {}", name, p.restore_id, p.backup, names::iso(p.instant_ms), names::iso(p.expires_ms)), &format!("`wmv backup swap {} {}` puts it in place, or let it expire", name, p.restore_id)));
             }
             if name != names::SYSTEM && self.jobs_paused(&name) {
                 h.push(health(
                     "restored_quiet",
                     format!("{} started quiet after a restore: its jobs are paused (a run that came due is skipped, never run later) and its AI, API and helper switches are off", name),
-                    &format!("when you have looked at it: `tfmd db api {} on`, `tfmd db ai {} on`, and `tfmd settings set jobs_paused false --db {}`", name, name, name),
+                    &format!("when you have looked at it: `wmv db api {} on`, `wmv db ai {} on`, and `wmv settings set jobs_paused false --db {}`", name, name, name),
                 ));
             }
             // restore drills (stage 4): a failed or skipped last drill, and the last drill itself
@@ -496,15 +496,15 @@ impl System {
         }
         let mut g = Vec::new();
         if s.open {
-            g.push(health("open_backups", "backups are open: each holds its database's key in the clear, so anyone who gets a copy of a backup can read everything in it, encrypted fields included".to_string(), "keep the backups where only you can reach them; `tfmd settings set backup_security sealed` makes the next ones sealed, and `tfmd backup prune --open` removes the open ones already made"));
+            g.push(health("open_backups", "backups are open: each holds its database's key in the clear, so anyone who gets a copy of a backup can read everything in it, encrypted fields included".to_string(), "keep the backups where only you can reach them; `wmv settings set backup_security sealed` makes the next ones sealed, and `wmv backup prune --open` removes the open ones already made"));
         }
         if !s.enabled {
-            g.push(health("disabled", "the nightly backup is off (backup_enabled)".to_string(), "`tfmd settings set backup_enabled true`"));
+            g.push(health("disabled", "the nightly backup is off (backup_enabled)".to_string(), "`wmv settings set backup_enabled true`"));
         }
         g.extend(self.drill_health_global());
         // the recovery key (stage 5): installation-wide, from the first status, also while backups are open once a sealed one is held
         g.extend(self.kit_health(now_ms));
-        // a rotation that waits and the after-theft checklist (rows 63-65): each stands until tfmd sees the thing done
+        // a rotation that waits and the after-theft checklist (rows 63-65): each stands until WebMV sees the thing done
         g.extend(self.after_theft_health(now_ms));
         // off-site (stage 6): the disk the copies are on, and whether the folder is mounted
         g.extend(self.offsite_health_global());
@@ -520,7 +520,7 @@ impl System {
 
 /// Why prune removed nothing of `db`: the reason `drill_failed`, what ends it.
 fn drill_hold_note(db: &str) -> String {
-    format!("drill_failed: the last drill of {} failed, so no backup of it is removed (a damaged one would count toward backup_keep_min and the older good ones could go): only the next drill that is ok ends the hold: `tfmd backup verify {}` (marks the damaged copy FAILED-) then `tfmd backup drill {}`", db, db, db)
+    format!("drill_failed: the last drill of {} failed, so no backup of it is removed (a damaged one would count toward backup_keep_min and the older good ones could go): only the next drill that is ok ends the hold: `wmv backup verify {}` (marks the damaged copy FAILED-) then `wmv backup drill {}`", db, db, db)
 }
 
 /// An entry of a backup as the commands and the API list it.

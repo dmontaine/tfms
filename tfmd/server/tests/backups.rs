@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -110,7 +110,7 @@ fn open_backups_cannot_be_set_through_the_api_or_the_settings_and_are_listed_as_
     // sealed is what the registry delivers
     let j = admin.get("/api/v1/system/settings").text();
     assert!(j.contains("backup_security"), "{}", j);
-    // at the terminal (what `tfmd backup security open` does after the warning and the typed word)
+    // at the terminal (what `wmv backup security open` does after the warning and the typed word)
     env.sys().set_backup_security_open_at_terminal("test", "local").unwrap();
     let made = admin.post(B, r#"{"databases":["main"]}"#);
     assert_eq!(made.status, 201, "{}", made.text());

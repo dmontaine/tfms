@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -12,14 +12,14 @@
 //!
 //! ## The order of the steps, and why a crash at any point is safe
 //!
-//! Files of database `NAME` (data, key, audit, archive): `NAME.tfmd`, `.key`, `.audit`,
-//! `.wal-archive`.  The move makes `NAME.tfmd.new`, `NAME.wal-archive.new` and `NAME.audit.new`
+//! Files of database `NAME` (data, key, audit, archive): `NAME.wmv`, `.key`, `.audit`,
+//! `.wal-archive`.  The move makes `NAME.wmv.new`, `NAME.wal-archive.new` and `NAME.audit.new`
 //! beside them, a backup directory `NAME.format1/`, and then renames.  `STEPS` is the order:
 //!
 //! 1. `check` - the old files are read through READ-ONLY connections.  Nothing is written.
 //! 2. `build-data`, `build-archive`, `verify`, `checkpoint`, `build-audit`, `sync` - the three
 //!    `.new` files are built and fsynced; `verify` compares every key and value of
-//!    `NAME.tfmd.new` with the old file, each read by its own connection.  The only change to a
+//!    `NAME.wmv.new` with the old file, each read by its own connection.  The only change to a
 //!    live format-1 file is `checkpoint` (the write-ahead log folded into its file, which keeps
 //!    every row and every byte of content the old build would read): a format-1 database stays
 //!    openable by the previous build until step 4.
@@ -31,7 +31,7 @@
 //!    under their ORIGINAL names, into `NAME.format1.partial/`, compared with the live files,
 //!    fsynced, and the directory is renamed to `NAME.format1`.  The rename is the mark that the
 //!    backup is whole: a directory with the final name is never partly written.
-//! 4. `commit` - `NAME.tfmd.new` is renamed over `NAME.tfmd`.  This ONE rename is the commit
+//! 4. `commit` - `NAME.wmv.new` is renamed over `NAME.wmv`.  This ONE rename is the commit
 //!    point: before it the live database is the format-1 database, byte for byte (the four old
 //!    files; at most a partial or complete set of `.new` files and the backup beside them);
 //!    after it the data file is a complete, verified format-2 file.
@@ -62,7 +62,7 @@
 //!
 //! ## The crash knob
 //!
-//! In a DEBUG build `TFMD_TEST_CRASH_AT=<step name>` makes the process abort at the start of
+//! In a DEBUG build `WMV_TEST_CRASH_AT=<step name>` makes the process abort at the start of
 //! that step.  The code that reads the variable is compiled only under `cfg(debug_assertions)`:
 //! a release build has no code path, and not even the name, of it (the tests check the binary).
 
@@ -82,22 +82,22 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use store::{ks, Access, Batch, Keyspace, KeyspaceCount, RawFile, RawRow, SqlStore, FORMAT};
 
-/// The steps in the order they run, with what each does (`tfmd db migrate --list-steps` prints
+/// The steps in the order they run, with what each does (`wmv db migrate --list-steps` prints
 /// the names).  `build-data-midway` is inside `build-data`: after its first batch is committed.
 pub const STEPS: &[(&str, &str)] = &[
     ("check", "read the old files read-only: the layout (files, aliases, lists, keyspaces), counts, refusing conditions, free space; nothing is written"),
     ("hold-pull", "(a database other than the system database) the system database has moved and holds this database's old switches; they were read from its holding record and nothing of this database is built yet"),
-    ("build-data", "stream every keyspace of the old data file through the layout into NAME.tfmd.new, in bounded batches"),
-    ("build-data-midway", "(inside build-data) once the first batch is committed to NAME.tfmd.new"),
+    ("build-data", "stream every keyspace of the old data file through the layout into NAME.wmv.new, in bounded batches"),
+    ("build-data-midway", "(inside build-data) once the first batch is committed to NAME.wmv.new"),
     ("build-archive", "make NAME.wal-archive.new: a new archive that continues the old one's frame numbers and hash chain"),
-    ("verify", "read the old data file and NAME.tfmd.new on their own connections: every row the layout gives is in the new file as it should be, and the new file holds nothing else"),
+    ("verify", "read the old data file and NAME.wmv.new on their own connections: every row the layout gives is in the new file as it should be, and the new file holds nothing else"),
     ("checkpoint", "fold the write-ahead logs of the old data file and audit journal into those files"),
     ("build-audit", "copy the audit journal to NAME.audit.new and append the entry that records the move and the entry that anchors the new archive's base"),
     ("build-key", "write NAME.key.new, the key file version 2 (the database's id, its key, the field root stored as generation 1, and the system database's own keys), and read it back"),
     ("sync", "fsync the new files, hand them to the old files' owner, and write NAME.move-ready (a digest of each)"),
     ("backup-copy", "copy the four old files, under their own names, into NAME.format1.partial/ (a database in format 2: NAME.format2.partial/)"),
     ("backup-publish", "rename that directory to NAME.format1 (format 2: NAME.format2)"),
-    ("commit", "rename NAME.tfmd.new over NAME.tfmd: from here the database is in format 3"),
+    ("commit", "rename NAME.wmv.new over NAME.wmv: from here the database is in format 3"),
     ("finish-archive", "rename NAME.wal-archive.new over NAME.wal-archive"),
     ("finish-audit", "rename NAME.audit.new over NAME.audit"),
     ("finish-key", "keep the old key file as NAME.key.prev and rename NAME.key.new over NAME.key"),
@@ -109,11 +109,11 @@ const BATCH_BYTES: usize = 4 << 20;
 /// The most fraction digits a stored time keeps in format 2 (`HHMMSSCC`).
 const MAX_FRACTION_DIGITS: usize = 2;
 
-/// Marks the start of a step; in a debug build `TFMD_TEST_CRASH_AT` names the step to die at.
+/// Marks the start of a step; in a debug build `WMV_TEST_CRASH_AT` names the step to die at.
 fn step(name: &str) {
     debug_assert!(STEPS.iter().any(|(n, _)| *n == name), "unknown step {}", name);
     #[cfg(debug_assertions)]
-    if std::env::var("TFMD_TEST_CRASH_AT").is_ok_and(|v| v == name) {
+    if text::wmvenv::var("WMV_TEST_CRASH_AT").is_some_and(|v| v == name) {
         std::process::abort();
     }
 }
@@ -393,7 +393,7 @@ impl Plan {
         }
         s.push_str(&format!("{} is in storage format {}; this build uses format {}\n", n, self.format, FORMAT));
         s.push_str(&format!(
-            "files: {}.tfmd {} bytes, {}.audit {} bytes ({} entries), {}.wal-archive {} bytes, {}.key {} bytes\n",
+            "files: {}.wmv {} bytes, {}.audit {} bytes ({} entries), {}.wal-archive {} bytes, {}.key {} bytes\n",
             n, self.data_bytes, n, self.audit_bytes, self.audit_entries, n, self.archive_bytes, n, self.key_bytes
         ));
         if let Some(a) = &self.archive {
@@ -580,9 +580,9 @@ pub fn render_layout(l: &Layout) -> String {
         }
     }
     if !l.dotted_programs.is_empty() {
-        s.push_str(&format!("programs named with a dot ({}): not renamed - their sources and callers need `tfmd basic convert`; until then the program and its approval keep working under the old name\n", l.dotted_programs.len()));
+        s.push_str(&format!("programs named with a dot ({}): not renamed - their sources and callers need `wmv basic convert`; until then the program and its approval keep working under the old name\n", l.dotted_programs.len()));
         for p in &l.dotted_programs {
-            s.push_str(&format!("  {}: convert it with `tfmd basic convert`, then deploy it and approve the new source\n", p));
+            s.push_str(&format!("  {}: convert it with `wmv basic convert`, then deploy it and approve the new source\n", p));
         }
     }
     if !l.renamed_lists.is_empty() {
@@ -825,14 +825,14 @@ pub fn foreign_owner_check(euid: Option<u32>, owner: u32, name: &str) -> std::re
     match euid {
         Some(e) if e != owner => Err(format!(
             "{} is in storage format 1 and belongs to uid {}, but this process runs as uid {}: moving it here would leave new files that uid {} owns and the service could not open. \
-             Run `tfmd db migrate {}` (as root it gives the new files back to uid {}), or run this command as uid {}",
+             Run `wmv db migrate {}` (as root it gives the new files back to uid {}), or run this command as uid {}",
             name, owner, e, e, name, owner, owner
         )),
         _ => Ok(()),
     }
 }
 
-/// The automatic move of an open: refused (naming `tfmd db migrate` and the owner) when the
+/// The automatic move of an open: refused (naming `wmv db migrate` and the owner) when the
 /// effective user is not the data file's owner.
 pub fn refuse_foreign_owner(paths: &Paths, name: &str) -> Result<()> {
     use std::os::unix::fs::MetadataExt;
@@ -1016,7 +1016,7 @@ fn analyse(paths: &Paths, name: &str, db_key: &SecretKey, opts: &Options) -> Res
     let recompute_files: Vec<&str> = lay.files.iter().filter(|f| f.recompute).map(|f| f.name.as_str()).collect();
     if !recompute_files.is_empty() && catalog::computed::evaluator().is_none() && !opts.ignore_refusals {
         plan.refusals.push(format!(
-            "{}: stored computed fields over dates, times or datetimes must be computed again from the rewritten values, and this process has no evaluator for them (use `tfmd db migrate`)",
+            "{}: stored computed fields over dates, times or datetimes must be computed again from the rewritten values, and this process has no evaluator for them (use `wmv db migrate`)",
             recompute_files.join(", ")
         ));
     }
@@ -1100,7 +1100,7 @@ fn analyse(paths: &Paths, name: &str, db_key: &SecretKey, opts: &Options) -> Res
         }
         if hygiene.0 > 0 {
             plan.refusals.push(format!(
-                "{}: {} record id(s) break the id rules ({}); the move never alters an id: rename each (`tfmd catalog rename-id`) first",
+                "{}: {} record id(s) break the id rules ({}); the move never alters an id: rename each (`wmv catalog rename-id`) first",
                 file.name,
                 hygiene.0,
                 hygiene.1.join("; ")
@@ -1108,7 +1108,7 @@ fn analyse(paths: &Paths, name: &str, db_key: &SecretKey, opts: &Options) -> Res
         }
         if !id_clashes.is_empty() {
             plan.refusals.push(format!(
-                "{}: record ids that are the same text once written in NFC ({}): the move writes ids in NFC and never merges two records; rename one first (`tfmd catalog rename-id`)",
+                "{}: record ids that are the same text once written in NFC ({}): the move writes ids in NFC and never merges two records; rename one first (`wmv catalog rename-id`)",
                 file.name,
                 id_clashes.join("; ")
             ));
@@ -1276,7 +1276,7 @@ pub fn held_for(base: &Path, name: &str, master: &SecretKey) -> Result<Vec<(Stri
         return Ok(Vec::new());
     }
     let sys_base = base.parent().map_or_else(|| PathBuf::from(SYSTEM_NAME), |p| p.join(SYSTEM_NAME));
-    let sys = Paths::of(&sys_base);
+    let sys = Paths::of_existing(&sys_base);
     if !exists(&sys.data) || !exists(&sys.key) {
         return Ok(Vec::new());
     }
@@ -1294,7 +1294,7 @@ pub fn held_for(base: &Path, name: &str, master: &SecretKey) -> Result<Vec<(Stri
 /// The storage format of the database whose files are at `base`; None when it has no data file.
 /// Read-only (a database that is open is read through a connection of its own).
 pub fn format_of(base: &Path, master: &SecretKey) -> Result<Option<u32>> {
-    let p = Paths::of(base);
+    let p = Paths::of_existing(base);
     if !exists(&p.data) {
         return Ok(None);
     }
@@ -1377,9 +1377,10 @@ fn file_digest(p: &Path) -> Result<[u8; 32]> {
     }
 }
 
-/// The digests the marker holds: of `NAME.tfmd.new`, `NAME.wal-archive.new`, `NAME.audit.new`.
+/// The digests the marker holds: of `NAME.wmv.new`, `NAME.wal-archive.new`, `NAME.audit.new`.
 type Digests = [[u8; 32]; 4];
 
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const READY_HEAD: &str = "tfmd move-ready 2";
 
 fn digests_of(n: &Names) -> Result<Digests> {
@@ -1435,7 +1436,7 @@ fn read_ready(n: &Names) -> Result<Ready> {
     }
 }
 
-/// Writes `NAME.tfmd.new` (`new_path`): every row of `old` through the layout, in bounded
+/// Writes `NAME.wmv.new` (`new_path`): every row of `old` through the layout, in bounded
 /// batches, then the rows no row of the old file gives (`Layout::synthetic`).
 pub(crate) fn build_data(new_path: &Path, old: &RawFile, db_key: &SecretKey, layout: &Layout) -> Result<()> {
     let new = SqlStore::create_exclusive(new_path, db_key)?;
@@ -1512,7 +1513,7 @@ pub(crate) fn keyspace_v3(k: Keyspace, key: &[u8]) -> Keyspace {
     k
 }
 
-/// Writes `NAME.tfmd.new` (`new_path`) from a data file of storage format 2: every row of `old` carried as it is
+/// Writes `NAME.wmv.new` (`new_path`) from a data file of storage format 2: every row of `old` carried as it is
 /// (the encrypted values, the blind indexes and the file records are not touched: no value is sealed again, no key
 /// changes) except that the rows of `keyspace_v3` go to their own keyspaces; in bounded batches.  A file with no
 /// record of its database's id gets `db_id` as that record.
@@ -1940,7 +1941,7 @@ fn resumable(paths: &Paths, n: &Names, plan: &Plan, db_key: &SecretKey, head: &L
         return Ok(false);
     }
     let again = |why: String| {
-        oslayer::errln!("tfmd: {}: what an earlier attempt built is not used ({}); building it again", plan.name, why);
+        oslayer::errln!("wmv: {}: what an earlier attempt built is not used ({}); building it again", plan.name, why);
         Ok(false)
     };
     match read_ready(n)? {
@@ -2136,7 +2137,7 @@ pub fn finish_pending(paths: &Paths, db_key: &SecretKey, master: &SecretKey) -> 
     }
     if did {
         let name = paths.base.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        oslayer::errln!("tfmd: {}: completed the move to storage format {} that an earlier run began", name, FORMAT);
+        oslayer::errln!("wmv: {}: completed the move to storage format {} that an earlier run began", name, FORMAT);
     }
     Ok(did)
 }
@@ -2191,7 +2192,7 @@ pub fn move_database(paths: &Paths, name: &str, db_key: &SecretKey, opts: &Optio
     };
     let backup_dir = n.backup_for(format).to_path_buf();
     oslayer::errln!(
-        "tfmd: {} is in storage format {}; moving it to format {} ({} rows; the old files are kept in {})",
+        "wmv: {} is in storage format {}; moving it to format {} ({} rows; the old files are kept in {})",
         name,
         format,
         FORMAT,
@@ -2200,13 +2201,13 @@ pub fn move_database(paths: &Paths, name: &str, db_key: &SecretKey, opts: &Optio
     );
 
     if plan.free.is_none() {
-        oslayer::errln!("tfmd: {}: the free space could not be read, so it was not checked", name);
+        oslayer::errln!("wmv: {}: the free space could not be read, so it was not checked", name);
     }
 
     // An earlier attempt that got as far as the backup: finish it, if all of it is whole.
     let resumed = resumable(paths, &n, &plan, db_key, &head, master, &db_id)?;
     if resumed {
-        oslayer::errln!("tfmd: {}: completing the move an earlier attempt prepared", name);
+        oslayer::errln!("wmv: {}: completing the move an earlier attempt prepared", name);
     } else {
         remove_partials(paths)?;
         step("build-data");
@@ -2382,7 +2383,7 @@ pub struct Restored {
     pub differences: Vec<String>,
 }
 
-/// `tfmd db restore NAME --from DIR`: the data file of the moved database `live_base` is rebuilt from the
+/// `wmv db restore NAME --from DIR`: the data file of the moved database `live_base` is rebuilt from the
 /// four old files the move kept (`backup_dir`, `NAME.format1/`) and the live database's transaction archive,
 /// into the new file `out`, and compared with the live data file row by row.  Nothing of the live database
 /// is written, and the copy is never put in its place.
@@ -2398,12 +2399,19 @@ pub fn restore(live_base: &Path, backup_dir: &Path, master: &SecretKey, out: &Pa
     let stems: Vec<String> = std::fs::read_dir(backup_dir)
         .map_err(|e| file_err(backup_dir, e))?
         .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".tfmd").map(str::to_string))
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            n.strip_suffix(".wmv").or_else(|| n.strip_suffix(crate::OLD_DATA_EXT)).map(str::to_string)
+        })
         .collect();
     let [stem] = stems.as_slice() else {
-        return Err(move_err(format!("{} holds {} data file(s) (`*.tfmd`): it must be the directory the move made, `NAME.format1` or `NAME.format2`, with the one", backup_dir.display(), stems.len())));
+        return Err(move_err(format!("{} holds {} data file(s) (`*.wmv`): it must be the directory the move made, `NAME.format1` or `NAME.format2`, with the one", backup_dir.display(), stems.len())));
     };
-    let backup = Paths::of(&backup_dir.join(stem));
+    // (a directory a move made before the product was renamed holds `NAME.tfmd`)
+    let mut backup = Paths::of(&backup_dir.join(stem));
+    if !exists(&backup.data) && exists(&backup.old_data()) {
+        backup.data = backup.old_data();
+    }
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     if canon(&backup.data) == canon(&live.data) || canon(backup_dir) == canon(&dir_of(&live)) {
         return Err(move_err(format!("{} is the live data directory (or holds the live data file): --from is the directory of the OLD files, `NAME.format1` or `NAME.format2`", backup_dir.display())));
@@ -2467,11 +2475,20 @@ mod tests;
 #[path = "move3_tests.rs"]
 mod tests_v3;
 
-/// The command `tfmd db migrate [--dry-run] NAME`: takes the database's lock (so nothing else
+/// The command `wmv db migrate [--dry-run] NAME`: takes the database's lock (so nothing else
 /// writes it meanwhile), reads its key and plans or moves it.
 pub fn migrate_database(base: &Path, master: &SecretKey, dry_run: bool, opts: &Options) -> Result<Outcome> {
     crate::refuse_backup(base)?;
-    let paths = Paths::of(base);
+    let mut paths = Paths::of(base);
+    // A database made under the project's first name (`NAME.tfmd`) is renamed once, as every command that opens one does; a dry run
+    // changes nothing, so it reads the file under the name it has.
+    if dry_run {
+        if !exists(&paths.data) && exists(&paths.old_data()) {
+            paths.data = paths.old_data();
+        }
+    } else {
+        paths.adopt_old_name().map_err(|detail| Error::File { file: paths.old_data(), detail })?;
+    }
     for p in [&paths.data, &paths.audit, &paths.archive] {
         if !exists(p) {
             return Err(Error::Missing(p.to_path_buf()));

@@ -26,7 +26,7 @@ The commands expect the folder of chapter 3, with the database `shop` in `shop_d
 **1. A list of colours.** Field 1 holds the name, and field 2 holds a value for each colour. `dcount(back<2>, vm)` counts the
 values of field 2 and `back<2, 2>` is the second one.
 
-```tfmd-basic file=ch03_ex1.bas
+```wmv-basic file=ch03_ex1.bas
 // Chapter 3, exercise 1: a record with a list of values
 rec = ''
 rec<1> = 'Helmet'
@@ -42,22 +42,22 @@ print dcount(back<2>, vm):' colours, the second is ':back<2, 2>
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch03_ex1.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch03_ex1.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
 3 colours, the second is white
 ```
 
-**2. Two spellings of one id.** One record. tfmd keeps every id in NFC form, where the letter with its accent is a single
+**2. Two spellings of one id.** One record. WebMV keeps every id in NFC form, where the letter with its accent is a single
 character, so the second write replaces the first (section 3.2).
 
 **3. The two states.** Fields can be named by position in a sentence, and `OR` joins two conditions of one kind, so no brackets
 are needed:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 F2 WHERE F2 = "WA" OR F2 = "OR" BY F1' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 F2 WHERE F2 = "WA" OR F2 = "OR" BY F1' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -78,10 +78,10 @@ second positions. Before chapter 4 the headings would be `F1` and `F2`.)
 
 The commands expect the shop at the end of chapter 4 (or later); the file `TRIAL` is only for experiments.
 
-**1. A date written as ISO text.** The stored form is the digits. tfmd converted the text when the value was written to a `date`
+**1. A date written as ISO text.** The stored form is the digits. WebMV converted the text when the value was written to a `date`
 field. A name such as `WHEN` is refused, because it is a query keyword:
 
-```tfmd-basic file=ch04_ex1.bas
+```wmv-basic file=ch04_ex1.bas
 // Chapter 4, exercise 1: a date written as ISO text into a described field
 rec = new(trial)
 rec.LABEL = 'Christmas'
@@ -95,12 +95,12 @@ print 'stored as ':back.ON_DATE
 end
 ```
 
-```tfmd-run
-tfmd catalog field TRIAL LABEL --pos 1 --type text --data-dir shop_data --db shop
-tfmd catalog field TRIAL ON_DATE --pos 2 --type date --data-dir shop_data --db shop
-tfmd basic run programs/ch04_ex1.bas --db shop --data-dir shop_data --key-file shop_data/system.master
-tfmd query run 'LIST TRIAL LABEL ON_DATE WHERE LABEL = "Christmas"' --view raw --data-dir shop_data --db shop
-tfmd query run 'LIST TRIAL LABEL ON_DATE WHERE LABEL = "Christmas"' --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field TRIAL LABEL --pos 1 --type text --data-dir shop_data --db shop
+wmv catalog field TRIAL ON_DATE --pos 2 --type date --data-dir shop_data --db shop
+wmv basic run programs/ch04_ex1.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+wmv query run 'LIST TRIAL LABEL ON_DATE WHERE LABEL = "Christmas"' --view raw --data-dir shop_data --db shop
+wmv query run 'LIST TRIAL LABEL ON_DATE WHERE LABEL = "Christmas"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -117,12 +117,12 @@ T2    Christmas  2026-12-25
 1 record(s) listed
 ```
 
-```tfmd-run
-tfmd catalog field TRIAL WHEN --pos 3 --type date --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field TRIAL WHEN --pos 3 --type date --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-tfmd catalog: WHEN is reserved (a word of the query language) and cannot be a name
+wmv catalog: WHEN is reserved (a word of the query language) and cannot be a name
 ```
 
 **2. The names.** `order_total` and `Status2` are names (letters, digits and `_`). `order.total` is refused because of the dot,
@@ -133,8 +133,8 @@ datetime is always UTC in the database. It is shown as `2026-11-23T15:05:00Z`.
 
 **4. Checking a field.** A field can be `checked` only when it has no violations now. `ORDERS` is clean, so the command works:
 
-```tfmd-run
-tfmd catalog checked ORDERS STATUS on --data-dir shop_data --db shop
+```wmv-run
+wmv catalog checked ORDERS STATUS on --data-dir shop_data --db shop
 ```
 
 ```output
@@ -150,8 +150,8 @@ The commands expect the shop at the end of chapter 5.
 
 **1. The big orders.** Name the customer through the reference, keep the orders over 100, and sort largest first:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS CUSTOMER.NAME AMOUNT WHERE AMOUNT > 100 BY AMOUNT DESC' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS CUSTOMER.NAME AMOUNT WHERE AMOUNT > 100 BY AMOUNT DESC' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -165,8 +165,8 @@ O1    Zürich Bikes  489.89
 **2. What each customer bought.** `PER` groups by the customer's name, a single value for each order. A customer with no orders has
 no row:
 
-```tfmd-run
-tfmd query run 'SUM ORDERS AMOUNT PER CUSTOMER.NAME' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'SUM ORDERS AMOUNT PER CUSTOMER.NAME' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -180,8 +180,8 @@ Zürich Bikes        527.39
 
 **3. Paid orders in April.** Two conditions joined by `AND`, one a named month:
 
-```tfmd-run
-tfmd query run 'COUNT ORDERS WHERE STATUS = "PAID" AND ORDER_DATE IN MONTH "2026-04"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'COUNT ORDERS WHERE STATUS = "PAID" AND ORDER_DATE IN MONTH "2026-04"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -194,8 +194,8 @@ COUNT
 **4. Who bought a bike.** The path goes from the customer to its orders, to the products on their lines, to the kind. Each
 customer is one row, however many bikes they bought:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME WHERE ORDERS_PLACED.LINES.PRODUCT.KIND = "bike"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME WHERE ORDERS_PLACED.LINES.PRODUCT.KIND = "bike"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -211,7 +211,7 @@ C1003  Blue Fox
 **1. The receipt.** The net is the quantity times the unit price, the VAT is the net times the rate, and `format(..., decimals = 2, width = 8)` shows each
 with two decimals in a column of eight:
 
-```tfmd-basic file=ch06_ex1.bas
+```wmv-basic file=ch06_ex1.bas
 // Chapter 6, exercise 1: a receipt for three chains
 const vat = 0.2
 qty = 3
@@ -234,7 +234,7 @@ total    45.00
 
 **2. Every fifth number.** `mod(n, 5)` is 0 for a multiple of 5:
 
-```tfmd-basic file=ch06_ex2.bas
+```wmv-basic file=ch06_ex2.bas
 // Chapter 6, exercise 2: every fifth number
 for n = 1 to 20
    if mod(n, 5) = 0 then print n
@@ -251,7 +251,7 @@ end
 
 **3. A size class.** A `begin case` with no value after it takes a condition on each `case`; the first that is true returns.
 
-```tfmd-basic file=ch06_ex3.bas
+```wmv-basic file=ch06_ex3.bas
 // Chapter 6, exercise 3: a frame size class
 function size_class(cm) as text
    begin case
@@ -279,11 +279,11 @@ bike 3: 58 cm is large
 ## Chapter 7
 
 The programs read and write the shop of section 7.1, in the state the end of the chapter leaves it. Each is run like the programs of
-the chapter: `tfmd basic run programs/NAME.bas --db shop --data-dir data7 --key-file data7/system.master`.
+the chapter: `wmv basic run programs/NAME.bas --db shop --data-dir data7 --key-file data7/system.master`.
 
 **1. Customers with a phone.** `count(customer.phone)` is 0 for a customer with none, such as `C1004`:
 
-```tfmd-basic file=ch07_ex1.bas
+```wmv-basic file=ch07_ex1.bas
 // Chapter 7, exercise 1: every customer who has a phone
 for each customer in customers
    if count(customer.phone) > 0 then
@@ -293,8 +293,8 @@ next customer
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_ex1.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_ex1.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -307,7 +307,7 @@ zed cycles: 555-0166
 **2. Paid orders.** `count(o in orders where ...)` counts the records of a selection, and `sum(... for o in orders where ...)` adds a
 field over the same selection:
 
-```tfmd-basic file=ch07_ex2.bas
+```wmv-basic file=ch07_ex2.bas
 // Chapter 7, exercise 2: how many orders are paid, and what they come to
 paid = count(o in orders where o.status = 'PAID')
 total = sum(o.amount for o in orders where o.status = 'PAID')
@@ -315,8 +315,8 @@ print paid:' paid orders, together ':format(total, 'money')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_ex2.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_ex2.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -325,7 +325,7 @@ tfmd basic run programs/ch07_ex2.bas --db shop --data-dir data7 --key-file data7
 
 **3. Catching instead of asking.** The `try` block reads; `record.missing` is what a missing record raises:
 
-```tfmd-basic file=ch07_ex3.bas
+```wmv-basic file=ch07_ex3.bas
 // Chapter 7, exercise 3: ask by catching instead of by has
 for each id in ['P100', 'P555', 'P202']
    try
@@ -338,8 +338,8 @@ next id
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_ex3.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_ex3.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -351,7 +351,7 @@ P202 Lock
 **4. Both or neither.** The two writes are one transaction. The first call meets `P999` after it has written `P100`, and the roadster
 is still 449.99 afterwards; the second call commits both:
 
-```tfmd-basic file=ch07_ex4.bas
+```wmv-basic file=ch07_ex4.bas
 // Chapter 7, exercise 4: raise two prices together or not at all
 subroutine raise_both(first_id, second_id, amount)
    try
@@ -375,8 +375,8 @@ print 'the roadster costs ':read(products, 'P100').price
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_ex4.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_ex4.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -416,8 +416,8 @@ These answers use the `shop` database and the deployed reports of chapter 11.
 **1. Orders of at least 75.** Pass `--param min=75`. Three orders qualify, so the grand total is `425.75` and the last line counts
 `3 orders`:
 
-```tfmd-run
-tfmd report run --db shop ch11_orders_by_customer --param min=75 --as text --width 78 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_orders_by_customer --param min=75 --as text --width 78 --data-dir data
 ```
 
 ```output
@@ -440,8 +440,8 @@ Grand total                                                             425.75
 count (`{count}`) and the sum of `AMOUNT`. The file has no `detail` band, so the records themselves are not printed, only the footers.
 The `report_footer` is the line `All`.
 
-```tfmd-run
-tfmd report run --db shop ch11_ex_by_status --as text --width 60 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_ex_by_status --as text --width 60 --data-dir data
 ```
 
 ```output
@@ -456,8 +456,8 @@ All                                     5             455.75
 **3. The CSV of `o1`.** The order has two lines, so there are two data rows; the order's own columns are repeated, because a CSV
 file has one value in each cell. (The header is a third row.)
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o1 --as csv --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o1 --as csv --data-dir data
 ```
 
 ```output
@@ -469,9 +469,9 @@ Acme Tools,2026-04-01,Gadget,1,50.00,50.00
 **4. An order with no lines.** Yes, the invoice shows `o4`: the header, an empty list of lines and an amount due of `0.00`. The CSV of it
 has one row, with the line columns empty (section 11.5 and section 11.7):
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o4 --as text --width 60 --data-dir data
-tfmd report run --db shop ch11_invoice --param order=o4 --as csv --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o4 --as text --width 60 --data-dir data
+wmv report run --db shop ch11_invoice --param order=o4 --as csv --data-dir data
 ```
 
 ```output
@@ -488,17 +488,17 @@ Blue Fox,2026-04-12,,,,
 ## Chapter 14
 
 **1.** "The ai flag is off for you" is the person's flag. An administrator sets it: in the studio's People page in admin mode, or on the
-server with `tfmd user ai NAME on` (local administration). "The helper is off" is the database's side: an administrator in admin mode
+server with `wmv user ai NAME on` (local administration). "The helper is off" is the database's side: an administrator in admin mode
 adds a provider and switches the helper on for the database in the studio's **AI helper administration**
 (`PATCH /api/v1/dbs/DB/ai/settings` with `{"enabled":true,"provider":"NAME"}`). A developer can change neither.
 
 **2.** The standing text goes to an outside service with every request, so a key, a token or a password in it would be sent every time.
-tfmd refuses to save it (`422 ai.standing_secret`). The audit entry says which kind of secret it looked like, and never holds the text.
+WebMV refuses to save it (`422 ai.standing_secret`). The audit entry says which kind of secret it looked like, and never holds the text.
 
 **3.** (1) The agent calls `delete_record`; its token needs the `delete` scope, the person needs `ai` and `api`, and the database
-`ai_enabled` and `api_enabled`. (2) tfmd builds a description from the real record (what it holds) and stores a pending approval; **nothing
+`ai_enabled` and `api_enabled`. (2) WebMV builds a description from the real record (what it holds) and stores a pending approval; **nothing
 is deleted**. (3) The agent receives only an approval id and polls `get_approval`. (4) The person sees the card on the Approvals page and
-presses **Approve**; a delete asks again in a box whose default is Cancel. (5) tfmd makes the stored request once, as the person, with the
+presses **Approve**; a delete asks again in a box whose default is Cancel. (5) WebMV makes the stored request once, as the person, with the
 ETag the record had when the agent asked; if the record changed, it fails with a conflict and nothing is deleted. The agent does only
 steps 1 and 3.
 
@@ -508,37 +508,37 @@ is audited, and the studio says what it means before it asks.
 
 ## Chapter 15
 
-**1.** `tfmd project check` reports error `D0002`: the subroutine is named `ORDER_TOTAL` in its header but its file is `total`, and they must
+**1.** `wmv project check` reports error `D0002`: the subroutine is named `ORDER_TOTAL` in its header but its file is `total`, and they must
 match because a program is called by its file name. Rename the file to `programs/order_total.bas`, or rename the subroutine to `total`.
 
-**2.** Promote the previous version at once (`tfmd deployment promote 3 --db DB`, if 3 was live before): that is the rollback. Then fix the bug in the files,
-commit the fix with git, `tfmd project check` it, deploy it as a new candidate (version 5), try it with `?version=5`, and promote it. The history
+**2.** Promote the previous version at once (`wmv deployment promote 3 --db DB`, if 3 was live before): that is the rollback. Then fix the bug in the files,
+commit the fix with git, `wmv project check` it, deploy it as a new candidate (version 5), try it with `?version=5`, and promote it. The history
 of what went wrong and what fixed it is in git, and version 4 is still kept in the database for a while.
 
 **3.** `GET /api/v1/dbs/DB/deployments` lists the versions with their states, and the studio shows the same. Version 5 is a `candidate`: it
 was stored and has never been live, so nothing uses it.
 
-**4.** No. The trust is of the digest of the source, and a comment changes the source. `tfmd trust --list` shows the program with the
+**4.** No. The trust is of the digest of the source, and a comment changes the source. `wmv trust --list` shows the program with the
 new digest and `trust is of an older source`. The old trust stays, and applies again if the old text comes back.
 
 ## Chapter 16
 
-**1.** The person's `api` flag is off (`permission.denied` with `reason` `gate` and `gate` `api`). An administrator turns it on: `tfmd user api rita on` on the server, or in the studio
-in admin mode. (If `gate` were `api_enabled`, the database's switch would be the one to open: `tfmd db api DB on`.)
+**1.** The person's `api` flag is off (`permission.denied` with `reason` `gate` and `gate` `api`). An administrator turns it on: `wmv user api rita on` on the server, or in the studio
+in admin mode. (If `gate` were `api_enabled`, the database's switch would be the one to open: `wmv db api DB on`.)
 Signing in to the studio is not affected by either switch.
 
 **2.** `permission.denied` with `reason` `grant`. The token has the scopes `create` and `update`, so the scope check passes (a failed one would be `permission.denied` with `reason` `scope`); the grant then says Dan may only read `ORDERS`. The
 scope says what kind of act the token may do, the grant says what the person may do to which file, and both must allow.
 
-**3.** Make the tax id an **encrypted field** (`tfmd catalog field ... --encrypted`, or `encrypt_fields` in admin mode), and give the clerk a
-grant without `--decrypt` for it (`tfmd user role NAME user --db DB`, then `tfmd user grant NAME --db DB --file FILE=read`, with no
+**3.** Make the tax id an **encrypted field** (`wmv catalog field ... --encrypted`, or `encrypt_fields` in admin mode), and give the clerk a
+grant without `--decrypt` for it (`wmv user role NAME user --db DB`, then `wmv user grant NAME --db DB --file FILE=read`, with no
 `--decrypt`). An administrator does both. The clerk sees `***` where the
 tax id is, and the answer lists the masked field.
 
 **4.** Admin mode lasts 15 minutes and then ends (leaving it or signing out ends it too), and the administration pages are greyed until it
 is entered again. The administrator presses **Enter admin mode** and gives the admin password and a new code from the authenticator.
 
-**5.** "Every entry of the audit trail holds the hash of the one before it, so a change anywhere breaks the chain. I run `tfmd audit verify`
+**5.** "Every entry of the audit trail holds the hash of the one before it, so a change anywhere breaks the chain. I run `wmv audit verify`
 for each database and for `system` (or the same check through the API in admin mode); it recomputes the chain, checks the commit archive
 against it, and prints the head. The server writes the head to its log when it starts and stops, I keep those lines on another machine, and
 a verify that exits 0 with a head that matches the one I kept shows that nothing was changed or cut off up to then."
@@ -549,8 +549,8 @@ These answers use the `shop` database of chapter 17 (time zone `Europe/Paris`).
 
 **1. The first of each month.** `monthly 1 08:00`:
 
-```tfmd-run
-tfmd job next --db shop --schedule "monthly 1 08:00" --from "2026-11-24 12:00" --count 3 --data-dir data17
+```wmv-run
+wmv job next --db shop --schedule "monthly 1 08:00" --from "2026-11-24 12:00" --count 3 --data-dir data17
 ```
 
 ```output
@@ -562,8 +562,8 @@ tfmd job next --db shop --schedule "monthly 1 08:00" --from "2026-11-24 12:00" -
 **2. Every two hours, inside a window.** `every 2 hours between 08:00 and 18:00`. The runs are laid out from the start of the window, so
 from 17:00 the next one is 18:00, and then the window opens again at 08:00 the next day:
 
-```tfmd-run
-tfmd job next --db shop --schedule "every 2 hours between 08:00 and 18:00" --from "2026-11-24 17:00" --count 5 --data-dir data17
+```wmv-run
+wmv job next --db shop --schedule "every 2 hours between 08:00 and 18:00" --from "2026-11-24 17:00" --count 5 --data-dir data17
 ```
 
 ```output
@@ -574,18 +574,18 @@ tfmd job next --db shop --schedule "every 2 hours between 08:00 and 18:00" --fro
 2026-11-25 14:00 +01:00
 ```
 
-**3. Retries.** Add `--retries 3 --retry-wait 20` to `tfmd job schedule`. The wait before the first retry is 20 seconds and the wait
+**3. Retries.** Add `--retries 3 --retry-wait 20` to `wmv job schedule`. The wait before the first retry is 20 seconds and the wait
 **doubles** each time, so the second retry comes 40 seconds after the first retry failed (and a third, 80). Retries need a schedule, and
 a run you start by hand is never retried. (Section 17.5 showed 5 seconds and then 10.)
 
 **4. A person who has lost the grant.** The job's next run is **refused**: the answer is that the person "has no standing" in the
 database, as the run of Rita's job showed in section 17.6, and nothing runs. The job is still in the list, and it will fail at every
-time until it is dealt with. Cancel it with `tfmd job cancel`, and define it again with `--user` set to a person who has a right to the
+time until it is dealt with. Cancel it with `wmv job cancel`, and define it again with `--user` set to a person who has a right to the
 database (or give that person's rights back, if she is to keep the job).
 
 ## Chapter 18
 
-The exercises and their answers are now in the last part of [TFMD for Multi-value Programmers](../tfmd-for-multivalue-programmers.md#exercises).
+The exercises and their answers are now in the last part of [WebMV for Multi-value Programmers](../webmv-for-multivalue-programmers.md#exercises).
 
 
 ## Chapter 20
@@ -595,7 +595,7 @@ That is the point of `If-None-Match: *`: a program may repeat a "create" when it
 answer to the repeat carries the record that is there. (Run on a scratch server: `201`, `409`, `409`.)
 
 **2.** The request is not wrong. The person's `api` flag is off, so every token of that person is refused at once (nothing is
-deleted). An administrator turns it on, with `tfmd user api NAME on` on the server or in the studio in admin mode (chapter 16.2 and 16.4).
+deleted). An administrator turns it on, with `wmv user api NAME on` on the server or in the studio in admin mode (chapter 16.2 and 16.4).
 
 **3.**
 
@@ -634,9 +634,9 @@ print 'total ':total
 end
 ```
 
-```tfmd-run
+```wmv-run
 cp examples_bp_tests/programs/ch21_ex* tests21/
-tfmd basic test --project shop21 tests21/ch21_ex1_test.bas
+wmv basic test --project shop21 tests21/ch21_ex1_test.bas
 ```
 
 ```output
@@ -659,8 +659,8 @@ print 'fees checked'
 end
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_ex2_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_ex2_test.bas
 ```
 
 ```output
@@ -683,8 +683,8 @@ total of 100:
 }
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_ex3_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_ex3_test.bas
 ```
 
 ```output
@@ -699,8 +699,8 @@ PASSED  open orders total, with the key spelt right  (tests21/ch21_ex3_test.bas)
 {"stubs": {"call": {"ch21_courier_quote": {"outs": [null, "10.00"]}}}}
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_ex4_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_ex4_test.bas
 ```
 
 ```output

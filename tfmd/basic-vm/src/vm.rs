@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -338,7 +338,7 @@ impl Vm {
     pub fn db(&mut self) -> Option<&mut DbContext> {
         self.db.as_mut()
     }
-    /// The Invalid values this run read, made and wrote (`tfmd basic run` shows them when not zero).
+    /// The Invalid values this run read, made and wrote (`wmv basic run` shows them when not zero).
     pub fn invalid_counts(&self) -> InvalidCounts {
         self.invalid
     }
@@ -1388,7 +1388,7 @@ impl Vm {
                 let name = self.pop_s()?;
                 let first = name.split('.').next().unwrap_or("").to_ascii_lowercase();
                 if basic_syntax::tables::RESERVED_ERROR_FAMILIES.contains(&first.as_str()) {
-                    return Err(Raise::new("throw.forged_code", format!("throw {:?}: a program's own error code may not begin with `{}` (that word belongs to tfmd's own errors); use the project's own word, for example `shop.oops`", crate::error::clip(&name), first)));
+                    return Err(Raise::new("throw.forged_code", format!("throw {:?}: a program's own error code may not begin with `{}` (that word belongs to WebMV's own errors); use the project's own word, for example `shop.oops`", crate::error::clip(&name), first)));
                 }
                 let mut r = Raise::new(&name.to_ascii_lowercase(), if data.is_empty() { format!("Unhandled exception {}", name) } else { data.clone() });
                 r.data = data;
@@ -2188,5 +2188,5 @@ fn clipped(s: &str) -> String {
 }
 
 pub(crate) fn no_db() -> Raise {
-    Raise::new("sys.file.no_database", "This run has no database: file statements need one (use tfmd basic test fixtures or a database)")
+    Raise::new("sys.file.no_database", "This run has no database: file statements need one (use wmv basic test fixtures or a database)")
 }

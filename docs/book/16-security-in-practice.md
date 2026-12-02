@@ -2,11 +2,11 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Chapter 16. Security in practice
 
-**Goal.** By the end of this chapter you can say who may do what in a tfmd system and make it so: you give people the right role and
+**Goal.** By the end of this chapter you can say who may do what in a WebMV system and make it so: you give people the right role and
 the right grants, you know why a program's token is closed until you open it, you protect a field with encryption, you enter **admin
 mode** for administration and leave it, and you read the audit trail and check that nobody has altered it.
 
-**What you need.** A built `tfmd`, `curl`, `jq` (on Ubuntu `sudo apt install jq`), and chapter 20's basics (a token, a status).
+**What you need.** A built `wmv`, `curl`, `jq` (on Ubuntu `sudo apt install jq`), and chapter 20's basics (a token, a status).
 Chapters 14 and 15 mention several of the switches this chapter explains. The reference is [security.md](../security.md).
 
 **How the examples run.** As in chapters 14 and 20, every command block is run by a test, in order, in one scratch folder that holds a
@@ -14,9 +14,9 @@ copy of `examples_bp`; the folder of this chapter is `ch16`. A block that needs 
 `stop`; the functions are in `examples_bp/ch16_lib.sh`, which also loads those of `ch14_lib.sh`. `d` and `r` send a request with the
 token of dan or of rita (kept in files). A signed-in session is lost when the server stops, so a block signs in again.
 
-The stance of tfmd is one sentence, and the whole chapter is its detail: **tfmd is delivered closed, and the administrator opens what
+The stance of WebMV is one sentence, and the whole chapter is its detail: **WebMV is delivered closed, and the administrator opens what
 the business needs.** The data is encrypted, tokens are off, AI is off, applications are off, and a person can do only what was
-granted to them. Nothing in this chapter tells you how to make tfmd more secure than it is delivered. It tells you how to open it
+granted to them. Nothing in this chapter tells you how to make WebMV more secure than it is delivered. It tells you how to open it
 carefully.
 
 ## 16.1 Three roles
@@ -36,18 +36,18 @@ mode (section 16.7). That is what keeps the person who edits a customer from als
 Make a scratch system in a folder `ch16`, with three people: `alice` (an administrator, and a developer of the shop), `dan` (a
 developer) and `rita` (a user). Everything is made up, passwords included.
 
-```tfmd-run
+```wmv-run
 mkdir ch16 && cd ch16
 mkdir -m 700 data
 printf '%s\n' 'ShopPass-4711-xx' > pw.txt
-tfmd db create shop --data-dir data
-tfmd user add alice --admin --display "Alice Example" --password-file pw.txt --data-dir data
-tfmd user role alice developer --db shop --data-dir data
-tfmd user add dan --display "Dan Example" --password-file pw.txt --data-dir data
-tfmd user role dan developer --db shop --data-dir data
-tfmd user add rita --display "Rita Example" --password-file pw.txt --data-dir data
-tfmd user role rita user --db shop --data-dir data
-tfmd user list --data-dir data
+wmv db create shop --data-dir data
+wmv user add alice --admin --display "Alice Example" --password-file pw.txt --data-dir data
+wmv user role alice developer --db shop --data-dir data
+wmv user add dan --display "Dan Example" --password-file pw.txt --data-dir data
+wmv user role dan developer --db shop --data-dir data
+wmv user add rita --display "Rita Example" --password-file pw.txt --data-dir data
+wmv user role rita user --db shop --data-dir data
+wmv user list --data-dir data
 ```
 
 ```output
@@ -69,10 +69,10 @@ admin password), whether a second factor is set up, the grants, the kind (`perso
 whether the person may hold API tokens. Note the last one: **no one may.**
 
 These commands are **local administration**: they run on the server, as the person who owns the data folder (on an installed system,
-`sudo tfmd ...`), and need no admin mode. That is how the first administrator is made, and how a lost admin password is recovered.
+`sudo wmv ...`), and need no admin mode. That is how the first administrator is made, and how a lost admin password is recovered.
 Everything else about people is done in the studio or the API, in admin mode.
 
-**Try it.** Run `tfmd user list --data-dir data` yourself after `tfmd user add erin --generate-password --data-dir data`. What does the
+**Try it.** Run `wmv user list --data-dir data` yourself after `wmv user add erin --generate-password --data-dir data`. What does the
 state say for erin? (The password is shown once; copy it.)
 
 ## 16.2 A token needs two switches
@@ -81,17 +81,17 @@ A program uses a token (chapter 20). A token is **closed as delivered**, twice: 
 `api_enabled` setting must both be on. Dan's flag first; the command that makes a token says which switch is missing. Then open the
 database's switch, and rita's flag:
 
-```tfmd-run
+```wmv-run
 cd ch16
-tfmd user api dan on --data-dir data
-tfmd token create --user dan --db shop --role developer --data-dir data
-tfmd db api shop on --data-dir data
-tfmd user api rita on --data-dir data
+wmv user api dan on --data-dir data
+wmv token create --user dan --db shop --role developer --data-dir data
+wmv db api shop on --data-dir data
+wmv user api rita on --data-dir data
 ```
 
 ```output
 api access of dan is on
-tfmd token: API tokens are off in this database. An administrator turns on its api_enabled setting first.
+wmv token: API tokens are off in this database. An administrator turns on its api_enabled setting first.
 API tokens in shop are on
 api access of rita is on
 ```
@@ -105,24 +105,24 @@ refusal.)
 
 ## 16.3 Grants: narrowing a role
 
-`tfmd user role NAME ROLE --db DB` gives a person a role in a database. A **grant** **narrows** it: for chosen files, only some rights
+`wmv user role NAME ROLE --db DB` gives a person a role in a database. A **grant** **narrows** it: for chosen files, only some rights
 (`read`, `create`, `update`, `delete`, `run`). A grant never widens a role, and it is refused for a person who has no role in that database. **Once a grant names any file, the person reaches only the files it names, each with
 exactly the rights listed**; a file it does not name gives no rights at all (the same `403` as a file named with no rights,
 `--file ORDERS=`). A grant that names no file leaves the role's rights on every file. Give dan the right to read the orders but not change them, to read, create and change the
 customers, and to see the encrypted field TAX_ID of the customers (section 16.6; `--decrypt` names the field). Each token is kept in a file:
 
-```tfmd-run
+```wmv-run
 cd ch16
-tfmd catalog define CUSTOMERS --data-dir data --db shop
-tfmd catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS STATE --pos 2 --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS TAX_ID --pos 3 --type text --encrypted --data-dir data --db shop
-tfmd catalog define ORDERS --data-dir data --db shop
-tfmd catalog field ORDERS CUSTOMER --pos 1 --type text --data-dir data --db shop
-tfmd catalog field ORDERS STATUS --pos 2 --type text --data-dir data --db shop
-tfmd user grant dan --db shop --file ORDERS=read --file CUSTOMERS=read,create,update --decrypt CUSTOMERS=TAX_ID --data-dir data
-tfmd token create --user dan --db shop --role developer --scopes read,create,update --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token-dan
-tfmd token create --user rita --db shop --role user --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token-rita
+wmv catalog define CUSTOMERS --data-dir data --db shop
+wmv catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS STATE --pos 2 --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS TAX_ID --pos 3 --type text --encrypted --data-dir data --db shop
+wmv catalog define ORDERS --data-dir data --db shop
+wmv catalog field ORDERS CUSTOMER --pos 1 --type text --data-dir data --db shop
+wmv catalog field ORDERS STATUS --pos 2 --type text --data-dir data --db shop
+wmv user grant dan --db shop --file ORDERS=read --file CUSTOMERS=read,create,update --decrypt CUSTOMERS=TAX_ID --data-dir data
+wmv token create --user dan --db shop --role developer --scopes read,create,update --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token-dan
+wmv token create --user rita --db shop --role user --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token-rita
 ```
 
 ```output
@@ -139,7 +139,7 @@ dan is developer of shop
 Start the server and try (the tokens go in the header as in chapter 20; the answers are shown by `brief` and `jq`, which leave out the
 request id and the ETag, because they are different every time):
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
@@ -151,14 +151,14 @@ stop
 ```output
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"You may not create the file ORDERS. An administrator may give you that right.","instance":"req_...","reason":"grant"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"You may not create the file ORDERS. An administrator may give you that right.","instance":"req_...","reason":"grant"}
 {"id":"C1001","fields":{"NAME":"Zürich Bikes","STATE":"CA","TAX_ID":"12-3456789"}}
 ```
 
 Dan may change customers and not orders. Rita is a **user**. A user gets to the data **only through applications** (chapters 8 and 15). The
 raw record routes are refused:
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
@@ -170,7 +170,7 @@ stop
 ```output
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"Users do not read raw records in shop. Use the published applications, or an admin may turn on users_read_raw for this database.","instance":"req_...","reason":"gate","gate":"users_read_raw"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"Users do not read raw records in shop. Use the published applications, or an admin may turn on users_read_raw for this database.","instance":"req_...","reason":"gate","gate":"users_read_raw"}
 {"items":[{"name":"shop","role":"user","users_read_raw":false}],"next":null}
 ```
 
@@ -183,13 +183,13 @@ the rows its form allows, but a user who may read raw records reads every field 
 Back to the table in section 16.1: a token's role may not be higher than its person's. A command to give rita a developer token is
 refused:
 
-```tfmd-run
+```wmv-run
 cd ch16
-tfmd token create --user rita --db shop --role developer --data-dir data
+wmv token create --user rita --db shop --role developer --data-dir data
 ```
 
 ```output exit=1
-tfmd token: A token's role may not be higher than the holder's own in shop (user), and a token is never admin. Ask for a lower role.
+wmv token: A token's role may not be higher than the holder's own in shop (user), and a token is never admin. Ask for a lower role.
 ```
 
 **Try it.** Grant a developer only `--file CUSTOMERS=read`, make a token, and read a record of `ORDERS`. (Run on a scratch copy: `403
@@ -203,16 +203,16 @@ which switch: the answer is `403 permission.denied` with `reason` `gate`, and it
 doubt a program: switch the database off, find out, switch it on. The commands for the switches go to the running server through its
 administration socket. The last request shows that a token still works afterwards:
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
-tfmd user api dan off --data-dir data
+wmv user api dan off --data-dir data
 d -i http://localhost/api/v1/dbs | brief
-tfmd user api dan on --data-dir data
-tfmd db api shop off --data-dir data
+wmv user api dan on --data-dir data
+wmv db api shop off --data-dir data
 d -i http://localhost/api/v1/dbs | brief
-tfmd db api shop on --data-dir data
+wmv db api shop on --data-dir data
 d http://localhost/api/v1/dbs
 stop
 ```
@@ -221,19 +221,19 @@ stop
 api access of dan is off (its existing tokens stop working; they are kept)
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This user's api flag is off. An administrator turns it on first; the database's api_enabled switch is also needed.","instance":"req_...","reason":"gate","gate":"api"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This user's api flag is off. An administrator turns it on first; the database's api_enabled switch is also needed.","instance":"req_...","reason":"gate","gate":"api"}
 api access of dan is on
 API tokens in shop are off (existing tokens stop working; they are kept)
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"API tokens are off in this database. An administrator turns on its api_enabled setting first.","instance":"req_...","reason":"gate","gate":"api_enabled"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"API tokens are off in this database. An administrator turns on its api_enabled setting first.","instance":"req_...","reason":"gate","gate":"api_enabled"}
 API tokens in shop are on
 {"items":[{"name":"shop","role":"developer","users_read_raw":false}],"next":null}
 ```
 
 Two more rules, each a stone in the wall:
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
@@ -245,16 +245,16 @@ stop
 ```output
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"A token cannot create tokens. Sign in as the person to make one.","instance":"req_...","reason":"role"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"A token cannot create tokens. Sign in as the person to make one.","instance":"req_...","reason":"role"}
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"An API token never carries admin rights. Administer from a signed-in session in admin mode.","instance":"req_...","reason":"role"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"An API token never carries admin rights. Administer from a signed-in session in admin mode.","instance":"req_...","reason":"role"}
 ```
 
 **A token cannot make another token** (a stolen token cannot breed), and **a token never administers**, even when its person is an
 administrator. A token also expires: 90 days if you give no `--days`, at most 365.
 
-**Try it.** Revoke dan's token with `tfmd token revoke ID` (the id is in `tfmd token list --data-dir data`) and use it again. Which
+**Try it.** Revoke dan's token with `wmv token revoke ID` (the id is in `wmv token list --data-dir data`) and use it again. Which
 status do you get, and how does it differ from this section's?
 
 ## 16.5 Service users: a program that outlives a person
@@ -264,19 +264,19 @@ nightly export. It has **no password and never signs in**; it holds tokens only,
 An ordinary person, its **owner**, answers for it. If the owner is locked or removed, the service user is disabled with them, unless
 an administrator handed it to someone else first.
 
-```tfmd-run
+```wmv-run
 cd ch16
-tfmd user add webshop --service --owner alice --data-dir data
-tfmd user role webshop developer --db shop --data-dir data
-tfmd user grant webshop --db shop --file ORDERS=read,create,update --data-dir data
-tfmd user api webshop on --data-dir data
-tfmd user list --data-dir data
-tfmd token create --user webshop --db shop --role developer --scopes read,create,update --days 730 --data-dir data 2>/dev/null | grep '^tfmd_' > token-webshop
+wmv user add webshop --service --owner alice --data-dir data
+wmv user role webshop developer --db shop --data-dir data
+wmv user grant webshop --db shop --file ORDERS=read,create,update --data-dir data
+wmv user api webshop on --data-dir data
+wmv user list --data-dir data
+wmv token create --user webshop --db shop --role developer --scopes read,create,update --days 730 --data-dir data 2>/dev/null | grep '^wmv_' > token-webshop
 ```
 
 ```output
 created service user webshop owned by alice; it has no password and never signs in
-next: give it a grant (`tfmd user grant`), turn on its api flag (`tfmd user api webshop on`), then make its token (`tfmd token create --user webshop ...`)
+next: give it a grant (`wmv user grant`), turn on its api flag (`wmv user api webshop on`), then make its token (`wmv token create --user webshop ...`)
 webshop is developer of shop
 webshop is developer of shop
 api access of webshop is on
@@ -288,12 +288,12 @@ webshop	active	-	no-totp	shop=developer (only ORDERS (read, create, update))	ser
 
 Post an order with its token. Then try to sign it in, with any password:
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
-curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token-webshop)" -X PUT -H 'Content-Type: application/json' -H 'If-None-Match: *' -d '{"fields":{"CUSTOMER":"C1001","STATUS":"OPEN"}}' http://localhost/api/v1/dbs/shop/files/ORDERS/records/O2 | jq -c '{id,fields}'
-curl -s -i --unix-socket tfmd.sock -X POST -H 'Content-Type: application/json' -d '{"name":"webshop","password":"ShopPass-4711-xx"}' http://localhost/api/v1/system/session | brief
+curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token-webshop)" -X PUT -H 'Content-Type: application/json' -H 'If-None-Match: *' -d '{"fields":{"CUSTOMER":"C1001","STATUS":"OPEN"}}' http://localhost/api/v1/dbs/shop/files/ORDERS/records/O2 | jq -c '{id,fields}'
+curl -s -i --unix-socket wmv.sock -X POST -H 'Content-Type: application/json' -d '{"name":"webshop","password":"ShopPass-4711-xx"}' http://localhost/api/v1/system/session | brief
 stop
 ```
 
@@ -301,12 +301,12 @@ stop
 {"id":"O2","fields":{"CUSTOMER":"C1001","STATUS":"OPEN"}}
 HTTP/1.1 401 Unauthorized
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:auth.invalid_credentials","title":"Unauthorized","status":401,"code":"auth.invalid_credentials","detail":"The name or the password is wrong. Check both and try again.","instance":"req_..."}
+{"type":"urn:webmv:problem:auth.invalid_credentials","title":"Unauthorized","status":401,"code":"auth.invalid_credentials","detail":"The name or the password is wrong. Check both and try again.","instance":"req_..."}
 ```
 
 Every use of its token is on the audit trail as `token ID (webshop)`, so the integration is accountable by itself.
 
-**Try it.** Lock alice (`tfmd user lock alice`) and list the people. What state does `webshop` show? Unlock alice again.
+**Try it.** Lock alice (`wmv user lock alice`) and list the people. What state does `webshop` show? Unlock alice again.
 
 ## 16.6 Encrypting a field
 
@@ -316,18 +316,18 @@ section 16.3 we made `TAX_ID` an encrypted field (`--encrypted`) and gave dan th
 it back in clear. A second developer, `sam`, has no right to decrypt. He sees a mask, and the answer says which field is masked. He
 cannot **ask** "which customer has this tax id" either, because the answer would reveal the value:
 
-```tfmd-run
+```wmv-run
 cd ch16
-tfmd user add sam --display "Sam Example" --password-file pw.txt --data-dir data
-tfmd user role sam developer --db shop --data-dir data
-tfmd user api sam on --data-dir data
-tfmd token create --user sam --db shop --role developer --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token-sam
+wmv user add sam --display "Sam Example" --password-file pw.txt --data-dir data
+wmv user role sam developer --db shop --data-dir data
+wmv user api sam on --data-dir data
+wmv token create --user sam --db shop --role developer --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token-sam
 . ../examples_bp/ch16_lib.sh
 start
 d http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
-curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token-sam)" http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
-curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token-sam)" -X POST -H 'Content-Type: application/json' -d '{"sentence":"LIST CUSTOMERS NAME TAX_ID"}' http://localhost/api/v1/dbs/shop/query | jq -c '.rows'
-curl -s -i --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token-sam)" -X POST -H 'Content-Type: application/json' -d '{"sentence":"LIST CUSTOMERS NAME WHERE TAX_ID = \"12-3456789\""}' http://localhost/api/v1/dbs/shop/query | brief
+curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token-sam)" http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
+curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token-sam)" -X POST -H 'Content-Type: application/json' -d '{"sentence":"LIST CUSTOMERS NAME TAX_ID"}' http://localhost/api/v1/dbs/shop/query | jq -c '.rows'
+curl -s -i --unix-socket wmv.sock -H "Authorization: Bearer $(cat token-sam)" -X POST -H 'Content-Type: application/json' -d '{"sentence":"LIST CUSTOMERS NAME WHERE TAX_ID = \"12-3456789\""}' http://localhost/api/v1/dbs/shop/query | brief
 stop
 ```
 
@@ -340,7 +340,7 @@ api access of sam is on
 [["C1001","Zürich Bikes","***"]]
 HTTP/1.1 400 Bad Request
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:query.encrypted","title":"Bad Request","status":400,"code":"query.encrypted","detail":"TAX_ID is encrypted and you may not decrypt it: it cannot select records.","instance":"req_...","position":{"offset":26,"length":6},"suggestions":[]}
+{"type":"urn:webmv:problem:query.encrypted","title":"Bad Request","status":400,"code":"query.encrypted","detail":"TAX_ID is encrypted and you may not decrypt it: it cannot select records.","instance":"req_...","position":{"offset":26,"length":6},"suggestions":[]}
 ```
 
 An encrypted field cannot be sorted or searched by range; equality needs the right to decrypt, and an index on the field keeps it fast
@@ -351,8 +351,8 @@ everyone else. A real need, such as a doctor who must see a record for an emerge
 administrator in admin mode takes `decrypt` on **one field** for a **stated reason** and a few minutes. It is always audited, and shown
 to every administrator. And **an AI agent always sees `***`**, even for a person who may decrypt (chapter 14).
 
-**Try it.** Make a field encrypted in your own scratch database with `tfmd catalog field ... --encrypted`. Look at the data file
-(`strings data/shop.tfmd | grep -c Zürich`). Can you find any customer name in it? Why not?
+**Try it.** Make a field encrypted in your own scratch database with `wmv catalog field ... --encrypted`. Look at the data file
+(`strings data/shop.wmv | grep -c Zürich`). Can you find any customer name in it? Why not?
 
 ## 16.7 The second factor and admin mode
 
@@ -368,11 +368,11 @@ function sends a request with the session's CSRF token (chapter 14). A test has 
 the six digits the app would give; **you** read them from your app instead. The secret goes into a file here only because the test
 needs it again.
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
-curl -s --unix-socket tfmd.sock -c a.jar -X POST -H 'Content-Type: application/json' -d '{"name":"alice","password":"ShopPass-4711-xx"}' http://localhost/api/v1/system/session | jq -c '{state,user,role,elevated}'
+curl -s --unix-socket wmv.sock -c a.jar -X POST -H 'Content-Type: application/json' -d '{"name":"alice","password":"ShopPass-4711-xx"}' http://localhost/api/v1/system/session | jq -c '{state,user,role,elevated}'
 person a.jar -X POST -d '{}' http://localhost/api/v1/system/session/totp | jq -r .secret > secret
 person a.jar -X POST -d "{\"code\":\"$(code)\"}" http://localhost/api/v1/system/session/totp | jq -c '{state}'
 person a.jar -X POST -d '{"password":"ShopPass-4711-xx","admin_password":"AdminPass-9922-yy"}' http://localhost/api/v1/system/session/admin-password | jq -c '{state,user,role,elevated}'
@@ -392,7 +392,7 @@ waits for the next 30 seconds, as you would wait for the app to show the next). 
 signs in again, with the password and a code, before it does the same. Then it reads a setting, and a person who is not an administrator
 tries the same:
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
@@ -412,12 +412,12 @@ stop
 {"state":"active","user":"alice","role":"admin","elevated":false}
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This is administration. Enter admin mode first with POST /api/v1/system/session/elevate, the admin password and a second-factor code.","instance":"req_...","reason":"admin_mode"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This is administration. Enter admin mode first with POST /api/v1/system/session/elevate, the admin password and a second-factor code.","instance":"req_...","reason":"admin_mode"}
 {"state":"active","elevated":true,"in_admin_mode":true}
 {"elevate_window_seconds":900,"deployments_keep":10}
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This needs the admin role.","instance":"req_...","reason":"role"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This needs the admin role.","instance":"req_...","reason":"role"}
 ```
 
 **Admin mode lasts 15 minutes** (a setting), belongs to this one session, and ends when time runs out, when she presses **Leave admin
@@ -445,15 +445,15 @@ sensitive (an administrator's act, in admin mode: the same kind of change that m
 session, and sam through a token; and alice reads the trail for that record. The token's id differs on every machine, so `jq` replaces it
 with `ID`:
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
 admin_enter
 adm PATCH /dbs/shop/files/CUSTOMERS '{"sensitive":true}' | jq -c '{name,sensitive,encrypted}'
 signin dan dan.jar
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
-curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token-sam)" http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
+curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token-sam)" http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -c 'del(.etag)'
 adm GET "/dbs/shop/audit?file=CUSTOMERS&id=C1001" | jq -c '.items[] | {actor:(.actor|sub(" [0-9a-f]{12} ";" ID ")),action,id,fields,outcome}'
 stop
 ```
@@ -479,13 +479,13 @@ zone and with a write as *before -> after* in plain words.
 
 **Has anybody changed the trail?** Each entry holds the hash of the one before it, so changing, deleting or inserting an entry breaks the
 chain from there on. The file is also encrypted with authentication. And the **commit archive**, a second record of every change, must
-agree with the trail. `tfmd audit verify` checks all of it. The block asks the running server first (admin mode, through the API; a
+agree with the trail. `wmv audit verify` checks all of it. The block asks the running server first (admin mode, through the API; a
 token is refused), then leaves admin mode (the next administration call is refused again), stops the server, and verifies from the
 command line, for the shop and for `system`, which holds people and sign-ins. Each answer ends with the **head**, a 64-digit
 fingerprint of the last entry. It is different on every machine, because the trail holds times and ids, so these commands leave it out
 (`jq 'del(.head)'`, and `sed` to cut the end of the line); on your machine, keep it (see below):
 
-```tfmd-run
+```wmv-run
 cd ch16
 . ../examples_bp/ch16_lib.sh
 start
@@ -494,8 +494,8 @@ adm GET /dbs/shop/audit/verify | jq -c 'del(.head,.verified_at)'
 adm DELETE /system/session/elevate | jq -c '{elevated}'
 adm GET /system/settings | jq -c '{code,status}'
 stop
-tfmd audit verify --db shop --data-dir data | sed -E 's/; head [0-9a-f]+//'
-tfmd audit verify --db system --data-dir data > /dev/null && echo "system: verifies, exit status 0"
+wmv audit verify --db shop --data-dir data | sed -E 's/; head [0-9a-f]+//'
+wmv audit verify --db system --data-dir data > /dev/null && echo "system: verifies, exit status 0"
 ```
 
 ```output
@@ -514,29 +514,29 @@ could not run.
 
 The server writes the **head** to its log at every start and stop. **Keep the head somewhere an administrator of this machine cannot
 rewrite** (a log service on another machine, for example): then cutting entries off the end of the trail is visible against a head
-you published. A tfmd installed as a service writes the log to the system journal. Back up the whole data folder and, **separately**, the
+you published. A WebMV installed as a service writes the log to the system journal. Back up the whole data folder and, **separately**, the
 master key; a backup without the key is unreadable, by design.
 
 **Try it.** Stop the server, copy the `data` folder, change one byte of the copy's `shop.audit` with a hex editor, and run
-`tfmd audit verify --db shop --data-dir COPY`. What does it say, and which exit status?
+`wmv audit verify --db shop --data-dir COPY`. What does it say, and which exit status?
 
 ## 16.9 Delivered closed: the list
 
-Every opening in tfmd is a switch, **off as delivered**, set by an administrator and written to the audit trail. The list is short
+Every opening in WebMV is a switch, **off as delivered**, set by an administrator and written to the audit trail. The list is short
 enough to learn:
 
 | What | The switch | Turn on with |
 |---|---|---|
-| a program may use the API with a token | person `api` **and** database `api_enabled` | `tfmd user api NAME on`, `tfmd db api DB on` |
-| the built-in AI helper | a provider, the database's helper switch **and** person `ai` | the studio's AI helper administration; `tfmd user ai NAME on` |
-| outside AI agents (MCP) | person `ai` **and** database `ai_enabled` | `tfmd user ai NAME on`, `tfmd db ai DB on` |
+| a program may use the API with a token | person `api` **and** database `api_enabled` | `wmv user api NAME on`, `wmv db api DB on` |
+| the built-in AI helper | a provider, the database's helper switch **and** person `ai` | the studio's AI helper administration; `wmv user ai NAME on` |
+| outside AI agents (MCP) | person `ai` **and** database `ai_enabled` | `wmv user ai NAME on`, `wmv db ai DB on` |
 | a sensitive database using an AI provider outside the machine | `allow_outside`, per provider | the studio, admin mode |
 | users read raw records (never write) | database `users_read_raw` | `PATCH /dbs/DB/settings`, admin mode |
 | applications for users | database `apps_enabled`, then each app's audience | `PATCH /dbs/DB/settings`; `PUT /dbs/DB/apps/APP/audience` |
 | developers may make a version live | database `developers_promote` | `PATCH /dbs/DB/settings`, admin mode |
 
 Read the list the other way, too. Each row is a question the administrator answers: *who needs this, and what could they do with
-it?* tfmd ships the thing built and tested, closed, and says plainly what opening it means. That is the stance of the whole system. The
+it?* WebMV ships the thing built and tested, closed, and says plainly what opening it means. That is the stance of the whole system. The
 answer is yours.
 
 ## Coming from MV
@@ -566,7 +566,7 @@ answer is yours.
 - A **service user** holds tokens for a program, never signs in, and has an owner.
 - A field marked **encrypted** is masked for everyone without `decrypt`, in records and queries; an agent always sees `***`.
 - An administrator signs in with a password and a code, and **enters admin mode** with a second password and a new code, for 15 minutes.
-- The **audit trail** records writes, and reads of sensitive files, by field name, never a credential. `tfmd audit verify` proves
+- The **audit trail** records writes, and reads of sensitive files, by field name, never a credential. `wmv audit verify` proves
   the chain; keep its head elsewhere.
 
 ## Exercises
@@ -579,7 +579,7 @@ answer is yours.
    the clerk see in place of the tax id?
 4. After a long meeting an administrator comes back to the studio and an administration page is greyed. Why, and what do they do?
 5. A bank asks: "How do you know nobody changed the audit trail last month?" Describe in three sentences what you do with
-   `tfmd audit verify` and the head.
+   `wmv audit verify` and the head.
 
 Answers: [appendix A](appendix-a-answers.md).
 

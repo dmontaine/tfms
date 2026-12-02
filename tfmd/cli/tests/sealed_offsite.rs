@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -16,16 +16,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use text::json::Json;
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
-/// After `script` ends, wait until the `tfmd` it started (its pid written to `pidfile`) has ended too: under load it can outlive
+/// After `script` ends, wait until the `wmv` it started (its pid written to `pidfile`) has ended too: under load it can outlive
 /// `script` a moment and still hold the system database.  Fails the test rather than go on if it is still there after 10 s.
-fn wait_tfmd_gone(pidfile: &std::path::Path) {
+fn wait_wmv_gone(pidfile: &std::path::Path) {
     let Ok(t) = std::fs::read_to_string(pidfile) else { return };
     let proc = format!("/proc/{}", t.trim());
     let start = std::time::Instant::now();
     while std::path::Path::new(&proc).exists() {
-        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the tfmd started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
+        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the wmv started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
@@ -158,7 +158,7 @@ fn a_sealed_kit_file_is_made_opened_and_never_holds_the_key_or_the_passphrase() 
     assert_eq!(blob[33], 1);
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(e.root.join("s.kit")).unwrap().permissions()) & 0o777, 0o600);
     let hay = String::from_utf8_lossy(&blob).into_owned();
-    assert!(!hay.contains("TFMD-K2") && !hay.contains(&e.code()[8..16]) && !hay.contains("scratch"));
+    assert!(!hay.contains("WMV-K2") && !hay.contains(&e.code()[7..15]) && !hay.contains("scratch"));
     // it opens (the key id answers), a wrong passphrase is one outcome and leaves a trace
     let (c, v) = e.json_in(&["backup", "kit", "--verify", "--kit-file", "s.kit"], &format!("{}\n", PASS));
     assert_eq!((c, v.get("ok"), v.str("source")), (0, Some(&Json::Bool(true)), Some("sealed_file")));
@@ -167,7 +167,7 @@ fn a_sealed_kit_file_is_made_opened_and_never_holds_the_key_or_the_passphrase() 
     let audit = e.audit();
     assert!(audit.iter().any(|(c, t)| c == "backup.kit_made" && t.contains("\"sealed\"")));
     assert!(audit.iter().any(|(c, t)| c == "backup.kit_verified" && t.contains("passphrase") && t.contains("sealed_file")));
-    assert!(audit.iter().all(|(_, t)| !t.contains(PASS) && !t.contains("TFMD-K2-")), "no passphrase and no key in the audit");
+    assert!(audit.iter().all(|(_, t)| !t.contains(PASS) && !t.contains("WMV-K2-")), "no passphrase and no key in the audit");
     // a changed header byte and a changed body byte give the same sentence
     let mut hdr = blob.clone();
     hdr[40] ^= 1;
@@ -240,10 +240,10 @@ fn install_restore_and_key_restore_open_a_sealed_kit_file() {
     // a wrong passphrase makes nothing
     let (c, _) = run_nm(&["install", "--restore", &from, "--kit-file", &kitf], "wrong wrong wrong wrong\n");
     assert_eq!(c, 1);
-    assert!(!nm.join("data").join("main.tfmd").exists() && !nm.join("master.hex").exists());
+    assert!(!nm.join("data").join("main.wmv").exists() && !nm.join("master.hex").exists());
     let (c, out) = run_nm(&["install", "--restore", &from, "--kit-file", &kitf, "--format", "json"], &format!("{}\n", PASS));
     assert_eq!(c, 0, "{}", out);
-    assert!(nm.join("data").join("main.tfmd").exists() && nm.join("master.hex").exists());
+    assert!(nm.join("data").join("main.wmv").exists() && nm.join("master.hex").exists());
     // key restore: the key file lost, then back from the sealed file
     std::fs::remove_file(nm.join("master.hex")).unwrap();
     let (c, out) = run_nm(&["key", "restore", "--kit-file", &kitf, "--format", "json"], &format!("{}\n", PASS));
@@ -316,8 +316,8 @@ fn a_backup_is_copied_in_the_same_run_listed_present_and_verified_and_damage_and
     let states: Vec<(String, String)> = match j.get("items") { Some(Json::Arr(a)) => a.iter().map(|i| (i.str("stamp").unwrap().to_string(), i.str("state").unwrap().to_string())).collect(), _ => vec![] };
     assert!(states.contains(&(s1.clone(), "ok".to_string())) && states.contains(&("20200101-000000".to_string(), "foreign".to_string())), "{:?}", states);
     assert!(!e.has("offsite_damaged"));
-    // damage: the copy's main.tfmd, made writable then changed
-    let victim = format!("{}/main.tfmd", copy);
+    // damage: the copy's main.wmv, made writable then changed
+    let victim = format!("{}/main.wmv", copy);
     std::fs::set_permissions(&copy, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     std::fs::set_permissions(&victim, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
     let mut b = std::fs::read(&victim).unwrap();
@@ -333,7 +333,7 @@ fn a_backup_is_copied_in_the_same_run_listed_present_and_verified_and_damage_and
     for code in ["backup.offsite_init", "backup.offsite_copied", "backup.offsite_verified"] {
         assert!(audit.iter().any(|(c, _)| c == code), "{}", code);
     }
-    assert!(audit.iter().all(|(_, t)| !t.contains("TFMD-K2-")));
+    assert!(audit.iter().all(|(_, t)| !t.contains("WMV-K2-")));
     std::fs::set_permissions(&copy, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
 }
 
@@ -408,7 +408,7 @@ fn off_site_retention_never_touches_what_the_ledger_does_not_vouch_for_and_a_sho
     assert_eq!(e.run(&["backup", "now", "main"]).0, 0);
     assert_eq!(e.run(&["settings", "set", "backup_offsite_folder", &f]).0, 0);
     let mut c = e.cmd(&["backup", "offsite", "now", "--format", "json"]);
-    c.env("TFMD_BACKUP_FREE_BYTES", "1000");
+    c.env("WMV_BACKUP_FREE_BYTES", "1000");
     let o = c.output().unwrap();
     let out_json = String::from_utf8_lossy(&o.stdout).into_owned();
     assert!(out_json.contains("needed") && out_json.contains("failed"), "{}", out_json);
@@ -454,7 +454,7 @@ fn the_drill_reads_the_far_copy_when_mounted_falls_back_when_not_and_the_copy_is
     // a far copy that no longer checks fails the drill (it proves the FAR copy restores)
     let stamps: Vec<String> = std::fs::read_dir(format!("{}/main", f)).unwrap().flatten().map(|d| d.file_name().to_string_lossy().to_string()).collect();
     let newest = stamps.iter().max().unwrap().clone();
-    let victim = format!("{}/main/{}/main.tfmd", f, newest);
+    let victim = format!("{}/main/{}/main.wmv", f, newest);
     std::fs::set_permissions(format!("{}/main/{}", f, newest), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     std::fs::set_permissions(&victim, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
     let mut b = std::fs::read(&victim).unwrap();
@@ -671,7 +671,7 @@ fn at_terminal(e: &Env, args: &[&str], input: &str) -> Option<(i32, String)> {
     drop(stdin);
     let status = ch.wait().unwrap();
     let _ = reader.join();
-    wait_tfmd_gone(&pidfile);
+    wait_wmv_gone(&pidfile);
     let out = String::from_utf8_lossy(&seen.lock().unwrap()).into_owned();
     Some((status.code().unwrap_or(-1), out))
 }

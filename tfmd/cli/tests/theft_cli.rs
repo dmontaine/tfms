@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rotate --after-theft` on the real binary (rotation step R2b): a serving `tfmd` killed (SIGKILL) while the SYSTEM database's phase 1
+//! `wmv key rotate --after-theft` on the real binary (rotation step R2b): a serving `wmv` killed (SIGKILL) while the SYSTEM database's phase 1
 //! is at its swap - inside the one restart, before the server listens - is finished forward by the next start; the command line (which died with
 //! it) goes on with `--resume`, typing the new recovery key again, and the rotation ends as if nothing had happened: every key file under the new
 //! master, the old master opening none, every value of every database sealed again, the old master gone from the machine.
@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
 struct Env {
     root: PathBuf,
@@ -59,9 +59,9 @@ impl Env {
 
     fn serve(&self, pause: Option<&str>) -> std::process::Child {
         let mut c = Command::new(BIN);
-        c.args(["serve", "--port", "0", "--socket"]).arg(self.root.join("tfmd.sock")).arg("--data-dir").arg(self.data()).arg("--key-file").arg(self.root.join("master.key"));
+        c.args(["serve", "--port", "0", "--socket"]).arg(self.root.join("wmv.sock")).arg("--data-dir").arg(self.data()).arg("--key-file").arg(self.root.join("master.key"));
         if let Some(p) = pause {
-            c.env("TFMD_TEST_REKEY_PAUSE", p);
+            c.env("WMV_TEST_REKEY_PAUSE", p);
         }
         let mut child = c.stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
         let mut err = BufReader::new(child.stderr.take().unwrap());
@@ -70,7 +70,7 @@ impl Env {
             let mut l = String::new();
             if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(60) {
                 let _ = child.kill();
-                panic!("tfmd serve did not start");
+                panic!("wmv serve did not start");
             }
             if l.contains("\"msg\":\"listening\"") {
                 break;
@@ -103,7 +103,7 @@ fn terminate(mut server: std::process::Child) {
 }
 
 #[test]
-fn a_serving_tfmd_killed_inside_the_restart_is_finished_forward_and_the_command_goes_on_with_resume() {
+fn a_serving_wmv_killed_inside_the_restart_is_finished_forward_and_the_command_goes_on_with_resume() {
     let e = Env::new();
     let old = crypto::SecretKey::from_bytes(&[0xcd; 32]);
     let records = 6u32;
@@ -130,7 +130,7 @@ fn a_serving_tfmd_killed_inside_the_restart_is_finished_forward_and_the_command_
     let stolen_system_key = std::fs::read(e.data().join("system.key")).unwrap();
     let kit_file = e.root.join("kit.txt");
 
-    // a serving tfmd that waits at the first swap it makes - the system database's, inside the restart - and a command that asks for the remedy
+    // a serving wmv that waits at the first swap it makes - the system database's, inside the restart - and a command that asks for the remedy
     let mut server = e.serve(Some("swapping"));
     let mut cmd = e.command(&["key", "rotate", "--after-theft"]);
     cmd.arg("--kit-out").arg(&kit_file);
@@ -171,7 +171,7 @@ fn a_serving_tfmd_killed_inside_the_restart_is_finished_forward_and_the_command_
         std::thread::sleep(Duration::from_millis(100));
     }
     // the new kit's paper: the one line of the file the first command wrote
-    let line = std::fs::read_to_string(&kit_file).unwrap().lines().find(|l| l.trim().starts_with("TFMD-K2-")).unwrap().trim().to_string();
+    let line = std::fs::read_to_string(&kit_file).unwrap().lines().find(|l| l.trim().starts_with("WMV-K2-")).unwrap().trim().to_string();
     let (c, out, err) = e.run(&["key", "rotate", "--resume", "--format", "json"], Some(&format!("{}\n", line)));
     assert_eq!(c, 0, "{}{}", out, err);
     assert!(out.contains("\"state\":\"finished\"") && out.contains("\"kind\":\"after_theft\""), "{}", out);
@@ -224,8 +224,8 @@ fn a_serving_tfmd_killed_inside_the_restart_is_finished_forward_and_the_command_
 }
 
 #[test]
-fn a_database_made_with_tfmd_db_create_while_an_after_theft_waits_is_under_the_new_master_and_is_finished_with_the_rest() {
-    // R2b fix 1, item A: `--after-theft --pause` waits at the first boundary after the system database; `tfmd db create mid` goes to the
+fn a_database_made_with_wmv_db_create_while_an_after_theft_waits_is_under_the_new_master_and_is_finished_with_the_rest() {
+    // R2b fix 1, item A: `--after-theft --pause` waits at the first boundary after the system database; `wmv db create mid` goes to the
     // serving process, which holds the new master: the database is made under it with its number, and the finish does not say `finished`
     // before `mid` is rekeyed like the others
     let e = Env::new();
@@ -247,7 +247,7 @@ fn a_database_made_with_tfmd_db_create_while_an_after_theft_waits_is_under_the_n
     let h = db::keyfile::header_of(&std::fs::read(e.data().join("mid.key")).unwrap()).unwrap();
     assert_eq!((h.1, h.2), (2, db::keyfile::fingerprint(&new)), "made under the new master, carrying its number (not the first generation)");
     // the finish: `mid` is done like `other`
-    let line = std::fs::read_to_string(&kit_file).unwrap().lines().find(|l| l.trim().starts_with("TFMD-K2-")).unwrap().trim().to_string();
+    let line = std::fs::read_to_string(&kit_file).unwrap().lines().find(|l| l.trim().starts_with("WMV-K2-")).unwrap().trim().to_string();
     let (c, out, err) = e.run(&["key", "rotate", "--resume", "--format", "json"], Some(&format!("{}\n", line)));
     assert_eq!(c, 0, "{}{}", out, err);
     assert!(out.contains("\"state\":\"finished\""), "{}", out);
@@ -282,12 +282,12 @@ fn fill(base: &std::path::Path, old: &crypto::SecretKey, records: u32) {
     }
 }
 
-/// One request to the API of the serving `tfmd` over its Unix socket: (status, set-cookie value, body).
+/// One request to the API of the serving `wmv` over its Unix socket: (status, set-cookie value, body).
 fn api(sock: &std::path::Path, method: &str, path: &str, cookie: Option<&str>, csrf: Option<&str>, body: Option<&str>) -> (u16, Option<String>, String) {
     use std::io::Read;
-    let mut req = format!("{} {} HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\n", method, path);
+    let mut req = format!("{} {} HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\n", method, path);
     if let Some(c) = cookie {
-        req.push_str(&format!("Cookie: __Host-tfmd={}\r\n", c));
+        req.push_str(&format!("Cookie: __Host-wmv={}\r\n", c));
     }
     if let Some(c) = csrf {
         req.push_str(&format!("X-CSRF-Token: {}\r\n", c));
@@ -373,7 +373,7 @@ fn key_rotate_pause_is_not_refused_while_a_resume_runs_the_rotation_and_every_wa
     client.stdin.take().unwrap().write_all(b"ROTATE\n").unwrap();
     let o = client.wait_with_output().unwrap();
     assert!(o.status.success(), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    let line = std::fs::read_to_string(&kit_file).unwrap().lines().find(|l| l.trim().starts_with("TFMD-K2-")).unwrap().trim().to_string();
+    let line = std::fs::read_to_string(&kit_file).unwrap().lines().find(|l| l.trim().starts_with("WMV-K2-")).unwrap().trim().to_string();
     let (c, out, _) = e.run(&["key", "status", "--format", "json"], None);
     assert!(c == 0 && out.contains("\"state\":\"files\"") && out.contains("\"paused\":true"), "{}", out);
 
@@ -418,7 +418,7 @@ fn key_rotate_pause_is_not_refused_while_a_resume_runs_the_rotation_and_every_wa
     assert!(out.lines().any(|l| l.trim_start().starts_with("--retired removes the backups, off-site copies, closed archives and before-restore")), "{}", out);
 
     // the audit: two waits (the first boundary, and the one asked for while it ran) and two resumes
-    let codes = system_audit_codes(&e.root.join("tfmd.sock"));
+    let codes = system_audit_codes(&e.root.join("wmv.sock"));
     let n = |c: &str| codes.iter().filter(|x| x.as_str() == c).count();
     assert_eq!((n("key.rotate_waiting"), n("key.rotate_continued")), (2, 2), "{:?}", codes);
     terminate(server);

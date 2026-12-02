@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -34,7 +34,7 @@ fn row_val(n: u64, j: usize) -> Vec<u8> {
 /// Runs only when the parent starts it (the variable names the database path).
 #[test]
 fn crash_child() {
-    let Ok(path) = std::env::var("TFMD_CRASH_CHILD_DB") else { return };
+    let Ok(path) = std::env::var("WMV_CRASH_CHILD_DB") else { return };
     let path = Path::new(&path);
     let s = SqlStore::open(path, Some(&test_key(7))).unwrap();
     let mut n = match s.get(COUNT_KS, b"count").unwrap() {
@@ -95,7 +95,7 @@ fn crash_kill_sigkill_many_times() {
     for kill in 0..KILLS {
         let mut child = Command::new(&exe)
             .args(["crash_child", "--exact", "--nocapture", "--test-threads=1"])
-            .env("TFMD_CRASH_CHILD_DB", &db)
+            .env("WMV_CRASH_CHILD_DB", &db)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()

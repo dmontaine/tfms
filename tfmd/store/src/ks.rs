@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -146,6 +146,7 @@ fn json_record(k: &[u8], v: &[u8]) -> bool {
 }
 
 fn file_record(k: &[u8], v: &[u8]) -> bool {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     !k.is_empty() && v.starts_with(b"{\"tfmd\":\"file/1\"")
 }
 

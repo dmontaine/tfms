@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -27,16 +27,28 @@ struct Copy {
 
 impl Copy {
     fn new() -> Option<Copy> {
+        Copy::made(true)
+    }
+
+    /// `rename`: the data files take the current name (`NAME.wmv`); false keeps the fixture's own (`NAME.tfmd`).
+    fn made(rename: bool) -> Option<Copy> {
         let src = fixture_dir();
         if !src.join("data").is_dir() {
             eprintln!("the format-1 fixture is not at {}: the move tests are skipped", src.display());
             return None;
         }
-        let root = std::env::temp_dir().join(format!("tfmd-mig-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!("wmv-mig-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(root.join("data")).unwrap();
         for e in std::fs::read_dir(src.join("data")).unwrap() {
             let e = e.unwrap();
-            std::fs::copy(e.path(), root.join("data").join(e.file_name())).unwrap();
+            // The fixture was made under the project's first name (`NAME.tfmd`, never regenerated): the copy takes the data file's
+            // current name (a database opened under the old name is renamed once, and `an_old_named_copy_...` proves that one).
+            let file = e.file_name().to_string_lossy().into_owned();
+            let to = match file.strip_suffix(".tfmd") {
+                Some(stem) if rename => format!("{}.wmv", stem),
+                _ => file,
+            };
+            std::fs::copy(e.path(), root.join("data").join(to)).unwrap();
         }
         std::fs::copy(src.join("master.hex"), root.join("master.hex")).unwrap();
         std::fs::set_permissions(root.join("master.hex"), std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -92,7 +104,7 @@ fn format_of(path: &Path, key: &SecretKey) -> u32 {
     RawFile::open(path, key, Access::ReadOnly).unwrap().format().unwrap()
 }
 
-/// The dry run as `tfmd db migrate --dry-run` makes it: with the master key's root, which opens the encrypted
+/// The dry run as `wmv db migrate --dry-run` makes it: with the master key's root, which opens the encrypted
 /// values (the fixture's master key; the options may hold another root).
 fn plan(paths: &Paths, name: &str, key: &SecretKey, opts: &Options) -> Result<Plan> {
     let mut o = opts.clone();
@@ -161,6 +173,20 @@ fn the_dry_run_changes_no_file_and_finds_the_refusals_of_main() {
 }
 
 #[test]
+fn a_copy_of_the_fixture_under_the_old_file_name_is_renamed_once_by_the_move_and_a_dry_run_leaves_it() {
+    let Some(c) = Copy::made(false) else { return };
+    let paths = Paths::of(&c.base("main"));
+    assert!(exists(&paths.old_data()) && !exists(&paths.data), "the fixture's own name is NAME.tfmd");
+    let planned = migrate_database(&paths.base, &c.master(), true, &Options::default()).unwrap();
+    assert!(matches!(planned, Outcome::Planned(_)));
+    assert!(exists(&paths.old_data()) && !exists(&paths.data), "a dry run changes nothing, the rename included");
+    let opts = Options { ignore_refusals: true, ..Options::default() };
+    assert!(matches!(migrate_database(&paths.base, &c.master(), false, &opts).unwrap(), Outcome::Moved(_)));
+    assert!(exists(&paths.data) && !exists(&paths.old_data()), "NAME.tfmd became NAME.wmv");
+    assert!(exists(&c.base("main.format1").join("main.wmv")), "the kept old files carry the new name too");
+}
+
+#[test]
 fn the_fixtures_main_moves_and_every_record_reads_the_same() {
     let Some(c) = Copy::new() else { return };
     let paths = Paths::of(&c.base("main"));
@@ -193,7 +219,7 @@ fn the_fixtures_main_moves_and_every_record_reads_the_same() {
     // Format 2: every row of the old file went where the layout says (read again from the old
     // file, not from the build), and the new file holds nothing else.
     assert_eq!(format_of(&paths.data, &key), FORMAT);
-    let old_file = RawFile::open(&c.base("main.format1").join("main.tfmd"), &key, Access::ReadOnly).unwrap();
+    let old_file = RawFile::open(&c.base("main.format1").join("main.wmv"), &key, Access::ReadOnly).unwrap();
     // (the keys the move had: the master key's root, the database's name, and its key as the seed of the ids)
     // and the switches the system database held for main (it had not moved: its own old rows)
     let held = crate::migrate::held_for(&paths.base, "main", &c.master()).unwrap();
@@ -299,11 +325,11 @@ fn the_fixtures_main_moves_and_every_record_reads_the_same() {
     let backup = c.base("main.format1");
     let mut names: Vec<String> = std::fs::read_dir(&backup).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    assert_eq!(names, vec!["main.audit", "main.key", "main.tfmd", "main.wal-archive"]);
+    assert_eq!(names, vec!["main.audit", "main.key", "main.wal-archive", "main.wmv"]);
     assert_eq!(std::fs::read(backup.join("main.key")).unwrap(), original[1]);
     assert_eq!(std::fs::read(backup.join("main.wal-archive")).unwrap(), original[3]);
-    assert_eq!(format_of(&backup.join("main.tfmd"), &key), 1, "the backup is still format 1");
-    assert_eq!(all_rows(&backup.join("main.tfmd"), &key), rows_before);
+    assert_eq!(format_of(&backup.join("main.wmv"), &key), 1, "the backup is still format 1");
+    assert_eq!(all_rows(&backup.join("main.wmv"), &key), rows_before);
     assert_eq!(format_of(&backup.join("main.audit"), &audit::file_key(&key)), 1);
     assert_eq!(std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777, 0o700);
     // Nothing of the move is left beside the database.
@@ -329,7 +355,7 @@ fn the_fixtures_main_moves_and_every_record_reads_the_same() {
     assert!(kf.system.is_none(), "only the system database's key file holds the system keys");
     assert_eq!(std::fs::read(keyfile::prev_path(&paths)).unwrap(), original[1], "the previous key file is kept until the next successful open");
     // The new file was made when the old one was.
-    assert_eq!(RawFile::open(&paths.data, &key, Access::ReadOnly).unwrap().meta("created").unwrap(), RawFile::open(&backup.join("main.tfmd"), &key, Access::ReadOnly).unwrap().meta("created").unwrap());
+    assert_eq!(RawFile::open(&paths.data, &key, Access::ReadOnly).unwrap().meta("created").unwrap(), RawFile::open(&backup.join("main.wmv"), &key, Access::ReadOnly).unwrap().meta("created").unwrap());
 
     // The database opens, reads as before and its audit journal verifies, with two entries more:
     // the move, and the anchor of the new archive's base.
@@ -344,7 +370,7 @@ fn the_fixtures_main_moves_and_every_record_reads_the_same() {
     assert!(before_text.contains(&crypto::to_hex(&head.head)) && before_text.contains(&format!("archive frames {}", head.last_seq)), "{}", before_text);
     assert_eq!(last[1].1.action, Action::Anchor);
     assert_eq!(db.journals().audit.last_anchor().unwrap(), Some((head.last_seq, head.head)));
-    // `tfmd dump`'s output, line for line, as the old build printed it.
+    // `wmv dump`'s output, line for line, as the old build printed it.
     let dump = |range: Vec<(Vec<u8>, Vec<u8>)>| -> Vec<u8> { range.iter().flat_map(|(id, data)| record::encode_line(id, data)).collect() };
     let fx = fixture_dir();
     // The catalog the opened database holds is the one the format-1 catalog said (the fixture's
@@ -376,7 +402,7 @@ fn the_fixtures_main_moves_and_every_record_reads_the_same() {
             assert_eq!(got.group.as_deref(), f.str("group"), "{}.{}", name, got.name);
         }
     }
-    // `tfmd dump` of each file's records, line for line, as the old build printed them.
+    // `wmv dump` of each file's records, line for line, as the old build printed them.
     // CUSTOMERS and NOTES hold encrypted fields: their records read the same once those are opened (an id
     // that was in NFD is in NFC now, and every value is sealed again), so each dump is compared with its
     // encrypted fields in the clear, against what the format-1 values held when they were opened.
@@ -453,12 +479,12 @@ fn opening_the_system_database_moves_it_and_a_second_open_writes_nothing() {
     let backup = c.base("system.format1");
     assert_eq!(std::fs::read(backup.join("system.key")).unwrap(), original[1]);
     assert_eq!(std::fs::read(backup.join("system.wal-archive")).unwrap(), original[3]);
-    assert_eq!(all_rows(&backup.join("system.tfmd"), &key), rows_before);
+    assert_eq!(all_rows(&backup.join("system.wmv"), &key), rows_before);
     // Every row of the old file is in the new one where the layout puts it (the open may have
     // added rows of its own): the tokens, agent approvals and the helper's records have their own
     // keyspaces, the settings and users keep theirs, and nothing is quarantined.
     let after = all_rows(&paths.data, &key);
-    let old_file = RawFile::open(&backup.join("system.tfmd"), &key, Access::ReadOnly).unwrap();
+    let old_file = RawFile::open(&backup.join("system.wmv"), &key, Access::ReadOnly).unwrap();
     let layout = Layout::read(&old_file, true).unwrap();
     let mut by_kind: BTreeMap<Keyspace, usize> = BTreeMap::new();
     for r in &rows_before {
@@ -533,13 +559,13 @@ fn a_backup_directory_that_is_not_a_copy_is_never_touched() {
     let original = c.four("system");
     let backup = c.base("system.format1");
     std::fs::create_dir(&backup).unwrap();
-    std::fs::write(backup.join("system.tfmd"), b"somebody's notes").unwrap();
+    std::fs::write(backup.join("system.wmv"), b"somebody's notes").unwrap();
     match migrate_database(&paths.base, &c.master(), false, &Options::default()) {
         Err(Error::Refused { reasons, .. }) => assert!(reasons.iter().any(|r| r.contains("is not a copy")), "{:?}", reasons),
         other => panic!("{:?}", other.map(|_| ())),
     }
     assert_eq!(c.four("system"), original);
-    assert_eq!(std::fs::read(backup.join("system.tfmd")).unwrap(), b"somebody's notes");
+    assert_eq!(std::fs::read(backup.join("system.wmv")).unwrap(), b"somebody's notes");
 }
 
 #[test]
@@ -567,7 +593,7 @@ fn a_backup_that_is_a_copy_is_reused_and_a_partial_build_is_replaced() {
     // (the 8 settings rows become the settings record, the archive position, a lock-out record, two second-factor steps and
     // the holding record of main's switches: 6 rows; and the two rows the move adds: the database's id and the move record)
     assert_eq!(all_rows(&paths.data, &key).len(), rows_before.len() - 8 + 6 + 2, "every row of the system database has its place");
-    assert_eq!(all_rows(&n.backup.join("system.tfmd"), &key), rows_before);
+    assert_eq!(all_rows(&n.backup.join("system.wmv"), &key), rows_before);
     assert!(!exists(&n.data_new) && !exists(&n.archive_new) && !exists(&n.partial));
 }
 
@@ -599,6 +625,7 @@ fn v1_append(path: &Path, key: &SecretKey, frame: V1Frame) -> u64 {
             plain.extend_from_slice(&n.to_be_bytes());
         }
     }
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let mut ad = b"tfmd archive frame v1".to_vec();
     ad.extend_from_slice(&seq.to_be_bytes());
     ad.extend_from_slice(&head.head);
@@ -798,7 +825,7 @@ fn a_format_2_database_with_a_format_1_archive_and_no_new_one_gets_its_archive_b
     assert!(finish_pending(&paths, &key, &c.master()).unwrap());
     let a = Archive::open_read_only(&paths.archive, &key).unwrap();
     assert_eq!((a.base_seq(), a.base_hash(), a.last_seq()), (head.live_seq, head.live_head, head.live_seq));
-    // And `tfmd db migrate` on such a database does not answer "current" and leave it unopenable.
+    // And `wmv db migrate` on such a database does not answer "current" and leave it unopenable.
     let c2 = Copy::new().unwrap();
     let paths2 = after_commit_state(&c2, "system");
     std::fs::remove_file(Names::of(&paths2).archive_new).unwrap();
@@ -888,7 +915,7 @@ fn delete_and_create_of_the_same_name_never_adopts_dead_journals() {
 #[test]
 fn the_automatic_move_is_refused_to_a_user_who_does_not_own_the_files() {
     let e = foreign_owner_check(Some(0), 1000, "main").unwrap_err();
-    assert!(e.contains("tfmd db migrate main") && e.contains("uid 1000") && e.contains("uid 0"), "{}", e);
+    assert!(e.contains("wmv db migrate main") && e.contains("uid 1000") && e.contains("uid 0"), "{}", e);
     assert!(foreign_owner_check(Some(1000), 1000, "main").is_ok());
     assert!(foreign_owner_check(None, 1000, "main").is_ok(), "the system does not say: not refused");
     // For this process and its own files, the check passes.
@@ -903,18 +930,18 @@ fn a_link_in_place_of_a_database_file_is_refused_by_the_check() {
     let Some(c) = Copy::new() else { return };
     let paths = Paths::of(&c.base("system"));
     let key = c.key("system");
-    let elsewhere = c.root.join("elsewhere.tfmd");
+    let elsewhere = c.root.join("elsewhere.wmv");
     std::fs::rename(&paths.data, &elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, &paths.data).unwrap();
     let e = plan(&paths, "system", &key, &Options::default()).err().expect("refused");
-    assert!(e.to_string().contains("symbolic link") && e.to_string().contains("system.tfmd"), "{}", e);
+    assert!(e.to_string().contains("symbolic link") && e.to_string().contains("system.wmv"), "{}", e);
     assert!(migrate_database(&paths.base, &c.master(), false, &Options::default()).is_err());
     assert!(std::fs::symlink_metadata(&paths.data).unwrap().file_type().is_symlink(), "left as it was");
 }
 
 #[test]
 fn a_file_that_cannot_be_read_is_an_error_not_a_size_of_zero() {
-    assert_eq!(len_of(Path::new("/nonexistent-tfmd-dir/x")).unwrap(), 0, "absent is empty");
+    assert_eq!(len_of(Path::new("/nonexistent-wmv-dir/x")).unwrap(), 0, "absent is empty");
     // A path under a file is not "absent": the system says why.
     assert!(len_of(Path::new("/dev/null/x")).is_err());
 }
@@ -970,8 +997,8 @@ fn replay_from_the_format_1_backup_reaches_what_the_live_database_holds() {
         }
     }
     // The base: a COPY of the backup's data file, still format 1 (an old build opens the original).
-    let base = c.root.join("base.tfmd");
-    std::fs::copy(Names::of(&paths).backup.join("system.tfmd"), &base).unwrap();
+    let base = c.root.join("base.wmv");
+    std::fs::copy(Names::of(&paths).backup.join("system.wmv"), &base).unwrap();
     assert_eq!(format_of(&base, &key), 1);
     // The journal's replay refuses a base in the old layout; `replay` here moves a copy first, by
     // the transform the move made, so the frames of the new archive apply to what they were made on.
@@ -982,7 +1009,7 @@ fn replay_from_the_format_1_backup_reaches_what_the_live_database_holds() {
     assert!(applied.batches >= 3, "{:?}", applied);
     assert_eq!(format_of(&base, &key), FORMAT, "the copy was moved first");
     assert_eq!(all_rows(&base, &key), all_rows(&paths.data, &key), "replay from the backup equals the live database");
-    assert_eq!(format_of(&Names::of(&paths).backup.join("system.tfmd"), &key), 1, "the kept original is untouched");
+    assert_eq!(format_of(&Names::of(&paths).backup.join("system.wmv"), &key), 1, "the kept original is untouched");
 }
 
 // ---- stage S2: the layout --------------------------------------------------------------------
@@ -1205,7 +1232,7 @@ fn dotted_catalog_names_are_written_with_an_underscore_listed_and_rewritten_in_t
     assert!(reverse.referrers.iter().any(|x| x == "deployed program uses (version 1)"), "{:?}", reverse.referrers);
     let text = p.render();
     assert!(text.contains("names renamed") && text.contains("reverse name in CUSTOMERS: ORDERS.PLACED -> ORDERS_PLACED"), "{}", text);
-    assert!(text.contains("programs named with a dot (1)") && text.contains("order.total: convert it with `tfmd basic convert`"), "{}", text);
+    assert!(text.contains("programs named with a dot (1)") && text.contains("order.total: convert it with `wmv basic convert`"), "{}", text);
     assert!(text.contains("rewritten in the catalog: computed field TWICE of A_B") && text.contains("column list cols of A_B: X.Y was written X_Y"), "{}", text);
     // moved: the file record is A_B, its expression and column list say X_Y, the ref says the new reverse name
     let opts = Options { ignore_refusals: true, ..Options::default() };
@@ -1372,7 +1399,7 @@ fn the_ids_of_a_database_and_of_its_files_are_what_a_move_of_a_copy_of_it_gives_
     let paths = Paths::of(&c.base("main"));
     let key = c.key("main");
     // a restore: the data file kept in `NAME.format1` (copied) is moved by the same transform
-    let copy = c.root.join("restore.tfmd");
+    let copy = c.root.join("restore.wmv");
     std::fs::copy(&paths.data, &copy).unwrap();
     let (_, _, db) = moved_main(&c);
     let live_ids: Vec<(String, String)> = db.catalog().state().files.values().map(|m| (m.row.name.clone(), m.row.id.clone())).collect();
@@ -1402,7 +1429,7 @@ fn the_ids_of_a_database_and_of_its_files_are_what_a_move_of_a_copy_of_it_gives_
 fn a_renamed_database_is_moved_and_restored_from_its_backup_to_what_the_live_one_holds() {
     let Some(c) = Copy::new() else { return };
     // `main` renamed to `moved` (its key file still says `main`, the name its values were sealed under)
-    for ext in ["tfmd", "key", "audit", "wal-archive"] {
+    for ext in ["wmv", "key", "audit", "wal-archive"] {
         std::fs::rename(c.base(&format!("main.{}", ext)), c.base(&format!("moved.{}", ext))).unwrap();
     }
     let paths = Paths::of(&c.base("moved"));
@@ -1417,7 +1444,7 @@ fn a_renamed_database_is_moved_and_restored_from_its_backup_to_what_the_live_one
     assert_eq!(mr.v1_names, vec!["moved".to_string(), "main".to_string()], "the name now, and the one its key file records");
     drop(db);
     // the restore: rebuilt from `moved.format1/` and the live archive, then compared with the live file
-    let out = c.root.join("restored.tfmd");
+    let out = c.root.join("restored.wmv");
     let r = super::restore(&paths.base, &c.base("moved.format1"), &c.master(), &out).unwrap();
     assert!(r.differences.is_empty(), "{:?}", r.differences);
     assert!(r.rows > 0);
@@ -1430,7 +1457,7 @@ fn a_renamed_database_is_moved_and_restored_from_its_backup_to_what_the_live_one
 fn restore_refuses_what_is_not_the_kept_old_files_and_a_database_that_is_open() {
     let Some(c) = Copy::new() else { return };
     let (paths, _key, db) = moved_main(&c);
-    let out = c.root.join("never.tfmd");
+    let out = c.root.join("never.wmv");
     // the database is open (its lock is held): refused, with the message every command gives
     let e = super::restore(&paths.base, &c.base("main.format1"), &c.master(), &out).err().expect("refused while open");
     assert!(matches!(e, Error::InUse { .. }), "{}", e);
@@ -1442,7 +1469,7 @@ fn restore_refuses_what_is_not_the_kept_old_files_and_a_database_that_is_open() 
     // a directory with the moved database's own files (storage format 3) is not it either
     let d = c.root.join("copy2");
     std::fs::create_dir_all(&d).unwrap();
-    for ext in ["tfmd", "key", "audit", "wal-archive"] {
+    for ext in ["wmv", "key", "audit", "wal-archive"] {
         std::fs::copy(c.base(&format!("main.{}", ext)), d.join(format!("main.{}", ext))).unwrap();
     }
     let e = super::restore(&paths.base, &d, &c.master(), &out).err().expect("refused").to_string();

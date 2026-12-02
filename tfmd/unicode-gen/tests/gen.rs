@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -109,7 +109,7 @@ fn every_generated_file_names_the_version_the_sources_and_the_licence() {
     let outs = unicode_gen::generate(&unicode_gen::pinned_ucd_dir()).unwrap();
     for o in &outs {
         let t = o.render();
-        assert!(t.starts_with("// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.\n"), "{}", o.name);
+        assert!(t.starts_with("// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.\n"), "{}", o.name);
         assert!(t.contains("Unicode 17.0.0"), "{}", o.name);
         assert!(t.contains("UNICODE, INC. LICENSE AGREEMENT"), "{}", o.name);
         assert!(t.contains("Permission is hereby granted"), "{}", o.name);

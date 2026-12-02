@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -45,7 +45,7 @@ pub(crate) fn fits(ty: FieldType, x: &str) -> bool {
 
 /// The stored form of text given for a date, time or datetime field: the text itself when it is the
 /// stored form, the converted text when it is ISO (a time with more than two fraction digits is not
-/// converted: tfmd never rounds), None when it is neither.
+/// converted: WebMV never rounds), None when it is neither.
 pub(crate) fn stored_form(ty: FieldType, x: &str) -> Option<String> {
     let t = match ty {
         FieldType::Date => catalog::FieldType::Date,
@@ -131,7 +131,7 @@ fn type_word(ty: FieldType) -> &'static str {
 }
 
 fn scale_err(info: &FileInfo, i: usize, x: &str, scale: u8) -> Raise {
-    Raise::new("sys.data.scale", format!("field {} ({}) of {} holds {} decimal places; {:?} has more, and tfmd never rounds money silently: ROUND it first", i + 1, info.fields[i].name, info.name, scale, x))
+    Raise::new("sys.data.scale", format!("field {} ({}) of {} holds {} decimal places; {:?} has more, and WebMV never rounds money silently: ROUND it first", i + 1, info.fields[i].name, info.name, scale, x))
 }
 
 fn conflicts(held: Mode, held_target: &Target, wanted: Mode) -> bool {

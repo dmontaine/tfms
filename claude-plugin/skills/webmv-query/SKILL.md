@@ -1,15 +1,15 @@
 ---
-name: tfmd-query
-description: Write, fix and run tfmd query sentences (LIST, SORT, COUNT, SUM, AVERAGE, MIN, MAX, WHERE, WHEN, BY, PER, the -> relationship arrow), the JSON query tree, and saved queries (queries/NAME.query.json with parameters). Use when the user wants a report, a count, totals, a filter or a saved query over tfmd files, or a query gives a query.* error.
-when_to_use: Also for "how many orders are open", "list customers with no orders", "make a saved query the sales app can run", "explain this query plan", "why does tfmd say query.mixed_and_or / query.fan_out / query.unknown_word". For reading single records use tfmd-data; for the project and deploy cycle use tfmd-project.
+name: webmv-query
+description: Write, fix and run WebMV query sentences (LIST, SORT, COUNT, SUM, AVERAGE, MIN, MAX, WHERE, WHEN, BY, PER, the -> relationship arrow), the JSON query tree, and saved queries (queries/NAME.query.json with parameters). Use when the user wants a report, a count, totals, a filter or a saved query over WebMV files, or a query gives a query.* error.
+when_to_use: Also for "how many orders are open", "list customers with no orders", "make a saved query the sales app can run", "explain this query plan", "why does WebMV say query.mixed_and_or / query.fan_out / query.unknown_word". For reading single records use webmv-data; for the project and deploy cycle use webmv-project.
 ---
 <!--
-tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
-Licensed under CC BY-SA 4.0 (the plugin's text, like tfmd's documentation).
+WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
+Licensed under CC BY-SA 4.0 (the plugin's text, like WebMV's documentation).
 Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 -->
 
-# tfmd queries
+# WebMV queries
 
 A query is an English-like sentence, turned into one JSON **query tree** before it runs. Send either: the sentence (people read it, diffs
 show it) or the tree (nothing to mis-quote). Every answer to a sentence carries the `tree` it built; every tree has exactly one canonical sentence.
@@ -107,7 +107,7 @@ run_query  {"db":"main","sentence":"LIST ORDERS AMOUNT WHERE STATUS = :s AND AMO
 With the MCP tools: `run_query` (`sentence` or `tree`, `params`, `page_size` up to 500), `explain_query` (the plan without running), `get_query_result` for the next
 rows of a held answer (`result_id`, `cursor` = the answer's `next`, `page_size`; the answer's `next_step` names the exact call), `count_records` (`file`, optional `where` and `params`) for a plain "how many",
 `list_saved_queries`, `run_saved_query` (`name`, `params`). Every query answer carries `total`, the rows of the whole answer.
-Without them: `POST /api/v1/dbs/{db}/query` and `.../query/explain`; `tfmd query run 'sentence' --param name=value --db DB` works only with the server stopped.
+Without them: `POST /api/v1/dbs/{db}/query` and `.../query/explain`; `wmv query run 'sentence' --param name=value --db DB` works only with the server stopped.
 
 An answer holds `columns`, `rows`, `row_count`, `totals`, `warnings`, the `tree`, the `plan` and, for a large or sorted answer, `result_id`, `expires_at` and `next` (the cursor of the next page; held until `expires_at`, bound to
 the token). A decimal cell is a text at the column's scale (`"100.00"`). **Read `warnings`** (for example the wildcard warning). `explain_query` shows `strategy`: `ids`, `index`, `relationship index` or `scan`. There is no optimiser; the
@@ -138,7 +138,7 @@ A saved query is a project file that apps can offer in their menu and `run_saved
 
 ```
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Open orders over a minimum",
   "sentence": "LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT WHERE STATUS = \"OPEN\" AND AMOUNT >= :min BY ... DESC AMOUNT",
   "params": [
@@ -150,7 +150,7 @@ A saved query is a project file that apps can offer in their menu and `run_saved
 - Exactly one of `sentence` or `tree`. `params`: `name` (lower-case letters, digits, `_`, starting with a letter; used as `:name`), `type` (`text number integer date time datetime boolean`), `required`, `label`.
 - `where_fixed`: a condition (text or tree) **always added** that the person cannot change; it narrows every answer, so use it for row scopes ("only my region").
 - `SELECT ... TO` is refused. Names and paths are checked against the catalog at check time, so give `db` to `check`.
-- Check it, then deploy it as part of a candidate: see `tfmd-project`. A saved query does not exist for anyone else until a person promotes the version.
+- Check it, then deploy it as part of a candidate: see `webmv-project`. A saved query does not exist for anyone else until a person promotes the version.
 
 ## Worked examples
 
@@ -163,7 +163,7 @@ Question: "which California customers have more than 300 in orders?"
 Question: "monthly order totals, open orders only, as a saved query for the sales app":
 
 ```
-{ "tfmd": 1, "title": "Open order totals by month",
+{ "webmv": 1, "title": "Open order totals by month",
   "sentence": "SUM ORDERS AMOUNT WHERE STATUS = \"OPEN\" PER MONTH(ORDER_DATE)" }
 ```
 

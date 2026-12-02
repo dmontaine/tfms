@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,7 +18,7 @@ pub const FIELD_MARK: u8 = 0x1D;
 pub const VALUE_MARK: u8 = 0x1E;
 pub const SUBVALUE_MARK: u8 = 0x1F;
 
-/// True for the bytes tfmd uses as marks, 0x1A to 0x1F.
+/// True for the bytes WebMV uses as marks, 0x1A to 0x1F.
 pub fn is_mark(b: u8) -> bool {
     (0x1A..=0x1F).contains(&b)
 }

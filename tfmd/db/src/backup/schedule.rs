@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -9,7 +9,7 @@
 //!
 //! The run's own record is the backups: a database is due when the last scheduled instant is later than its newest
 //! backup.  A database that never had a backup is due at its next scheduled instant (a new database has its first
-//! backup when it is made, `tfmd db create`), not at a start.
+//! backup when it is made, `wmv db create`), not at a start.
 
 use oslayer::tz::Zone;
 

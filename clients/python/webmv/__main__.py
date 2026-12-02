@@ -1,12 +1,13 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-"""``python3 -m tfmd``: a small command line for scripts.
+"""``python3 -m webmv`` (or ``wmv-py``): a small command line for scripts.
 
-The token comes from the environment (``TFMD_TOKEN``) and from nowhere else: an argument would
+The token comes from the environment (``WMV_TOKEN``) and from nowhere else: an argument would
 show in the process list and in shell history.  The server comes from ``--url`` / ``--socket`` or
-``TFMD_URL`` / ``TFMD_SOCKET``; the database from ``--db`` or ``TFMD_DB``.
+``WMV_URL`` / ``WMV_SOCKET``; the database from ``--db`` or ``WMV_DB``.  An old ``TFMD_*`` name set
+without its ``WMV_*`` successor is refused, naming the new one.
 
 Exit status: 0 success, 1 the server refused (the problem document is printed on standard error),
 2 a mistake in how the command was used or the server could not be reached.
@@ -21,14 +22,14 @@ import sys
 from decimal import Decimal
 from typing import Any, NoReturn, Sequence
 
-from . import Client, TfmdError
+from . import Client, WebMVError
 from .client import dumps
 from .errors import ApiError, Conflict
 
 
 def _die(message: str) -> NoReturn:
     """A mistake in how the command was used: say so on standard error, exit status 2."""
-    print(f"tfmd: {message}", file=sys.stderr)
+    print(f"wmv-py: {message}", file=sys.stderr)
     raise SystemExit(2)
 
 
@@ -50,14 +51,14 @@ def _pairs(items: Sequence[str] | None, as_json: bool, what: str) -> dict[str, A
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="python3 -m tfmd",
-        description="tfmd command line for scripts. The token is read from TFMD_TOKEN, never from an argument.",
+        prog="python3 -m webmv",
+        description="WebMV command line for scripts. The token is read from WMV_TOKEN, never from an argument.",
     )
     where = p.add_mutually_exclusive_group()
-    where.add_argument("--url", help="server address, e.g. https://tfmd.example.com (default: $TFMD_URL)")
-    where.add_argument("--socket", help="path of the server's Unix socket (default: $TFMD_SOCKET)")
-    p.add_argument("--cafile", help="PEM file of the CA that signed the server certificate (default: $TFMD_CAFILE)")
-    p.add_argument("--db", help="database name (default: $TFMD_DB)")
+    where.add_argument("--url", help="server address, e.g. https://webmv.example.com (default: $WMV_URL)")
+    where.add_argument("--socket", help="path of the server's Unix socket (default: $WMV_SOCKET)")
+    p.add_argument("--cafile", help="PEM file of the CA that signed the server certificate (default: $WMV_CAFILE)")
+    p.add_argument("--db", help="database name (default: $WMV_DB)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("databases", help="list the databases the token may use")
@@ -112,27 +113,36 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
+def _env(name: str) -> str | None:
+    """The value of ``WMV_NAME``.  An old ``TFMD_NAME`` set while the new one is not is refused,
+    naming the new one (never silently ignored)."""
+    new = os.environ.get(f"WMV_{name}")
+    if new is None and os.environ.get(f"TFMD_{name}") is not None:
+        _die(f"the variable TFMD_{name} was renamed: set WMV_{name} instead")
+    return new
+
+
 def _client(args: argparse.Namespace) -> Client:
-    url = args.url or os.environ.get("TFMD_URL")
-    sock = args.socket or os.environ.get("TFMD_SOCKET")
+    url = args.url or _env("URL")
+    sock = args.socket or _env("SOCKET")
     if url and sock and not args.url and not args.socket:
-        _die("both TFMD_URL and TFMD_SOCKET are set; name one with --url or --socket")
+        _die("both WMV_URL and WMV_SOCKET are set; name one with --url or --socket")
     target = url if args.url or (url and not args.socket) else sock
     if not target:
-        _die("say where the server is: --url / --socket, or TFMD_URL / TFMD_SOCKET")
-    token = os.environ.get("TFMD_TOKEN")
+        _die("say where the server is: --url / --socket, or WMV_URL / WMV_SOCKET")
+    token = _env("TOKEN")
     if not token:
-        _die("set TFMD_TOKEN to an API token (it is never taken from an argument)")
+        _die("set WMV_TOKEN to an API token (it is never taken from an argument)")
     try:
-        return Client(target, token=token, cafile=args.cafile or os.environ.get("TFMD_CAFILE"))
+        return Client(target, token=token, cafile=args.cafile or _env("CAFILE"))
     except ValueError as e:
         _die(str(e))
 
 
 def _db(args: argparse.Namespace) -> str:
-    db = args.db or os.environ.get("TFMD_DB")
+    db = args.db or _env("DB")
     if not db:
-        _die("name the database: --db NAME or TFMD_DB")
+        _die("name the database: --db NAME or WMV_DB")
     return db
 
 
@@ -144,7 +154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.cmd == "databases":
             out = [d.__dict__ for d in client.databases()]
         elif args.cmd == "whoami":
-            w = client.whoami(db=args.db or os.environ.get("TFMD_DB"))
+            w = client.whoami(db=args.db or _env("DB"))
             out = {
                 "user": w.user,
                 "kind": w.kind,
@@ -218,15 +228,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         body = dict(e.problem) or {"status": e.status, "code": e.code, "detail": e.detail}
         print(dumps(body), file=sys.stderr)
         if isinstance(e, Conflict) and e.etag:
-            print(f"tfmd: {e.code}: the record is now at ETag {e.etag}", file=sys.stderr)
+            print(f"wmv-py: {e.code}: the record is now at ETag {e.etag}", file=sys.stderr)
         if e.request_id:
-            print(f"tfmd: request {e.request_id}", file=sys.stderr)
+            print(f"wmv-py: request {e.request_id}", file=sys.stderr)
         return 1
-    except TfmdError as e:
-        print(f"tfmd: {e}", file=sys.stderr)
+    except WebMVError as e:
+        print(f"wmv-py: {e}", file=sys.stderr)
         return 2
     except (ValueError, TypeError) as e:
-        print(f"tfmd: {e}", file=sys.stderr)
+        print(f"wmv-py: {e}", file=sys.stderr)
         return 2
 
 

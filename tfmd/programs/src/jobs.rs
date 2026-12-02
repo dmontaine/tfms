@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -44,7 +44,7 @@ impl Schedule {
         Spec::parse(text).map(Schedule::Spec)
     }
 
-    /// The schedule in words, as `tfmd job list` shows it.
+    /// The schedule in words, as `wmv job list` shows it.
     pub fn describe(&self) -> String {
         match self {
             Schedule::Manual => "on demand".to_string(),

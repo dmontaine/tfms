@@ -1,26 +1,26 @@
 Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
-# BASIC on tfmd
+# BASIC on WebMV
 
-BASIC stays the language for your own programs: readable, explicit, easy to look at months later. tfmd has its own compiler and virtual
+BASIC stays the language for your own programs: readable, explicit, easy to look at months later. WebMV has its own compiler and virtual
 machine for it. This page covers what was built and run on 23 November 2026. A program that uses something not yet built stops
 with a clear error naming it; it never silently does nothing.
 
-Everything is a subcommand of the one program, `tfmd`:
+Everything is a subcommand of the one program, `wmv`:
 
 | Command | Does |
 |---|---|
-| `tfmd basic run FILE` | compile and run a program |
-| `tfmd basic test PATH...` | run TEST programs |
-| `tfmd basic check` / `lint` / `fmt` / `explain` / `describe` | check, advise, format, explain a diagnostic code, print the language reference |
-| `tfmd basic convert PATH... [--write] [--format json]` | rewrite programs written with older forms to the current language ([below](#one-way-to-write-each-thing)) |
+| `wmv basic run FILE` | compile and run a program |
+| `wmv basic test PATH...` | run TEST programs |
+| `wmv basic check` / `lint` / `fmt` / `explain` / `describe` | check, advise, format, explain a diagnostic code, print the language reference |
+| `wmv basic convert PATH... [--write] [--format json]` | rewrite programs written with older forms to the current language ([below](#one-way-to-write-each-thing)) |
 
-(`tfmd-basic` is still installed as another name for `tfmd basic`: `tfmd-basic check x.bas` and `tfmd basic check x.bas` do the
-same. The messages the program prints name the `tfmd basic ...` form.)
+(`wmv-basic` is still installed as another name for `wmv basic`: `wmv-basic check x.bas` and `wmv basic check x.bas` do the
+same. The messages the program prints name the `wmv basic ...` form.)
 
-**One owner per database.** `tfmd basic run --db ...` opens the database, so while `tfmd serve` has it the command is refused
-(`main is in use by another tfmd process (pid N, tfmd serve): use the API, or stop that process`). `tfmd basic check`, `lint`, `fmt`,
-`explain`, `describe` and `tfmd basic test` touch no database and work any time. `tfmd basic run` also refuses anything that is not a
+**One owner per database.** `wmv basic run --db ...` opens the database, so while `wmv serve` has it the command is refused
+(`main is in use by another wmv process (pid N, wmv serve): use the API, or stop that process`). `wmv basic check`, `lint`, `fmt`,
+`explain`, `describe` and `wmv basic test` touch no database and work any time. `wmv basic run` also refuses anything that is not a
 regular file (`/dev/null is not a regular file: a program is a file of source text`, exit 2).
 
 ## Run a program
@@ -41,7 +41,7 @@ next i
 ```
 
 ```
-tfmd basic run hello.bas
+wmv basic run hello.bas
 ```
 
 ```
@@ -63,7 +63,7 @@ A number is rounded only when it is **shown**: printed, joined with `:`, formatt
 a run, and `round(x, 2)` is the way to a given number of places in the value itself (`round(22 / 7, 2)` is `3.14`).
 `idiv(a, b)` is the whole part of a quotient. (The rule behind `(1 / 3) * 3`: a number with more than 20 decimals can only be a
 computed one, so a sum, difference or product that has one in it is settled to 20 places, which cancels the guard digits of the
-division. A typed number or money amount is never touched.) `tfmd basic run FILE [--project DIR] [--db BASE] [--key FILE] [--input LINE]... [--format json]`:
+division. A typed number or money amount is never touched.) `wmv basic run FILE [--project DIR] [--db BASE] [--key FILE] [--input LINE]... [--format json]`:
 
 - `--input LINE` supplies one line for each `INPUT` (an `INPUT` with none left is an error, never a hang);
 - `--json` gives errors as JSON;
@@ -73,7 +73,7 @@ division. A typed number or money amount is never touched.) `tfmd basic run FILE
 
 ### Reading and writing data
 
-`--db` names a database file and `--key` its master key file. Give the full path of the `.tfmd` file:
+`--db` names a database file and `--key` its master key file. Give the full path of the `.wmv` file:
 
 ```
 * orders.bas
@@ -89,7 +89,7 @@ print 'status now ':newrec<4>
 ```
 
 ```
-tfmd basic run orders.bas --db /srv/mydata/main.tfmd --key /srv/mydata/system.master
+wmv basic run orders.bas --db /srv/mydata/main.wmv --key /srv/mydata/system.master
 ```
 
 ```
@@ -122,10 +122,10 @@ between: 1
 ```
 
 A record written back takes the digits, or the ISO form of the value, which is stored as digits (a value that is neither is the
-run-time error of a `checked` field and stored as written in one that is not). With `--db main` and no `--key`, `tfmd basic run`
+run-time error of a `checked` field and stored as written in one that is not). With `--db main` and no `--key`, `wmv basic run`
 looks for `main.master` and says so if it is not there.
 
-> **Run `tfmd basic run --db` with the server stopped** ([getting-started.md](getting-started.md)): with the server running it is
+> **Run `wmv basic run --db` with the server stopped** ([getting-started.md](getting-started.md)): with the server running it is
 > refused, so nothing can be damaged. Use it on a stopped installation or a copy. It keeps the catalog's indexes in step like any
 > other writer ([catalog.md](catalog.md)). A program that runs inside the server (called by API) is **not yet available**.
 
@@ -153,7 +153,7 @@ write order
   and `order..amount` is refused naming `order.amount`: `..` never reaches data, and a member never changes its value (`parts..add(x)`:
   the `add` statement does that). A number takes the function form (`add_days(d, 1)`, not `100..x`).
 - **Names hold no dot**: variables, constants, functions, routines and modules are letters, digits and `_` (`total_cost`). A dotted word
-  that is not a member of something the program gave a value is B0207, and `tfmd basic convert` writes the `_` form. Named formats
+  that is not a member of something the program gave a value is B0207, and `wmv basic convert` writes the `_` form. Named formats
   (`'date.short'`) and error codes (`'record.invalid'`) keep their dots: they are values.
 - **`read_or_new(orders, id)`** is the record, or an empty one with that id that does not exist until it is written; **`has(orders,
   id)`** is `1` or `0`; **`new(orders)`** is an empty record with no id. **`write order`** writes it to its own file and id (it is
@@ -165,8 +165,8 @@ write order
 - `order.odate + 30` is refused where the compiler sees a date (`add_days(order.odate, 30)`; `days_between(a, b)` is the distance),
   a date is compared with a date, not with `20000`, a column (`order.lines.qty > 5`) or a list field (`order.tags = 'red'`) is many
   values, so the test says which (`any`, `every` and `no`: see "Loops over data and the quantifiers"), `order.id = 'X'` is refused (`write
-  order to 'X'`), and `order<3>` on a file that has field names is refused (write `order.status`). `tfmd basic check FILE --catalog
-  CATALOG.json` (the saved `tfmd catalog show --db DB --format json`) does all of this offline; `tfmd basic run` stops with the same
+  order to 'X'`), and `order<3>` on a file that has field names is refused (write `order.status`). `wmv basic check FILE --catalog
+  CATALOG.json` (the saved `WebMV catalog show --db DB --format json`) does all of this offline; `WebMV basic run` stops with the same
   words when the kind was not known.
 - `x is invalid`, `x is not invalid`, `x is empty`, `x is not empty` test the value itself (they are `1` or `0`); `x..original` is the
   text an Invalid value kept.
@@ -180,7 +180,7 @@ write order
 - Reserved: the words of the language (`session`, `term`, `form`, `catalog`, `if`, `write`, `delete`, `add`, `remove`, `transaction`,
   `any`, `every`, `no`, `by`, `to`, `in`, `is`, `where` and the other statement words) cannot be the name of a variable, constant,
   routine or module, and neither can the name of a catalog file (`orders = 5` is refused; `catalog.orders` reaches the file).
-  `tfmd basic describe --format json` lists them (`reserved_field_names`, `reserved_file_names`, `reserved_program_names`).
+  `wmv basic describe --format json` lists them (`reserved_field_names`, `reserved_file_names`, `reserved_program_names`).
 
 ### Loops over data and the quantifiers
 
@@ -266,7 +266,7 @@ execute 'LIST orders WHERE amount > :limit' using limit = lim
 - **Not computed**: the program's own variables, functions and modules, and `..` members (`order..{x}` is a compile error). In a
   formula no computed name is allowed at all, so a stored formula is recomputed when its inputs change.
 - **The cost of being compiled, said where it is paid.** A written name is checked when the program compiles, a computed one only when
-  it runs. The language server marks each `{...}` with a hint ("checked when the program runs"), and `tfmd basic check` counts them:
+  it runs. The language server marks each `{...}` with a hint ("checked when the program runs"), and `wmv basic check` counts them:
   `3 places checked when the program runs` in the text form, one finding of severity `info` (code `B0257`) in JSON. `form{...}`
   compiles in any program and is checked when the program runs in a form; elsewhere it stops with `form.unavailable`.
 
@@ -314,7 +314,7 @@ write r to f, 'O1'
 ```
 
 ```
-sys.data.scale: field 3 (AMOUNT) of ORDERS holds 2 decimal places; "19.999" has more, and tfmd never rounds money silently: ROUND it first at line 4 of tags3
+sys.data.scale: field 3 (AMOUNT) of ORDERS holds 2 decimal places; "19.999" has more, and wmv never rounds money silently: ROUND it first at line 4 of tags3
 ```
 
 A number with fewer decimals, such as `5`, is stored with the field's scale (`5.00`) when the field is `checked`.
@@ -322,8 +322,8 @@ A number with fewer decimals, such as `5`, is stored with the field's scale (`5.
 ## Additions to the language (all optional)
 
 These are new words and forms for your own programs. **None of them changes a program written without them**: old code compiles to
-the same thing and means the same thing. Each is on `tfmd basic describe --format json` (and so in the editor and the AI reference), and each
-refusal below is a compile error with a code (`tfmd basic explain B0165`). The examples are programs that were run; the output
+the same thing and means the same thing. Each is on `wmv basic describe --format json` (and so in the editor and the AI reference), and each
+refusal below is a compile error with a code (`wmv basic explain B0165`). The examples are programs that were run; the output
 shown is what they printed.
 
 ### Routines: `function`, `subroutine`, `shared`, `byref`
@@ -436,7 +436,7 @@ end try
 `catch 'code' as err` takes the error whose code is `code` (or begins with `code` and a dot: `catch 'record' as err` takes every
 `record.*`) and puts it in `err`, a value with **`err.code`, `err.message`** (never empty), **`err.field`** (the field a
 `record.invalid` or a `field.unknown` is about, in the catalog's spelling; empty otherwise) and **`err.line`** (the line of the
-program that raised it). `@exception` and an unquoted `catch record.missing` are gone (B0246: `tfmd basic convert` writes the new form).
+program that raised it). `@exception` and an unquoted `catch record.missing` are gone (B0246: `wmv basic convert` writes the new form).
 
 **Two families of error codes.** `sys.*` is the program's own mistakes (a wrong call, an endless recursion: `sys.limit.call_depth`); the
 registry's codes (`record.missing`, `record.invalid`, `field.unknown`, `permission.denied`, `collection.no_element`, `value.not_number`,
@@ -446,7 +446,7 @@ runner's last resort) or `catch 'sys.limit.call_depth' as err`. `x + 1` on text 
 date and `s..year` are `value.not_date`; a bare comparison of a list with one value and arithmetic on a date met while running are
 `value.wrong_kind`, naming `any` or `add_days`.
 
-**`throw 'code', 'message'`** raises a developer's own code. It may not begin with `sys` or with the first word of a code tfmd raises
+**`throw 'code', 'message'`** raises a developer's own code. It may not begin with `sys` or with the first word of a code WebMV raises
 (`record`, `field`, `file`, `permission`, `value`, `collection`, `query`, `auth` ...), so a program cannot forge `permission.denied`: a
 literal that does is B0245, one built while running is `throw.forged_code`. The project's own word is the convention (`shop.credit_limit`).
 
@@ -465,7 +465,7 @@ local total = 0, line_count as integer, price as number(2) = 9.5
 its own anyway, so `local` is for typing a name. `AS` goes after the name it types. There is **one type vocabulary, the
 catalog's**, for typed locals, for the parameters of every routine and for API subroutines: `TEXT`, `NUMBER`, `NUMBER(n)`,
 `INTEGER`, `DATE`, `TIME`, `DATETIME`, `BOOLEAN` and `JSON` (`subroutine s(qty as integer)`). The older spellings `STRING`,
-`DECIMAL(n)` and `LIST` are compile errors (B0205) that name `TEXT`, `NUMBER(n)` and `JSON`; `tfmd basic convert` rewrites them.
+`DECIMAL(n)` and `LIST` are compile errors (B0205) that name `TEXT`, `NUMBER(n)` and `JSON`; `wmv basic convert` rewrites them.
 A typed variable refuses a value of the wrong kind **when it is assigned**, with a run-time error that names the variable and
 the type, and never converts silently (an [Invalid value](#formats-parsing-and-invalid-values) is data, not a wrong kind, and is
 kept):
@@ -510,7 +510,7 @@ program is compiled; assigning one is an error (B0170). They can be used in defa
 | `COALESCE(a, b, c ...)` | the first argument that is not empty |
 | `ADD_MONTHS(d, n)` | a date `n` months on (the day moves back to the end of a shorter month: 31 Jan + 1 is 28 Feb) |
 | `YEAR(d)`, `MONTH(d)`, `DAY(d)`, `WEEKDAY(d)` | parts of a date; `WEEKDAY` is 1 for Monday to 7 for Sunday |
-| `FORMAT(d, 'yyyy-mm-dd')` | a pattern: `YYYY` `YY` `MMMM` `MMM` `MM` `DDDD` `DDD` `DD` replaced (any case, English names), other characters kept (`DATE_FORMAT` is refused, B0261, and `tfmd basic convert` writes `format`) |
+| `FORMAT(d, 'yyyy-mm-dd')` | a pattern: `YYYY` `YY` `MMMM` `MMM` `MM` `DDDD` `DDD` `DD` replaced (any case, English names), other characters kept (`DATE_FORMAT` is refused, B0261, and `wmv basic convert` writes `format`) |
 | `NFC(s)` | `s` in Unicode normalisation form NFC (a letter and its combining accent become one character): the form record ids are kept in |
 
 Dates are `YYYYMMDD` text (or ISO `YYYY-MM-DD`, which means the same) or date values; a day number is refused (`DAY_NUMBER` and
@@ -520,7 +520,7 @@ numbers are exact decimals, as everywhere.
 ### Collections and lists
 
 ```
-cfg = collection { name: 'tfmd', tags: ['a', 'b'], size: 3 }
+cfg = collection { name: 'wmv', tags: ['a', 'b'], size: 3 }
 cfg{'size'} = cfg{'size'} + 1
 for each k, v in cfg
    print k:'=':v
@@ -528,7 +528,7 @@ next k
 ```
 
 ```
-name=tfmd
+name=wmv
 tags=["a","b"]
 size=4
 ```
@@ -556,9 +556,9 @@ that is not open is an error (B0172). Plain `EXIT` and `CONTINUE` take the inner
 ## One way to write each thing
 
 The language has one spelling for each operation. The older spellings are **compile errors that name the one to write**, and
-`tfmd basic convert PATH... [--write] [--format json]` rewrites a program to the current language (without `--write` it only shows
+`wmv basic convert PATH... [--write] [--format json]` rewrites a program to the current language (without `--write` it only shows
 the edits; what it cannot rewrite with certainty it lists with the file, the line and the reason, and leaves alone; the result is
-checked, and a rewrite that makes the program gain an error of its own is not written). With `--catalog FILE` (the saved `tfmd catalog
+checked, and a rewrite that makes the program gain an error of its own is not written). With `--catalog FILE` (the saved `wmv catalog
 show --format json`) the converter also renames the positions of described files (`order<2>` becomes `order.order_date`).
 
 | Write | Instead of |
@@ -591,14 +591,14 @@ show --format json`) the converter also renames the positions of described files
   whose right side calls a function of its own.) Mixed `and` / `or` without parentheses stays an error (B0120).
 - **`//` starts a comment** after code; it was integer division, which is `idiv(a, b)`. A `//` that is followed by a single number
   or a bracket is flagged (B0192): it reads like a division. A word or sentence (`x = 1 // total`) is an ordinary comment.
-  `tfmd basic convert` never rewrites a `//` (it is the comment now, and a rewrite would turn real comments into division); it
+  `wmv basic convert` never rewrites a `//` (it is the comment now, and a rewrite would turn real comments into division); it
   lists the flagged line for a person to decide.
-- **Old code whose meaning changed in batch 2c** still compiles, so `tfmd basic convert` cannot rewrite it; it **lists** each one
+- **Old code whose meaning changed in batch 2c** still compiles, so `wmv basic convert` cannot rewrite it; it **lists** each one
   (kind: `mod / rem sign`, `PRECISION`, `text order`, `collection key case`): a `mod` or `rem` with a negative operand it can see;
   every `PRECISION n` (it sets only how many places a computed number shows, and arithmetic no longer rounds each step: write
   `round(x, n)` where the rounding was wanted); an ordering comparison (`<` `>` `<=` `>=`) with a text literal (text now orders by the
   collation, not by character code); and a bare collection key written with capitals (it was folded to lower case).
-- **`env(name)`** (the kept name of `getenv`) reads a variable of the tfmd process, but only `TZ`, `LANG` and `LC_ALL`, which hold
+- **`env(name)`** (the kept name of `getenv`) reads a variable of the WebMV process, but only `TZ`, `LANG` and `LC_ALL`, which hold
   no secret; any other name answers an empty text, as an unset variable does, so a program cannot look around the environment.
 - **`call` runs a subroutine** of the same file: `call show`, `call bump(n, 5)`. A labelled block that was only entered by
   `GOSUB` and left by `RETURN` becomes `subroutine name ... end subroutine` with a `shared` line naming the program's variables it
@@ -673,14 +673,14 @@ always did, so a program that must tell "no value" from "0" tests `x is empty` f
   mark (`fm`, `vm`, `sm` or `tm`, written as the constant). With no mark a dynamic array is cut at `fm` and `vm`, as `in` and `find`
   cut it. Empty text has none: `count('', vm)` is 0, and `count('a' : vm : 'b', vm)` is 2 (the mark occurs once: one fewer).
 - `occurrences(s, part)` counts how often `part` occurs in `s`, not overlapping (`occurrences('banana', 'a')` is 3).
-- The old `count(s, part)` is a compile error (B0208) naming `occurrences`; `tfmd basic convert` rewrites every old call, exactly.
+- The old `count(s, part)` is a compile error (B0208) naming `occurrences`; `wmv basic convert` rewrites every old call, exactly.
 - `find(list, value [, mark])` cuts a dynamic array as `in` does when no mark is given, and compares as `=` does.
 
 ### `mod`
 
 `mod(a, b)` is the one remainder function and its result takes the **sign of the divisor**: `mod(-7, 3)` is 2, `mod(7, -3)` is -2,
 `mod(-7, -3)` is -1 and `mod(7, 3)` is 1. (`rem` is removed, B0189, and the old function took the sign of the dividend: `mod(-7, 3)`
-was -1.) `tfmd basic convert` rewrites `rem` to `mod` and lists every `mod` / `rem` with a negative operand it can see.
+was -1.) `wmv basic convert` rewrites `rem` to `mod` and lists every `mod` / `rem` with a negative operand it can see.
 
 ### Names and quotes
 
@@ -695,8 +695,8 @@ was -1.) `tfmd basic convert` rewrites `rem` to `mod` and lists every `mod` / `r
 A duplicate `case` value (B0193); code after `return`, `stop` or `throw` in the same block (warning B0194); a function that can reach
 its `end` without `return` (B0195); a condition that is a literal (warning B0196); the `for` variable assigned inside its loop (warning
 B0197); a call of a routine of the file or the project with more arguments than it has (B0167). Each code is explained by
-`tfmd basic explain CODE`, with an example and the corrected one; `explain crt` says what replaces a removed word.
-`tfmd basic describe --format json` marks every statement and function `runs`, `not_yet_available` or `removed`, and the reference lists
+`wmv basic explain CODE`, with an example and the corrected one; `explain crt` says what replaces a removed word.
+`wmv basic describe --format json` marks every statement and function `runs`, `not_yet_available` or `removed`, and the reference lists
 what runs.
 
 ## Formats, parsing and Invalid values
@@ -747,7 +747,7 @@ one to read (`parse('23/11/2026', 'date', 'dd/mm/yyyy')`, `parse('$1,234.50', 'n
 
 A name or an option written as a literal is checked when the program is compiled: `format(x, 'mony')`, `decimls = 2`,
 `align = 'middle'` are errors (B0200) with the nearest right word. `fmt`, mask strings and `oconv` / `iconv` with code strings
-are removed (B0199, B0198, B0182): `tfmd basic convert` rewrites the common ones (`fmt(x, 'R2#10')` becomes `format(x, decimals =
+are removed (B0199, B0198, B0182): `wmv basic convert` rewrites the common ones (`fmt(x, 'R2#10')` becomes `format(x, decimals =
 2, width = 10)`, `oconv(d, 'D4/')` on a day number becomes `format(iso_date(d), 'date.short')`, `oconv(s, 'MCU')` becomes
 `upcase(s)`, `iconv(t, 'MD2')` in a program that had `$LEGACY_FORMS` (the converter reads the line before it drops it) becomes `(parse(t, 'number(2)') * 100)`) and lists the rest (a mask in a
 variable, `MCT`, a code that is not a literal, an `iconv` in a program that tests `status()`). Two cases are decided by what the value
@@ -772,8 +772,8 @@ the catalog field it was read from, are an **Invalid value**. It keeps its origi
 
 Writing: an Invalid value (or any value that does not fit) written to a **checked** typed field raises `record.invalid`, naming
 the field; to an **unchecked** typed field it is stored as its original text, as the catalog allows (it used to be refused:
-`catalog check` counts them). `tfmd basic run` ends with `invalid values: N read, N made, N written` when there were any (a
-`tfmd basic test` result carries the same counts as `invalid`). A mistake of the program still stops it: a wrong kind into a typed
+`catalog check` counts them). `wmv basic run` ends with `invalid values: N read, N made, N written` when there were any (a
+`wmv basic test` result carries the same counts as `invalid`). A mistake of the program still stops it: a wrong kind into a typed
 variable or parameter, arithmetic on a date value (`d + 1` is `value.wrong_kind`: write `add_days`), a wrong call.
 
 ## Named values, modules and what is gone
@@ -784,11 +784,11 @@ variable or parameter, arithmetic on a date value (`d + 1` is `value.wrong_kind`
   and `_` (`with_vat`, `order_total`). The language's own words follow: `add_days`, `days_between`, `day_number`,
   `iso_date`, `add_months`, `starts_with`, `ends_with`, `insert_sorted`, `insert_at`, `replace_at`,
   `arg_present` and the statements `os_execute`, `set_status`... A dotted name is a compile error (B0207) that names the `_`
-  form; `tfmd basic convert` rewrites every dotted name of an old program, exactly, and reports a rename that would collide
+  form; `wmv basic convert` rewrites every dotted name of an old program, exactly, and reports a rename that would collide
   with a name already used. Still dotted, because they are values or codes and not names: named formats (`'date.short'`),
   error codes in `catch` / `throw` (`record.invalid`) and message codes.
 - **The marks** `fm`, `vm`, `sm`, `tm` are constants of the language (they replace `@fm`, `@vm`, `@sm`, `@tm`); so are the
-  **boolean constants** `true` and `false`, which replace `@true` and `@false` (B0203; `tfmd basic convert` rewrites them).
+  **boolean constants** `true` and `false`, which replace `@true` and `@false` (B0203; `wmv basic convert` rewrites them).
   `true` and `false` show as `1` and `0` and test as such, and a collection or list holds them as JSON `true` and `false`
   (`collection { ok: true }` is `{"ok":true}`; it used to hold the number 1), and both are legal parameter defaults. A boolean
   typed local (`local b as boolean = 1`) holds one too. They cannot be assigned (B0206), so a program with a variable of its own
@@ -800,9 +800,9 @@ variable or parameter, arithmetic on a date value (`d + 1` is `value.wrong_kind`
   read as before.
 - **`use name`** makes the procedures and constants of a module callable: a module is a file of `const`, `enum`, `function` and
   `subroutine` that the project holds, and of statements outside any routine (`total = 0`), which run once where the module is `use`d;
-  its routines reach those variables with `shared total`. `$INCLUDE` and `$INSERT` are removed (B0204) and `tfmd basic
+  its routines reach those variables with `shared total`. `$INCLUDE` and `$INSERT` are removed (B0204) and `wmv basic
   convert` writes `use` (an include that is not in the project still gives the warning that its names are unknown).
-  A module's routines close with `end subroutine` / `end function`, as any routine. `tfmd basic run --project`, `tfmd project check` and `tfmd project deploy` find a
+  A module's routines close with `end subroutine` / `end function`, as any routine. `wmv basic run --project`, `wmv project check` and `wmv project deploy` find a
   module the same way: as a file of the project, and - in a deployment, whose programs are held together - as the program of that
   name, so a project that runs also checks and deploys.
 - **Matrices and COMMON are removed.** `DIM`, `MAT`, `MATREAD`, `MATWRITE`, `MATPARSE`, `MATBUILD` (B0201) give way to lists,
@@ -814,7 +814,7 @@ variable or parameter, arithmetic on a date value (`d + 1` is `value.wrong_kind`
 
 ## The LOUD rule: what differs from SD, and why
 
-A change from the old behaviour is **never silent**. Where old BASIC would quietly do something surprising, tfmd stops the program
+A change from the old behaviour is **never silent**. Where old BASIC would quietly do something surprising, WebMV stops the program
 at compile time with a message that says what SD did, what the line means, and how to fix it. Real output for a program with three
 mistakes:
 
@@ -827,7 +827,7 @@ print total
 ```
 
 ```
-tfmd basic check loud.bas
+wmv basic check loud.bas
 ```
 
 ```
@@ -850,12 +850,12 @@ error[B0111]: TOTAL is read but never assigned
   |
 5 | print total
   |       ^^^^^
-help: The name is read and never assigned in the program or its includes: usually a typo (`tfmd basic explain B0111` says more)
+help: The name is read and never assigned in the program or its includes: usually a typo (`wmv basic explain B0111` says more)
 ```
 
 (The warning that goes with it, B0150 for `x`, comes out in the same form.) Each finding is
 `error[CODE]: message`, then `--> file:line:column`, the source line with a caret under the text, and `help:` with the fix; where a name
-is close to a known one the message says `did you mean`. `--json` has the same findings with a `help` member. `tfmd basic run` refuses to run a program that has errors (it prints the
+is close to a known one the message says `did you mean`. `--json` has the same findings with a `help` member. `wmv basic run` refuses to run a program that has errors (it prints the
 errors, not the warnings, and exits 1). The loud changes:
 
 - **`AND` / `OR` mixed without parentheses** is an error (B0120); so is a **`**` chain** (B0121) and unary minus with `**` (B0122).
@@ -883,22 +883,22 @@ errors, not the warnings, and exits 1). The loud changes:
   ```
 
 **Statements that used to be ignored now work or say so.** Some old statements were accepted by SD on a machine where they could
-do nothing (a printer that is not there, a terminal setting). tfmd does not let a program look as if they worked. `HUSH`, `ECHO`,
+do nothing (a printer that is not there, a terminal setting). WebMV does not let a program look as if they worked. `HUSH`, `ECHO`,
 `HEADING`, `FOOTING`, `PAGE`, `CLEARCOMMON`, `CLEARINPUT` and task `LOCK` / `UNLOCK` are implemented; the others (`PRINTER`,
 `BREAK`, `COMO`, print units, break handlers, input traps, screen save, NLS and time-zone statements, and a number of clauses) raise
 `sys.feature.not_yet_available` naming the construct and the line, as above. `$MODE` and `$DICT` and a `CONTINUE` or `EXIT` outside a
 loop are compile errors.
 
-`tfmd basic explain CODE` explains any code, with an example that produces it and the corrected version:
+`wmv basic explain CODE` explains any code, with an example that produces it and the corrected version:
 
 ```
-tfmd basic explain B0120
+wmv basic explain B0120
 ```
 
 ```
 B0120 (error): AND and OR mixed without parentheses
 
-SD gives AND and OR equal precedence and groups left to right, unlike most languages.  A mixed expression is an error; `tfmd basic lint --fix` adds the parentheses that keep SD's meaning.
+SD gives AND and OR equal precedence and groups left to right, unlike most languages.  A mixed expression is an error; `wmv basic lint --fix` adds the parentheses that keep SD's meaning.
 
 Example that produces it:
     x = a and b or c
@@ -906,20 +906,20 @@ Example that produces it:
 Corrected:
     x = (a and b) or c
 
-`tfmd basic lint --fix` repairs this mechanically.
+`wmv basic lint --fix` repairs this mechanically.
 ```
 
 ## Check, lint, format
 
-`tfmd basic check [--format json] [--project DIR] PATH...` compiles without running. `--json` gives one object per finding with `file`,
+`wmv basic check [--format json] [--project DIR] PATH...` compiles without running. `--json` gives one object per finding with `file`,
 `line`, `column`, `code`, `severity`, `message` and, where the fix is mechanical, `fix` as a list of edits (`start`, `end`,
 `replacement`) - the loop an AI assistant uses to correct its own code.
 
-`tfmd basic lint [--format json] [--fix] PATH...` reports the advice codes (B2001-B2032: mixed AND/OR, day-number arithmetic, MD / D
+`wmv basic lint [--format json] [--fix] PATH...` reports the advice codes (B2001-B2032: mixed AND/OR, day-number arithmetic, MD / D
 conversions, a bare `READNEXT`, `LOCK` without `ELSE`, `STOP` in a subroutine, and so on). **`--fix` applies the mechanical ones**:
 
 ```
-tfmd basic lint --fix lint1.bas
+wmv basic lint --fix lint1.bas
 ```
 
 ```
@@ -931,10 +931,10 @@ if (a = 1 or b = 0) and a = 2 then print 'mixed'
 x = (2 ** 3) ** 2
 ```
 
-`--fix` preserves SD's meaning; it does not rewrite to what you might have meant. `tfmd basic lint --counts DIR` prints how many of each
+`--fix` preserves SD's meaning; it does not rewrite to what you might have meant. `wmv basic lint --counts DIR` prints how many of each
 code occur under a directory.
 
-`tfmd basic fmt [--check | --write] FILE...` fixes layout only. With no flag it prints the result; `--check` exits 1 for a file that
+`wmv basic fmt [--check | --write] FILE...` fixes layout only. With no flag it prints the result; `--check` exits 1 for a file that
 would change. It makes hidden meaning visible: in SD, `if x then print 1 ; print 2` keeps both statements in the THEN part, and the
 formatter writes it that way:
 
@@ -949,19 +949,19 @@ end
 `-`, `+` or `NOT`, every operator of a chain (`a + b + c ...`, `a : b : c ...`, one level for each), every `[ ]`, `{ }`, `<>` or `->` after a value, and every block
 (`IF`, `FOR`, `LOOP`, `BEGIN CASE`, `TRY`, ...) counts one level; statements side by side and the arguments of a call do not nest. Deeper
 than that the program is not read past the line that passes the limit, and the one error is reported, with the line and the limit
-(`basic.too_deep`); `tfmd basic check`, `lint` and `fmt` exit 1 and carry on with the next file, and the server goes on serving.
-`tfmd basic explain basic.too_deep` says more. A program that needs more levels is split with a local subroutine or a step in a variable.
+(`basic.too_deep`); `wmv basic check`, `lint` and `fmt` exit 1 and carry on with the next file, and the server goes on serving.
+`wmv basic explain basic.too_deep` says more. A program that needs more levels is split with a local subroutine or a step in a variable.
 
-`tfmd basic describe --format json` prints the whole language as data, generated from the compiler's own tables: every statement
+`wmv basic describe --format json` prints the whole language as data, generated from the compiler's own tables: every statement
 (176), function (267), `@` variable, clause, directive, API type and diagnostic code (125) with its explanation. Point an AI assistant
 at it.
 
 ## Programs in a project, deployed and live
 
 A project is a directory (`programs/*.bas`, and `forms/`, `apps/`, `queries/` for the files described in [api.md](api.md)); the files
-are the source of truth. `tfmd project deploy DIR --db DB` checks the whole project - every program compiled, and the JSON files validated and
+are the source of truth. `wmv project deploy DIR --db DB` checks the whole project - every program compiled, and the JSON files validated and
 cross-checked against the catalog and these programs - and stores it as a **candidate** version, printing how to promote it. A
-candidate runs for nobody until it is promoted (`tfmd deployment promote V --db DB`, or over the API an admin in admin mode, or a developer where the
+candidate runs for nobody until it is promoted (`wmv deployment promote V --db DB`, or over the API an admin in admin mode, or a developer where the
 database allows it). **One version is live; API calls, jobs and computed fields all use it**, and a run that began before a promotion
 finishes on the version it began with. Rolling back is promoting an older kept version. To try a candidate first, a developer calls it
 with `?version=N`.
@@ -989,24 +989,24 @@ record, types, groups whole, `require`, the row scope, the catalog's checked rul
 fault rolls the transaction back, including what the handler itself wrote.
 
 **Trust follows the source.** Definer rights (`RUNS AS`) and `os` access are trusted by an administrator, by the digest of a program's
-source, not by a version (`tfmd trust`, or `PUT /api/v1/dbs/{db}/programs/{name}/trust`); the same source in a newer version stays trusted, a
+source, not by a version (`wmv trust`, or `PUT /api/v1/dbs/{db}/programs/{name}/trust`); the same source in a newer version stays trusted, a
 changed one needs trusting again, and **withdrawing a trust takes effect at the next call** whatever version is live.
 
-`tfmd trust --list --db DB` (`--format json` for the API's shape) lists **every** trust that is stored, not only the programs that
+`wmv trust --list --db DB` (`--format json` for the API's shape) lists **every** trust that is stored, not only the programs that
 compile now: a trusted program whose source the language no longer accepts (an old form, after an upgrade) is listed with
-`needs conversion: tfmd basic convert NAME` (in JSON `"compiles": false` and `"problem"`, the first problem's code), and its trust is
+`needs conversion: wmv basic convert NAME` (in JSON `"compiles": false` and `"problem"`, the first problem's code), and its trust is
 kept as it was. It cannot run until it is converted and deployed; the trust then needs giving again, because the converted source has another
 digest.
 
 ## Checking as you type
 
 `POST /dbs/{db}/check` with `{"kind":"basic","source":"...","seq":1}` returns the diagnostics of one program's text (the same findings as
-`tfmd basic check --format json`) and nothing else; the `seq` is echoed so an editor can tell which answer is the newest, answers are cached
+`wmv basic check --format json`) and nothing else; the `seq` is echoed so an editor can tell which answer is the newest, answers are cached
 by the hash of the source, the text may be 1 MB, and the route has its own rate limit. `GET /api/v1/basic/reference.json` (no sign-in)
-is `tfmd basic describe --format json` served over HTTP, for a tokenizer and completion. The same route with `"kind":"project"` checks a whole project or one
-file without storing anything, and `tfmd project check DIR --format json` does the same on the command line.
+is `wmv basic describe --format json` served over HTTP, for a tokenizer and completion. The same route with `"kind":"project"` checks a whole project or one
+file without storing anything, and `wmv project check DIR --format json` does the same on the command line.
 
-## Tests: `tfmd basic test`
+## Tests: `wmv basic test`
 
 A **TEST program** is any file whose first line is `test 'name'`. It uses `ASSERT` (which is an error outside a test: B0164). Next to it,
 an optional `NAME.json` sets up the world. The test is deterministic: a frozen clock, a seeded random number generator, scripted
@@ -1032,7 +1032,7 @@ assert today() = '2026-11-23', 'the clock is frozen'
 ```
 
 ```
-tfmd basic test tests/vat_test.bas
+wmv basic test tests/vat_test.bas
 ```
 
 ```
@@ -1055,25 +1055,25 @@ that the setup does not know (`expect_ouput`, `fixture`) is an error naming the 
 test against a world you did not set up. The keys are `offset`, `clock`, `seed`, `input`, `files`, `fixtures`, `fixtures_file`, `stubs`
 and `expect_output`. `--json` gives the result as data, including the structured error (`code`, `line`, `stack`), the captured output
 and line coverage (for the passing test above, `"coverage":{"executed":7,"total":7,"percent":100.0,"missed":[]}`). Other sidecar keys: `input` (lines for
-`INPUT`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `tfmd basic test` takes a directory and runs every test under it.
+`INPUT`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `wmv basic test` takes a directory and runs every test under it.
 
 ## Old programs: `$LEGACY_FORMS` is refused
 
 `$LEGACY_FORMS` (dates as MV day numbers, money as scaled integers) is a compile error on its line (B0263): a program sees the stored
-forms - a date is a date (`add_days(d, 30)`, `days_between(a, b)`, `format(d, 'date.short')`), a number is a number. `tfmd basic
+forms - a date is a date (`add_days(d, 30)`, `days_between(a, b)`, `format(d, 'date.short')`), a number is a number. `wmv basic
 convert` drops the line, rewrites the conversions it can (`oconv` / `iconv`, `date_add`, `read x from f, id`) and lists what it leaves:
 the arithmetic on day numbers and scaled integers, which only a person can check. **Importing** day numbers and scaled money from an
 SD file, so that the stored data itself is in the new forms, is **planned** ([importing-from-sd.md](importing-from-sd.md)).
 
 ## Every program is in the current language
 
-A program that `tfmd basic check`, `basic run` or a deployment compiles is read in the current language **whatever forms it shows** -
+A program that `wmv basic check`, `basic run` or a deployment compiles is read in the current language **whatever forms it shows** -
 a three-line program gets the same rules as a big one. So: no final `end` is asked (B0151 is gone); a bare `end` is refused naming its closer (`end if`, `end case`, `end try`, `end subroutine`; B0240); `rollback`
 outside a `transaction` block is B0265; `write order` of a record made by `new(orders)` is B0266 (it needs `write order to id`); a
 list position in braces, `l{2}`, is B0264 (positions are `l[2]`; `l[2]` of a name that holds only lists is the element), and a
 `for each` variable over `order.lines` IS the row (assigning `line.qty` changes the order) while `row = order.lines[2]` copies. A field
 and a function may share a name (`order.status` is data, `order..status` the function). An old program reaches the current language
-only through `tfmd basic convert`.
+only through `wmv basic convert`.
 
 ## The old file statements are refused
 
@@ -1083,7 +1083,7 @@ Names stage 2 part B: a file is named where it is used, so `open` is gone (B0258
 `begin transaction` ... `commit`, `readu`, `readl`, `writeu`, `release` and a `locked` clause are refused naming `transaction` ...
 `end transaction` (B0260), whose end commits, `rollback` undoes it, and whose conflicts raise `record.conflict`. `date_add`,
 `date_diff` and `date_format` are `add_days` / `add_months`, `days_between` and `format` (B0261); `is_empty(x)` and `is_invalid(x)`
-are `x is empty` and `x is invalid` (B0262). `tfmd basic convert` writes each of these where the rewrite is mechanical (a READU ...
+are `x is empty` and `x is invalid` (B0262). `wmv basic convert` writes each of these where the rewrite is mechanical (a READU ...
 WRITE pair becomes a `transaction`; an `open` whose file variable is used only as a file is dropped and the variable renamed to the
 file's name) and reports the rest with its reason: a lock held while the program waits for input, a `locked` clause, a `write ...
 on error`, an id worked out by a call.
@@ -1097,7 +1097,7 @@ A computed field is written in BASIC as a **formula**: a block `formula NAME as 
 `format`, `today` ...). It has no side effects: `read`, `write`, `delete`, `transaction`, `call`, `execute`, `print`, `input`, `stop`,
 `rnd`, `env`, an open-ended `loop`, `@ans` and an assignment to a field are each refused where written. The one function of yours
 it may call is a `safe function` of a module it names with `use` (`use formulas` at the top of the file, the function in
-`programs/formulas.bas`); a `safe function` that reads a record, writes or prints is an error (B0274). `tfmd basic check
+`programs/formulas.bas`); a `safe function` that reads a record, writes or prints is an error (B0274). `wmv basic check
 formulas/FILE.bas --project DIR --catalog FILE` reads the blocks. The catalog side - stored and virtual, `EVAL`, the limits
 `formula_steps` and `formula_ref_hops` - is in [catalog.md](catalog.md#formulas-computed-fields-in-the-basic-formula-language).
 A record's computed members are read in a program like fields (`order.order_total`, `order.lines[2].cost`) and never assigned.
@@ -1138,9 +1138,9 @@ A record's computed members are read in a program like fields (`order.order_tota
   programs are not yet run.
 - Printing (`PRINTER`), `BREAK`, `COMO`, sockets, embedded Python, mail: each raises `sys.feature.not_yet_available` naming it, or is
   a compile error.
-- `EXECUTE` of a sentence: the statement compiles, but a program run by the server or by `tfmd basic run` has no command processor
-  yet, so it raises `sys.feature.not_yet_available`. `tfmd basic describe` says the same (`"status": "not_yet_available"`, with a
-  `reason`). Only `tfmd basic test` runs it, against the answers its sidecar `stubs` give. Use a saved query through the API, or read the
+- `EXECUTE` of a sentence: the statement compiles, but a program run by the server or by `wmv basic run` has no command processor
+  yet, so it raises `sys.feature.not_yet_available`. `wmv basic describe` says the same (`"status": "not_yet_available"`, with a
+  `reason`). Only `wmv basic test` runs it, against the answers its sidecar `stubs` give. Use a saved query through the API, or read the
   file in a loop, meanwhile.
 - `REC<FILE::FIELD>` (a field read by its catalog name) is not built: read the record with `read(file, id)` and take the field with
   the dot, `order.status` ([Records by name](#records-by-name-read-the-dot-and-)).

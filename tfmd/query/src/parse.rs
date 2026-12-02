@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -220,7 +220,7 @@ fn unit_word(w: &str) -> Option<(Unit, bool)> {
     Unit::parse(&stem).map(|u| (u, plural))
 }
 
-/// Words SD had and tfmd removed, with what to use instead.
+/// Words SD had and WebMV removed, with what to use instead.
 pub fn removed_keyword(up: &str) -> Option<&'static str> {
     Some(match up {
         "LPTR" => "printing is done from the result (text or PDF output), not by a keyword",
@@ -249,12 +249,12 @@ pub fn removed_keyword(up: &str) -> Option<&'static str> {
         "PERCENTAGE" => "PERCENT",
         "CUMULATIVE" | "MEDIAN" | "MODE" | "RANGE" | "CALC" => "no such accumulation: use SUM, AVERAGE, MIN, MAX or COUNT",
         "EVAL" | "ELEMENT" => "a computed field in the catalog",
-        "CSV" | "JSON" | "XML" | "JSON.LINES" | "APPENDING" | "NO.QUERY" | "DELIMITER" | "TO.FILE" => "the output format is chosen by the caller (tfmd query run --as csv|json|text, or the API)",
+        "CSV" | "JSON" | "XML" | "JSON.LINES" | "APPENDING" | "NO.QUERY" | "DELIMITER" | "TO.FILE" => "the output format is chosen by the caller (wmv query run --as csv|json|text, or the API)",
         "NO.INDEX" | "REQUIRE.INDEX" => "the planner chooses by fixed rules; EXPLAIN shows its plan",
         "ID.ONLY" => "name the columns wanted",
         "ASSOC" | "ASSOC.WITH" | "MULTI.VALUE" | "SINGLE.VALUE" | "DISPLAY.LIKE" => "shape and groups belong to the catalog",
         "LOCKING" | "REPORTING" | "DEBUGGING" | "REQUIRE.SELECT" | "ABSENT.IGNORE" | "ABSENT.NULL" | "COUNT.SUP" | "GRAND.TOTAL" | "NO.NULLS" | "FOOTING.SUP" => {
-            "this keyword has no effect in tfmd and was removed"
+            "this keyword has no effect in WebMV and was removed"
         }
         "BEFORE" | "AFTER" | "EQUAL" | "GREATER" | "LESS" | "MATCHING" | "NOT.MATCHING" | "SPOKEN" => "use = < > <= >= <> or LIKE",
         // the interface step's words
@@ -806,7 +806,7 @@ impl Parser<'_> {
             };
             if let Some(prev) = kind {
                 if prev != k {
-                    return Err(QueryError::new("query.mixed_and_or", "AND and OR are mixed without parentheses: tfmd will not choose an order for you".into())
+                    return Err(QueryError::new("query.mixed_and_or", "AND and OR are mixed without parentheses: WebMV will not choose an order for you".into())
                         .at(t.at, t.len)
                         .suggest("(a AND b) OR c")
                         .suggest("a AND (b OR c)"));
@@ -1129,7 +1129,7 @@ impl Parser<'_> {
                         let rhs = self.parse_operand(false)?;
                         Ok(mk(Op::Regex(rhs)))
                     }
-                    "NOT" => Err(QueryError::new("query.syntax", "NOT after a field was SD's not-equal; in tfmd NOT negates a whole condition".into())
+                    "NOT" => Err(QueryError::new("query.syntax", "NOT after a field was SD's not-equal; in WebMV NOT negates a whole condition".into())
                         .at(t.at, t.len)
                         .suggest("<>")
                         .suggest("NOT (field = value)")),
@@ -1271,7 +1271,7 @@ impl Parser<'_> {
                 if equality {
                     if s.contains("...") || s.contains("[]") {
                         let like = s.replace("...", "%");
-                        return Err(QueryError::new("query.wildcard_in_equals", "a wildcard inside = was SD's pattern syntax; tfmd compares exactly and has LIKE for patterns".into())
+                        return Err(QueryError::new("query.wildcard_in_equals", "a wildcard inside = was SD's pattern syntax; WebMV compares exactly and has LIKE for patterns".into())
                             .at(t.at, t.len)
                             .suggest(format!("LIKE \"{}\"", like)));
                     }

@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd backup restore` and `tfmd backup swap` on the real binary: the modes and their usage errors, the retired forms,
+//! `wmv backup restore` and `wmv backup swap` on the real binary: the modes and their usage errors, the retired forms,
 //! the prepared copy and the swap, the copy `--as`, the terminal's word and `--yes`, and the system database (prepared and
 //! swapped from the machine only).  Every test works in a scratch directory.
 
@@ -15,16 +15,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use text::json::Json;
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
-/// After `script` ends, wait until the `tfmd` it started (its pid written to `pidfile`) has ended too: under load it can outlive
+/// After `script` ends, wait until the `wmv` it started (its pid written to `pidfile`) has ended too: under load it can outlive
 /// `script` a moment and still hold the system database.  Fails the test rather than go on if it is still there after 10 s.
-fn wait_tfmd_gone(pidfile: &std::path::Path) {
+fn wait_wmv_gone(pidfile: &std::path::Path) {
     let Ok(t) = std::fs::read_to_string(pidfile) else { return };
     let proc = format!("/proc/{}", t.trim());
     let start = std::time::Instant::now();
     while std::path::Path::new(&proc).exists() {
-        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the tfmd started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
+        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the wmv started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
@@ -71,7 +71,7 @@ impl Env {
         let mut ch = Command::new("script").args(["-qec", &line, "/dev/null"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         ch.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
         let o = ch.wait_with_output().unwrap();
-        wait_tfmd_gone(&pidfile);
+        wait_wmv_gone(&pidfile);
         Some((o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned()))
     }
     fn json(&self, args: &[&str]) -> Json {
@@ -145,7 +145,7 @@ fn the_modes_are_one_of_four_and_a_command_that_is_not_one_is_exit_2() {
     assert!(err.contains("undo-migrate"), "{}", err);
     // the usage text lists the two new lines
     let (_, out, _) = e.run(&["backup", "--help"]);
-    assert!(out.contains("tfmd backup restore DB") && out.contains("tfmd backup swap DB RESTORE_ID"), "{}", out);
+    assert!(out.contains("wmv backup restore DB") && out.contains("wmv backup swap DB RESTORE_ID"), "{}", out);
     // nothing was prepared by any of it
     assert!(!e.data().join("main.prepared").exists());
 }
@@ -200,7 +200,7 @@ fn a_local_time_that_happens_twice_or_not_at_all_is_refused_asking_for_an_offset
 #[test]
 fn a_restore_without_the_space_for_it_is_refused_and_leaves_nothing() {
     let e = Env::new();
-    let o = e.cmd(&["backup", "restore", "main", "--latest"]).env("TFMD_BACKUP_FREE_BYTES", "1000").stdin(Stdio::null()).output().unwrap();
+    let o = e.cmd(&["backup", "restore", "main", "--latest"]).env("WMV_BACKUP_FREE_BYTES", "1000").stdin(Stdio::null()).output().unwrap();
     assert_eq!(o.status.code(), Some(1));
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("free space") && err.contains("bytes"), "{}", err);
@@ -229,7 +229,7 @@ fn a_restore_is_prepared_then_swapped_in_and_the_database_is_as_it_was_on_a_new_
     // the text form tells the next step
     let (c, out, err) = e.run(&["backup", "restore", "main", "--backup", &s0]);
     assert_eq!(c, 0, "{}{}", out, err);
-    assert!(out.contains("replaced the prepared copy") && out.contains("next: tfmd backup swap main "), "{}", out);
+    assert!(out.contains("replaced the prepared copy") && out.contains("next: wmv backup swap main"), "{}", out);
     let id = out.split("restore id ").nth(1).and_then(|r| r.split_whitespace().next()).unwrap().to_string();
     // the status shows the prepared copy
     let st = main_status(&e);
@@ -287,7 +287,7 @@ fn a_copy_made_with_as_is_a_database_of_its_own_and_quiet() {
     let c = e.json(&["backup", "restore", "main", "--backup", &s0, "--as", "second"]);
     assert_eq!((s(&c, "state"), s(&c, "as")), ("copied", "second"));
     assert!(matches!(c.get("restore_id"), Some(Json::Null)) && matches!(c.get("expires_at"), Some(Json::Null)));
-    assert!(e.data().join("second.tfmd").is_file() && !e.data().join("second.prepared").exists());
+    assert!(e.data().join("second.wmv").is_file() && !e.data().join("second.prepared").exists());
     let (_, out, _) = e.run(&["settings", "show", "jobs_paused", "--db", "second"]);
     assert!(out.contains("true"), "{}", out);
     assert!(e.backups("second").len() == 1, "{:?}: the copy has its first backup", e.backups("second"));
@@ -301,7 +301,7 @@ fn a_copy_made_with_as_is_a_database_of_its_own_and_quiet() {
     assert!(cp.status.success());
     let f = e.json(&["backup", "restore", "main", "--latest", "--from", carried.to_str().unwrap(), "--as", "far"]);
     assert_eq!(s(&f, "as"), "far");
-    assert!(e.data().join("far.tfmd").is_file());
+    assert!(e.data().join("far.wmv").is_file());
 }
 
 #[test]

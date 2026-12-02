@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -17,16 +17,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use text::json::Json;
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
-/// After `script` ends, wait until the `tfmd` it started (its pid written to `pidfile`) has ended too: under load it can outlive
+/// After `script` ends, wait until the `wmv` it started (its pid written to `pidfile`) has ended too: under load it can outlive
 /// `script` a moment and still hold the system database.  Fails the test rather than go on if it is still there after 10 s.
-fn wait_tfmd_gone(pidfile: &Path) {
+fn wait_wmv_gone(pidfile: &Path) {
     let Ok(t) = std::fs::read_to_string(pidfile) else { return };
     let proc = format!("/proc/{}", t.trim());
     let start = std::time::Instant::now();
     while Path::new(&proc).exists() {
-        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the tfmd started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
+        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the wmv started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
@@ -94,7 +94,7 @@ impl Env {
                 Ok(s) => return s,
                 Err(e) => {
                     let t = e.to_string();
-                    if t.contains("in use by another tfmd process") && t.contains(&me) && start.elapsed() < std::time::Duration::from_secs(10) {
+                    if t.contains("in use by another wmv process") && t.contains(&me) && start.elapsed() < std::time::Duration::from_secs(10) {
                         std::thread::sleep(std::time::Duration::from_millis(20));
                         continue;
                     }
@@ -111,7 +111,7 @@ impl Env {
         let purpose = db::purpose_key(kf.field_root.key(), &kf.db_id, "kit-wrap");
         db::recovery::unwrap_secret(&purpose, &rec.kit_id, &rec.sealed).expect("the record opens").0
     }
-    /// The paper's line: `TFMD-K2-` and 5 groups of 5.
+    /// The paper's line: `WMV-K2-` and 5 groups of 5.
     fn code(&self) -> String {
         self.secret().paper().line().to_string()
     }
@@ -178,7 +178,7 @@ impl Env {
         drop(stdin);
         let status = ch.wait().unwrap();
         let _ = reader.join();
-        wait_tfmd_gone(&pidfile);
+        wait_wmv_gone(&pidfile);
         let out = String::from_utf8_lossy(&seen.lock().unwrap()).into_owned();
         Some((status.code().unwrap_or(-1), out))
     }
@@ -188,6 +188,49 @@ impl Drop for Env {
     fn drop(&mut self) {
         let _ = db::backup::make::remove_tree(&self.root);
     }
+}
+
+/// The directory pass (`db::adopt_dir`, run after the system database opens): another database's `NAME.tfmd` becomes `NAME.wmv` once, said
+/// on standard error AND audited in the SYSTEM journal (the database's name is the subject).
+#[test]
+fn a_database_renamed_from_its_old_extension_by_the_directory_pass_is_audited_in_the_system_journal() {
+    let e = Env::new();
+    std::fs::rename(e.data().join("main.wmv"), e.data().join("main.tfmd")).unwrap();
+    let (c, _, err) = e.run(&["user", "list"]);
+    assert_eq!(c, 0, "{}", err);
+    assert!(e.data().join("main.wmv").is_file() && !e.data().join("main.tfmd").exists(), "renamed: {}", err);
+    assert!(err.contains("main.tfmd was renamed to main.wmv"), "{}", err);
+    let moved: Vec<_> = e.audit().into_iter().filter(|(c, _)| c == "db.data_file_renamed").collect();
+    assert_eq!(moved.len(), 1, "{:?}", moved);
+    assert!(moved[0].1.contains("data file renamed from main.tfmd to main.wmv"), "{}", moved[0].1);
+    // a second command finds nothing to rename and adds nothing
+    let (c, _, err) = e.run(&["user", "list"]);
+    assert_eq!(c, 0, "{}", err);
+    assert!(!err.contains("was renamed"), "{}", err);
+    assert_eq!(e.audit().into_iter().filter(|(c, _)| c == "db.data_file_renamed").count(), 1);
+}
+
+/// One system-audit entry for each database renamed (the system database's own rename included) and NOTHING written into the others:
+/// a command that is then refused leaves the adopted database's four files byte for byte.
+#[test]
+fn the_adopt_writes_one_system_entry_each_and_nothing_into_the_database_even_when_the_command_is_refused() {
+    let e = Env::new();
+    let files = ["main.key", "main.audit", "main.wal-archive"];
+    let before: Vec<Vec<u8>> = files.iter().map(|f| std::fs::read(e.data().join(f)).unwrap()).collect();
+    let data_before = std::fs::read(e.data().join("main.wmv")).unwrap();
+    std::fs::rename(e.data().join("main.wmv"), e.data().join("main.tfmd")).unwrap();
+    std::fs::rename(e.data().join("system.wmv"), e.data().join("system.tfmd")).unwrap();
+    let (c, _, err) = e.run(&["user", "remove", "nobody_by_that_name"]);
+    assert_ne!(c, 0, "the command is refused: {}", err);
+    assert!(e.data().join("main.wmv").is_file() && e.data().join("system.wmv").is_file(), "the adopted names stay: {}", err);
+    assert!(!e.data().join("main.tfmd").exists() && !e.data().join("system.tfmd").exists());
+    assert_eq!(std::fs::read(e.data().join("main.wmv")).unwrap(), data_before, "the data file is the same bytes");
+    for (f, b) in files.iter().zip(&before) {
+        assert_eq!(&std::fs::read(e.data().join(f)).unwrap(), b, "{} is the same bytes", f);
+    }
+    let moved: Vec<String> = e.audit().into_iter().filter(|(c, _)| c == "db.data_file_renamed").map(|(_, t)| t).collect();
+    assert_eq!(moved.len(), 2, "{:?}", moved);
+    assert!(moved.iter().any(|t| t.contains("renamed from system.tfmd to system.wmv")) && moved.iter().any(|t| t.contains("renamed from main.tfmd to main.wmv")), "{:?}", moved);
 }
 
 /// `n` characters in a row of `secret` (or more) in `text`: part of a key leaked.
@@ -203,7 +246,7 @@ fn mode_of(p: &Path) -> u32 {
 
 /// The 25 typed characters of a paper line.
 fn typed25(code: &str) -> String {
-    code[8..].replace('-', "")
+    code[7..].replace('-', "")
 }
 
 /// The paper line with the character at `pos` (0-24 of the 25) replaced by another one of the alphabet.
@@ -211,7 +254,7 @@ fn with_substituted(code: &str, pos: usize) -> String {
     let mut t = typed25(code).into_bytes();
     t[pos] = if t[pos] == b'7' { b'8' } else { b'7' };
     let t = String::from_utf8(t).unwrap();
-    format!("TFMD-K2-{}", t.as_bytes().chunks(5).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("-"))
+    format!("WMV-K2-{}", t.as_bytes().chunks(5).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("-"))
 }
 
 #[test]
@@ -220,11 +263,11 @@ fn the_print_needs_a_terminal_and_a_key_is_not_data() {
     let (c, out, err) = e.run(&["backup", "kit"]);
     assert_eq!(c, 1, "{}{}", out, err);
     assert!(err.contains("terminal") && err.contains("--out"), "{}", err);
-    assert!(!out.contains("TFMD-K2-") && !err.contains("TFMD-K2-"));
+    assert!(!out.contains("WMV-K2-") && !err.contains("WMV-K2-"));
     // --format json with the print is a usage error, even where standard output is a pipe
     let (c, out, err) = e.run(&["backup", "kit", "--format", "json"]);
     assert_eq!(c, 2, "{}{}", out, err);
-    assert!(!out.contains("TFMD-K2-"));
+    assert!(!out.contains("WMV-K2-"));
     // nothing was made, and nothing was recorded as made
     assert_eq!(std::fs::read_dir(&e.root).unwrap().count(), 2, "master.key and data only");
     assert!(!e.audit().iter().any(|(c, _)| c == "backup.kit_made"));
@@ -241,17 +284,17 @@ fn the_kit_file_is_made_exclusively_with_the_one_line_key_and_the_master_key_is_
     assert_eq!(a.num("kit_no"), Some(1));
     assert_eq!(a.str("master_id").unwrap(), db::recovery::id_of(&e.master()));
     assert!(a.str("made_at").unwrap().ends_with('Z'));
-    assert!(!a.to_text().contains("TFMD-K2-"), "the answer holds no key");
+    assert!(!a.to_text().contains("WMV-K2-"), "the answer holds no key");
     let path = e.root.join("kit.txt");
     assert_eq!(mode_of(&path), 0o600);
     let text = std::fs::read_to_string(&path).unwrap();
-    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("TFMD-K2-")).collect();
+    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("WMV-K2-")).collect();
     assert_eq!(lines, vec![e.code().as_str()], "one line, and it is the secret's");
-    assert_eq!(lines[0].len(), 37, "the paper line is 37 characters");
-    let groups: Vec<&str> = lines[0][8..].split('-').collect();
+    assert_eq!(lines[0].len(), 36, "the paper line is 36 characters");
+    let groups: Vec<&str> = lines[0][7..].split('-').collect();
     assert_eq!(groups.len(), 5);
     assert!(groups.iter().all(|g| g.len() == 5 && g.bytes().all(|b| AL.contains(&b))), "5 groups of 5 in the alphabet: {}", lines[0]);
-    for want in ["tfmd recovery key", "Kit id: ", "kit 1", "new machine", "same machine", "everything", "stolen", "Server: ", "tfmd version: ", "Made: "] {
+    for want in ["WebMV recovery key", "Kit id: ", "kit 1", "new machine", "same machine", "everything", "stolen", "Server: ", "WebMV version: ", "Made: "] {
         assert!(text.contains(want), "{} in {}", want, text);
     }
     assert!(text.contains(&format!("Kit id: {}  kit 1", e.kit_id())), "{}", text);
@@ -275,7 +318,7 @@ fn the_kit_file_is_made_exclusively_with_the_one_line_key_and_the_master_key_is_
     assert!(made[0].1.contains(&e.kit_id()) && made[0].1.contains("\"where\":\"file\""), "{}", made[0].1);
     let paper = e.code();
     for (_, t) in &audit {
-        assert!(!holds_a_run_of(t, &paper[8..], 8) && !t.contains("TFMD-K2"), "no part of the key in the audit: {}", t);
+        assert!(!holds_a_run_of(t, &paper[7..], 8) && !t.contains("WMV-K2"), "no part of the key in the audit: {}", t);
     }
     // the data directory holds no copy and no temporary file
     assert!(!e.data().join("kit.txt").exists());
@@ -302,7 +345,7 @@ fn the_kit_file_is_refused_over_anything_inside_the_data_or_where_it_cannot_be_p
     ] {
         let (c, out, err) = e.run(&["backup", "kit", "--out", target]);
         assert_eq!(c, 1, "{}: {}{}", why, out, err);
-        assert!(!out.contains("TFMD-K2-") && !err.contains("TFMD-K2-"));
+        assert!(!out.contains("WMV-K2-") && !err.contains("WMV-K2-"));
     }
     assert_eq!(std::fs::read_to_string(e.root.join("taken.txt")).unwrap(), "decoy");
     assert!(!e.root.join("decoy-target").exists(), "no link was followed");
@@ -492,8 +535,13 @@ fn verify_says_yes_to_the_secret_in_any_way_it_is_typed_and_no_to_the_rest() {
     assert_eq!(v.get("group"), Some(&Json::Null));
     assert_eq!(v.get("kept_at"), Some(&Json::Null));
     // lower case, spaces, no prefix, no separators, white space around
-    for typed in [code.to_ascii_lowercase(), code.replace('-', " "), code[8..].to_string(), code.replace('-', ""), typed25(&code)] {
+    for typed in [code.to_ascii_lowercase(), code.replace('-', " "), code[7..].to_string(), code.replace('-', ""), typed25(&code)] {
         assert_eq!(e.run_in(&["backup", "kit", "--verify"], &format!("  {}\n", typed)).0, 0, "{}", typed.len());
+    }
+    // a paper printed before the rename starts `TFMD-K2-` (typed `TFMDK2`): still accepted
+    let old_paper = code.replacen("WMV-K2-", "TFMD-K2-", 1);
+    for typed in [old_paper.clone(), old_paper.replace('-', ""), old_paper.to_ascii_lowercase()] {
+        assert_eq!(e.run_in(&["backup", "kit", "--verify"], &format!("{}\n", typed)).0, 0, "an old-prefixed paper: {}", typed.len());
     }
     // I L O read as 1 1 0 (an `8` is not touched): swap a character of the secret for its look-alike when it has one
     let look = code.replace('0', "O").replace('1', "l");
@@ -505,7 +553,7 @@ fn verify_says_yes_to_the_secret_in_any_way_it_is_typed_and_no_to_the_rest() {
     let (c, out, err) = e.run_in(&["backup", "kit", "--verify"], &format!("{}\n", typed));
     assert_eq!(c, 1);
     assert!(err.contains("group 3 of 5") && err.contains("recovery key"), "{}", err);
-    assert!(!holds_a_run_of(&format!("{}{}", out, err), &typed25(&typed), 5) && !out.contains("TFMD-K2-") && !err.contains("TFMD-K2-"));
+    assert!(!holds_a_run_of(&format!("{}{}", out, err), &typed25(&typed), 5) && !out.contains("WMV-K2-") && !err.contains("WMV-K2-"));
     let (c, v) = e.json_in(&["backup", "kit", "--verify"], &format!("{}\n", typed));
     assert_eq!((c, v.str("reason"), v.num("group"), v.boolean("ok"), v.get("kit_id")), (1, Some("group"), Some(3), Some(false), Some(&Json::Null)));
     // every position of the 25: one wrong character is named at its group
@@ -526,10 +574,10 @@ fn verify_says_yes_to_the_secret_in_any_way_it_is_typed_and_no_to_the_rest() {
         ("hello\n".to_string(), "words"),
         (String::new(), "nothing"),
         (format!("{}\n", "A".repeat(300)), "too long"),
-        (format!("tfmd recovery key\n{}\n", code), "a pasted kit"),
+        (format!("WebMV recovery key\n{}\n", code), "a pasted kit"),
         (format!("{}\n", &typed25(&code)[..24]), "24 characters"),
         (format!("{}A\n", typed25(&code)), "26 characters"),
-        (format!("{}\n", code.replacen("TFMD-K2-", "TFMD-K1-", 1)), "a K1 prefix"),
+        (format!("{}\n", code.replacen("WMV-K2-", "WMV-K1-", 1)), "a K1 prefix"),
         (format!("{}\n", typed25(&code).replacen(&typed25(&code)[..1], "U", 1)), "a U"),
     ] {
         let (c, v) = e.json_in(&["backup", "kit", "--verify"], &input);
@@ -558,7 +606,7 @@ fn mark_kept_needs_verify_and_the_right_key_and_ends_the_kit_entry() {
     let h = e.health();
     let kit = h.iter().find(|x| x.str("code") == Some("kit")).expect("a `kit` entry");
     assert!(kit.str("detail").unwrap().contains("no recovery key"), "{:?}", kit);
-    assert!(kit.str("remedy").unwrap().contains("tfmd backup kit"));
+    assert!(kit.str("remedy").unwrap().contains("wmv backup kit"));
     // nothing else holds `kit` in its code or its detail, and the words of the kit entry are not those of other entries
     for x in &h {
         if x.str("code") != Some("kit") {
@@ -612,7 +660,7 @@ fn a_key_is_never_an_option_or_an_argument_and_never_echoed() {
         assert!(err.contains("shell"), "{}", err);
     }
     // a word that looks like a key as an argument is not echoed either
-    let (c, out, err) = e.run(&["backup", "kit", "--verify", "TFMD-K2-SECRETVALUE12345"]);
+    let (c, out, err) = e.run(&["backup", "kit", "--verify", "WMV-K2-SECRETVALUE12345"]);
     assert_eq!(c, 2);
     assert!(!out.contains("SECRETVALUE") && !err.contains("SECRETVALUE") && err.contains("exposed"), "{}{}", out, err);
     // stage 6 built the passphrase (names table A1): `--passphrase` is an option now, read from standard input only; with
@@ -630,9 +678,9 @@ fn a_key_is_never_an_option_or_an_argument_and_never_echoed() {
     assert_eq!(e.run(&["key", "frobnicate"]).0, 2);
     // the usage names the kit line and the key noun, and holds no example key
     let (_, out, _) = e.run(&["backup", "--help"]);
-    assert!(out.contains("backup kit") && !out.contains("TFMD-K2-"), "{}", out);
+    assert!(out.contains("backup kit") && !out.contains("WMV-K2-"), "{}", out);
     let (_, out, _) = Command::new(BIN).output().map(|o| (0, String::from_utf8_lossy(&o.stdout).into_owned(), ())).unwrap();
-    assert!(out.contains("key ") && !out.contains("TFMD-K2-"), "{}", out);
+    assert!(out.contains("key ") && !out.contains("WMV-K2-"), "{}", out);
 }
 
 #[test]
@@ -657,7 +705,7 @@ fn a_command_holding_a_key_is_hardened_while_it_waits_for_it() {
     ch.stdin.take().unwrap().write_all(format!("{}\n", code).as_bytes()).unwrap();
     let o = ch.wait_with_output().unwrap();
     assert!(core_off, "the core file size limit is 0 in a command that holds a key");
-    assert!(!String::from_utf8_lossy(&cmdline).contains("TFMD-K2"));
+    assert!(!String::from_utf8_lossy(&cmdline).contains("WMV-K2"));
     assert_eq!(o.status.code(), Some(0));
 }
 
@@ -677,7 +725,7 @@ fn the_terminal_print_and_the_visible_group_by_group_entry_on_the_alternate_scre
     assert!(made.len() == 1 && made[0].1.contains("\"where\":\"terminal\""), "{:?}", made);
     // typed back group by group: VISIBLE as it is typed, on the alternate screen, a wrong group is named when group 5 is in and only that
     // one is asked again, and only then does it prove the paper
-    let groups: Vec<&str> = code[8..].split('-').collect();
+    let groups: Vec<&str> = code[7..].split('-').collect();
     let mut bad3 = groups[2].to_string();
     bad3.replace_range(0..1, if &bad3[0..1] == "7" { "8" } else { "7" });
     let mut typed = String::new();
@@ -713,7 +761,7 @@ fn the_terminal_print_and_the_visible_group_by_group_entry_on_the_alternate_scre
 fn an_interrupt_at_the_entry_clears_the_screen_and_keeps_nothing() {
     let e = Env::new();
     let code = e.code();
-    let groups: Vec<&str> = code[8..].split('-').collect();
+    let groups: Vec<&str> = code[7..].split('-').collect();
     // two groups typed, then Ctrl-C at the third prompt
     let input = format!("{}\n{}\n\u{3}", groups[0], groups[1]);
     let Some((c, out)) = e.at_terminal(&["backup", "kit", "--verify", "--mark-kept"], &input) else { return };
@@ -858,7 +906,7 @@ fn install_restore_brings_the_whole_installation_back_under_the_typed_key() {
     assert!(dbs.iter().any(|d| d.str("db") == Some("main")));
     assert_eq!(mode_of(&kf), 0o600);
     assert_eq!(std::fs::read_to_string(&kf).unwrap().trim(), "ab".repeat(32), "the new master key is the old one");
-    for f in ["system.tfmd", "main.tfmd", "main.key", "main.audit", "main.wal-archive", "recovery.lock"] {
+    for f in ["system.wmv", "main.wmv", "main.key", "main.audit", "main.wal-archive", "recovery.lock"] {
         assert!(data.join(f).exists(), "{}", f);
         assert_eq!(mode_of(&data.join(f)), 0o600, "{}", f);
     }
@@ -901,7 +949,7 @@ fn install_restore_brings_the_whole_installation_back_under_the_typed_key() {
     let rows = sys.database().journals().audit.entries(0, n as usize).unwrap();
     assert!(rows.iter().any(|(_, en)| en.after.as_deref().and_then(auth::Note::parse).is_some_and(|n| n.code == "backup.install_restored")));
     let all: String = rows.iter().filter_map(|(_, en)| en.after.as_deref()).map(|b| String::from_utf8_lossy(b).into_owned()).collect();
-    assert!(all.contains(&kit_id) && !all.contains("TFMD-K2"), "the kit id, never the key");
+    assert!(all.contains(&kit_id) && !all.contains("WMV-K2"), "the kit id, never the key");
     // a rehearsal never reads a key, and --restore alone is a usage error
     assert_eq!(Command::new(BIN).args(["install", "--restore"]).arg(&carry).args(["--root", "/tmp", "--recovery-key-stdin"]).stdin(Stdio::null()).output().unwrap().status.code(), Some(2));
     assert_eq!(Command::new(BIN).args(["install", "--restore"]).arg(&carry).arg("--recovery-key-stdin").stdin(Stdio::null()).output().unwrap().status.code(), Some(2));
@@ -983,7 +1031,7 @@ fn key_restore_opens_the_lock_proves_the_master_against_the_system_key_file_and_
     let (c, v) = e.json_in(&["key", "restore", "--recovery-key-stdin"], &format!("{}\n", code));
     assert_eq!(c, 0, "{:?}", v);
     assert_eq!((v.str("state"), v.str("kit_id"), v.num("kit_no"), v.str("master_id")), (Some("resealed"), Some(kit_id.as_str()), Some(1), Some(master_id.as_str())));
-    assert!(!v.to_text().contains("TFMD-K2"));
+    assert!(!v.to_text().contains("WMV-K2"));
     assert_eq!(std::fs::read_to_string(&kf).unwrap().trim(), "ab".repeat(32));
     assert_eq!(mode_of(&kf), 0o600);
     std::fs::write(e.data().join("recovery.lock"), &lock).unwrap();
@@ -1025,7 +1073,7 @@ fn key_restore_opens_the_lock_proves_the_master_against_the_system_key_file_and_
     let audit = e.audit();
     let k = audit.iter().filter(|(c, _)| c == "backup.key_restored").count();
     assert!(k >= 1, "backup.key_restored in the audit");
-    assert!(audit.iter().filter(|(c, _)| c == "backup.key_restored").all(|(_, t)| t.contains(&kit_id) && !t.contains("TFMD-K2")));
+    assert!(audit.iter().filter(|(c, _)| c == "backup.key_restored").all(|(_, t)| t.contains(&kit_id) && !t.contains("WMV-K2")));
 }
 
 // ---- the installed form of `key restore` (a scratch layout stands in for /etc; a script stands in for systemd-creds) -------------------
@@ -1036,9 +1084,9 @@ fn installed_key_restore(e: &Env, cred: Option<&str>) -> (i32, String, PathBuf) 
     let _ = db::backup::make::remove_tree(&root);
     std::fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
     std::fs::create_dir_all(root.join("etc/credstore.encrypted")).unwrap();
-    std::fs::write(root.join("etc/systemd/system/tfmd.service"), "[Service]\n").unwrap();
+    std::fs::write(root.join("etc/systemd/system/wmv.service"), "[Service]\n").unwrap();
     if let Some(c) = cred {
-        std::fs::write(root.join("etc/credstore.encrypted/tfmd.master"), c).unwrap();
+        std::fs::write(root.join("etc/credstore.encrypted/wmv.master"), c).unwrap();
     }
     let script = e.root.join("fake-creds.sh");
     std::fs::write(
@@ -1051,9 +1099,9 @@ fn installed_key_restore(e: &Env, cred: Option<&str>) -> (i32, String, PathBuf) 
     let mut ch = Command::new(BIN)
         .args(["key", "restore", "--recovery-key-stdin", "--format", "json", "--data-dir"])
         .arg(e.data())
-        .env("TFMD_INSTALL_ROOT", &root)
-        .env("TFMD_SYSTEMD_CREDS", &script)
-        .env_remove("TFMD_MASTER_KEY_FILE")
+        .env("WMV_INSTALL_ROOT", &root)
+        .env("WMV_SYSTEMD_CREDS", &script)
+        .env_remove("WMV_MASTER_KEY_FILE")
         .env_remove("CREDENTIALS_DIRECTORY")
         .current_dir(&e.root)
         .stdin(Stdio::piped())
@@ -1090,11 +1138,11 @@ fn key_restore_on_an_installed_machine_with_the_credential_missing_seals_it_and_
     let e = Env::new();
     let (c, out, root) = installed_key_restore(&e, None);
     assert_eq!(c, 0, "{}", out);
-    assert!(out.contains("\"state\":\"resealed\"") && !out.contains("TFMD-K2"), "{}", out);
-    let cred = root.join("etc/credstore.encrypted/tfmd.master");
+    assert!(out.contains("\"state\":\"resealed\"") && !out.contains("WMV-K2"), "{}", out);
+    let cred = root.join("etc/credstore.encrypted/wmv.master");
     assert!(out.contains(&cred.display().to_string()), "the answer names the credential: {}", out);
     assert_eq!(std::fs::read_to_string(&cred).unwrap(), format!("SEALED:{}\n", "ab".repeat(32)), "the seal path was taken");
-    assert!(!root.join("etc/credstore.encrypted/tfmd.master.new").exists());
+    assert!(!root.join("etc/credstore.encrypted/wmv.master.new").exists());
     no_plain_key_file(&e);
 }
 
@@ -1106,7 +1154,7 @@ fn key_restore_on_an_installed_machine_with_an_unreadable_credential_keeps_it_an
     let kept: Vec<_> = std::fs::read_dir(root.join("etc/credstore.encrypted")).unwrap().flatten().map(|d| d.file_name().to_string_lossy().into_owned()).filter(|n| n.contains(".replaced-")).collect();
     assert_eq!(kept.len(), 1, "{:?}", kept);
     assert_eq!(std::fs::read_to_string(root.join("etc/credstore.encrypted").join(&kept[0])).unwrap(), "not a sealed credential");
-    assert_eq!(std::fs::read_to_string(root.join("etc/credstore.encrypted/tfmd.master")).unwrap(), format!("SEALED:{}\n", "ab".repeat(32)));
+    assert_eq!(std::fs::read_to_string(root.join("etc/credstore.encrypted/wmv.master")).unwrap(), format!("SEALED:{}\n", "ab".repeat(32)));
     no_plain_key_file(&e);
 }
 
@@ -1131,7 +1179,7 @@ fn nothing_the_kit_commands_do_leaves_the_secret_in_the_data_the_backups_or_a_lo
     let log = std::fs::File::create(e.root.join("serve.log")).unwrap();
     let mut server = e.cmd(&["serve", "--socket", sock.to_str().unwrap()]).stdin(Stdio::null()).stdout(log.try_clone().unwrap()).stderr(log).spawn().unwrap();
     for _ in 0..100 {
-        if sock.exists() && e.data().join("tfmd.admin").exists() {
+        if sock.exists() && e.data().join("wmv.admin").exists() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1160,7 +1208,7 @@ fn nothing_the_kit_commands_do_leaves_the_secret_in_the_data_the_backups_or_a_lo
     }
     walk(&e.data(), &mut everything, &e.root.join("kit.txt"));
     everything.push_str(&std::fs::read_to_string(e.root.join("serve.log")).unwrap_or_default());
-    assert!(!everything.contains("TFMD-K2-"), "no printed key in the data, the backups or the server log");
+    assert!(!everything.contains("WMV-K2-"), "no printed key in the data, the backups or the server log");
     assert!(!everything.contains(&data23), "the 23 characters are in no file");
     assert!(!holds_a_run_of(&everything, &typed25(&code), 8), "no 8-character run of the key in the data, the backups or the server log");
     // the master key in its two plain forms: hex text and the raw bytes

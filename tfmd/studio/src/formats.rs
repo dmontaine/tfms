@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -17,8 +17,12 @@ use text::json::Json;
 
 pub const KINDS: &[&str] = &["query", "form", "app", "report", "file"];
 
-/// What `tfmd` says in every project file: the version of the format, the number 1 (the kind is the file's own name and folder).
-pub fn tfmd_value(_kind: &str) -> String {
+/// The key that WebMV's project files were written with while the project was called "tfmd" (RN14): a file that still has it is
+/// REFUSED, naming the one-line fix - never silently read.
+pub const OLD_KEY: &str = "tfmd";
+
+/// What `webmv` says in every project file: the version of the format, the number 1 (the kind is the file's own name and folder).
+pub fn webmv_value(_kind: &str) -> String {
     "1".to_string()
 }
 
@@ -129,8 +133,8 @@ fn obj(props: Vec<Prop>, exactly_one: Vec<Vec<&'static str>>) -> Ty {
     Ty::Obj(ObjTy { props, exactly_one })
 }
 
-fn tfmd_prop(_kind: &'static str) -> Prop {
-    Prop { name: "tfmd", ty: Ty::Int { min: 1, max: 1 }, required: true, doc: "The version of the file format: 1." }
+fn webmv_prop(_kind: &'static str) -> Prop {
+    Prop { name: "webmv", ty: Ty::Int { min: 1, max: 1 }, required: true, doc: "The version of the file format: 1." }
 }
 
 /// A form's handler: the program's name (light: it runs in the request with the light memory limit), or the object that marks it heavy
@@ -149,7 +153,7 @@ fn where_ty() -> Ty {
 fn query_ty() -> Ty {
     obj(
         vec![
-            tfmd_prop("query"),
+            webmv_prop("query"),
             p("title", string(1, 200), true, "What the query is called for people."),
             p("sentence", string(1, 20000), false, "The query as a sentence (LIST ORDERS WHERE ...). A sentence or a tree, not both."),
             p("tree", Ty::AnyObject, false, "The query as the JSON query tree."),
@@ -198,7 +202,7 @@ fn field_spec_ty() -> Ty {
 fn form_ty() -> Ty {
     obj(
         vec![
-            tfmd_prop("form"),
+            webmv_prop("form"),
             p("title", string(1, 200), false, "What the form is called for people."),
             p("file", pat(P_FILE, 64), true, "The file the form is over."),
             p("allow", Ty::Arr { item: Box::new(one_of(ALLOWS)), min: 1, max: 4, unique: true }, false, "What the form may do: read (the default), create, update, delete."),
@@ -254,7 +258,7 @@ fn form_ty() -> Ty {
 fn app_ty() -> Ty {
     obj(
         vec![
-            tfmd_prop("app"),
+            webmv_prop("app"),
             p("title", string(1, 200), true, "What the app is called for people."),
             p(
                 "menu",
@@ -319,7 +323,7 @@ fn report_ty() -> Ty {
     let named = |name: &'static str, doc: &'static str| Prop { name, ..band(doc) };
     obj(
         vec![
-            tfmd_prop("report"),
+            webmv_prop("report"),
             p("title", string(1, 200), true, "What the report is called for people (`{title}` in a text)."),
             p(
                 "data",
@@ -446,7 +450,7 @@ fn file_ty() -> Ty {
     };
     obj(
         vec![
-            tfmd_prop("file"),
+            webmv_prop("file"),
             p("description", string(0, 1000), false, "What the file holds."),
             p("fields", arr(field(), 0, 1000), false, "The fields of the file."),
             p(
@@ -572,8 +576,8 @@ pub fn schema(kind: &str) -> Option<Json> {
     let Json::Obj(mut members) = schema_of(&ty, None) else { return None };
     let mut head = vec![
         ("$schema".to_string(), jx::s("https://json-schema.org/draft/2020-12/schema")),
-        ("$id".to_string(), jx::s(&format!("urn:tfmd:schema:{}-1", kind))),
-        ("title".to_string(), jx::s(&format!("tfmd {}/1", kind))),
+        ("$id".to_string(), jx::s(&format!("urn:webmv:schema:{}-1", kind))),
+        ("title".to_string(), jx::s(&format!("WebMV {}/1", kind))),
     ];
     head.append(&mut members);
     Some(Json::Obj(head))
@@ -703,8 +707,8 @@ fn validate_value(c: &mut Ctx, ty: &Ty, n: &Node, depth: usize) {
             for m in ms {
                 match ob.props.iter().find(|p| p.name == m.key) {
                     Some(prop) => {
-                        // `tfmd` at the top is worded by `check_root`
-                        if !(depth == 0 && m.key == "tfmd") {
+                        // `webmv` at the top is worded by `check_root`
+                        if !(depth == 0 && m.key == "webmv") {
                             validate_value(c, &prop.ty, &m.value, depth + 1);
                         }
                     }
@@ -712,6 +716,8 @@ fn validate_value(c: &mut Ctx, ty: &Ty, n: &Node, depth: usize) {
                         let names: Vec<&str> = ob.props.iter().map(|p| p.name).collect();
                         if depth == 0 && m.key == "name" {
                             c.add(m.key_at, "format.name_in_file", "a file has no \"name\": its name is its file name".to_string());
+                        } else if depth == 0 && m.key == OLD_KEY {
+                            // worded once by `check_root`: the old key is refused, naming the one-line fix
                         } else {
                             let i = c.add(m.key_at, "format.unknown_key", format!("{:?} is not a key here (the keys are: {})", m.key, names.join(", ")));
                             if let Some(s) = nearest_of(&m.key, &names) {
@@ -722,7 +728,7 @@ fn validate_value(c: &mut Ctx, ty: &Ty, n: &Node, depth: usize) {
                 }
             }
             for prop in ob.props.iter().filter(|p| p.required) {
-                if !ms.iter().any(|m| m.key == prop.name) && !(depth == 0 && prop.name == "tfmd") {
+                if !ms.iter().any(|m| m.key == prop.name) && !(depth == 0 && prop.name == "webmv") {
                     c.add(n.at, "format.missing_key", format!("the key {:?} is required here", prop.name));
                 }
             }
@@ -755,7 +761,7 @@ fn validate_value(c: &mut Ctx, ty: &Ty, n: &Node, depth: usize) {
 }
 
 /// Checks the shape of a file of `kind`: its text must be JSON, name the right kind and version
-/// in `tfmd`, and match the description above.  Returns the parsed file when it parsed (the
+/// in `webmv`, and match the description above.  Returns the parsed file when it parsed (the
 /// caller may go on with it when there are no errors) and the diagnostics.
 pub fn validate(kind: &str, file: &str, text: &str) -> (Option<Node>, Vec<Diag>) {
     let mut out = Vec::new();
@@ -774,17 +780,20 @@ pub fn validate(kind: &str, file: &str, text: &str) -> (Option<Node>, Vec<Diag>)
         out.push(Diag::file(file, "format.unknown_kind", format!("there is no file kind {:?} (the kinds are: {})", kind, KINDS.join(", "))));
         return (Some(node), out);
     };
-    match node.member("tfmd") {
+    match node.member("webmv") {
+        None if node.member(OLD_KEY).is_some() => {
+            out.push(Diag::at(file, text, node.at, "format.old_key", "this file is written with the old name: change the line \"tfmd\": 1 to \"webmv\": 1 (nothing else changes)"));
+        }
         None => {
-            out.push(Diag::at(file, text, node.at, "format.missing_version", "the key \"tfmd\" is required: \"tfmd\": 1"));
+            out.push(Diag::at(file, text, node.at, "format.missing_version", "the key \"webmv\" is required: \"webmv\": 1"));
         }
         Some(m) => match &m.value.kind {
             Kind::Num(n) if n == "1" => {}
             Kind::Str(v) => {
-                out.push(Diag::at(file, text, m.value.at, "format.unknown_version", format!("this tfmd does not read {:?}: the version is the number 1 now, written \"tfmd\": 1 (the kind is the file's own name and folder)", v)));
+                out.push(Diag::at(file, text, m.value.at, "format.unknown_version", format!("this WebMV does not read {:?}: the version is the number 1 now, written \"webmv\": 1 (the kind is the file's own name and folder)", v)));
             }
             _ => {
-                out.push(Diag::at(file, text, m.value.at, "format.unknown_version", format!("this tfmd does not read that version: the versions it reads are {} (\"tfmd\": 1)", versions_read().join(", "))));
+                out.push(Diag::at(file, text, m.value.at, "format.unknown_version", format!("this WebMV does not read that version: the versions it reads are {} (\"webmv\": 1)", versions_read().join(", "))));
             }
         },
     }
@@ -793,7 +802,7 @@ pub fn validate(kind: &str, file: &str, text: &str) -> (Option<Node>, Vec<Diag>)
     (Some(node), out)
 }
 
-/// The versions of every kind this tfmd reads, for a message.
+/// The versions of every kind this WebMV reads, for a message.
 pub fn versions_read() -> Vec<String> {
     vec!["1".to_string()]
 }

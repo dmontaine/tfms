@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rotate --after-theft` as the system runs it (rotation step R2b, `cleanroom/shared/key-rotation-names.md` sections 15 and 16): the
+//! `wmv key rotate --after-theft` as the system runs it (rotation step R2b, `cleanroom/shared/key-rotation-names.md` sections 15 and 16): the
 //! steps the command line takes are made here in the order the section fixes, and what a thief who holds EVERYTHING of before (the master key,
 //! the kit, every database key and root, a copy of the disk) can then read of what was written after: nothing.
 
@@ -197,6 +197,10 @@ fn an_after_theft_leaves_a_thief_who_holds_everything_of_before_nothing_written_
     let t = sys.token_from_text(&token).expect("an older token works after the finish");
     assert_eq!(t.key_gen, 2, "a hit under the older key is hashed again under the key in use");
     assert!(sys.token_from_text(&token).is_some());
+    // RN11: a new token carries the new prefix, and the same token with the old prefix (one a person copied before the rename) is still accepted
+    assert!(token.starts_with("wmv_"), "{}", token);
+    let old_form = format!("tfmd_{}", &token["wmv_".len()..]);
+    assert!(sys.token_from_text(&old_form).is_some(), "the old prefix is still accepted");
     let ann = sys.user("ann").unwrap().unwrap();
     assert!(ann.totp.as_deref().unwrap().starts_with("2:"), "the TOTP secret is sealed in the generation-2 form");
     assert!(sys.totp_secret(&ann).is_some());
@@ -265,7 +269,7 @@ fn the_new_master_is_never_sealed_under_a_key_of_the_stolen_generation() {
 fn oauth_values(sys: &System) -> (auth::oauth::Client, String, String) {
     let spec = auth::oauth::ClientSpec { name: "shop-app".into(), secret: true, flows: vec!["code".into()], redirects: vec!["https://app.example.test/cb".into()], dbs: vec!["main".into()], audiences: vec!["api".into()], scopes: vec!["read".into()], ..Default::default() };
     let (client, secret) = sys.oauth_client_add(&spec, "t", "local").unwrap();
-    let (refresh, code) = ("tfmdr_made-up-refresh-value".to_string(), "made-up-code-value".to_string());
+    let (refresh, code) = ("wmvr_made-up-refresh-value".to_string(), "made-up-code-value".to_string());
     let rec = |kind: &str| auth::jx::obj(vec![("kind", auth::jx::s(kind)), ("client", auth::jx::s(&client.id)), ("exp", auth::jx::n(journal::audit::now_ms() + 3_600_000))]);
     sys.oauth_put(&format!("{}{}", auth::oauth::REFRESH, sys.oauth_hash(&refresh)), &rec("oauth.refresh/1")).unwrap();
     sys.oauth_put(&format!("{}{}", auth::oauth::CODES, sys.oauth_hash(&code)), &rec("oauth.code/1")).unwrap();
@@ -308,7 +312,7 @@ fn health_codes(sys: &System) -> Vec<String> {
 }
 
 #[test]
-fn the_checklist_is_cleared_by_tfmd_seeing_each_item_done_and_by_nothing_else() {
+fn the_checklist_is_cleared_by_wmv_seeing_each_item_done_and_by_nothing_else() {
     let (sys, dir, m1, _) = installation("checklist", 2);
     let made = start_after_theft(&sys, &dir, false, false);
     let (sys, run) = finish_after_theft(&dir, sys, &m1, &made);
@@ -324,7 +328,7 @@ fn the_checklist_is_cleared_by_tfmd_seeing_each_item_done_and_by_nothing_else() 
             assert!(!entry.contains(w), "{} in {}", w, entry);
         }
     }
-    // no verb marks an item: what is done is what tfmd sees - a second factor made again, a password the person chose, a provider key replaced
+    // no verb marks an item: what is done is what WebMV sees - a second factor made again, a password the person chose, a provider key replaced
     sys.set_totp("ann", &System::new_totp_secret(), "ann").unwrap();
     assert!(!health_codes(&sys).contains(&"after_theft_second_factors".to_string()));
     sys.set_password("ann", "a-new-password-of-mine-1", true, "t").unwrap();
@@ -489,7 +493,7 @@ fn a_database_made_while_the_rotation_waits_is_made_under_the_new_master_and_is_
     sys.after_theft_kit_handoff(&rec, "file", false, "t", "local").unwrap();
     sys.after_theft_credential_done().unwrap();
     assert_eq!(sys.after_theft_run("t", "local"), Run::Paused);
-    // `tfmd db create mid`, as the command line does it: under the master in use, carrying its number (what the system database's key file says)
+    // `wmv db create mid`, as the command line does it: under the master in use, carrying its number (what the system database's key file says)
     let gen = keyfile::header_of(&std::fs::read(db::Paths::of(&dir.join("system")).key).unwrap()).unwrap().1;
     assert_eq!(gen, 2);
     drop(db::Database::create_at(&dir.join("mid"), &made.new, gen).unwrap());

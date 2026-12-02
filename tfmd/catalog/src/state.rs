@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The catalog as loaded: the files of the database (the `file/1` records in the `FILES`
-//! keyspace, which `tfmd conv` and the catalog commands write) with their optional descriptions,
+//! keyspace, which `wmv conv` and the catalog commands write) with their optional descriptions,
 //! the reverse relationship names, and the time zone.
 
 use crate::computed::Built;
@@ -60,6 +60,7 @@ pub const SECTION_BLIND_GEN: u8 = 4;
 
 /// The key of the blind index of an encrypted field, derived from the field's key.
 pub fn blind_hash_key(field_key: &SecretKey) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     SecretKey::from_bytes(&crypto::keyed_hash(field_key, b"tfmd blind index v1"))
 }
 

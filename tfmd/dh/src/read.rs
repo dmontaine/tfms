@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Reading a whole SD hashed file in either byte order: every record, with all the structural
-//! checks. Only `%0` and `%1` are opened, read-only. This is the importer's reader; tfmd itself
+//! checks. Only `%0` and `%1` are opened, read-only. This is the importer's reader; WebMV itself
 //! no longer writes or reads hashed files.
 
 use crate::hash;

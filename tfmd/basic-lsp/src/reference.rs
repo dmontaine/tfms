@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The reference entries hover shows.  Everything is read from `describe`'s own sources: the statement and function
 //! tables, the structured-statement syntax lines, the removed forms and their replacements and the diagnostic codes
 //! come from basic-check and basic-syntax, and the signature, one-line meaning and example of each name come from
-//! `basic_check::reference` (the table `tfmd basic describe --json` prints), so the editor and the JSON agree.
+//! `basic_check::reference` (the table `wmv basic describe --json` prints), so the editor and the JSON agree.
 
 use basic_check::describe;
 use basic_syntax::tables;
@@ -17,7 +17,7 @@ fn entry<'a>(list: &'a [Entry], name: &str) -> Option<&'a Entry> {
 }
 
 fn fence(code: &str) -> String {
-    format!("```tfmd-basic\n{}\n```", code.trim_end())
+    format!("```wmv-basic\n{}\n```", code.trim_end())
 }
 
 fn entry_text(kind: &str, e: &Entry) -> String {

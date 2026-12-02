@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Names decision 11 (30 Nov 2026): the command line runs what the server runs.  With the server stopped, `tfmd catalog computed`
-//! and `tfmd query run` load the database's LIVE deployment, so a formula that calls a `safe function` of it gives the value the
+//! Names decision 11 (30 Nov 2026): the command line runs what the server runs.  With the server stopped, `wmv catalog computed`
+//! and `wmv query run` load the database's LIVE deployment, so a formula that calls a `safe function` of it gives the value the
 //! API gives; with no deployment live the refusal names the function and says so.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 fn run(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
-    let o = tfmd().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
+    let o = wmv().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
@@ -92,13 +92,13 @@ fn decision_11_the_command_line_loads_the_live_deployment_and_gives_the_apis_val
     assert!(out.contains("\"row_count\":1"), "{}", out);
 
     // the same record through the API of the server
-    let mut child = tfmd().args(["serve", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let mut child = wmv().args(["serve", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut err = BufReader::new(child.stderr.take().unwrap());
     let t0 = Instant::now();
     loop {
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;

@@ -1,5 +1,5 @@
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "One order with its customer and lines",
 "params": [{"name": "order", "type": "text", "label": "Order number"}],
 "tree": {

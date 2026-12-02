@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The device authorization grant (oauth-design.md 4, RFC 8628): a device with no browser asks for a code
-//! (`POST /oauth/device_authorization`), the person enters it on tfmd's own `/device` page - always confirming it, whatever link they
+//! (`POST /oauth/device_authorization`), the person enters it on WebMV's own `/device` page - always confirming it, whatever link they
 //! came by - and the device polls `POST /oauth/token` until it is answered.  The tight defaults: a code is confirmed by a person who
 //! sees who asked, when and from where; read-only unless the client was registered with more; never `deploy`; seven days at most;
 //! wrong codes are counted per person and persisted.
@@ -108,7 +108,7 @@ pub(crate) fn authorization(api: &Api, req: &Request, req_id: &str, addr: &str) 
         return json_error(api, 429, "slow_down", "This client has too many device codes waiting. Wait for some to expire.").header("Retry-After", "60");
     }
     let life = sys.system_num("oauth_device_code_seconds") * 1000;
-    let device_code = format!("tfmdv_{}", random_value(32));
+    let device_code = format!("wmvv_{}", random_value(32));
     let dkey = format!("{}{}", DEVICES, sys.oauth_hash(&device_code));
     let mut code = user_code();
     for _ in 0..8 {
@@ -184,7 +184,7 @@ fn sign_in_page(issuer: &str, code: &str, note: Option<&str>) -> Response {
     if let Some(n) = note {
         b.push_str(&format!("<div class=\"err\"><p>{}</p></div>", esc(n)));
     }
-    b.push_str("<p>Sign in on tfmd's own page to enter the code a device shows you.</p>");
+    b.push_str("<p>Sign in on WebMV's own page to enter the code a device shows you.</p>");
     b.push_str(&format!("<form method=\"post\" action=\"{}/device/signin\"><input type=\"hidden\" name=\"user_code\" value=\"{}\"><label>Name <input type=\"text\" name=\"name\" autocomplete=\"username\" required></label><label>Password <input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label><label>Second-factor code (if you use one) <input type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\"></label><button type=\"submit\">Sign in</button></form>", esc(issuer), esc(code)));
     page(200, "Sign in", &b)
 }
@@ -225,7 +225,7 @@ pub(crate) fn device_page(api: &Api, req: &Request, req_id: &str, addr: &str) ->
         return crate::oauth::method_not_allowed("GET, HEAD, POST");
     }
     if !origin_ok(req, &issuer) {
-        return page(403, "Refused", "<div class=\"err\"><p>This answer was not sent from tfmd's own page (its Origin is not this site's), so it was refused.</p></div>");
+        return page(403, "Refused", "<div class=\"err\"><p>This answer was not sent from WebMV's own page (its Origin is not this site's), so it was refused.</p></div>");
     }
     let Some(body) = crate::oauth_util::form_body(req) else {
         return page(403, "Refused", "<div class=\"err\"><p>The answer was not understood.</p></div>");
@@ -376,7 +376,7 @@ pub(crate) fn device_page(api: &Api, req: &Request, req_id: &str, addr: &str) ->
             }
             let chosen = auth::normalise_scopes(&chosen).unwrap_or_else(|_| vec!["read".to_string()]);
             if finish("allowed", vec![("db", jx::s(&db)), ("scopes", jx::arr_s(chosen.iter().map(|s| s.as_str())))]).is_err() {
-                return error_page(500, "tfmd could not save the answer.");
+                return error_page(500, "WebMV could not save the answer.");
             }
             audit(api, &user.name, addr, Outcome::Success, if chosen.len() < allowed.len() { "consent_narrowed" } else { "consent_given" }, &user.name, &client.id, req_id, &format!("consent given for a device (device consent) for {} in {} with scopes {}", audience, db, chosen.join(",")));
             page(200, "Done", "<p>The device is signed in. You can close this page.</p>")
@@ -385,7 +385,7 @@ pub(crate) fn device_page(api: &Api, req: &Request, req_id: &str, addr: &str) ->
     }
 }
 
-/// `POST /device/signin`: the person signs in on tfmd's own page and is sent back to `/device`.
+/// `POST /device/signin`: the person signs in on WebMV's own page and is sent back to `/device`.
 pub(crate) fn device_signin(api: &Api, req: &Request, req_id: &str, addr: &str) -> Response {
     let issuer = public_url(api);
     if req.method != "POST" {
@@ -398,7 +398,7 @@ pub(crate) fn device_signin(api: &Api, req: &Request, req_id: &str, addr: &str) 
             return error_page(400, "A field was sent more than once.");
         }
         if !origin_ok(req, &issuer) {
-            return page(403, "Refused", "<div class=\"err\"><p>This form was not sent from tfmd's own page, so it was refused.</p></div>");
+            return page(403, "Refused", "<div class=\"err\"><p>This form was not sent from WebMV's own page, so it was refused.</p></div>");
         }
         match crate::oauth_flow::sign_person_in(api, req, &form, addr, req_id, "") {
             Ok(done) => (done, get(&form, "user_code").unwrap_or("").to_string()),

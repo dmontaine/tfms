@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -46,8 +46,16 @@ impl Fixture {
             eprintln!("the format-2 fixture is not at {}: the tests of its move are skipped", src.display());
             return None;
         }
-        let root = std::env::temp_dir().join(format!("tfmd-mig3-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!("wmv-mig3-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         copy_tree(&src.join("data"), &root.join("data"));
+        // The fixture was made under the project's first name (`NAME.tfmd`, never regenerated): the copy takes the data file's current
+        // name (a database opened under the old name is renamed once; `a_copy_of_the_fixture_under_the_old_file_name...` proves that).
+        for e in std::fs::read_dir(root.join("data")).unwrap() {
+            let p = e.unwrap().path();
+            if let Some(stem) = p.to_string_lossy().strip_suffix(".tfmd") {
+                std::fs::rename(&p, format!("{}.wmv", stem)).unwrap();
+            }
+        }
         std::fs::copy(src.join("master.hex"), root.join("master.hex")).unwrap();
         std::fs::set_permissions(root.join("master.hex"), std::fs::Permissions::from_mode(0o600)).unwrap();
         Some(Fixture { root })
@@ -164,8 +172,8 @@ fn every_database_of_the_format_2_fixture_moves_and_reads_the_same() {
         let kept = f.base(&format!("{}.format2", name));
         let mut names: Vec<String> = std::fs::read_dir(&kept).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         names.sort();
-        assert_eq!(names, vec![format!("{}.audit", name), format!("{}.key", name), format!("{}.tfmd", name), format!("{}.wal-archive", name)]);
-        for (i, ext) in ["tfmd", "key", "audit", "wal-archive"].iter().enumerate() {
+        assert_eq!(names, vec![format!("{}.audit", name), format!("{}.key", name), format!("{}.wal-archive", name), format!("{}.wmv", name)]);
+        for (i, ext) in ["wmv", "key", "audit", "wal-archive"].iter().enumerate() {
             assert_eq!(std::fs::read(kept.join(format!("{}.{}", name, ext))).unwrap(), original[i], "{}.{} is kept as it was", name, ext);
         }
         assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o700);
@@ -280,7 +288,7 @@ fn undo_migrate_rebuilds_the_data_file_from_the_format_2_files_and_the_live_arch
         b.put(ks::DB_SETTINGS, settings::KEY, &o.encode(settings::Scope::Database));
         db.commit(b, &[]).unwrap();
     }
-    let out = f.root.join("main.restored.tfmd");
+    let out = f.root.join("main.restored.wmv");
     let r = restore(&paths.base, &f.base("main.format2"), &f.master(), &out).unwrap();
     assert!(r.differences.is_empty(), "{:?}", r.differences);
     assert!(r.batches >= 1);
@@ -300,7 +308,7 @@ fn the_id_must_agree_in_the_data_file_the_key_file_and_the_archive() {
     kf.db_id = "0123456789abcdef0123456789abcdef".to_string();
     keyfile::rewrite(&paths, &master, &kf).unwrap();
     let e = Database::open(&paths.base, &master).err().expect("refused").to_string();
-    assert!(e.contains("differs between its files") && e.contains("shop.tfmd") && e.contains("shop.key") && e.contains("shop.wal-archive"), "{}", e);
+    assert!(e.contains("differs between its files") && e.contains("shop.wmv") && e.contains("shop.key") && e.contains("shop.wal-archive"), "{}", e);
     assert!(e.contains(&real) && e.contains("0123456789abcdef0123456789abcdef"), "{}", e);
     // ... and the key file kept as .prev is the one that was there, until an open succeeds
     assert!(keyfile::prev_path(&paths).exists(), "a failed open does not remove it");
@@ -330,7 +338,7 @@ fn the_id_must_agree_in_the_data_file_the_key_file_and_the_archive() {
 #[test]
 fn a_data_file_without_a_record_of_its_id_gets_it_from_the_key_file_and_the_archive_never_from_the_key() {
     // (a data file rebuilt from an empty base by replaying the archive has no `db_id` row)
-    let dir = std::env::temp_dir().join(format!("tfmd-mig3-id-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("wmv-mig3-id-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).unwrap();
     let master = SecretKey::from_bytes(&[5; 32]);
     let base = dir.join("rebuilt");
@@ -359,7 +367,7 @@ fn a_data_file_without_a_record_of_its_id_gets_it_from_the_key_file_and_the_arch
 
 #[test]
 fn a_new_database_has_a_key_file_of_version_2_with_its_id_and_its_generations() {
-    let dir = std::env::temp_dir().join(format!("tfmd-mig3-new-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("wmv-mig3-new-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).unwrap();
     let master = SecretKey::from_bytes(&[6; 32]);
     for name in ["shop", "system"] {
@@ -395,7 +403,7 @@ fn a_new_database_has_a_key_file_of_version_2_with_its_id_and_its_generations() 
 
 #[test]
 fn a_key_file_rewrite_is_read_back_and_the_old_one_is_kept_until_the_next_open() {
-    let dir = std::env::temp_dir().join(format!("tfmd-mig3-kf-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("wmv-mig3-kf-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).unwrap();
     let master = SecretKey::from_bytes(&[8; 32]);
     let base = dir.join("hobby");
@@ -435,14 +443,14 @@ fn what_a_move_that_did_not_finish_left_is_removed_by_the_next_run() {
         std::fs::write(p, b"partial").unwrap();
     }
     std::fs::create_dir(&n.partial_v2).unwrap();
-    std::fs::write(n.partial_v2.join("main.tfmd"), b"half").unwrap();
+    std::fs::write(n.partial_v2.join("main.wmv"), b"half").unwrap();
     let before = f.four("main");
     match migrate_database(&paths.base, &f.master(), false, &opts()).unwrap() {
         Outcome::Moved(r) => assert!(!r.resumed),
         other => panic!("{:?}", other),
     }
     assert!(!n.partial_v2.exists() && !n.ready.exists() && !n.key_new.exists());
-    assert_eq!(std::fs::read(n.backup_v2.join("main.tfmd")).unwrap(), before[0]);
+    assert_eq!(std::fs::read(n.backup_v2.join("main.wmv")).unwrap(), before[0]);
     drop(Database::open(&paths.base, &f.master()).unwrap());
 }
 

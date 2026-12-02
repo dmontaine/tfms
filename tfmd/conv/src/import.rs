@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Reading an SD hashed file and turning each record into a tfmd record: the part shared by
-//! `tfmd conv` and `tfmd dump --sd`.
+//! Reading an SD hashed file and turning each record into a WebMV record: the part shared by
+//! `wmv conv` and `wmv dump --sd`.
 
 use dh::header::Header;
 use dh::order::Order;
@@ -40,7 +40,7 @@ pub struct Imported {
 }
 
 impl Imported {
-    /// Groups of two or more converted ids that are the same id once written in NFC form. tfmd
+    /// Groups of two or more converted ids that are the same id once written in NFC form. WebMV
     /// keeps ids in NFC form and finds a record by either spelling, so writing such ids would
     /// leave ONE record: each later write replaces the one before. Each group is in id order
     /// (the order the records are written in); groups are in the order of their NFC form.
@@ -91,7 +91,7 @@ fn is_sd_mark(b: u8) -> bool {
     b >= 0xFB
 }
 
-/// The tfmd mark for an SD mark byte.
+/// The WebMV mark for an SD mark byte.
 fn map_mark(b: u8) -> u8 {
     match b {
         0xFF => 0x1C,
@@ -182,14 +182,14 @@ fn convert(id: &[u8], data: &[u8], enc: Encoding) -> Result<(Vec<u8>, Vec<u8>, b
         return Err("the id holds a mark or a NUL byte".to_string());
     }
     if let Some(b) = id.iter().find(|&&b| record::is_mark(b)) {
-        return Err(format!("the id holds byte 0x{:02x}, which tfmd uses as a mark", b));
+        return Err(format!("the id holds byte 0x{:02x}, which WebMV uses as a mark", b));
     }
     let (data, cut) = match compiled_tail(data) {
         Some(_) => (cut_to_fields(data), true),
         None => (data.to_vec(), false),
     };
     if let Some(b) = data.iter().find(|&&b| record::is_mark(b)) {
-        return Err(format!("the record holds byte 0x{:02x}, which tfmd uses as a mark", b));
+        return Err(format!("the record holds byte 0x{:02x}, which WebMV uses as a mark", b));
     }
     let marked: Vec<u8> = data.iter().map(|&b| map_mark(b)).collect();
     let new_id = to_utf8(id, enc).map_err(|n| format!("the id is not valid UTF-8 (byte {})", n))?;
@@ -198,7 +198,7 @@ fn convert(id: &[u8], data: &[u8], enc: Encoding) -> Result<(Vec<u8>, Vec<u8>, b
         return Err("the converted id is longer than 255 bytes".to_string());
     }
     // the one id rule (no control character, no leading or trailing space ...): the record is skipped and named, as any other
-    // record tfmd cannot take, so no id enters a database that `db check-ids` would then report
+    // record WebMV cannot take, so no id enters a database that `db check-ids` would then report
     if let Err(why) = catalog::idrule::check_bytes(&new_id) {
         return Err(format!("the id breaks the id rule: {}", why));
     }
@@ -218,10 +218,10 @@ pub fn import(path: &OsStr, enc: Encoding) -> Result<Imported, Vec<u8>> {
             return Err(cat(&[p, b" was left half-converted by an old converter and cannot be read"]));
         }
         Err(LoadError::Version(n)) => {
-            return Err(cat(&[p, format!(" has file version {}, which tfmd cannot read", n).as_bytes()]));
+            return Err(cat(&[p, format!(" has file version {}, which WebMV cannot read", n).as_bytes()]));
         }
         Err(LoadError::HashType(n)) => {
-            return Err(cat(&[p, format!(" uses hash type {}, which tfmd cannot read", n).as_bytes()]));
+            return Err(cat(&[p, format!(" uses hash type {}, which WebMV cannot read", n).as_bytes()]));
         }
         Err(LoadError::Damaged(d)) => {
             return Err(cat(&[p, b" is damaged, nothing was converted: ", d.as_bytes()]));
@@ -234,7 +234,7 @@ pub fn import(path: &OsStr, enc: Encoding) -> Result<Imported, Vec<u8>> {
             p,
             b" holds compiled programs (record ",
             shown(id).as_bytes(),
-            b"): recompile them from their source in tfmd; nothing was converted",
+            b"): recompile them from their source in WebMV; nothing was converted",
         ]));
     }
     let read = loaded.entries.len();
@@ -272,11 +272,11 @@ mod tests {
         assert_eq!(convert(b"a\xfe", b"", Encoding::Utf8).unwrap_err(), "the id holds a mark or a NUL byte");
         assert_eq!(
             convert(b"a\x1a", b"", Encoding::Utf8).unwrap_err(),
-            "the id holds byte 0x1a, which tfmd uses as a mark"
+            "the id holds byte 0x1a, which WebMV uses as a mark"
         );
         assert_eq!(
             convert(b"a", b"ab\x1f", Encoding::Utf8).unwrap_err(),
-            "the record holds byte 0x1f, which tfmd uses as a mark"
+            "the record holds byte 0x1f, which WebMV uses as a mark"
         );
         assert_eq!(convert(b"caf\xe9", b"", Encoding::Utf8).unwrap_err(), "the id is not valid UTF-8 (byte 4)");
         assert_eq!(convert(b"a", b"x\xe9", Encoding::Utf8).unwrap_err(), "the record is not valid UTF-8 (byte 2)");

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -405,7 +405,7 @@ fn csv_writes_a_boolean_as_true_or_false_and_a_blank_as_blank() {
 
 #[test]
 fn a_database_made_by_conv_reads_back() {
-    // `tfmd conv` writes a `file/1` record with no fields, and records at keyspace 32 or so.
+    // `wmv conv` writes a `file/1` record with no fields, and records at keyspace 32 or so.
     let e = Env::empty();
     let mut s = e.db.session();
     s.write(store::ks::FILES, b"people", &catalog::filerec::bare("people", 40)).unwrap();

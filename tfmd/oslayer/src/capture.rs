@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The command-line subcommands print with `outln!` / `errln!` and read their standard input with
-//! `read_line`. In the `tfmd` program these are the process's own streams. When the running server
+//! `read_line`. In the `wmv` program these are the process's own streams. When the running server
 //! carries out an administration command for a client (server design, local administration), it
 //! runs the subcommand on a worker thread with a capture installed: the output goes to buffers
 //! that become the answer, the input is what the client sent, and `actor()` names who is acting.

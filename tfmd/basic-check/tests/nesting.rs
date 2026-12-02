@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -174,9 +174,9 @@ fn the_command_line_exits_1_and_survives() {
             for n in [MAX_DEPTH + 1, 100_000] {
                 std::fs::write(&p2, build(n)).unwrap();
                 let a = vec!["check".to_string(), p2.to_string_lossy().to_string()];
-                assert_eq!(cli::run("tfmd basic", &a), 1, "{}: check at {} levels", what, n);
+                assert_eq!(cli::run("wmv basic", &a), 1, "{}: check at {} levels", what, n);
                 let a = vec!["fmt".to_string(), "--check".to_string(), p2.to_string_lossy().to_string()];
-                assert_eq!(cli::run("tfmd basic", &a), 1, "{}: fmt --check at {} levels", what, n);
+                assert_eq!(cli::run("wmv basic", &a), 1, "{}: fmt --check at {} levels", what, n);
             }
             // at the limit the formatter has nothing to refuse for this reason: an unformatted file is 1 for its own reason, a
             // formatted one is 0
@@ -185,7 +185,7 @@ fn the_command_line_exits_1_and_survives() {
             let formatted = format_source("t.bas", &at).expect("formats at the limit");
             std::fs::write(&p2, &formatted).unwrap();
             let a = vec!["fmt".to_string(), "--check".to_string(), p2.to_string_lossy().to_string()];
-            assert_eq!(cli::run("tfmd basic", &a), 0, "{}: a formatted file at the limit is clean", what);
+            assert_eq!(cli::run("wmv basic", &a), 0, "{}: a formatted file at the limit is clean", what);
         }
         let _ = std::fs::remove_dir_all(&d2);
     });

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -20,7 +20,7 @@ fn signin_ok_gives_a_session_and_the_cookie_has_the_right_attributes() {
     assert_eq!(j.str("state"), Some("active"));
     assert!(j.str("csrf").is_some_and(|s| s.len() >= 20));
     let sc = r.header("set-cookie").unwrap();
-    assert!(sc.starts_with("__Host-tfmd="), "{}", sc);
+    assert!(sc.starts_with("__Host-wmv="), "{}", sc);
     for attr in ["Path=/", "HttpOnly", "Secure", "SameSite=Strict"] {
         assert!(sc.contains(attr), "{} missing from {}", attr, sc);
     }

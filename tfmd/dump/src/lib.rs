@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd dump`: print the records of a database file (or, with `--sd`, of an SD hashed file as
-//! `tfmd conv` would import it) as canonical JSON Lines, sorted by id.
+//! `wmv dump`: print the records of a database file (or, with `--sd`, of an SD hashed file as
+//! `wmv conv` would import it) as canonical JSON Lines, sorted by id.
 
 use conv::args::{self, Cli, Tool, DUMP_USAGE};
 use conv::import::{cat, import, Encoding};
@@ -15,9 +15,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use store::{ks, Direction, Reader};
 
-const BANNER: &str = "TFMD DUMP 0.1.0   Copyright (c) Donald Montaine";
+const BANNER: &str = "WebMV DUMP 0.1.0   Copyright (c) Donald Montaine";
 
-/// Entry point of `tfmd dump`: `args` is the command line after the subcommand name.
+/// Entry point of `wmv dump`: `args` is the command line after the subcommand name.
 pub fn run(raw: &[Vec<u8>]) -> i32 {
     match args::parse(Tool::Dump, raw) {
         Cli::Help => {
@@ -71,8 +71,8 @@ fn fail(parts: &[&[u8]]) -> i32 {
     2
 }
 
-/// What a stored record must be, as `tfmd conv` writes it: an id that is valid UTF-8 without
-/// NUL or a tfmd mark byte, and valid UTF-8 data.
+/// What a stored record must be, as `wmv conv` writes it: an id that is valid UTF-8 without
+/// NUL or a WebMV mark byte, and valid UTF-8 data.
 fn record_faults(id: &[u8], data: &[u8]) -> Option<String> {
     let shown = dh::read::shown(id);
     if std::str::from_utf8(id).is_err() || id.iter().any(|&b| b == 0 || record::is_mark(b)) {
@@ -87,7 +87,7 @@ fn record_faults(id: &[u8], data: &[u8]) -> Option<String> {
 fn dump_database(arg: &[u8], key_file: Option<&[u8]>, name: Option<&[u8]>, catalog: bool) -> i32 {
     let arg_path = Path::new(OsStr::from_bytes(arg));
     if dh::read::looks_like_sd(arg_path) {
-        return fail(&[arg, b" is an SD hashed file: read it with tfmd dump --sd, or import it with tfmd conv"]);
+        return fail(&[arg, b" is an SD hashed file: read it with wmv dump --sd, or import it with wmv conv"]);
     }
     let paths = Paths::from_arg(arg_path);
     let data = paths.data.as_os_str().as_bytes();
@@ -95,7 +95,9 @@ fn dump_database(arg: &[u8], key_file: Option<&[u8]>, name: Option<&[u8]>, catal
     if let Some(shared) = db::share::lookup(&paths.base) {
         return dump_open(&shared, arg, name, catalog);
     }
-    if let Err(e) = std::fs::File::open(&paths.data) {
+    // a database made under the product's first name (`NAME.tfmd`) is found by its old name here; the open below renames it once
+    let present = Paths::of_existing(&paths.base).data;
+    if let Err(e) = std::fs::File::open(&present) {
         return fail(&[b"cannot open ", data, b": ", master::reason(&e).as_bytes()]);
     }
     let opt = key_file.map(|k| Path::new(OsStr::from_bytes(k)).to_path_buf());

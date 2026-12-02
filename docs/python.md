@@ -4,33 +4,33 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 A small client for the [HTTP API](api.md), for scripts and for AI tools that write Python. It is **one folder, standard library only**
 (Python 3.12 or later; nothing to install from the internet), so it runs on the system `python3` of Ubuntu 26.04 as it is. It lives in
-`clients/python/` of the tfmd source. It is for programs: a person signs in through the studio ([studio.md](studio.md)) and makes
+`clients/python/` of the WebMV source. It is for programs: a person signs in through the studio ([studio.md](studio.md)) and makes
 a token there. It speaks `/api/v1` only; what changed from the first release is in [changelog.md](changelog.md).
 
 ## Install
 
-Either copy the folder `clients/python/tfmd/` next to your script (that is all: `import tfmd` works from there), or install it from
+Either copy the folder `clients/python/webmv/` next to your script (that is all: `import webmv` works from there), or install it from
 the folder:
 
 ```
 pip install ./clients/python
 ```
 
-(`pip` installs the package `tfmd-client`, which has no dependencies; the import name is `tfmd`.) Check it:
+(`pip` installs the package `webmv-client`, which has no dependencies; the import name is `wmv`.) Check it:
 
 ```
-python3 -c "import tfmd; print(tfmd.__version__)"
+python3 -c "import webmv; print(webmv.__version__)"
 ```
 
 ## Connect
 
 ```python
 import os
-from tfmd import Client
+from webmv import Client
 
-db = Client("/run/tfmd/tfmd.sock", token=os.environ["TFMD_TOKEN"])      # local: the Unix socket
-db = Client("https://tfmd.example.com", token=os.environ["TFMD_TOKEN"]) # remote: HTTPS through Caddy
-db = Client("https://tfmd.internal", token=..., cafile="/etc/tfmd/ca.pem")  # a private certificate authority
+db = Client("/run/wmv/wmv.sock", token=os.environ["WMV_TOKEN"])      # local: the Unix socket
+db = Client("https://webmv.example.com", token=os.environ["WMV_TOKEN"]) # remote: HTTPS through Caddy
+db = Client("https://webmv.internal", token=..., cafile="/etc/wmv/ca.pem")  # a private certificate authority
 ```
 
 - The first argument is a server address (`https://...`, or `http://127.0.0.1:PORT` for a server started with `--port`) or the path of
@@ -56,7 +56,7 @@ A token belongs to one person, one database and one role, expires, and carries *
 | `run` | call API subroutines |
 | `deploy` | deploy a project (as a candidate) |
 
-Make a token with the least a script needs: `tfmd token create --user NAME --db main --role developer --scopes read,create,update`
+Make a token with the least a script needs: `wmv token create --user NAME --db main --role developer --scopes read,create,update`
 (server stopped, or through the administration socket), or in the studio. A call the token's scopes do not cover raises
 `PermissionDenied` with `reason == "scope"` whatever the person may do; a token is never admin, and a token that can only read
 changes nothing. The raw record routes, queries, calls and deploys are the **developer role's**; a token of a plain user reaches data
@@ -73,7 +73,7 @@ group; every described field is there (an empty value is `""`, an empty list `[]
 `invalid` holds the original text of a stored value that does not fit its type (shown as `None`).
 
 ```python
-from tfmd import Record
+from webmv import Record
 
 Record.of("O9", {"CUSTOMER": "C1002", "TAGS": ["red", "urgent"]})   # a record you build; values are text
 
@@ -105,7 +105,7 @@ No lock is held between your read and your save. A record's ETag says which vers
 **header** (`If-Match`, `If-None-Match`); the client sends it for you:
 
 ```python
-from tfmd import Conflict, RecordExists
+from webmv import Conflict, RecordExists
 
 # create only (If-None-Match: *)
 try:
@@ -135,7 +135,7 @@ server answers `PreconditionRequired` (428); deleting needs `if_match` as well
 ### A batch
 
 ```python
-from tfmd import Put, Patch, Delete
+from webmv import Put, Patch, Delete
 
 results = db.batch("main", [
     Put("ORDERS", "O9", {"CUSTOMER": "C1002", "ODATE": "2026-06-01"}),            # no if_match: creates
@@ -172,7 +172,7 @@ for rec in db.export_records("main", "ORDERS", where='STATUS = "OPEN"'):   # NDJ
 db.last_rate_limit                                # {"quota", "window", "remaining", "reset"} of the last answer
 ```
 
-`python3 -m tfmd whoami`, `changes` and `export FILE` do the same from a shell.
+`python3 -m webmv whoami`, `changes` and `export FILE` do the same from a shell.
 
 ## Queries
 
@@ -279,18 +279,18 @@ The client does not retry and does not swallow anything: on `RateLimited` you de
 ## Command line
 
 ```
-export TFMD_SOCKET=/run/tfmd/tfmd.sock        # or TFMD_URL=https://tfmd.example.com   (TFMD_CAFILE for a private CA)
-export TFMD_DB=main
-export TFMD_TOKEN=tfmd_...                    # the only place the token is read from
+export WMV_SOCKET=/run/wmv/wmv.sock        # or WMV_URL=https://webmv.example.com   (WMV_CAFILE for a private CA)
+export WMV_DB=main
+export WMV_TOKEN=wmv_...                    # the only place the token is read from
 
-python3 -m tfmd get ORDERS O1                                  # {"id", "etag", "fields", "masked", "invalid"}
-python3 -m tfmd put ORDERS O9 --field CUSTOMER=C1002 --field ODATE=2026-06-01 --create
-python3 -m tfmd put ORDERS O1 --fields-json '{"CUSTOMER":"C1","STATUS":"PAID"}' --if-match '"9548f21e..."'
-python3 -m tfmd patch ORDERS O1 --field STATUS=PAID --if-match '"9548f21e..."'
-python3 -m tfmd query 'LIST ORDERS AMOUNT WHERE STATUS = :s' --param s=OPEN [--format csv] [--all-pages]
-python3 -m tfmd query 'LIST ORDERS WHERE STATE IN :l' --param-json 'l=["CA","NY"]'
-python3 -m tfmd call order_price --arg a=100 --arg-json b=0.2 [--version N]
-python3 -m tfmd databases | files
+python3 -m webmv get ORDERS O1                                  # {"id", "etag", "fields", "masked", "invalid"}
+python3 -m webmv put ORDERS O9 --field CUSTOMER=C1002 --field ODATE=2026-06-01 --create
+python3 -m webmv put ORDERS O1 --fields-json '{"CUSTOMER":"C1","STATUS":"PAID"}' --if-match '"9548f21e..."'
+python3 -m webmv patch ORDERS O1 --field STATUS=PAID --if-match '"9548f21e..."'
+python3 -m webmv query 'LIST ORDERS AMOUNT WHERE STATUS = :s' --param s=OPEN [--format csv] [--all-pages]
+python3 -m webmv query 'LIST ORDERS WHERE STATE IN :l' --param-json 'l=["CA","NY"]'
+python3 -m webmv call order_price --arg a=100 --arg-json b=0.2 [--version N]
+python3 -m webmv databases | files
 ```
 
 The token is **never an argument** (it would show in the process list and the shell history); there is no option for it. Answers are
@@ -314,9 +314,9 @@ conflict's current record, is printed on standard error); 2 a mistake in the com
 
 ```
 cd clients/python
-python3 -m unittest discover            # unit tests, a fake server, and a real local tfmd over its Unix socket
+python3 -m unittest discover            # unit tests, a fake server, and a real local wmv over its Unix socket
 ```
 
-The integration tests start `tfmd/target/release/tfmd serve` on a scratch directory (set `TFMD_BIN` for another binary, `TFMD_TEST_TMP`
+The integration tests start `tfmd/target/release/wmv serve` on a scratch directory (set `WMV_BIN` for another binary, `WMV_TEST_TMP`
 for another scratch parent), make made-up users and tokens with the command-line tools, and delete everything at the end. They are
 skipped when there is no binary.

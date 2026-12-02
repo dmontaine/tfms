@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -211,11 +211,13 @@ impl Entry {
 
 /// The key of the audit file, derived from the database key so the two files do not share one.
 pub fn file_key(db_key: &SecretKey) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let v = crypto::blake2b(Some(db_key.as_bytes()), b"tfmd audit file key v1", 32).expect("fixed valid lengths");
     SecretKey::from_slice(&v).expect("32 bytes")
 }
 
 fn genesis() -> [u8; 32] {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     crypto::hash(b"tfmd audit genesis v1")
 }
 

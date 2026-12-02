@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -98,7 +98,7 @@ fn the_console_has_no_inline_script_or_style_and_calls_nothing_foreign() {
                 assert!(rest.starts_with("http://www.w3.org/2000/svg"), "{}: foreign address {}", path, &rest[..40.min(rest.len())]);
             }
         }
-        assert!(src.contains("tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine."), "{} has no licence header", path);
+        assert!(src.contains("WebMV - Web Multi-value Database. Copyright (c) Donald Montaine."), "{} has no licence header", path);
     }
 }
 

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -20,7 +20,7 @@ pub fn valid_db_name(n: &str) -> bool {
 
 /// A name a NEW database may be given (`db create`, `backup restore --as`): a database name that is not `system`, does
 /// not end in `.prepared` (a prepared copy's folder) or `.prepared.partial`, and does not hold `.before-restore-` (a
-/// kept folder of old data): no folder tfmd makes beside a database can be taken for a database (backup stage 3, N27).
+/// kept folder of old data): no folder WebMV makes beside a database can be taken for a database (backup stage 3, N27).
 pub fn valid_new_db_name(n: &str) -> bool {
     settings::valid_name(n) && n != SYSTEM && !n.ends_with(".prepared") && !n.ends_with(".prepared.partial") && !n.contains(".before-restore-")
 }

@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rekey DB` as the system runs it (rotation step R2a, key-rotation-names.md rows 4, 16, 17, 22, 73 and sections 15-16): the refusals
+//! `wmv key rekey DB` as the system runs it (rotation step R2a, key-rotation-names.md rows 4, 16, 17, 22, 73 and sections 15-16): the refusals
 //! before anything is made, the record `rekey/DB/N`, the whole of phases 1 and 2, the backup after it, the audit rows, the retired backups and
 //! `backup prune --retired`, and what a restore does while a rekey is active.
 
@@ -163,7 +163,7 @@ fn the_space_refusal_is_made_before_anything_with_the_free_space_the_command_lin
     let (sys, dir, master) = sample("space");
     let key_file = dir.join("main.key");
     let before = std::fs::read(&key_file).unwrap();
-    // a server does not hold the command line's `TFMD_BACKUP_FREE_BYTES`: the value comes with the request
+    // a server does not hold the command line's `WMV_BACKUP_FREE_BYTES`: the value comes with the request
     match sys.rekey_database_with("main", "tester", "local", Some(1000)) {
         Err(auth::rekey::RekeyError::Refused(m)) => assert!(m.contains("it needs") && m.contains("1000 are free"), "{}", m),
         other => panic!("{:?}", other.map(|r| r.state)),
@@ -244,7 +244,7 @@ fn a_copy_left_half_keyed_by_a_crash_is_never_visible_to_a_swap_and_a_start_remo
     // what a kill in the middle of bringing the copy to the keys in use leaves: the partial folder with the scratch database inside it
     let partial = dir.join("main.prepared.partial");
     std::fs::create_dir_all(partial.join("rekey")).unwrap();
-    std::fs::write(partial.join("rekey/main.tfmd"), b"half").unwrap();
+    std::fs::write(partial.join("rekey/main.wmv"), b"half").unwrap();
     // the swap sees no prepared copy at all (the copy is made visible by one rename, after the engine has finished)
     match sys.restore_swap("main", &"0".repeat(32), false, "tester", "local") {
         Err(auth::restores::RestoreError::Backup(b)) => assert_eq!(b.kind, db::backup::Kind::RestoreNotFound),
@@ -350,7 +350,7 @@ fn a_crash_at_every_step_from_the_next_slots_to_the_end_of_phase_two_ends_one_ge
 }
 
 /// Every value of ORDERS of `d` is read as each reader reads it - the handle's ring (the server's presentation), the query path
-/// (`note_retired_values`, which the command line and a serving `tfmd query` use) - and none is answered `key.generation_retired`.
+/// (`note_retired_values`, which the command line and a serving `wmv query` use) - and none is answered `key.generation_retired`.
 fn assert_no_reader_is_refused(d: &db::Database, records: u32, why: &str) {
     let st = d.catalog().state();
     let row = &st.files["ORDERS"].row;

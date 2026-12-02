@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -21,7 +21,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> TempDir {
-        let p = std::env::temp_dir().join(format!("tfmd-dr-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let p = std::env::temp_dir().join(format!("wmv-dr-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&p).unwrap();
         TempDir(p)
     }
@@ -112,7 +112,7 @@ fn a_drill_replays_the_backup_and_the_frames_since_it_and_compares_the_records()
     assert_eq!(names_in(&d.backups().join("crm")), vec!["20251125-030000"], "no marker is left, no backup is renamed");
     let dir = d.backups().join("crm").join("20251125-030000");
     assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o500);
-    assert_eq!(std::fs::metadata(dir.join("crm.tfmd")).unwrap().permissions().mode() & 0o777, 0o400);
+    assert_eq!(std::fs::metadata(dir.join("crm.wmv")).unwrap().permissions().mode() & 0o777, 0o400);
     // and a second drill is the same
     assert_eq!(drill_of(&d, &db).verdict, Verdict::Ok);
 }
@@ -152,18 +152,18 @@ fn a_drill_of_a_database_that_is_being_written_to_is_pinned_at_one_position() {
 fn a_damaged_newest_backup_fails_the_drill_naming_the_file_and_changes_nothing() {
     let d = TempDir::new();
     let db = sample(&d);
-    flip(&d, "20251125-030000", "crm.tfmd");
+    flip(&d, "20251125-030000", "crm.wmv");
     let r = drill_of(&d, &db);
     assert_eq!(r.verdict, Verdict::Failed);
     assert_eq!(r.damaged, vec!["20251125-030000".to_string()]);
     let why = r.detail.clone().unwrap();
-    assert!(why.contains("crm.tfmd") && why.contains("sha256"), "{}", why);
+    assert!(why.contains("crm.wmv") && why.contains("sha256"), "{}", why);
     assert_eq!(r.stamp.as_deref(), Some("20251125-030000"));
     // the drill never renames a backup (`backup verify` owns FAILED-), and leaves no scratch and no marker
     assert_eq!(names_in(&d.backups().join("crm")), vec!["20251125-030000"]);
     assert_eq!(names_in(&d.backups()), vec![".locks", "crm"]);
     // put the byte back at the same path: the drill is ok again
-    flip(&d, "20251125-030000", "crm.tfmd");
+    flip(&d, "20251125-030000", "crm.wmv");
     assert_eq!(drill_of(&d, &db).verdict, Verdict::Ok);
 }
 
@@ -193,7 +193,7 @@ fn a_database_with_no_verified_backup_fails_the_drill_and_says_what_to_run() {
     let r = drill_of(&d, &db);
     assert_eq!(r.verdict, Verdict::Failed);
     assert_eq!((r.stamp, r.position), (None, None));
-    assert!(r.detail.unwrap().contains("tfmd backup now crm"));
+    assert!(r.detail.unwrap().contains("wmv backup now crm"));
     assert!(!d.backups().join("crm").exists() || names_in(&d.backups().join("crm")).is_empty());
 }
 
@@ -213,7 +213,7 @@ fn a_start_removes_a_scratch_folder_and_markers_a_killed_drill_left() {
     let _db = sample(&d);
     let left = d.backups().join(".drill-deadbeefdeadbeefdeadbeefdeadbeef");
     std::fs::create_dir(&left).unwrap();
-    std::fs::write(left.join("crm.tfmd"), b"half").unwrap();
+    std::fs::write(left.join("crm.wmv"), b"half").unwrap();
     std::fs::write(d.backups().join("crm").join("20251125-030000.using"), b"").unwrap();
     drill::tidy(&d.backups());
     assert_eq!(names_in(&d.backups()), vec![".locks", "crm"]);

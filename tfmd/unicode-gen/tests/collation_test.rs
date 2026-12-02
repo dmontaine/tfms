@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Unicode's own UCA conformance file for tfmd's weighting (CollationTest_NON_IGNORABLE.txt,
+//! Unicode's own UCA conformance file for WebMV's weighting (CollationTest_NON_IGNORABLE.txt,
 //! 17.0.0), vendored in `thirdparty/unicode/CollationTest.zip`.  The file's rule: the lines are
 //! in non-decreasing collation order, so every consecutive pair must have SORTKEYs in
 //! non-decreasing order.  The zip is checked against its pinned SHA-256 first; the member is read

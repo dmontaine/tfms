@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Self-configuration stage 1: what tfmd measures of the machine it runs on, the values it works out from it, and the document that
+//! Self-configuration stage 1: what WebMV measures of the machine it runs on, the values it works out from it, and the document that
 //! shows both (`cleanroom/shared/selfconfig-names.md` rows 13-40).  Everything is read from the files the kernel provides
 //! (`/proc`, `/sys/fs/cgroup`); nothing here changes anything.  The pure parts take the text of a file, so tests need no machine.
 
@@ -14,7 +14,7 @@ use text::json::{self, Json};
 
 /// The system and the reverse proxy: taken off the heavy share only when the machine's memory (not a cgroup's) is the limit (names row 99).
 pub const SYSTEM_AND_CADDY_BYTES: u64 = 512 << 20;
-/// What a heavy run is taken to cost until `tfmd capacity measure` has measured one on this machine: a run at its 256 MiB limit holds
+/// What a heavy run is taken to cost until `wmv capacity measure` has measured one on this machine: a run at its 256 MiB limit holds
 /// values of that size and the VM and the allocator hold more beside them.
 pub const DEFAULT_RUN_COST_BYTES: u64 = 384 << 20;
 const BASELINE_MIN: u64 = 16 << 20;
@@ -44,11 +44,11 @@ pub struct Machine {
     pub disk_free_bytes: Option<u64>,
     /// The limits could not be read (cgroup v1, or the files are not there): the numbers are the whole machine's.
     pub unreadable: bool,
-    /// tfmd's own memory now, kept to 16-512 MiB: the baseline of the budget.
+    /// WebMV's own memory now, kept to 16-512 MiB: the baseline of the budget.
     pub baseline_bytes: u64,
 }
 
-/// What `tfmd capacity measure` found (kept in `capacity.json` in the data directory, outside the journaled store).
+/// What `wmv capacity measure` found (kept in `capacity.json` in the data directory, outside the journaled store).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Profile {
     pub measured_at: Option<String>,
@@ -208,7 +208,7 @@ fn cgroup_chain() -> Option<Vec<PathBuf>> {
     (!chain.is_empty()).then_some(chain)
 }
 
-/// tfmd's own resident memory now, in bytes (`VmRSS`).
+/// WebMV's own resident memory now, in bytes (`VmRSS`).
 pub fn own_rss() -> u64 {
     read(Path::new("/proc/self/status")).and_then(|t| parse_key(&t, "VmRSS", 1024)).unwrap_or(BASELINE_MIN)
 }
@@ -312,7 +312,7 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[(((sorted.len() - 1) as f64) * p).round() as usize]
 }
 
-/// `tfmd capacity measure`: the time of a durable write (200 times, each a block written and synced to the disk of the data directory), and
+/// `wmv capacity measure`: the time of a durable write (200 times, each a block written and synced to the disk of the data directory), and
 /// the memory one BASIC run at its limit takes; recorded in `capacity.json` of the data directory.  A scratch file inside the data directory,
 /// removed after.  (The random reads, the scan and the end-to-end API read and write of the design are not measured yet.)
 pub fn measure(data_dir: &Path) -> Result<Profile, String> {
@@ -442,7 +442,7 @@ pub fn heavy_share(m: &Machine) -> u64 {
     }
 }
 
-/// The residents' share: a quarter of what memory leaves after tfmd's own (the 512 MiB for the system and Caddy off inside the brackets only
+/// The residents' share: a quarter of what memory leaves after WebMV's own (the 512 MiB for the system and Caddy off inside the brackets only
 /// when the machine's memory binds), so half of `heavy_share` (2b names row 111, clarification (a)).
 pub fn residents_share(m: &Machine) -> u64 {
     heavy_share(m) / 2
@@ -660,14 +660,14 @@ fn thousands(n: u64) -> String {
     out
 }
 
-/// The text form of `tfmd capacity` (names row 40); `explain` adds each derived value's formula and inputs.
+/// The text form of `wmv capacity` (names row 40); `explain` adds each derived value's formula and inputs.
 pub fn text(source: &str, m: &Machine, d: &Derived, p: &Profile, explain: bool) -> String {
     let mut s = String::new();
     let scope = if source == "shell" { " (as this shell sees it)" } else { "" };
     s.push_str(&format!("This server{}: {} CPUs, {} memory ({} free), {} free on the data disk.\n", scope, m.cpus, gib(m.memory_bytes), gib(m.memory_free_bytes), m.disk_free_bytes.map_or("unknown".to_string(), gib)));
     match (&p.measured_at, p.commit_median_seconds) {
         (Some(at), Some(c)) => s.push_str(&format!("Measured on {} (synthetic): a durable commit takes {:.2} ms.\n", at, c * 1000.0)),
-        _ => s.push_str("Not measured yet: `tfmd capacity measure` measures this machine.\n"),
+        _ => s.push_str("Not measured yet: `wmv capacity measure` measures this machine.\n"),
     }
     if let Some((cpu, mem)) = &m.cgroup {
         s.push_str(&format!("Limits that apply: {} CPUs, {} memory.\n", cpu.map_or("no CPU limit".to_string(), |c| format!("{}", c)), mem.map_or("no limit on".to_string(), gib)));
@@ -680,7 +680,7 @@ pub fn text(source: &str, m: &Machine, d: &Derived, p: &Profile, explain: bool) 
             let (low, high) = (jx::Get::num(&o, "low").unwrap_or(0), jx::Get::num(&o, "high").unwrap_or(0));
             s.push_str(&format!("  People at once:    {} to {}, limited by {} (the bound is about {})\n", thousands(low), thousands(high), jx::Get::str(&o, "limited_by").unwrap_or(""), thousands(high)));
         }
-        _ => s.push_str("  People at once:    not known until `tfmd capacity measure` has run; what limits them (limited by cpu, the one writer or the heavy slots) is told then\n"),
+        _ => s.push_str("  People at once:    not known until `wmv capacity measure` has run; what limits them (limited by cpu, the one writer or the heavy slots) is told then\n"),
     }
     s.push_str(&format!("  Heavy work at once: {}, then they wait\n", d.heavy_slots.value));
     for (name, e) in [
@@ -716,7 +716,7 @@ fn jx_input(e: &Entry, name: &str) -> u64 {
     e.inputs.iter().find(|(k, _)| *k == name).map_or(0, |(_, v)| *v)
 }
 
-/// The line `tfmd settings show` prints for a derived setting (names row 8).
+/// The line `wmv settings show` prints for a derived setting (names row 8).
 pub fn settings_line(name: &str, e: &Entry) -> String {
     match (e.pinned, e.held_by) {
         (None, _) => format!("  {} = auto (= {}: {})", name, thousands(e.value), e.formula),
@@ -745,7 +745,7 @@ pub fn health(m: &Machine, d: &Derived, started: &Machine) -> Vec<Json> {
         v.push(item("below_minimum", None, "warning", &format!("usable memory is {} under about 1 GiB; heavy work runs one at a time", gib(by)), "Give the machine 1 GiB of memory or more."));
     }
     if m.unreadable {
-        v.push(item("limits_unreadable", None, "warning", "the memory and CPU limits of this process could not be read (cgroup v1, or the files are missing); the figures are the whole machine's", "Run tfmd under systemd on a cgroup v2 system."));
+        v.push(item("limits_unreadable", None, "warning", "the memory and CPU limits of this process could not be read (cgroup v1, or the files are missing); the figures are the whole machine's", "Run WebMV under systemd on a cgroup v2 system."));
     }
     if m.overcommit == Some(2) {
         v.push(item("overcommit_strict", None, "warning", "vm.overcommit_memory is 2 (strict): an allocation can fail and stop the server", "Set vm.overcommit_memory to 0."));
@@ -759,7 +759,7 @@ pub fn health(m: &Machine, d: &Derived, started: &Machine) -> Vec<Json> {
         v.push(item("network_filesystem", None, "error", &format!("the data directory is on {}: the journal is not safe there", m.fs_type), "Move the data directory to a local disk."));
     }
     if m.cpus != started.cpus || m.memory_bytes != started.memory_bytes {
-        v.push(item("restart_needed", None, "info", "the CPUs or memory changed since the server started: takes effect at restart", "Restart tfmd to use them."));
+        v.push(item("restart_needed", None, "info", "the CPUs or memory changed since the server started: takes effect at restart", "Restart WebMV to use them."));
     }
     v
 }

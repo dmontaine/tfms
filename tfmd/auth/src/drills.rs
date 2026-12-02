@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -287,11 +287,11 @@ impl System {
             h.push(entry(
                 "drill_failed",
                 format!("the last drill of {} (at {}, from the backup {}) failed: {}", name, names::iso(l.at_ms), l.stamp.as_deref().unwrap_or("none"), l.detail.as_deref().unwrap_or("it found something wrong")),
-                format!("`tfmd backup verify {}` then `tfmd backup now {}`, then `tfmd backup drill {}`", name, name, name),
+                format!("`wmv backup verify {}` then `wmv backup now {}`, then `wmv backup drill {}`", name, name, name),
             ));
         }
         if let Some((at, why)) = &p.skipped {
-            h.push(entry("drill_skipped", format!("the last drill of {} (at {}) was skipped: {}", name, names::iso(*at), why), format!("free space where the backups are kept, then `tfmd backup drill {}`", name)));
+            h.push(entry("drill_skipped", format!("the last drill of {} (at {}) was skipped: {}", name, names::iso(*at), why), format!("free space where the backups are kept, then `wmv backup drill {}`", name)));
         }
         h
     }
@@ -304,7 +304,7 @@ impl System {
         Some(jx::obj(vec![
             ("code", jx::s("drill_disabled")),
             ("detail", jx::s("the weekly drill is off (backup_drill_enabled): nothing proves the backups can be put back")),
-            ("remedy", jx::s("`tfmd settings set backup_drill_enabled true`")),
+            ("remedy", jx::s("`wmv settings set backup_drill_enabled true`")),
         ]))
     }
 }

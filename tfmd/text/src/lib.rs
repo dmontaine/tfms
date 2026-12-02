@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The string layer of tfmd (E2a): characters, marks, dynamic arrays, substrings, exact decimals,
+//! The string layer of WebMV (E2a): characters, marks, dynamic arrays, substrings, exact decimals,
 //! text functions, regular expressions, web encodings and JSON.  Standard library only.
 //!
 //! E2b adds the Unicode layer on the pinned tables of [`tables`]: [`normalize`] (NFC, NFD),
@@ -32,6 +32,7 @@ pub mod tables;
 pub mod textfn;
 pub mod unicode_pending;
 pub mod width;
+pub mod wmvenv;
 
 pub use decimal::Decimal;
 pub use error::{Error, Result};

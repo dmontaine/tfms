@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -33,7 +33,7 @@ pub fn system_tokens_ks() -> u32 {
     system::TOKENS_KS
 }
 
-/// The name of the system database inside the data directory (`system.tfmd` and its siblings).
+/// The name of the system database inside the data directory (`system.wmv` and its siblings).
 pub const SYSTEM_NAME: &str = "system";
 
 /// True for a database or user name the system accepts: 1 to 64 characters of lower-case

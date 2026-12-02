@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -26,7 +26,7 @@ fn esc(s: &str) -> String {
 
 /// A server whose heavy requests wait `wait_ms` for a slot, with its log kept.
 fn env_with(wait_ms: u64, log: Arc<Mutex<Vec<String>>>) -> Env {
-    // (the process runs formulas as `tfmd` does)
+    // (the process runs formulas as `wmv` does)
     basic_vm::computed::install_default();
     let e = Env::with(Opts {
         cfg: Box::new(move |c| {
@@ -377,7 +377,7 @@ fn row_49_a_waiter_whose_client_has_gone_is_dropped_before_it_runs_and_counted()
     std::thread::sleep(Duration::from_millis(300));
     let body = r#"{"args":{"n":"x"},"limits":{"time_seconds":5}}"#;
     let req = format!(
-        "POST {}/call/quick HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+        "POST {}/call/quick HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
         DB,
         dev.bearer.clone().unwrap(),
         body.len(),
@@ -397,10 +397,10 @@ fn row_49_a_waiter_whose_client_has_gone_is_dropped_before_it_runs_and_counted()
 
 const BIG_SAVE: &str = "subroutine big_save(record as json, result as json out) api\n   x = space(40000000)\n   result = '{}'\n   return\nend\n";
 const SMALL_SAVE: &str = "subroutine small_save(record as json, result as json out) api\n   x = space(1000000)\n   result = '{}'\n   return\nend\n";
-const LIGHT_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"big_save"}}"#;
-const HEAVY_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":{"program":"big_save","heavy":true}}}"#;
-const SMALL_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"small_save"}}"#;
-const APP: &str = r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Light","form":"light"},{"label":"Heavy","form":"heavy"},{"label":"Small","form":"small"}]}"#;
+const LIGHT_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"big_save"}}"#;
+const HEAVY_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":{"program":"big_save","heavy":true}}}"#;
+const SMALL_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"small_save"}}"#;
+const APP: &str = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Light","form":"light"},{"label":"Heavy","form":"heavy"},{"label":"Small","form":"small"}]}"#;
 const APPURL: &str = "/api/v1/dbs/main/apps/sales";
 
 #[test]

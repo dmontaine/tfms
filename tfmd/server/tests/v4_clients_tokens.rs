@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -14,7 +14,7 @@ use auth::Level;
 use common::*;
 use text::json::Json;
 
-const ISSUER: &str = "https://tfmd.example.com";
+const ISSUER: &str = "https://wmv.example.com";
 
 fn turn_on(env: &Env) {
     env.sys().set_system_setting("public_url", ISSUER, "test", "local").unwrap();
@@ -75,11 +75,11 @@ fn it_is_off_as_delivered_and_cannot_be_turned_on_without_a_public_url() {
     let e = env.sys().set_system_setting("oauth_enabled", "true", "test", "local").unwrap_err();
     assert!(e.contains("public_url"), "{}", e);
     // the address is checked as it is set
-    for bad in ["http://tfmd.example.com", "https://tfmd.example.com/path", "tfmd.example.com", "https://user@tfmd.example.com", "https://*.example.com"] {
+    for bad in ["http://wmv.example.com", "https://wmv.example.com/path", "wmv.example.com", "https://user@wmv.example.com", "https://*.example.com"] {
         assert!(env.sys().set_system_setting("public_url", bad, "test", "local").is_err(), "{} is refused", bad);
     }
-    env.sys().set_system_setting("public_url", "https://TFMD.example.com:8443/", "test", "local").unwrap();
-    assert_eq!(env.sys().system_value("public_url").to_text(), "https://tfmd.example.com:8443");
+    env.sys().set_system_setting("public_url", "https://WMV.example.com:8443/", "test", "local").unwrap();
+    assert_eq!(env.sys().system_value("public_url").to_text(), "https://wmv.example.com:8443");
     env.sys().set_system_setting("oauth_enabled", "true", "test", "local").unwrap();
     assert!(env.sys().set_system_setting("public_url", "", "test", "local").is_err(), "the address stays while it is on");
     env.sys().set_system_setting("oauth_enabled", "false", "test", "local").unwrap();
@@ -111,10 +111,10 @@ fn the_metadata_is_built_from_the_public_url_whatever_the_host_says() {
     assert_eq!(r.status, 200, "{}", r.text());
     let j = r.json();
     assert_eq!(j.str("issuer"), Some(ISSUER));
-    assert_eq!(j.str("token_endpoint"), Some("https://tfmd.example.com/oauth/token"));
-    assert_eq!(j.str("authorization_endpoint"), Some("https://tfmd.example.com/oauth/authorize"));
-    assert_eq!(j.str("revocation_endpoint"), Some("https://tfmd.example.com/oauth/revoke"));
-    assert_eq!(j.str("device_authorization_endpoint"), Some("https://tfmd.example.com/oauth/device_authorization"));
+    assert_eq!(j.str("token_endpoint"), Some("https://wmv.example.com/oauth/token"));
+    assert_eq!(j.str("authorization_endpoint"), Some("https://wmv.example.com/oauth/authorize"));
+    assert_eq!(j.str("revocation_endpoint"), Some("https://wmv.example.com/oauth/revoke"));
+    assert_eq!(j.str("device_authorization_endpoint"), Some("https://wmv.example.com/oauth/device_authorization"));
     assert_eq!(j.boolean("authorization_response_iss_parameter_supported"), Some(true));
     assert!(!r.text().contains("evil.example") && !r.text().contains("registration_endpoint"));
     let list = |k: &str| -> Vec<String> { j.arr(k).unwrap().iter().filter_map(|x| if let Json::Str(s) = x { Some(s.clone()) } else { None }).collect() };
@@ -123,11 +123,11 @@ fn the_metadata_is_built_from_the_public_url_whatever_the_host_says() {
     assert_eq!(list("token_endpoint_auth_methods_supported"), ["none", "client_secret_basic", "client_secret_post"]);
     // the resources, path-inserted; the same document for a database that does not exist; an illegal name is 404
     let m = env.client().get("/.well-known/oauth-protected-resource/mcp").json();
-    assert_eq!((m.str("resource"), m.arr("authorization_servers").map(|a| a.len())), (Some("https://tfmd.example.com/mcp"), Some(1)));
+    assert_eq!((m.str("resource"), m.arr("authorization_servers").map(|a| a.len())), (Some("https://wmv.example.com/mcp"), Some(1)));
     assert_eq!(m.arr("bearer_methods_supported").map(|a| a.len()), Some(1));
     for db in ["main", "nosuchdb"] {
         let a = env.client().get(&format!("/.well-known/oauth-protected-resource/api/v1/dbs/{}", db)).json();
-        assert_eq!(a.str("resource"), Some(format!("https://tfmd.example.com/api/v1/dbs/{}", db).as_str()));
+        assert_eq!(a.str("resource"), Some(format!("https://wmv.example.com/api/v1/dbs/{}", db).as_str()));
     }
     assert_eq!(env.client().get("/.well-known/oauth-protected-resource/api/v1/dbs/Bad%20Name").status, 404);
     assert_eq!(env.client().get("/.well-known/oauth-protected-resource").status, 404);
@@ -135,7 +135,7 @@ fn the_metadata_is_built_from_the_public_url_whatever_the_host_says() {
     let r = env.client().get("/api/v1/dbs/main/files");
     assert_eq!(r.status, 401);
     let w = r.header("www-authenticate").unwrap_or("");
-    assert!(w.contains("resource_metadata=\"https://tfmd.example.com/.well-known/oauth-protected-resource/api/v1/dbs/main\"") && w.contains("scope=\"read\""), "{}", w);
+    assert!(w.contains("resource_metadata=\"https://wmv.example.com/.well-known/oauth-protected-resource/api/v1/dbs/main\"") && w.contains("scope=\"read\""), "{}", w);
 }
 
 #[test]
@@ -159,8 +159,8 @@ fn an_administrator_registers_and_manages_clients_through_the_api() {
     assert_eq!(r.status, 201, "{}", r.text());
     let j = r.json();
     let (id, secret) = (j.str("client_id").unwrap().to_string(), j.str("client_secret").unwrap().to_string());
-    assert!(id.starts_with("tfmdc_") && id.len() == 6 + 22, "{}", id);
-    assert!(secret.starts_with("tfmds_"));
+    assert!(id.starts_with("wmvc_") && id.len() == 5 + 22, "{}", id);
+    assert!(secret.starts_with("wmvs_"));
     assert_eq!(j.str("authentication"), Some("secret"));
     // never a secret or its hash again
     for r in [admin.get("/api/v1/system/oauth/clients"), admin.get(&format!("/api/v1/system/oauth/clients/{}", id)), admin.get("/api/v1/system/oauth/clients/Sheet%20add-in")] {
@@ -243,7 +243,7 @@ fn an_app_token_works_on_its_audience_and_its_database_only() {
     assert_eq!(w.status, 200, "{}", w.text());
     let wj = w.json();
     assert_eq!((wj.str("audience"), wj.str("authorization")), (Some("api"), Some(a.id.as_str())));
-    assert!(wj.str("client_id").is_some_and(|c| c.starts_with("tfmdc_")));
+    assert!(wj.str("client_id").is_some_and(|c| c.starts_with("wmvc_")));
     // an app's token never makes a token or lists the person's other sign-ins
     assert_eq!(api.post("/api/v1/system/tokens", r#"{"db":"main","role":"developer"}"#).status, 401);
     // the agent door refuses an api token; an mcp token is refused on the API
@@ -254,7 +254,7 @@ fn an_app_token_works_on_its_audience_and_its_database_only() {
     assert_eq!((r.status, r.code().as_str()), (401, "auth.token_invalid"), "{}", r.text());
     assert!(r.text().contains("mcp"), "{}", r.text());
     // a refresh token or any other prefixed value used as a bearer is a plain 401
-    for v in ["tfmdr_abc", "tfmdo_abc", "tfmdv_abc", "tfmdc_abc", "tfmda_abc_def"] {
+    for v in ["wmvr_abc", "wmvo_abc", "wmvv_abc", "wmvc_abc", "wmva_abc_def", "tfmdr_abc", "tfmdo_abc", "tfmdv_abc", "tfmdc_abc", "tfmda_abc_def"] {
         let mut c = env.client();
         c.bearer = Some(v.to_string());
         assert_eq!(c.get("/api/v1/dbs/main/files").status, 401, "{}", v);

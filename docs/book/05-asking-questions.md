@@ -21,8 +21,8 @@ VERB file columns WHERE conditions BY keys modifiers
 
 `LIST` shows records, one row for each record, with the columns you name. The id is always the first column.
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME STATE SINCE' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME STATE SINCE' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -41,8 +41,8 @@ Words of the language are not case-sensitive, but **names of files and fields ar
 columns, `LIST` shows the id and every field the catalog has. A name that is not in the catalog is an error that names the closest
 ones (section 5.9). `COUNT` gives the number of records:
 
-```tfmd-run
-tfmd query run 'COUNT ORDERS' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'COUNT ORDERS' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -55,7 +55,7 @@ COUNT
 The quotes round the sentence belong to the shell, which would otherwise read the `>` and `"` in it. Inside the sentence, text is
 written in `"double"` or `'single'` quotes.
 
-`tfmd query run` opens the database, so it is refused while `tfmd serve` has it: use the API then, which takes the same sentence.
+`wmv query run` opens the database, so it is refused while `wmv serve` has it: use the API then, which takes the same sentence.
 
 **Try it.** Run `LIST PRODUCTS` with no columns, and then `LIST PRODUCTS NAME PRICE`. What is the difference?
 
@@ -63,8 +63,8 @@ written in `"double"` or `'single'` quotes.
 
 `WHERE` keeps the records for which a condition is true. The simplest is a comparison:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER_DATE AMOUNT WHERE STATUS = "OPEN"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER_DATE AMOUNT WHERE STATUS = "OPEN"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -79,8 +79,8 @@ O5    2026-05-02   49.00
 The comparisons are `=`, `<>`, `<`, `<=`, `>` and `>=`, and the test is made on the **type** of the field: numbers by value, dates by
 date, text by the collation of chapter 3. Join conditions with `AND`, `OR` and `NOT`:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER_DATE AMOUNT WHERE STATUS = "OPEN" AND AMOUNT > 100' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER_DATE AMOUNT WHERE STATUS = "OPEN" AND AMOUNT > 100' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -94,10 +94,10 @@ O3    2026-04-10  823.00
 Other tests: `BETWEEN low AND high` is inclusive, `IN ["a", "b"]` is a list, `LIKE` matches a pattern with `%` for any run of
 characters and `_` for one, `MATCHES REGEX` takes a regular expression. A date is written in quotes as ISO text:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER_DATE WHERE ORDER_DATE BETWEEN "2026-04-01" AND "2026-04-10"' --data-dir shop_data --db shop
-tfmd query run 'LIST CUSTOMERS NAME STATE WHERE STATE IN ["NY", "WA"]' --data-dir shop_data --db shop
-tfmd query run 'LIST CUSTOMERS NAME WHERE NAME LIKE "Z%"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER_DATE WHERE ORDER_DATE BETWEEN "2026-04-01" AND "2026-04-10"' --data-dir shop_data --db shop
+wmv query run 'LIST CUSTOMERS NAME STATE WHERE STATE IN ["NY", "WA"]' --data-dir shop_data --db shop
+wmv query run 'LIST CUSTOMERS NAME WHERE NAME LIKE "Z%"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -121,8 +121,8 @@ C1001  Zürich Bikes
 **Case.** Chapter 4 described `STATE` as case-blind with `--ci`, so `"ca"` finds `CA`. A field that is not case-blind compares
 exactly.
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME WHERE STATE = "ca"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME WHERE STATE = "ca"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -137,8 +137,8 @@ C1099  Dot Matrix Cycles
 **A star in an equals test is not a wildcard.** An `=` test compares exactly, so `"Z*"` looks for a name that is really `Z*`. The
 query runs, finds nothing, and tells you what you probably meant:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME WHERE NAME = "Z*"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME WHERE NAME = "Z*"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -149,14 +149,14 @@ ID    Name
 ```
 
 **AND and OR must not be mixed without brackets.** Many people read `a OR b AND c` as `a OR (b AND c)`, and many read it from left to
-right. tfmd will not choose for you:
+right. WebMV will not choose for you:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN" OR AMOUNT > 100 AND CUSTOMER = "C1001"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN" OR AMOUNT > 100 AND CUSTOMER = "C1001"' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-query.mixed_and_or: AND and OR are mixed without parentheses: tfmd will not choose an order for you
+query.mixed_and_or: AND and OR are mixed without parentheses: WebMV will not choose an order for you
   LIST ORDERS AMOUNT WHERE STATUS = "OPEN" OR AMOUNT > 100 AND CUSTOMER = "C1001"
                                                            ^^^
   suggestion: (a AND b) OR c
@@ -165,8 +165,8 @@ query.mixed_and_or: AND and OR are mixed without parentheses: tfmd will not choo
 
 Say what you mean:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE (STATUS = "OPEN" OR AMOUNT > 100) AND CUSTOMER = "C1001"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE (STATUS = "OPEN" OR AMOUNT > 100) AND CUSTOMER = "C1001"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -184,9 +184,9 @@ records today. Section 5.6 says when they would not.
 `BY key` sorts ascending and `BY key DESC` sorts descending, in the order of the field's type: numbers by value, dates by date, text by the
 collation. `LIMIT n` keeps the first n rows and says so:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER_DATE AMOUNT BY AMOUNT' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS ORDER_DATE AMOUNT BY AMOUNT DESC LIMIT 3' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER_DATE AMOUNT BY AMOUNT' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS ORDER_DATE AMOUNT BY AMOUNT DESC LIMIT 3' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -208,8 +208,8 @@ O4    2026-04-12   79.80
 
 A limit never cuts an answer without saying so: the last line ends with `(limited)`. Text sorts as chapter 3 showed:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME BY NAME' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME BY NAME' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -232,10 +232,10 @@ C1001  Zürich Bikes
 
 `SUM`, `AVERAGE`, `MIN` and `MAX` of a column, and `COUNT DISTINCT` of the different values, each give one number:
 
-```tfmd-run
-tfmd query run 'SUM ORDERS AMOUNT' --data-dir shop_data --db shop
-tfmd query run 'AVERAGE ORDERS AMOUNT' --data-dir shop_data --db shop
-tfmd query run 'COUNT DISTINCT ORDERS CUSTOMER' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'SUM ORDERS AMOUNT' --data-dir shop_data --db shop
+wmv query run 'AVERAGE ORDERS AMOUNT' --data-dir shop_data --db shop
+wmv query run 'COUNT DISTINCT ORDERS CUSTOMER' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -256,9 +256,9 @@ COUNT DISTINCT(CUSTOMER)
 `PER` makes one number for each group. The key is a field, a path (section 5.5), or a date bucket: `MONTH(field)`, and also `DAY`,
 `WEEK`, `QUARTER` and `YEAR`:
 
-```tfmd-run
-tfmd query run 'SUM ORDERS AMOUNT PER STATUS' --data-dir shop_data --db shop
-tfmd query run 'SUM ORDERS AMOUNT PER MONTH(ORDER_DATE)' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'SUM ORDERS AMOUNT PER STATUS' --data-dir shop_data --db shop
+wmv query run 'SUM ORDERS AMOUNT PER MONTH(ORDER_DATE)' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -278,9 +278,9 @@ MONTH(ORDER_DATE)  SUM(AMOUNT)
 group of equal values; sort by the same field first, so that the groups are together. The two sentences below list only the small
 orders:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS TOTAL AMOUNT WHERE AMOUNT < 100' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS BY STATUS BREAK ON STATUS TOTAL AMOUNT WHERE AMOUNT < 100' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS TOTAL AMOUNT WHERE AMOUNT < 100' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS BY STATUS BREAK ON STATUS TOTAL AMOUNT WHERE AMOUNT < 100' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -312,8 +312,8 @@ The id column grows to hold the labels such as `total OPEN`. JSON output carries
 A reference is declared once in the catalog (chapter 4). A query follows it with the dot, in either direction, and there is no join to
 write. `CUSTOMER` is the forward name, a field of `ORDERS`, so `CUSTOMER.NAME` is the name of the order's customer:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS CUSTOMER.NAME AMOUNT WHERE AMOUNT > 80 BY AMOUNT DESC' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS CUSTOMER.NAME AMOUNT WHERE AMOUNT > 80 BY AMOUNT DESC' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -326,8 +326,8 @@ O1    Zürich Bikes  489.89
 
 A path can be used in a condition, a sort or a group as well as a column:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS CUSTOMER.NAME WHERE CUSTOMER.STATE = "CA" AND AMOUNT > 80' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS CUSTOMER.NAME WHERE CUSTOMER.STATE = "CA" AND AMOUNT > 80' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -344,8 +344,8 @@ Paths **resolve in the file of the verb only**: in a sentence about `CUSTOMERS`,
 **A row is always one record.** A path that can give several values, such as the products on the lines of an order, gives a **list
 in the cell**, never extra rows. Here, the orders that contain a bike, with the names of all their products:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS LINES.PRODUCT.NAME LINES.QTY WHERE LINES.PRODUCT.KIND = "bike"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS LINES.PRODUCT.NAME LINES.QTY WHERE LINES.PRODUCT.KIND = "bike"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -358,8 +358,8 @@ O3    Gravel Pro, Lock  1, 1
 
 The **reverse name** goes from a customer to its orders:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME ORDERS_PLACED.AMOUNT' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME ORDERS_PLACED.AMOUNT' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -376,8 +376,8 @@ C1099  Dot Matrix Cycles
 
 An aggregate over such a path is worked out **for each record**: the sum of the orders of each customer.
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME SUM(ORDERS_PLACED.AMOUNT) WHERE SUM(ORDERS_PLACED.AMOUNT) > 400' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME SUM(ORDERS_PLACED.AMOUNT) WHERE SUM(ORDERS_PLACED.AMOUNT) > 400' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -391,8 +391,8 @@ C1003  Blue Fox                         872.00
 **The fan-out rule.** Grouping orders by a path that has several values would count each order once for each value, and the totals
 would be wrong. So it is an error, and the message shows the two correct forms:
 
-```tfmd-run
-tfmd query run 'SUM ORDERS AMOUNT PER CUSTOMER.ORDERS_PLACED.AMOUNT' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'SUM ORDERS AMOUNT PER CUSTOMER.ORDERS_PLACED.AMOUNT' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -407,7 +407,7 @@ query.fan_out: CUSTOMER.ORDERS_PLACED.AMOUNT is one-to-many: grouping ORDERS rec
 
 ## 5.6 Several values, and none
 
-A field or a path can hold several values or none. The tests need a clear rule for both, and tfmd has one rule for every
+A field or a path can hold several values or none. The tests need a clear rule for both, and WebMV has one rule for every
 comparison. By default a test is true when **any** value satisfies it. `EVERY` and `NO` say the other two:
 
 | You write | True when |
@@ -416,10 +416,10 @@ comparison. By default a test is true when **any** value satisfies it. `EVERY` a
 | `EVERY LINES.QTY > 1` | there is at least one value, and **all** are more than 1 |
 | `NO LINES.QTY > 1` | **no** value is more than 1 (also when there is none) |
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE LINES.QTY > 1' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS AMOUNT WHERE EVERY LINES.QTY > 1' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS AMOUNT WHERE NO LINES.QTY > 1' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE LINES.QTY > 1' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS AMOUNT WHERE EVERY LINES.QTY > 1' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS AMOUNT WHERE NO LINES.QTY > 1' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -448,9 +448,9 @@ chapter).
 
 `NO` works with a path too: customers with no orders. `IS EMPTY` finds a field with no value:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME WHERE NO ORDERS_PLACED' --data-dir shop_data --db shop
-tfmd query run 'LIST CUSTOMERS NAME WHERE CONTACT.PHONE IS EMPTY' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME WHERE NO ORDERS_PLACED' --data-dir shop_data --db shop
+wmv query run 'LIST CUSTOMERS NAME WHERE CONTACT.PHONE IS EMPTY' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -473,10 +473,10 @@ too, so `IS EMPTY` finds it.
 has one order over 100 (`O1`, open) and one paid order (`O2`, small), and the sentence below finds the customer. To demand that
 **one** order meets both, put the conditions in an `any(... for x in rel)`:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME WHERE ORDERS_PLACED.AMOUNT > 100 AND ORDERS_PLACED.STATUS = "PAID"' --data-dir shop_data --db shop
-tfmd query run 'LIST CUSTOMERS NAME WHERE any(X.AMOUNT > 100 AND X.STATUS = "PAID" for X in ORDERS_PLACED)' --data-dir shop_data --db shop
-tfmd query run 'LIST CUSTOMERS NAME WHERE any(X.AMOUNT > 100 AND X.STATUS = "OPEN" for X in ORDERS_PLACED)' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME WHERE ORDERS_PLACED.AMOUNT > 100 AND ORDERS_PLACED.STATUS = "PAID"' --data-dir shop_data --db shop
+wmv query run 'LIST CUSTOMERS NAME WHERE any(X.AMOUNT > 100 AND X.STATUS = "PAID" for X in ORDERS_PLACED)' --data-dir shop_data --db shop
+wmv query run 'LIST CUSTOMERS NAME WHERE any(X.AMOUNT > 100 AND X.STATUS = "OPEN" for X in ORDERS_PLACED)' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -502,7 +502,7 @@ leave such a record out? (`ANY STATUS <> "OPEN"`.)
 A date test can use **today**, worked out in the database's time zone (chapter 4): `TODAY - 7` is a week ago. A **period** is a named
 range of days, written `IN period`. Periods that depend on today need orders that depend on today, and a program makes two:
 
-```tfmd-basic file=ch05_recent_orders.bas
+```wmv-basic file=ch05_recent_orders.bas
 // Chapter 5, section 5.7: Two orders whose dates depend on today, for the period tests
 today_date = today()
 // an order placed today
@@ -515,8 +515,8 @@ print 'written O6 and O7'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch05_recent_orders.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch05_recent_orders.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -538,20 +538,20 @@ The program above wrote its orders with `today()`, which is the day in UTC, and 
 zone. Chapter 4 set that zone to Los Angeles, where for some hours of every day it is still the day before. So that the answers below
 are the same at any hour, put the database's zone at UTC for these questions (the day then is the same day on both sides):
 
-```tfmd-run
-tfmd catalog timezone UTC --data-dir shop_data --db shop
+```wmv-run
+wmv catalog timezone UTC --data-dir shop_data --db shop
 ```
 
 ```output
 {"time_zone":"UTC"}
 ```
 
-```tfmd-run
-tfmd query run 'LIST ORDERS STATUS WHERE ORDER_DATE IN LAST 7 DAYS' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS STATUS WHERE ORDER_DATE IN LAST MONTH' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS STATUS WHERE ORDER_DATE IN THIS MONTH' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS STATUS WHERE ORDER_DATE >= TODAY - 7' --data-dir shop_data --db shop
-tfmd query run 'COUNT ORDERS WHERE ORDER_DATE IN MONTH "2026-04"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS STATUS WHERE ORDER_DATE IN LAST 7 DAYS' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS STATUS WHERE ORDER_DATE IN LAST MONTH' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS STATUS WHERE ORDER_DATE IN THIS MONTH' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS STATUS WHERE ORDER_DATE >= TODAY - 7' --data-dir shop_data --db shop
+wmv query run 'COUNT ORDERS WHERE ORDER_DATE IN MONTH "2026-04"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -583,7 +583,7 @@ datetime field only.
 
 The two orders were made for this section, so a second program takes them away. The shop is then as it was:
 
-```tfmd-basic file=ch05_remove_recent_orders.bas
+```wmv-basic file=ch05_remove_recent_orders.bas
 // Chapter 5, section 5.7: Take the two dated-by-today orders away again
 delete orders, 'O6'
 delete orders, 'O7'
@@ -591,8 +591,8 @@ print 'removed O6 and O7'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch05_remove_recent_orders.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch05_remove_recent_orders.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -607,8 +607,8 @@ before you run them.
 Write `:name` where a value goes, and give the value separately. A value is only ever a value, so a quote or a word in it cannot
 change the meaning of the query. This matters when a program, or a person at a form, supplies the value:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = :s AND AMOUNT > :min' --param s=OPEN --param-json min=100 --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = :s AND AMOUNT > :min' --param s=OPEN --param-json min=100 --data-dir shop_data --db shop
 ```
 
 ```output
@@ -622,8 +622,8 @@ O3    823.00
 `--param NAME=TEXT` passes text, and `--param-json NAME=JSON` passes a number, a boolean or a list. A value is typed by the field it
 meets, so a bad value is an error. Without the value you get an error:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = :s' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = :s' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -638,8 +638,8 @@ A program or an AI helper should always send a parameter, never a sentence built
 
 Every error has a stable code, the place in the sentence, and suggestions. The ones you will meet first:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS STATUZ' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS STATUZ' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -649,8 +649,8 @@ query.unknown_word: STATUZ is not a field or relationship of ORDERS
   suggestion: STATUS
 ```
 
-```tfmd-run
-tfmd query run 'LIST ORDER' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDER' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -663,8 +663,8 @@ query.unknown_file: there is no file ORDER
 A field on its own is true or false, so only a field of type `boolean` can stand alone in `WHERE`. Chapter 1 promised loud errors,
 and this is one:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS WHERE AMOUNT' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS WHERE AMOUNT' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -677,8 +677,8 @@ query.bare_field: AMOUNT is number(2), not a boolean: a field written on its own
 
 A date that is not quoted is ambiguous, so it is refused too:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS WHERE ORDER_DATE > 11/12/26' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS WHERE ORDER_DATE > 11/12/26' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -691,8 +691,8 @@ query.ambiguous_date: 11/12/26 is not a quoted value: dates and times are writte
 
 A name written with a dot, as in an older system, is read as a path, and the message suggests the name that exists:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER.DATE' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER.DATE' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -711,9 +711,9 @@ a program can use a suggestion.
 JSON name the columns by field name, never by heading. In JSON a decimal number is written as a string (`"489.89"`, `"823.00"`), so
 that it keeps its decimals, and a field with several values is a list:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --as csv --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --format json --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --as csv --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --format json --data-dir shop_data --db shop
 ```
 
 ```output
@@ -724,11 +724,11 @@ O5,49.00
 {"columns":[{"name":"ID","heading":"ID","type":"text","many":false},{"name":"AMOUNT","heading":"AMOUNT","type":"number(2)","many":false}],"rows":[["O1","489.89"],["O3","823.00"],["O5","49.00"]],"row_count":3,"rows_held":3,"offset":0}
 ```
 
-`--explain` shows how a query **would run** without running it. There is no optimiser to tune: tfmd uses an index when one narrows
+`--explain` shows how a query **would run** without running it. There is no optimiser to tune: WebMV uses an index when one narrows
 the search, and a scan of the file otherwise. An index never changes an answer, only how it is found.
 
-```tfmd-run
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --explain --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --explain --data-dir shop_data --db shop
 ```
 
 ```output
@@ -744,7 +744,7 @@ of, is empty; numbers and dates: the usual comparisons and *is between*), and a 
 refused in words, and the report will not run until it is fixed. You choose the order, and at most how many records.
 
 Beside the form, **the sentence** shows the same report in the words of this chapter, and it updates as you type. It is the best
-way to learn the language, and you may paste it into `tfmd query run`. The sentence is the server's own reading of your report: the page
+way to learn the language, and you may paste it into `wmv query run`. The sentence is the server's own reading of your report: the page
 sends the query to the server as data and shows what comes back. *Run* shows 25 records at a time, *Export CSV* saves the whole
 answer, and *Print or save as PDF* opens the browser's print box. The studio's **AI helper** can also turn a question in plain words
 into a sentence; it shows you the sentence, and *Run* runs it as you (chapter 14).
@@ -755,11 +755,11 @@ first. It is also the file `examples_bp/trees/ch05_open_orders.json`. A path is 
 `every` or `no`), an `op` and a `value`, and the members you leave out take their empty value. The command line runs a tree with
 `--tree`:
 
-```tfmd-run
+```wmv-run
 cat > open_orders.json <<'EOF'
 {"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["CUSTOMER","NAME"]}},{"expr":{"path":["AMOUNT"]}}],"where":{"test":{"quant":"any","expr":{"path":["STATUS"]},"op":"=","value":{"string":"OPEN"}}},"sort":[{"expr":{"path":["AMOUNT"]},"desc":true,"explode":false}]}
 EOF
-tfmd query run --tree open_orders.json --db shop --data-dir shop_data
+wmv query run --tree open_orders.json --db shop --data-dir shop_data
 ```
 
 ```output
@@ -776,9 +776,9 @@ shortest way to get a tree is to ask the question once. The block below makes a 
 The first request sends a sentence with parameters, and `jq` picks the `tree` out of the answer. The second sends the tree from the
 file above and asks for its sentence:
 
-```tfmd-run
-TOKEN=$(tfmd token create --user dev --db shop --role developer --scopes read --days 1 --data-dir shop_data 2>/dev/null)
-tfmd serve --data-dir shop_data --socket s.sock > serve.log 2>&1 &
+```wmv-run
+TOKEN=$(wmv token create --user dev --db shop --role developer --scopes read --days 1 --data-dir shop_data 2>/dev/null)
+wmv serve --data-dir shop_data --socket s.sock > serve.log 2>&1 &
 SERVER=$!
 sleep 2
 curl -s --unix-socket s.sock -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -806,15 +806,15 @@ tree. The full description of the tree is in [query-tree](../query-tree.md).
 A question you ask often is a **saved query**: a file in a project, in a folder `queries`, named for what it asks (lower case
 letters, digits and `_`). It holds a sentence or a tree, and **parameters** that the person who runs it is asked for. The file name
 is the name of the query. The one below lists the orders of at least an amount, with the customer's name; the amount is asked for
-(`min`). The file is also `examples_bp/queries/ch05_big_orders.query.json`. `tfmd project check` checks a project against a database: it compiles the
+(`min`). The file is also `examples_bp/queries/ch05_big_orders.query.json`. `wmv project check` checks a project against a database: it compiles the
 query and checks every name in it against the catalog. A query that names a field that is not there is refused before anyone runs
 it.
 
-```tfmd-run
+```wmv-run
 mkdir -p project/queries
 cat > project/queries/ch05_big_orders.query.json <<'EOF'
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Orders of at least an amount",
   "params": [{"name": "min", "type": "number", "label": "Smallest order", "required": true}],
   "tree": {
@@ -830,14 +830,14 @@ cat > project/queries/ch05_big_orders.query.json <<'EOF'
   }
 }
 EOF
-tfmd project check project --db shop --data-dir shop_data
+wmv project check project --db shop --data-dir shop_data
 ```
 
 ```output
 0 program(s), 1 file(s) checked: 0 error(s), 0 warning(s)
 ```
 
-Storing the query in the database (`tfmd project deploy`) and making it live is chapter 15. After that it runs under the rights of the
+Storing the query in the database (`wmv project deploy`) and making it live is chapter 15. After that it runs under the rights of the
 person who runs it. An application's menu (chapter 8) can list it, and the studio asks for its parameters in a box and shows a
 table. The query has one more safety: it may carry a fixed condition, `where_fixed`, that always applies and can only narrow the
 answer. A person who runs the query cannot remove it.
@@ -861,7 +861,7 @@ answer. A person who runs the query cannot remove it.
 >   people expect `AND` to bind tighter. The query is refused until you add brackets.
 > - **`<>` over several values and `EVERY` over none changed.** `f <> x` now means no value equals `x`, and records with no value
 >   match. `EVERY f = x` now needs at least one value. `ANY f <> x` is the old meaning of `<>`; write it when that is what you mean.
->   `tfmd query convert` rewrites the old words of a saved sentence (below); it does not choose between the old and the new
+>   `wmv query convert` rewrites the old words of a saved sentence (below); it does not choose between the old and the new
 >   meaning of `<>` for you.
 > - **A bare field is an error unless it is a boolean.** `WHERE PAID` used to mean "has a value". Write `IS NOT EMPTY`.
 > - **`TRANSLATE` and I-types in a sentence are the dot.** The relationship is declared once in the catalog, with a name in each
@@ -872,16 +872,16 @@ answer. A person who runs the query cannot remove it.
 > - **Values are parameters.** `:name` with the value given apart replaces a sentence built from strings, and so removes the
 >   danger of one built from a person's input.
 > - **Select lists exist, but live on the server.** `SELECT ... TO name` makes a list that the server holds for the person who made
->   it; from the command line each `tfmd query run` is a separate process, so use the API for lists. Keeping a list under a name is
+>   it; from the command line each `wmv query run` is a separate process, so use the API for lists. Keeping a list under a name is
 >   a call of the API; the old `SAVE` word is gone, and a permanent question is a saved query.
 > - **The sentence is a view of a JSON tree**, so a program never has to build a sentence out of text.
 
-To see `tfmd query convert` at work, give it a sentence written in the old words. It prints the sentence in the new words, which
+To see `wmv query convert` at work, give it a sentence written in the old words. It prints the sentence in the new words, which
 gives the same records, and a note for each word it changed. With `--db` it can also see which names are columns of a group and
 write them out in full:
 
-```tfmd-run
-tfmd query convert 'LIST ORDERS WITH STATUS = "OPEN" BY.DSND AMOUNT SAMPLE 3' --db shop --data-dir shop_data
+```wmv-run
+wmv query convert 'LIST ORDERS WITH STATUS = "OPEN" BY.DSND AMOUNT SAMPLE 3' --db shop --data-dir shop_data
 ```
 
 ```output

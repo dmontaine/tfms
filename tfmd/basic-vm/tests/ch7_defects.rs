@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! The defects the writer of chapter 7 found (`modules/basic-2b2/brief-ch7-defects.md`, names "Decided" 12-15), each on a REAL database
@@ -182,7 +182,7 @@ fn item_5_positional_reading_of_a_described_file_is_refused_where_the_catalog_is
     let err = basic_compile::compile("t.bas", "order = read(orders, 'O1')\nprint order<2>\n", &co).err().expect("a compile error");
     let text = err.iter().map(|d| format!("{}: {}", d.code, d.message)).collect::<Vec<_>>().join("\n");
     assert!(text.contains("B0222") && text.contains("order.CUSTOMER"), "{}", text);
-    // `tfmd basic run --db` refuses it the same way; by name and on a file with no field names it runs
+    // `wmv basic run --db` refuses it the same way; by name and on a file with no field names it runs
     let (dir, base) = (s.dir.clone(), s.base.clone());
     s.db = None;
     let prog = |name: &str, src: &str| {

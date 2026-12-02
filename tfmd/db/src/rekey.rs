@@ -1,14 +1,14 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! One database's new database key and new field root (`cleanroom/shared/key-rotation-names.md` sections 14-16, step R2a: `tfmd key rekey DB`).
+//! One database's new database key and new field root (`cleanroom/shared/key-rotation-names.md` sections 14-16, step R2a: `wmv key rekey DB`).
 //!
 //! The per-database engine `--after-theft` (R2b) will run for every database; here `rekey` alone drives it.  Two phases:
 //!
 //! * **Phase 1, the files** (`rekey_files`): the new slots are written first, into the key file's `next` slots, under the CURRENT master key
 //!   (the fingerprint rule is asserted in `write_next_slots`).  Then, with commits paused (the write hold: the API answers `409 backup.busy`
-//!   to a write meanwhile) `NAME.tfmd.next`, `NAME.audit.next` and `NAME.wal-archive.next` are built under the new database key - the data and
+//!   to a write meanwhile) `NAME.wmv.next`, `NAME.audit.next` and `NAME.wal-archive.next` are built under the new database key - the data and
 //!   the audit by SQLCipher-free row copy, the archive as a NEW file of the new key generation that continues the chain.  When all three are
 //!   complete and fsynced `NAME.rotate.intent` says `swapping`; the old files' side files go; each `.next` is renamed in (the old archive first,
 //!   to `NAME.wal-archive.G`: it is under the old key, counted by `after_theft_old_backups` and removed by `backup prune --retired`); the key
@@ -36,7 +36,7 @@ use text::json::{self, Json};
 
 /// `NAME.rotate.intent` (mode 0600): the journal record of phase 1 (frozen name).
 pub const INTENT_SUFFIX: &str = ".rotate.intent";
-/// The rebuilt files of phase 1: `NAME.tfmd.next`, `NAME.audit.next`, `NAME.wal-archive.next`.
+/// The rebuilt files of phase 1: `NAME.wmv.next`, `NAME.audit.next`, `NAME.wal-archive.next`.
 pub const NEXT_SUFFIX: &str = ".next";
 /// `rotstate/` record: phase 2 is running (the kept field roots may be read) / finished.
 pub const PHASE_VALUES: &str = "values";
@@ -44,6 +44,7 @@ pub const PHASE_DONE: &str = "done";
 /// The key of the database's rotation state, in its `ACTION_CONFIRMATIONS` keyspace (the prefix `rotstate/`, exempt from every expiry).
 pub const STATE_KEY: &[u8] = b"rotstate/field-root";
 /// The label of a database key's public id (the manifests' `keys.db_key_id`).
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const DB_KEY_ID_LABEL: &str = "tfmd database key id v1";
 /// Records re-sealed in one commit.
 const BATCH: usize = 50;
@@ -330,7 +331,7 @@ pub fn finish_phase2_with(db: &Database, on_progress: &mut dyn FnMut(&RotState),
 }
 
 /// What phase 2 owes the database whose files are `paths` and whose key file is `kf`, read from the data file WITHOUT opening the database
-/// (no lock is taken: `tfmd key status` asks while a server holds it).  A data file that cannot be read this way (a swap in the middle, the
+/// (no lock is taken: `wmv key status` asks while a server holds it).  A data file that cannot be read this way (a swap in the middle, the
 /// file busy) is read as owing nothing: the caller has other words for those moments (`files`, `next`).
 pub fn owed_on_disk(paths: &Paths, kf: &KeyFile) -> Owed {
     // (a write-ahead log with content must be read through a shared-memory file this asker may have to make - as root it would be root's, in
@@ -556,7 +557,7 @@ pub fn space_needed(db: &Database) -> Result<u64, BackupError> {
 }
 
 /// The space refusal (s15 "Space"), made BEFORE anything is: too little free space where the data is is `Kind::Space`, naming the bytes
-/// needed and free.  The free space is the one `backup` sees (the file system's, lowered by `TFMD_BACKUP_FREE_BYTES`); `free_hook` lowers it
+/// needed and free.  The free space is the one `backup` sees (the file system's, lowered by `WMV_BACKUP_FREE_BYTES`); `free_hook` lowers it
 /// further - what a command line process that holds the variable passes to the server that does the work.
 pub fn check_space(db: &Database, free_hook: Option<u64>) -> Result<(), BackupError> {
     let paths = db.paths();
@@ -589,7 +590,7 @@ pub fn rekey_files_with(live: &Database, master: &SecretKey, stop_after: Option<
     rekey_files_inner(live, master, stop_after, false)
 }
 
-/// Phase 1 of the SYSTEM database, run only by `tfmd key rotate --after-theft` (inside the one restart, before the server listens): as
+/// Phase 1 of the SYSTEM database, run only by `wmv key rotate --after-theft` (inside the one restart, before the server listens): as
 /// `rekey_files`, and the system key file's token, TOTP and provider keys get new `next` slots in the same write, promoted by the same swap
 /// (the keys they replace move to `kept`).
 pub fn rekey_system_files(live: &Database, master: &SecretKey) -> Result<Phase1, BackupError> {
@@ -604,7 +605,7 @@ fn rekey_files_inner(live: &Database, master: &SecretKey, stop_after: Option<&'s
     let paths = live.paths().clone();
     let name = live.name().to_string();
     if name == names::SYSTEM && !system_keys {
-        return Err(BackupError::new(Kind::Refused, "the system database is rekeyed with the whole installation (`tfmd key rotate --after-theft`), not alone"));
+        return Err(BackupError::new(Kind::Refused, "the system database is rekeyed with the whole installation (`wmv key rotate --after-theft`), not alone"));
     }
     let data_dir = paths.base.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| Path::new(".")).to_path_buf();
     let left = leftover_folders(&paths, &data_dir, &name);
@@ -647,7 +648,7 @@ fn rekey_files_inner(live: &Database, master: &SecretKey, stop_after: Option<&'s
         it.write(&ipath).map_err(io)?;
         // (a debug build's test seam: a real process told to wait here is killed by the test with the intent saying `building`)
         #[cfg(debug_assertions)]
-        if std::env::var("TFMD_TEST_REKEY_PAUSE").is_ok_and(|v| v == "building") {
+        if text::wmvenv::var("WMV_TEST_REKEY_PAUSE").is_some_and(|v| v == "building") {
             std::thread::sleep(std::time::Duration::from_secs(600));
         }
         if stop_after == Some("building") {
@@ -695,7 +696,7 @@ fn rekey_files_inner(live: &Database, master: &SecretKey, stop_after: Option<&'s
         }
         // (a debug build's test seam: a real process told to wait here is killed by the test, as a power cut would)
         #[cfg(debug_assertions)]
-        if std::env::var("TFMD_TEST_REKEY_PAUSE").is_ok_and(|v| v == "swapping") {
+        if text::wmvenv::var("WMV_TEST_REKEY_PAUSE").is_some_and(|v| v == "swapping") {
             std::thread::sleep(std::time::Duration::from_secs(600));
         }
         Ok(it)
@@ -1239,7 +1240,7 @@ fn verify_resealed(db: &Database, cs: &catalog::State, cur: u32) -> Result<(), B
             }
             for (id, data) in &page {
                 if needs_reseal(m, data, cur) {
-                    return Err(BackupError::failed(format!("the verification found a value of {} {} that is not of field root generation {}: the rekey waits (`tfmd key rekey` again finishes it)", m.row.name, String::from_utf8_lossy(id), cur)));
+                    return Err(BackupError::failed(format!("the verification found a value of {} {} that is not of field root generation {}: the rekey waits (`wmv key rekey` again finishes it)", m.row.name, String::from_utf8_lossy(id), cur)));
                 }
             }
             let mut last = page.last().expect("not empty").0.clone();

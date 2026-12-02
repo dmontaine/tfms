@@ -1,18 +1,18 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The BASIC tools, as `tfmd basic check|lint|fmt|describe|explain` and, as an alias,
-//! `tfmd-basic ...`:
+//! The BASIC tools, as `wmv basic check|lint|fmt|describe|explain` and, as an alias,
+//! `wmv-basic...`:
 //!
 //! ```text
-//! tfmd-basic check [--format json|text] [--project DIR] PATH...
-//! tfmd-basic lint  [--format json|text] [--fix] [--project DIR] PATH...
-//! tfmd-basic lint  --counts DIR [--all] [--project DIR]
-//! tfmd-basic fmt   [--check | --write] FILE...
-//! tfmd-basic convert [--write] [--format json|text] [--project DIR] PATH...
-//! tfmd-basic describe [--format json]
-//! tfmd-basic explain CODE
+//! wmv-basic check [--format json|text] [--project DIR] PATH...
+//! wmv-basic lint  [--format json|text] [--fix] [--project DIR] PATH...
+//! wmv-basic lint  --counts DIR [--all] [--project DIR]
+//! wmv-basic fmt   [--check | --write] FILE...
+//! wmv-basic convert [--write] [--format json|text] [--project DIR] PATH...
+//! wmv-basic describe [--format json]
+//! wmv-basic explain CODE
 //! ```
 
 use crate::*;
@@ -21,7 +21,7 @@ use std::path::PathBuf;
 static PROG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 fn usage() -> i32 {
-    let p = PROG.get().map(String::as_str).unwrap_or("tfmd basic");
+    let p = PROG.get().map(String::as_str).unwrap_or("wmv basic");
     eprintln!(
         "usage: {p} check [--format json|text] [--project DIR] [--catalog FILE] PATH...\n       {p} lint [--format json|text] [--fix] [--project DIR] [--catalog FILE] PATH...\n       {p} lint --counts DIR [--all] [--project DIR]\n       {p} fmt [--check | --write] FILE...\n       {p} convert [--write] [--format json|text] [--project DIR] [--catalog FILE] PATH...\n       {p} describe [--format json]\n       {p} explain CODE"
     );

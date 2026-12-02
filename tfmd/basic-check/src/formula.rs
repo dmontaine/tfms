@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -9,7 +9,7 @@
 //! whatever is not safe (a formula has no side effects: it reads nothing but the record it is the field of and the records its
 //! refs lead to) and writes the source of the BASIC function that computes it: each field it reads becomes a parameter, which
 //! the evaluator gives the value of that field for one record.  The same translation serves the catalog (`catalog computed`),
-//! the project's `formulas/FILE.bas` (`tfmd basic check`, `project check`) and the evaluator.
+//! the project's `formulas/FILE.bas` (`wmv basic check`, `project check`) and the evaluator.
 
 use crate::checks::mk;
 use crate::diag::Diagnostic;
@@ -18,7 +18,7 @@ use basic_syntax::codes::Severity;
 use basic_syntax::{Span, StmtKind};
 use std::collections::BTreeSet;
 
-/// The most refs one path in a formula may follow (`tfmd limits`: `formula_ref_hops`).
+/// The most refs one path in a formula may follow (`wmv limits`: `formula_ref_hops`).
 pub const REF_HOPS: usize = limits::FORMULA_REF_HOPS;
 
 /// Functions a formula may call: they give the same answer for the same values and touch nothing.

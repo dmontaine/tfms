@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The studio's command line (studio API sections 1 to 3) with the real `tfmd` binary: `tfmd
-//! schema DIR`, `tfmd check DIR --json`, `tfmd deploy DIR` (a candidate; `--promote` for local
-//! administration), `tfmd promote DB V` and `tfmd pull`.
+//! The studio's command line (studio API sections 1 to 3) with the real `wmv` binary: `wmv
+//! schema DIR`, `wmv check DIR --json`, `wmv deploy DIR` (a candidate; `--promote` for local
+//! administration), `wmv promote DB V` and `wmv pull`.
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -26,8 +26,8 @@ impl Drop for Fx {
     }
 }
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 impl Fx {
@@ -50,7 +50,7 @@ impl Fx {
     }
 
     fn run(&self, args: &[&str]) -> (i32, String, String) {
-        let o = tfmd().args(args).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).output().unwrap();
+        let o = wmv().args(args).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).output().unwrap();
         (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
     }
 
@@ -72,26 +72,26 @@ impl Fx {
 }
 
 const GREET: &str = "subroutine greet(who)\n   print 'hello ':who\n   return\nend\n";
-const FORM: &str = "{\n  \"tfmd\": 1,\n  \"file\": \"ORDERS\",\n  \"sections\": [{\"fields\": [\"status\", \"qty\"]}]\n}\n";
-const APP: &str = "{\"tfmd\":1,\"title\":\"Orders\",\"menu\":[{\"label\":\"Orders\",\"form\":\"orders\"}]}\n";
+const FORM: &str = "{\n  \"webmv\": 1,\n  \"file\": \"ORDERS\",\n  \"sections\": [{\"fields\": [\"status\", \"qty\"]}]\n}\n";
+const APP: &str = "{\"webmv\":1,\"title\":\"Orders\",\"menu\":[{\"label\":\"Orders\",\"form\":\"orders\"}]}\n";
 
 #[test]
 fn schema_writes_the_three_json_schemas_the_server_serves() {
     let fx = Fx::new();
     let out = fx.dir.join("schemas");
     let (c, o, e) = {
-        let r = tfmd().args(["schema"]).arg(&out).output().unwrap();
+        let r = wmv().args(["schema"]).arg(&out).output().unwrap();
         (r.status.code().unwrap_or(-1), String::from_utf8_lossy(&r.stdout).into_owned(), String::from_utf8_lossy(&r.stderr).into_owned())
     };
     assert_eq!(c, 0, "{}{}", o, e);
     for kind in ["query", "form", "app", "report", "file"] {
         let text = std::fs::read_to_string(out.join(format!("{}-1.json", kind))).unwrap();
-        assert!(text.contains("https://json-schema.org/draft/2020-12/schema") && text.contains("\"tfmd\""), "{}", kind);
+        assert!(text.contains("https://json-schema.org/draft/2020-12/schema") && text.contains("\"webmv\""), "{}", kind);
         assert_eq!(text.trim_end(), studio::formats::schema(kind).unwrap().to_text(), "{} is the schema the server serves", kind);
     }
     assert!(o.contains("form-1.json"));
     // no argument: usage, exit 2
-    assert_eq!(tfmd().arg("schema").output().unwrap().status.code(), Some(2));
+    assert_eq!(wmv().arg("schema").output().unwrap().status.code(), Some(2));
 }
 
 #[test]
@@ -110,9 +110,9 @@ fn check_json_gives_structured_diagnostics_and_the_exit_status() {
         "bad",
         &[
             ("programs/broken.bas", "print nothing_assigned\n"),
-            ("forms/orders.form.json", "{\n  \"tfmd\": 1,\n  \"file\": \"ORDERS\",\n  \"sections\": [{\"fields\": [\"status\", \"nosuch\"]}]\n}\n"),
-            ("forms/typo.form.json", "{\"tfmd\":1,\"flie\":\"ORDERS\"}\n"),
-            ("apps/orders.app.json", "{\"tfmd\":1,\"title\":\"x\",\"menu\":[{\"label\":\"x\",\"form\":\"gone\"}]}\n"),
+            ("forms/orders.form.json", "{\n  \"webmv\": 1,\n  \"file\": \"ORDERS\",\n  \"sections\": [{\"fields\": [\"status\", \"nosuch\"]}]\n}\n"),
+            ("forms/typo.form.json", "{\"webmv\":1,\"flie\":\"ORDERS\"}\n"),
+            ("apps/orders.app.json", "{\"webmv\":1,\"title\":\"x\",\"menu\":[{\"label\":\"x\",\"form\":\"gone\"}]}\n"),
             ("forms/Wrong.form.json", FORM),
         ],
     );
@@ -143,9 +143,9 @@ fn deploy_makes_a_candidate_promote_makes_it_live_and_pull_brings_the_project_ba
     let fx = Fx::new();
     let p1 = fx.project("p1", &[("programs/greet.bas", GREET), ("forms/orders.form.json", FORM), ("apps/orders.app.json", APP)]);
     let out = fx.ok(&["project", "deploy", p1.to_str().unwrap(), "--db", "main"]);
-    assert!(out.contains("deployed version 1 as a CANDIDATE: 1 programs, 2 files") && out.contains("tfmd deployment promote 1 --db main"), "{}", out);
+    assert!(out.contains("deployed version 1 as a CANDIDATE: 1 programs, 2 files") && out.contains("wmv deployment promote 1 --db main"), "{}", out);
     // a refused deploy changes nothing
-    let bad = fx.project("bad", &[("programs/greet.bas", GREET), ("forms/orders.form.json", "{\"tfmd\":1,\"file\":\"NOSUCH\"}")]);
+    let bad = fx.project("bad", &[("programs/greet.bas", GREET), ("forms/orders.form.json", "{\"webmv\":1,\"file\":\"NOSUCH\"}")]);
     let (c, _, e) = fx.run(&["project", "deploy", bad.to_str().unwrap(), "--db", "main"]);
     assert_eq!(c, 1);
     assert!(e.contains("form.unknown_file") && e.contains("nothing was deployed"), "{}", e);
@@ -178,13 +178,13 @@ fn deploy_makes_a_candidate_promote_makes_it_live_and_pull_brings_the_project_ba
     fx.ok(&["project", "pull", "--db", "main", back1.to_str().unwrap()]);
     assert_eq!(std::fs::read_to_string(back1.join("programs/greet.bas")).unwrap(), GREET);
     // the catalog comes back as files/NAME.file.json (pull makes the directory), and its messages say `project pull`
-    assert!(std::fs::read_to_string(back1.join("files/orders.file.json")).unwrap().contains("\"tfmd\":1"));
+    assert!(std::fs::read_to_string(back1.join("files/orders.file.json")).unwrap().contains("\"webmv\":1"));
     let (c, _, e) = fx.run(&["project", "pull", "--db", "main", fx.dir.join("early").to_str().unwrap()]);
     let (c, _, e) = if c == 0 { fx.run(&["project", "pull", "--db", "nosuchdb", fx.dir.join("early2").to_str().unwrap()]) } else { (c, String::new(), e) };
     assert_ne!(c, 0);
-    assert!(e.contains("tfmd project pull:"), "{}", e);
+    assert!(e.contains("wmv project pull:"), "{}", e);
     // a declaration is applied when its version is promoted; one that would make stored values invalid is refused (exit 1)
-    let d1 = fx.project("d1", &[("files/ship.file.json", r#"{"tfmd":1,"fields":[{"name":"name","type":"text"},{"name":"qty","type":"integer"}]}"#)]);
+    let d1 = fx.project("d1", &[("files/ship.file.json", r#"{"webmv":1,"fields":[{"name":"name","type":"text"},{"name":"qty","type":"integer"}]}"#)]);
     let out = fx.ok(&["project", "deploy", d1.to_str().unwrap(), "--db", "main", "--promote"]);
     assert!(out.contains("made it live"), "{}", out);
     let back2 = fx.dir.join("back2");
@@ -192,7 +192,7 @@ fn deploy_makes_a_candidate_promote_makes_it_live_and_pull_brings_the_project_ba
     let ship = std::fs::read_to_string(back2.join("files/ship.file.json")).unwrap();
     assert!(ship.contains("\"qty\"") || ship.contains("\"QTY\""), "{}", ship);
     // a bad declaration is refused at the check, naming the file
-    let bad = fx.project("d2", &[("files/ship.file.json", r#"{"tfmd":1,"fields":[{"name":"a.b","type":"frobnicate"}]}"#)]);
+    let bad = fx.project("d2", &[("files/ship.file.json", r#"{"webmv":1,"fields":[{"name":"a.b","type":"frobnicate"}]}"#)]);
     let (c, _, e) = fx.run(&["project", "check", bad.to_str().unwrap(), "--db", "main"]);
     assert_eq!(c, 1);
     assert!(e.contains("ship.file.json") && e.contains("file.field_name") && e.contains("file.unknown_type"), "{}", e);

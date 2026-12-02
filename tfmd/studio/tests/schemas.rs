@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -163,25 +163,25 @@ fn schema_accepts(kind: &str, text: &str) -> Option<bool> {
 // ---- the good examples -----------------------------------------------------------------------------
 
 const GOOD: &[(&str, &str)] = &[
-    ("query", r#"{"tfmd":1,"title":"Open orders","sentence":"LIST ORDERS WHERE STATUS = 'open'"}"#),
-    ("query", r#"{"tfmd":1,"title":"By region","sentence":"LIST ORDERS WHERE REGION = :region","params":[{"name":"region","type":"text","required":true,"label":"Region"}]}"#),
-    ("query", r#"{"tfmd":1,"title":"A tree","tree":{"verb":"list","file":"ORDERS"},"where_fixed":"STATUS = 'open'"}"#),
-    ("query", r#"{"tfmd":1,"title":"Tree with a fixed tree","tree":{"file":"ORDERS"},"where_fixed":{"test":{"expr":{"path":["STATUS"]},"op":"=","value":{"string":"open"}}},"params":[{"name":"d","type":"date"},{"name":"n","type":"integer"},{"name":"b","type":"boolean"}]}"#),
-    ("form", r#"{"tfmd":1,"file":"ORDERS"}"#),
-    ("form", r#"{"tfmd":1,"file":"ORDERS","title":"Orders","allow":["read","create","update","delete"]}"#),
+    ("query", r#"{"webmv":1,"title":"Open orders","sentence":"LIST ORDERS WHERE STATUS = 'open'"}"#),
+    ("query", r#"{"webmv":1,"title":"By region","sentence":"LIST ORDERS WHERE REGION = :region","params":[{"name":"region","type":"text","required":true,"label":"Region"}]}"#),
+    ("query", r#"{"webmv":1,"title":"A tree","tree":{"verb":"list","file":"ORDERS"},"where_fixed":"STATUS = 'open'"}"#),
+    ("query", r#"{"webmv":1,"title":"Tree with a fixed tree","tree":{"file":"ORDERS"},"where_fixed":{"test":{"expr":{"path":["STATUS"]},"op":"=","value":{"string":"open"}}},"params":[{"name":"d","type":"date"},{"name":"n","type":"integer"},{"name":"b","type":"boolean"}]}"#),
+    ("form", r#"{"webmv":1,"file":"ORDERS"}"#),
+    ("form", r#"{"webmv":1,"file":"ORDERS","title":"Orders","allow":["read","create","update","delete"]}"#),
     (
         "form",
-        r#"{"tfmd":1,"file":"ORDERS","where":"OWNER = :me","list":{"columns":["id","customer.name"],"sort":[{"field":"due","desc":true}],"filters":["status"]},"sections":[{"title":"Main","fields":["status",{"field":"qty","label":"How many","widget":"number","help":"units","hidden":false,"readonly":true},{"ref":"customer.name","label":"Customer"}]}],"defaults":{"status":"open","qty":1,"paid":false},"rules":[{"when":"status = 'closed'","then":"readonly","fields":["qty"]}],"handlers":{"load":"order_load","save":"order_save"}}"#,
+        r#"{"webmv":1,"file":"ORDERS","where":"OWNER = :me","list":{"columns":["id","customer.name"],"sort":[{"field":"due","desc":true}],"filters":["status"]},"sections":[{"title":"Main","fields":["status",{"field":"qty","label":"How many","widget":"number","help":"units","hidden":false,"readonly":true},{"ref":"customer.name","label":"Customer"}]}],"defaults":{"status":"open","qty":1,"paid":false},"rules":[{"when":"status = 'closed'","then":"readonly","fields":["qty"]}],"handlers":{"load":"order_load","save":"order_save"}}"#,
     ),
-    ("form", r#"{"tfmd":1,"file":"ORDERS","where":{"test":{"expr":{"path":["OWNER"]},"op":"=","value":{"param":"me"}}}}"#),
-    ("form", r#"{"tfmd":1,"file":"ORDERS","list":{"sort":[{"field":"part","natural":true},{"field":"due","desc":true,"natural":false}]}}"#),
-    ("report", r#"{"tfmd":1,"title":"Rooms","data":{"query":"rooms"},"breaks":[{"field":"ROOM","natural":true}]}"#),
-    ("app", r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"}]}"#),
-    ("app", r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"Open","query":"open_orders"}]}"#),
-    ("report", r#"{"tfmd":1,"title":"Orders","data":{"query":"open_orders"}}"#),
+    ("form", r#"{"webmv":1,"file":"ORDERS","where":{"test":{"expr":{"path":["OWNER"]},"op":"=","value":{"param":"me"}}}}"#),
+    ("form", r#"{"webmv":1,"file":"ORDERS","list":{"sort":[{"field":"part","natural":true},{"field":"due","desc":true,"natural":false}]}}"#),
+    ("report", r#"{"webmv":1,"title":"Rooms","data":{"query":"rooms"},"breaks":[{"field":"ROOM","natural":true}]}"#),
+    ("app", r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"}]}"#),
+    ("app", r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"Open","query":"open_orders"}]}"#),
+    ("report", r#"{"webmv":1,"title":"Orders","data":{"query":"open_orders"}}"#),
     (
         "report",
-        r##"{"tfmd":1,"title":"Orders","data":{"tree":{"verb":"list","file":"ORDERS"}},"params":[{"name":"d","type":"date","default":"2026-01-01","label":"From","required":true}],"page":{"size":"Letter","orientation":"landscape","margin":10},"computed":[{"name":"LINE_TOTAL","expr":"QTY * PRICE","decimals":2}],"report_header":[{"text":"Orders from {:d}","bold":true}],"page_header":[{"text":"{title}","bold":true,"width":70},{"page":true,"align":"right","width":30}],"breaks":[{"field":"CUSTOMER","header":[{"field":"CUSTOMER"}],"footer":[{"aggregate":{"fn":"sum","field":"AMOUNT"},"format":"money","decimals":2,"thousands":true,"negative":"parentheses","currency":true,"fill":" ","chars":12}],"new_page":true}],"detail":[{"field":"ID"},{"line":true,"row":2}],"nested":[{"group":"LINES","detail":[{"field":"QTY","label":"Qty","size":9}]}],"page_footer":[{"page":"{page}/{pages}"}],"report_footer":[{"text":"{count} records","italic":true,"border":true}]}"##,
+        r##"{"webmv":1,"title":"Orders","data":{"tree":{"verb":"list","file":"ORDERS"}},"params":[{"name":"d","type":"date","default":"2026-01-01","label":"From","required":true}],"page":{"size":"Letter","orientation":"landscape","margin":10},"computed":[{"name":"LINE_TOTAL","expr":"QTY * PRICE","decimals":2}],"report_header":[{"text":"Orders from {:d}","bold":true}],"page_header":[{"text":"{title}","bold":true,"width":70},{"page":true,"align":"right","width":30}],"breaks":[{"field":"CUSTOMER","header":[{"field":"CUSTOMER"}],"footer":[{"aggregate":{"fn":"sum","field":"AMOUNT"},"format":"money","decimals":2,"thousands":true,"negative":"parentheses","currency":true,"fill":" ","chars":12}],"new_page":true}],"detail":[{"field":"ID"},{"line":true,"row":2}],"nested":[{"group":"LINES","detail":[{"field":"QTY","label":"Qty","size":9}]}],"page_footer":[{"page":"{page}/{pages}"}],"report_footer":[{"text":"{count} records","italic":true,"border":true}]}"##,
     ),
 ];
 
@@ -202,79 +202,79 @@ fn bad() -> Vec<(&'static str, String, &'static str)> {
         ("query", "{".into(), "format.syntax"),
         ("query", "[]".into(), "format.not_object"),
         ("query", r#"{"title":"t","sentence":"LIST A"}"#.into(), "format.missing_version"),
-        ("query", r#"{"tfmd":"query/2","title":"t","sentence":"LIST A"}"#.into(), "format.unknown_version"),
-        ("query", r#"{"tfmd":"query/1","title":"t","sentence":"LIST A"}"#.into(), "format.unknown_version"),
-        ("query", r#"{"tfmd":1,"sentence":"LIST A"}"#.into(), "format.missing_key"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","tree":{"file":"A"}}"#.into(), "format.exactly_one"),
-        ("query", r#"{"tfmd":1,"title":"t"}"#.into(), "format.exactly_one"),
-        ("query", r#"{"tfmd":1,"name":"x","title":"t","sentence":"LIST A"}"#.into(), "format.name_in_file"),
-        ("query", r#"{"tfmd":1,"titel":"t","sentence":"LIST A"}"#.into(), "format.unknown_key"),
-        ("query", r#"{"tfmd":1,"title":5,"sentence":"LIST A"}"#.into(), "format.type"),
-        ("query", r#"{"tfmd":1,"title":"","sentence":"LIST A"}"#.into(), "format.length"),
-        ("query", format!(r#"{{"tfmd":1,"title":"{}","sentence":"LIST A"}}"#, long), "format.length"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":7}"#.into(), "format.type"),
-        ("query", r#"{"tfmd":1,"title":"t","tree":"LIST A"}"#.into(), "format.type"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","params":{}}"#.into(), "format.type"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","params":[{"type":"text"}]}"#.into(), "format.missing_key"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","params":[{"name":"a","type":"money"}]}"#.into(), "format.enum"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","params":[{"name":"Region","type":"text"}]}"#.into(), "format.pattern"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","params":[{"name":"a","type":"text","default":"x"}]}"#.into(), "format.unknown_key"),
-        ("query", r#"{"tfmd":1,"title":"t","sentence":"LIST A","where_fixed":5}"#.into(), "format.type"),
-        ("query", r#"{"tfmd":1,"title":"t","title":"u","sentence":"LIST A"}"#.into(), "format.duplicate_key"),
-        ("form", r#"{"tfmd":1}"#.into(), "format.missing_key"),
-        ("form", r#"{"tfmd":1,"file":"bad file"}"#.into(), "format.pattern"),
-        ("form", r#"{"tfmd":1,"file":"A","allow":["read","write"]}"#.into(), "format.enum"),
-        ("form", r#"{"tfmd":1,"file":"A","allow":["read","read"]}"#.into(), "format.duplicate"),
-        ("form", r#"{"tfmd":1,"file":"A","allow":[]}"#.into(), "format.too_few"),
-        ("form", r#"{"tfmd":1,"file":"A","allow":"read"}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[]}"#.into(), "format.too_few"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"title":"x"}]}"#.into(), "format.missing_key"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[]}]}"#.into(), "format.too_few"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[5]}]}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[{"field":"a","ref":"b.c"}]}]}"#.into(), "format.exactly_one"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[{"label":"x"}]}]}"#.into(), "format.exactly_one"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[{"field":"a","widget":"slider"}]}]}"#.into(), "format.enum"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[{"field":"a","hidden":"no"}]}]}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":["a b"]}]}"#.into(), "format.pattern"),
-        ("form", r#"{"tfmd":1,"file":"A","sections":[{"fields":[{"field":"a","colour":"red"}]}]}"#.into(), "format.unknown_key"),
-        ("form", r#"{"tfmd":1,"file":"A","defaults":{"a":null}}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","defaults":{"bad key":1}}"#.into(), "format.pattern"),
-        ("form", r#"{"tfmd":1,"file":"A","rules":[{"then":"hide","fields":["a"]}]}"#.into(), "format.missing_key"),
-        ("form", r#"{"tfmd":1,"file":"A","rules":[{"when":"a = 1","then":"disable","fields":["a"]}]}"#.into(), "format.enum"),
-        ("form", r#"{"tfmd":1,"file":"A","rules":[{"when":"a = 1","then":"hide","fields":[]}]}"#.into(), "format.too_few"),
-        ("form", r#"{"tfmd":1,"file":"A","rules":{}}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","handlers":{"delete":"x"}}"#.into(), "format.unknown_key"),
-        ("form", r#"{"tfmd":1,"file":"A","handlers":{"load":5}}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","list":{"columns":[]}}"#.into(), "format.too_few"),
-        ("form", r#"{"tfmd":1,"file":"A","list":{"sort":[{"desc":true}]}}"#.into(), "format.missing_key"),
-        ("form", r#"{"tfmd":1,"file":"A","list":{"group":"x"}}"#.into(), "format.unknown_key"),
-        ("form", r#"{"tfmd":1,"file":"A","list":{"sort":[{"field":"a","natural":"yes"}]}}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","where":[1]}"#.into(), "format.type"),
-        ("form", r#"{"tfmd":1,"file":"A","name":"orders"}"#.into(), "format.name_in_file"),
-        ("form", r#"{"tfmd":1,"file":"A"} trailing"#.into(), "format.syntax"),
-        ("app", r#"{"tfmd":1,"title":"t"}"#.into(), "format.missing_key"),
-        ("app", r#"{"tfmd":1,"menu":[{"label":"a","form":"a"}]}"#.into(), "format.missing_key"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":[]}"#.into(), "format.too_few"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":[{"form":"a"}]}"#.into(), "format.missing_key"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":[{"label":"a","form":"a","query":"q"}]}"#.into(), "format.exactly_one"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":[{"label":"a"}]}"#.into(), "format.exactly_one"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":[{"label":"a","form":"Orders"}]}"#.into(), "format.pattern"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":"orders"}"#.into(), "format.type"),
-        ("app", r#"{"tfmd":1,"title":"t","audience":["user"],"menu":[{"label":"a","form":"a"}]}"#.into(), "format.unknown_key"),
-        ("app", r#"{"tfmd":1,"title":"t","menu":[{"label":"a","form":"a"}],"sheets":[]}"#.into(), "format.unknown_key"),
-        ("report", r#"{"tfmd":1,"title":"t"}"#.into(), "format.missing_key"),
-        ("report", r#"{"tfmd":1,"data":{"query":"q"}}"#.into(), "format.missing_key"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q","tree":{"file":"A"}}}"#.into(), "format.exactly_one"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"detail":[{"text":"a","field":"b"}]}"#.into(), "format.exactly_one"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"detail":[{"width":5}]}"#.into(), "format.exactly_one"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"detail":[{"aggregate":{"fn":"median","field":"a"}}]}"#.into(), "format.enum"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"detail":[{"text":"a","width":101}]}"#.into(), "format.range"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"detail":[{"field":"a","colour":"red"}]}"#.into(), "format.unknown_key"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"page":{"size":"A0"}}"#.into(), "format.enum"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"breaks":[{"header":[]}]}"#.into(), "format.missing_key"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"nested":[{"detail":[]}]}"#.into(), "format.missing_key"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"params":[{"name":"Bad","type":"text"}]}"#.into(), "format.pattern"),
-        ("report", r#"{"tfmd":1,"title":"t","data":{"query":"q"},"detail":"id"}"#.into(), "format.type"),
+        ("query", r#"{"webmv":"query/2","title":"t","sentence":"LIST A"}"#.into(), "format.unknown_version"),
+        ("query", r#"{"webmv":"query/1","title":"t","sentence":"LIST A"}"#.into(), "format.unknown_version"),
+        ("query", r#"{"webmv":1,"sentence":"LIST A"}"#.into(), "format.missing_key"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","tree":{"file":"A"}}"#.into(), "format.exactly_one"),
+        ("query", r#"{"webmv":1,"title":"t"}"#.into(), "format.exactly_one"),
+        ("query", r#"{"webmv":1,"name":"x","title":"t","sentence":"LIST A"}"#.into(), "format.name_in_file"),
+        ("query", r#"{"webmv":1,"titel":"t","sentence":"LIST A"}"#.into(), "format.unknown_key"),
+        ("query", r#"{"webmv":1,"title":5,"sentence":"LIST A"}"#.into(), "format.type"),
+        ("query", r#"{"webmv":1,"title":"","sentence":"LIST A"}"#.into(), "format.length"),
+        ("query", format!(r#"{{"webmv":1,"title":"{}","sentence":"LIST A"}}"#, long), "format.length"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":7}"#.into(), "format.type"),
+        ("query", r#"{"webmv":1,"title":"t","tree":"LIST A"}"#.into(), "format.type"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","params":{}}"#.into(), "format.type"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","params":[{"type":"text"}]}"#.into(), "format.missing_key"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","params":[{"name":"a","type":"money"}]}"#.into(), "format.enum"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","params":[{"name":"Region","type":"text"}]}"#.into(), "format.pattern"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","params":[{"name":"a","type":"text","default":"x"}]}"#.into(), "format.unknown_key"),
+        ("query", r#"{"webmv":1,"title":"t","sentence":"LIST A","where_fixed":5}"#.into(), "format.type"),
+        ("query", r#"{"webmv":1,"title":"t","title":"u","sentence":"LIST A"}"#.into(), "format.duplicate_key"),
+        ("form", r#"{"webmv":1}"#.into(), "format.missing_key"),
+        ("form", r#"{"webmv":1,"file":"bad file"}"#.into(), "format.pattern"),
+        ("form", r#"{"webmv":1,"file":"A","allow":["read","write"]}"#.into(), "format.enum"),
+        ("form", r#"{"webmv":1,"file":"A","allow":["read","read"]}"#.into(), "format.duplicate"),
+        ("form", r#"{"webmv":1,"file":"A","allow":[]}"#.into(), "format.too_few"),
+        ("form", r#"{"webmv":1,"file":"A","allow":"read"}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[]}"#.into(), "format.too_few"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"title":"x"}]}"#.into(), "format.missing_key"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[]}]}"#.into(), "format.too_few"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[5]}]}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[{"field":"a","ref":"b.c"}]}]}"#.into(), "format.exactly_one"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[{"label":"x"}]}]}"#.into(), "format.exactly_one"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[{"field":"a","widget":"slider"}]}]}"#.into(), "format.enum"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[{"field":"a","hidden":"no"}]}]}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":["a b"]}]}"#.into(), "format.pattern"),
+        ("form", r#"{"webmv":1,"file":"A","sections":[{"fields":[{"field":"a","colour":"red"}]}]}"#.into(), "format.unknown_key"),
+        ("form", r#"{"webmv":1,"file":"A","defaults":{"a":null}}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","defaults":{"bad key":1}}"#.into(), "format.pattern"),
+        ("form", r#"{"webmv":1,"file":"A","rules":[{"then":"hide","fields":["a"]}]}"#.into(), "format.missing_key"),
+        ("form", r#"{"webmv":1,"file":"A","rules":[{"when":"a = 1","then":"disable","fields":["a"]}]}"#.into(), "format.enum"),
+        ("form", r#"{"webmv":1,"file":"A","rules":[{"when":"a = 1","then":"hide","fields":[]}]}"#.into(), "format.too_few"),
+        ("form", r#"{"webmv":1,"file":"A","rules":{}}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","handlers":{"delete":"x"}}"#.into(), "format.unknown_key"),
+        ("form", r#"{"webmv":1,"file":"A","handlers":{"load":5}}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","list":{"columns":[]}}"#.into(), "format.too_few"),
+        ("form", r#"{"webmv":1,"file":"A","list":{"sort":[{"desc":true}]}}"#.into(), "format.missing_key"),
+        ("form", r#"{"webmv":1,"file":"A","list":{"group":"x"}}"#.into(), "format.unknown_key"),
+        ("form", r#"{"webmv":1,"file":"A","list":{"sort":[{"field":"a","natural":"yes"}]}}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","where":[1]}"#.into(), "format.type"),
+        ("form", r#"{"webmv":1,"file":"A","name":"orders"}"#.into(), "format.name_in_file"),
+        ("form", r#"{"webmv":1,"file":"A"} trailing"#.into(), "format.syntax"),
+        ("app", r#"{"webmv":1,"title":"t"}"#.into(), "format.missing_key"),
+        ("app", r#"{"webmv":1,"menu":[{"label":"a","form":"a"}]}"#.into(), "format.missing_key"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[]}"#.into(), "format.too_few"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[{"form":"a"}]}"#.into(), "format.missing_key"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[{"label":"a","form":"a","query":"q"}]}"#.into(), "format.exactly_one"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[{"label":"a"}]}"#.into(), "format.exactly_one"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[{"label":"a","form":"Orders"}]}"#.into(), "format.pattern"),
+        ("app", r#"{"webmv":1,"title":"t","menu":"orders"}"#.into(), "format.type"),
+        ("app", r#"{"webmv":1,"title":"t","audience":["user"],"menu":[{"label":"a","form":"a"}]}"#.into(), "format.unknown_key"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[{"label":"a","form":"a"}],"sheets":[]}"#.into(), "format.unknown_key"),
+        ("report", r#"{"webmv":1,"title":"t"}"#.into(), "format.missing_key"),
+        ("report", r#"{"webmv":1,"data":{"query":"q"}}"#.into(), "format.missing_key"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q","tree":{"file":"A"}}}"#.into(), "format.exactly_one"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":[{"text":"a","field":"b"}]}"#.into(), "format.exactly_one"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":[{"width":5}]}"#.into(), "format.exactly_one"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":[{"aggregate":{"fn":"median","field":"a"}}]}"#.into(), "format.enum"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":[{"text":"a","width":101}]}"#.into(), "format.range"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":[{"field":"a","colour":"red"}]}"#.into(), "format.unknown_key"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"page":{"size":"A0"}}"#.into(), "format.enum"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"breaks":[{"header":[]}]}"#.into(), "format.missing_key"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"nested":[{"detail":[]}]}"#.into(), "format.missing_key"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"params":[{"name":"Bad","type":"text"}]}"#.into(), "format.pattern"),
+        ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":"id"}"#.into(), "format.type"),
     ];
     b
 }
@@ -339,7 +339,7 @@ fn every_prefix_and_mutation_of_a_good_file_is_judged_alike_by_both() {
 
 #[test]
 fn diagnostics_say_line_and_column_and_offer_a_fix() {
-    let text = "{\n  \"tfmd\": 1,\n  \"file\": \"ORDERS\",\n  \"titel\": \"Orders\"\n}\n";
+    let text = "{\n  \"webmv\": 1,\n  \"file\": \"ORDERS\",\n  \"titel\": \"Orders\"\n}\n";
     let (_, ds) = formats::validate("form", "forms/orders.form.json", text);
     let d = ds.iter().find(|d| d.code == "format.unknown_key").expect("an unknown key");
     assert_eq!((d.file.as_str(), d.line, d.column), ("forms/orders.form.json", 4, 3), "{:?}", d);
@@ -349,18 +349,29 @@ fn diagnostics_say_line_and_column_and_offer_a_fix() {
         assert!(j.contains(&format!("\"{}\"", key)), "{}", j);
     }
     // an enum value with a near miss
-    let text = "{\"tfmd\":1,\"file\":\"A\",\"allow\":[\"raed\"]}";
+    let text = "{\"webmv\":1,\"file\":\"A\",\"allow\":[\"raed\"]}";
     let (_, ds) = formats::validate("form", "f", text);
     let d = ds.iter().find(|d| d.code == "format.enum").unwrap();
     assert!(d.fix.as_deref().unwrap_or("").contains("read"), "{:?}", d);
-    assert_eq!((d.line, d.column), (1, 31), "{:?}", d);
+    assert_eq!((d.line, d.column), (1, 32), "{:?}", d);
     // a syntax error is located too
-    let (_, ds) = formats::validate("query", "q", "{\n  \"tfmd\": 1,\n  \"title\": \n}");
+    let (_, ds) = formats::validate("query", "q", "{\n  \"webmv\": 1,\n  \"title\": \n}");
     assert_eq!((ds[0].code, ds[0].line), ("format.syntax", 4), "{:?}", ds[0]);
     // an unknown version names the versions read
-    let (_, ds) = formats::validate("app", "a", "{\"tfmd\":\"app/1\",\"title\":\"t\",\"menu\":[{\"label\":\"a\",\"form\":\"a\"}]}");
+    let (_, ds) = formats::validate("app", "a", "{\"webmv\":\"app/1\",\"title\":\"t\",\"menu\":[{\"label\":\"a\",\"form\":\"a\"}]}");
     let m = &ds.iter().find(|d| d.code == "format.unknown_version").unwrap().message;
-    assert!(m.contains("\"tfmd\": 1"), "{}", m);
+    assert!(m.contains("\"webmv\": 1"), "{}", m);
+}
+
+#[test]
+fn a_file_with_the_old_format_key_is_refused_and_the_message_names_the_one_line_fix() {
+    // RN14: the key the project files had while the product was called tfmd is never read silently
+    let text = "{\n  \"tfmd\": 1,\n  \"file\": \"ORDERS\"\n}\n";
+    let (parsed, ds) = formats::validate("form", "forms/orders.form.json", text);
+    let d = ds.iter().find(|d| d.code == "format.old_key").expect("the old key is refused");
+    assert!(d.message.contains("\"tfmd\": 1") && d.message.contains("\"webmv\": 1"), "{}", d.message);
+    assert!(ds.iter().all(|d| d.code != "format.unknown_key"), "the old key is not also reported as an unknown key: {:?}", ds);
+    let _ = parsed;
 }
 
 #[test]
@@ -372,9 +383,9 @@ fn the_schemas_are_draft_2020_12_documents_for_each_kind() {
         // canonical JSON that reads back as itself
         assert_eq!(text::json::parse(&s.to_text()).unwrap().to_text(), s.to_text());
         assert_eq!(formats::kind_of_schema_file(&formats::schema_file_name(k)), Some(*k));
-        // `tfmd` names the kind and its version, and is required
+        // `webmv` names the kind and its version, and is required
         let props = get(&s, "properties").unwrap();
-        assert_eq!(get(get(props, "tfmd").unwrap(), "maximum"), Some(&Json::Num("1".into())));
+        assert_eq!(get(get(props, "webmv").unwrap(), "maximum"), Some(&Json::Num("1".into())));
     }
     assert!(formats::schema("nothing").is_none());
     assert_eq!(formats::kind_of_schema_file("form-2.json"), None);

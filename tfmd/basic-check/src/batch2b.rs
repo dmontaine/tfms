@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Batch 2b (the parts that need no storage step): OCONV / ICONV / FMT folded into `format` and `parse`, the
 //! `@` variables as named values, `$INCLUDE` / `$INSERT` as `use`, matrices and COMMON gone, one type
 //! vocabulary.  Each removed form is a compile error naming its replacement, with the rewrite attached when
-//! it is mechanical (`tfmd basic convert` applies it) and the reason there is none when it is not.
+//! it is mechanical (`wmv basic convert` applies it) and the reason there is none when it is not.
 
 use crate::analysis::{distance, Analysis};
 use crate::checks::mk;
@@ -239,7 +239,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
         let name_end = sp.start + name.len();
         match (name.as_str(), args.len()) {
             ("fmt", 2) => {
-                let msg = "FMT() is removed: write format(x, decimals = 2, width = 10, align = 'right') (the options replace the mask string); `tfmd basic convert` rewrites a literal mask";
+                let msg = "FMT() is removed: write format(x, decimals = 2, width = 10, align = 'right') (the options replace the mask string); `wmv basic convert` rewrites a literal mask";
                 let opts = match &args[1] {
                     Expr::Str(m, _, _) => mask_to_options(m),
                     // a width worked out (`w : 'L'`, `(w - 1)`): the width is an expression, the justification a letter
@@ -265,9 +265,9 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
             ("oconv", 2) | ("iconv", 2) => {
                 let is_o = name == "oconv";
                 let msg = if is_o {
-                    "OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `tfmd basic convert` rewrites the common codes"
+                    "OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `wmv basic convert` rewrites the common codes"
                 } else {
-                    "ICONV() is removed: write parse(text, 'date') or parse(text, 'number(2)'); `tfmd basic convert` rewrites the common codes"
+                    "ICONV() is removed: write parse(text, 'date') or parse(text, 'number(2)'); `wmv basic convert` rewrites the common codes"
                 };
                 let outcome = match &args[1] {
                     Expr::Str(code, _, _) if !is_o && uses_status => Err(format!("the program calls status(), which ICONV set and parse does not ({} not rewritten)", code)),
@@ -382,7 +382,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 *sp,
                 "B0203",
                 Severity::Error,
-                format!("@{} is removed: it was a writable system variable, and a program keeps its own variable instead (`tfmd basic convert` writes at_{})", upper, n.replace('.', "_")),
+                format!("@{} is removed: it was a writable system variable, and a program keeps its own variable instead (`wmv basic convert` writes at_{})", upper, n.replace('.', "_")),
                 &format!("write the variable at_{}", n.replace('.', "_")),
                 vec![Edit { start: sp.start, end: sp.end, replacement: format!("at_{}", n.replace('.', "_")) }],
                 None,
@@ -394,9 +394,9 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
             let clash = is_const && (a.assigned.contains_key(*to) || a.declared.contains(*to));
             let what = if is_const { "a constant of the language" } else { "a named value" };
             let msg = if n.starts_with("exception") {
-                format!("@{} is removed: the error a catch takes is a value the catch names: `catch 'record.missing' as err`, then `{}` (err.code, err.message, err.field, err.line); `tfmd basic convert` rewrites it", upper, to)
+                format!("@{} is removed: the error a catch takes is a value the catch names: `catch 'record.missing' as err`, then `{}` (err.code, err.message, err.field, err.line); `wmv basic convert` rewrites it", upper, to)
             } else {
-                format!("@{} is removed: write {} ({}); `tfmd basic convert` rewrites it", upper, to, what)
+                format!("@{} is removed: write {} ({}); `wmv basic convert` rewrites it", upper, to, what)
             };
             if clash {
                 out.push(removed_diag(file, *sp, "B0203", Severity::Error, msg, "", vec![], Some(format!("the program has a variable of its own called {}", to.to_uppercase()))));
@@ -430,7 +430,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 let last = args.split_whitespace().last().unwrap_or("");
                 let stem = [".h", ".inc", ".bas"].iter().find_map(|e| last.strip_suffix(e)).unwrap_or(last);
                 let module = stem.replace('.', "_");
-                let msg = format!("${} is removed: write USE {} (a module's procedures and constants are callable once it is used); `tfmd basic convert` rewrites it", name.to_uppercase(), module);
+                let msg = format!("${} is removed: write USE {} (a module's procedures and constants are callable once it is used); `wmv basic convert` rewrites it", name.to_uppercase(), module);
                 let dsp = Span { end: s.span.start + name.len() + 1, ..s.span };
                 if module.is_empty() {
                     out.push(removed_diag(file, dsp, "B0204", Severity::Error, msg, "", vec![], Some("the include names no record".to_string())));
@@ -513,7 +513,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 let builtin = DOTTED_BUILTINS.contains(&low.as_str());
                 let tl = target.to_ascii_lowercase();
                 let sp = Span { start: t.span.start + offset, end: t.span.start + offset + raw.len(), line: t.span.line, col: t.span.col + offset as u32 };
-                let msg = format!("{} has a dot in its name: the dot means only \"a member of\" (order.amount, session.user), so names are letters, digits and _ ; write {}; `tfmd basic convert` rewrites it", raw.to_uppercase(), target.to_ascii_lowercase());
+                let msg = format!("{} has a dot in its name: the dot means only \"a member of\" (order.amount, session.user), so names are letters, digits and _ ; write {}; `wmv basic convert` rewrites it", raw.to_uppercase(), target.to_ascii_lowercase());
                 // two different dotted names that would become one (a.b_c and a_b.c) collide too
                 let other_dotted = claimed.get(&tl).is_some_and(|l| *l != low);
                 claimed.entry(tl.clone()).or_insert_with(|| low.clone());
@@ -573,7 +573,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                         sp,
                         "B0205",
                         Severity::Error,
-                        format!("the type {} is removed: write {} (one vocabulary, the catalog's: {}); `tfmd basic convert` rewrites it", old.to_uppercase(), new.to_uppercase(), basic_syntax::tables::LOCAL_TYPES.join(", ")),
+                        format!("the type {} is removed: write {} (one vocabulary, the catalog's: {}); `wmv basic convert` rewrites it", old.to_uppercase(), new.to_uppercase(), basic_syntax::tables::LOCAL_TYPES.join(", ")),
                         &format!("write {}", new),
                         vec![Edit { start: st + w0, end: st + j, replacement: new.to_string() }],
                         None,
@@ -604,7 +604,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                         t.span,
                         "B0210",
                         Severity::Error,
-                        format!("a string in backslashes is removed: write it in quotes, {} (a quote inside a string is doubled: 'O''Brien'); `tfmd basic convert` rewrites it", q),
+                        format!("a string in backslashes is removed: write it in quotes, {} (a quote inside a string is doubled: 'O''Brien'); `wmv basic convert` rewrites it", q),
                         "write the string in quotes",
                         vec![Edit { start: t.span.start, end: t.span.end, replacement: q }],
                         None,
@@ -645,7 +645,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                     *sp,
                     "B0209",
                     Severity::Error,
-                    format!("the name {} is written {} ways in this program ({}): a name has one spelling, written in lower case ({}); `tfmd basic convert` rewrites it", n.to_uppercase(), distinct.len(), shown, n),
+                    format!("the name {} is written {} ways in this program ({}): a name has one spelling, written in lower case ({}); `wmv basic convert` rewrites it", n.to_uppercase(), distinct.len(), shown, n),
                     &format!("write {}", n),
                     edits.clone(),
                     None,

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -48,7 +48,7 @@ fn basic_credentials(req: &Request) -> Option<Result<(String, String), ()>> {
 pub(crate) fn authenticate_client(api: &Api, req: &Request, form: &Form) -> Result<Client, Response> {
     let basic = basic_credentials(req);
     if matches!(basic, Some(Err(()))) {
-        return Err(json_error(api, 401, "invalid_client", "The Basic credentials are malformed.").header("WWW-Authenticate", "Basic realm=\"tfmd\", charset=\"UTF-8\""));
+        return Err(json_error(api, 401, "invalid_client", "The Basic credentials are malformed.").header("WWW-Authenticate", "Basic realm=\"WebMV\", charset=\"UTF-8\""));
     }
     let (id, secret_basic): (String, Option<String>) = match &basic {
         Some(Ok((i, s))) => (i.clone(), Some(s.clone())),
@@ -63,7 +63,7 @@ pub(crate) fn authenticate_client(api: &Api, req: &Request, form: &Form) -> Resu
     if secret_basic.is_some() && secret_post.is_some() {
         return Err(json_error(api, 400, "invalid_request", "Send the secret one way only: Basic or client_secret."));
     }
-    let challenge = |why: &str| json_error(api, 401, "invalid_client", why).header("WWW-Authenticate", "Basic realm=\"tfmd\", charset=\"UTF-8\"");
+    let challenge = |why: &str| json_error(api, 401, "invalid_client", why).header("WWW-Authenticate", "Basic realm=\"WebMV\", charset=\"UTF-8\"");
     if cid.is_empty() {
         return Err(challenge("The client did not say who it is (client_id)."));
     }
@@ -126,7 +126,7 @@ fn token_answer(api: &Api, a: &Authorization, access: &str, expires: u64, refres
 
 /// Makes a refresh token of an authorization: stored hashed, the one before it named.
 pub(crate) fn new_refresh(api: &Api, a: &Authorization, predecessor: &str) -> Result<String, String> {
-    let text = format!("tfmdr_{}", random_value(32));
+    let text = format!("wmvr_{}", random_value(32));
     let rec = jx::obj(vec![
         ("kind", jx::s("oauth.refresh/1")),
         ("authorization", jx::s(&a.id)),
@@ -305,7 +305,8 @@ pub(crate) fn revoke(api: &Api, req: &Request, req_id: &str, addr: &str) -> Resp
         return json_error(api, 400, "invalid_request", "token is required.");
     };
     let sys = &api.sys;
-    if value.starts_with("tfmdr_") {
+    // a refresh token issued before the rename starts `tfmdr_` and is still revoked the same way
+    if value.starts_with("wmvr_") || value.starts_with("tfmdr_") {
         let key = sys.oauth_key_for(auth::oauth::REFRESH, value);
         if let Ok(Some(rec)) = sys.oauth_get(&key) {
             // only the client the token was issued to may revoke it (a refresh token of another client is quietly not revoked)

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -33,19 +33,19 @@ const NOTE: &str = "subroutine audit_note(x as text) api runs as developer\n   r
 const SAVE: &str = "subroutine order_save(record as json, result as json out) api\n   call audit_note('saved')\n   write record to HANDLED, 'last'\n   result = '{}'\n   return\nend\n";
 const STRICT: &str = "subroutine strict_save(record as json, result as json out) api\n   write 'written before the refusal' to HANDLED, 'strict'\n   result = '{\"refuse\":\"saving is refused today\"}'\n   return\nend\n";
 const CRASH: &str = "subroutine crash_save(record as json, result as json out) api\n   write 'written before the crash' to HANDLED, 'crash'\n   x = 1 / 0\n   return\nend\n";
-const CRASH_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"crash_save"}}"#;
+const CRASH_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"crash_save"}}"#;
 const OSH: &str = "subroutine osh_save(record as json, result as json out) api\n   osread data from '/etc/hostname' else data = ''\n   return\nend\n";
-const OSH_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"osh_save"}}"#;
+const OSH_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"osh_save"}}"#;
 fn ret_prog(name: &str, result: &str) -> String {
     format!("subroutine {}(record as json, result as json out) api\n   write 'handler ran' to HANDLED, '{}'\n   result = '{}'\n   return\nend\n", name, name, result)
 }
 fn ret_form(extra_fields: &str, rules: &str, handler: &str) -> String {
-    format!(r#"{{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{{"fields":["status","qty"{}]}}],"rules":[{}],"handlers":{{"save":"{}"}}}}"#, extra_fields, rules, handler)
+    format!(r#"{{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{{"fields":["status","qty"{}]}}],"rules":[{}],"handlers":{{"save":"{}"}}}}"#, extra_fields, rules, handler)
 }
-const SCOPED_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","create","update"],"where":"OWNER = :me","sections":[{"fields":["status","owner"]}]}"#;
+const SCOPED_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","create","update"],"where":"OWNER = :me","sections":[{"fields":["status","owner"]}]}"#;
 
 const ORDERS_FORM: &str = r#"{
-  "tfmd": 1, "title": "Orders", "file": "ORDERS",
+  "webmv": 1, "title": "Orders", "file": "ORDERS",
   "allow": ["read", "create", "update", "delete"],
   "where": "OWNER = :me",
   "sections": [{"title": "Order", "fields": ["status", "qty", "paid", "customer", "customer.name", {"field": "owner", "hidden": true}, "note", "secret", "item", "lqty"]}],
@@ -53,12 +53,12 @@ const ORDERS_FORM: &str = r#"{
   "rules": [{"when": "paid = TRUE", "then": "readonly", "fields": ["qty"]}, {"when": "status = 'rush'", "then": "require", "fields": ["note"]}],
   "handlers": {"load": "order_load", "save": "order_save"}
 }"#;
-const RO_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","sections":[{"fields":["status","qty"]}]}"#;
-const STRICT_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"strict_save"}}"#;
-const TODAY_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","where":"DUE >= :today","sections":[{"fields":["status","due"]}]}"#;
-const OPEN_QUERY: &str = r#"{"tfmd":1,"title":"By status","sentence":"LIST ORDERS STATUS QTY WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true}]}"#;
-const GEN_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","create","update"]}"#;
-const SALES_APP: &str = r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Generated","form":"gen"},{"label":"Orders","form":"orders"},{"label":"Read only","form":"ro"},{"label":"Strict","form":"strict"},{"label":"Today","form":"today"},{"label":"Crash","form":"crash"},{"label":"Os","form":"osh"},{"label":"R1","form":"retro"},{"label":"R2","form":"rethid"},{"label":"R3","form":"retchk"},{"label":"R4","form":"retok"},{"label":"RefRule","form":"refrule"},{"label":"Scoped","form":"scoped"},{"label":"By status","query":"bystatus"}]}"#;
+const RO_FORM: &str = r#"{"webmv":1,"file":"ORDERS","sections":[{"fields":["status","qty"]}]}"#;
+const STRICT_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty"]}],"handlers":{"save":"strict_save"}}"#;
+const TODAY_FORM: &str = r#"{"webmv":1,"file":"ORDERS","where":"DUE >= :today","sections":[{"fields":["status","due"]}]}"#;
+const OPEN_QUERY: &str = r#"{"webmv":1,"title":"By status","sentence":"LIST ORDERS STATUS QTY WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true}]}"#;
+const GEN_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","create","update"]}"#;
+const SALES_APP: &str = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Generated","form":"gen"},{"label":"Orders","form":"orders"},{"label":"Read only","form":"ro"},{"label":"Strict","form":"strict"},{"label":"Today","form":"today"},{"label":"Crash","form":"crash"},{"label":"Os","form":"osh"},{"label":"R1","form":"retro"},{"label":"R2","form":"rethid"},{"label":"R3","form":"retchk"},{"label":"R4","form":"retok"},{"label":"RefRule","form":"refrule"},{"label":"Scoped","form":"scoped"},{"label":"By status","query":"bystatus"}]}"#;
 
 struct Fx {
     env: Env,
@@ -147,7 +147,7 @@ fn setup_in(env: Env) -> Fx {
         ("forms/retchk.form.json".into(), ret_form(r#","customer""#, "", "ret_chk")),
         ("forms/retok.form.json".into(), ret_form(r#","note""#, "", "ret_ok")),
         // a rule that follows a ref: `customer.name` is itself a field of the form (the customer of the orders is Acme)
-        ("forms/refrule.form.json".into(), r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty","customer","customer.name"]}],"rules":[{"when":"customer.name = 'Acme'","then":"hide","fields":["qty"]}]}"#.into()),
+        ("forms/refrule.form.json".into(), r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty","customer","customer.name"]}],"rules":[{"when":"customer.name = 'Acme'","then":"hide","fields":["qty"]}]}"#.into()),
     ];
     let files: Vec<(String, String)> = [("forms/gen.form.json", GEN_FORM), ("forms/crash.form.json", CRASH_FORM), ("forms/osh.form.json", OSH_FORM), ("forms/scoped.form.json", SCOPED_FORM), ("forms/orders.form.json", ORDERS_FORM), ("forms/ro.form.json", RO_FORM), ("forms/strict.form.json", STRICT_FORM), ("forms/today.form.json", TODAY_FORM), ("queries/bystatus.query.json", OPEN_QUERY), ("apps/sales.app.json", SALES_APP)].iter().map(|(a, b)| (a.to_string(), b.to_string())).chain(ret_files).collect();
     let p: Vec<String> = progs.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
@@ -210,7 +210,7 @@ fn apps_are_off_until_enabled_and_paused_apps_answer_503_with_a_plain_message() 
     let dev = env.token_client("dev1", Level::Developer);
     assert_eq!(mkfile(&dev, "ORDERS").status, 201);
     change(&dev, r#"{"op":"define_field","file":"ORDERS","name":"STATUS","pos":1,"type":"text"}"#);
-    let files = [("forms/o.form.json", r#"{"tfmd":1,"file":"ORDERS"}"#), ("apps/sales.app.json", r#"{"tfmd":1,"title":"S","menu":[{"label":"O","form":"o"}]}"#)];
+    let files = [("forms/o.form.json", r#"{"webmv":1,"file":"ORDERS"}"#), ("apps/sales.app.json", r#"{"webmv":1,"title":"S","menu":[{"label":"O","form":"o"}]}"#)];
     let f: Vec<String> = files.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
     let r = dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{}},\"files\":{{{}}}}}", f.join(",")));
     assert_eq!(r.status, 201, "{}", r.text());
@@ -1008,7 +1008,7 @@ fn a_fields_allowed_values_and_required_are_the_catalogs_and_reach_the_page() {
     change(&dev, r#"{"op":"define_field","file":"PRODUCTS","name":"KIND","pos":1,"type":"text","allowed":["tool","toy"]}"#);
     change(&dev, r#"{"op":"define_field","file":"PRODUCTS","name":"TITLE","pos":2,"type":"text","required":true}"#);
     change(&dev, r#"{"op":"define_field","file":"PRODUCTS","name":"NOTE","pos":3,"type":"text"}"#);
-    let files = [("forms/p.form.json", r#"{"tfmd":1,"file":"PRODUCTS","allow":["read","create","update"]}"#), ("apps/shop.app.json", r#"{"tfmd":1,"title":"Shop","menu":[{"label":"P","form":"p"}]}"#)];
+    let files = [("forms/p.form.json", r#"{"webmv":1,"file":"PRODUCTS","allow":["read","create","update"]}"#), ("apps/shop.app.json", r#"{"webmv":1,"title":"Shop","menu":[{"label":"P","form":"p"}]}"#)];
     let f: Vec<String> = files.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
     let r = dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{}},\"files\":{{{}}}}}", f.join(",")));
     assert_eq!(r.status, 201, "{}", r.text());
@@ -1121,12 +1121,12 @@ fn a_form_a_rule_and_a_saved_query_may_compare_a_field_with_another_field() {
         let r = fx.dev.put(&format!("{}/files/ORDERS/records/{}", DB, id), &[("If-None-Match", "*")], &body);
         assert_eq!(r.status, 201, "{}", r.text());
     }
-    let form = |extra: &str| format!(r#"{{"tfmd":1,"file":"ORDERS","sections":[{{"fields":["status","qty","want"]}}]{}}}"#, extra);
+    let form = |extra: &str| format!(r#"{{"webmv":1,"file":"ORDERS","sections":[{{"fields":["status","qty","want"]}}]{}}}"#, extra);
     let deploy = |files: Vec<(&str, String)>| -> Resp {
         let f: Vec<String> = files.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
         fx.dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{}},\"files\":{{{}}}}}", f.join(",")))
     };
-    let app = r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Short","form":"short"},{"label":"Tree","form":"treeform"},{"label":"Rule","form":"rule"},{"label":"Ne","form":"ne"},{"label":"NeTree","form":"netree"},{"label":"ListRule","form":"listrule"},{"label":"Fixed","query":"fixed"},{"label":"FixedTree","query":"fixedtree"},{"label":"FixedNe","query":"fixedne"},{"label":"FixedNeTree","query":"fixednetree"}]}"#.to_string();
+    let app = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Short","form":"short"},{"label":"Tree","form":"treeform"},{"label":"Rule","form":"rule"},{"label":"Ne","form":"ne"},{"label":"NeTree","form":"netree"},{"label":"ListRule","form":"listrule"},{"label":"Fixed","query":"fixed"},{"label":"FixedTree","query":"fixedtree"},{"label":"FixedNe","query":"fixedne"},{"label":"FixedNeTree","query":"fixednetree"}]}"#.to_string();
     let r = deploy(vec![
         // the row scope, a sentence and a tree
         ("forms/short.form.json", form(r#","where":"QTY < WANT""#)),
@@ -1137,11 +1137,11 @@ fn a_form_a_rule_and_a_saved_query_may_compare_a_field_with_another_field() {
         ("forms/ne.form.json", form(r#","where":"QTY <> WANT""#)),
         ("forms/netree.form.json", form(r#","where":{"field":"QTY","op":"<>","field_right":"WANT"}"#)),
         // D3: a rule over a list field says ANY (the status of P1 is one of its tags)
-        ("forms/listrule.form.json", r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty","tags"]}],"rules":[{"when":"ANY tags = status","then":"readonly","fields":["qty"]}]}"#.to_string()),
-        ("queries/fixedne.query.json", r#"{"tfmd":1,"title":"Ne","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":"QTY <> WANT"}"#.to_string()),
-        ("queries/fixednetree.query.json", r#"{"tfmd":1,"title":"NeTree","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":{"field":"QTY","op":"<>","field_right":"WANT"}}"#.to_string()),
-        ("queries/fixed.query.json", r#"{"tfmd":1,"title":"Short","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":"QTY < WANT"}"#.to_string()),
-        ("queries/fixedtree.query.json", r#"{"tfmd":1,"title":"Met","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":{"test":{"quant":"any","expr":{"path":["QTY"]},"op":">=","field_right":"WANT"}}}"#.to_string()),
+        ("forms/listrule.form.json", r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","qty","tags"]}],"rules":[{"when":"ANY tags = status","then":"readonly","fields":["qty"]}]}"#.to_string()),
+        ("queries/fixedne.query.json", r#"{"webmv":1,"title":"Ne","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":"QTY <> WANT"}"#.to_string()),
+        ("queries/fixednetree.query.json", r#"{"webmv":1,"title":"NeTree","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":{"field":"QTY","op":"<>","field_right":"WANT"}}"#.to_string()),
+        ("queries/fixed.query.json", r#"{"webmv":1,"title":"Short","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":"QTY < WANT"}"#.to_string()),
+        ("queries/fixedtree.query.json", r#"{"webmv":1,"title":"Met","sentence":"LIST ORDERS QTY WANT","params":[],"where_fixed":{"test":{"quant":"any","expr":{"path":["QTY"]},"op":">=","field_right":"WANT"}}}"#.to_string()),
         ("apps/sales.app.json", app.clone()),
     ]);
     assert_eq!(r.status, 201, "{}", r.text());
@@ -1176,7 +1176,7 @@ fn a_form_a_rule_and_a_saved_query_may_compare_a_field_with_another_field() {
     assert!(r.text().contains("\"row_count\":2"), "{}", r.text());
     // a deployment is refused, naming the problem: a rule or a scope comparing kinds that cannot meet, a field the form does not show
     // D2: a rule's refusal names both fields and both kinds, the file is named, for every pair of kinds that cannot meet
-    let rule_form = |when: &str| format!(r#"{{"tfmd":1,"file":"ORDERS","sections":[{{"fields":["status","qty","due"]}}],"rules":[{{"when":"{}","then":"hide","fields":["status"]}}]}}"#, when);
+    let rule_form = |when: &str| format!(r#"{{"webmv":1,"file":"ORDERS","sections":[{{"fields":["status","qty","due"]}}],"rules":[{{"when":"{}","then":"hide","fields":["status"]}}]}}"#, when);
     for (what, when, words) in [
         ("a date with a number", "due < qty", ["due (date)", "qty (number)"]),
         ("a number with a date", "qty < due", ["qty (number)", "due (date)"]),
@@ -1189,12 +1189,12 @@ fn a_form_a_rule_and_a_saved_query_may_compare_a_field_with_another_field() {
         assert!(words.iter().all(|w| r.text().contains(w)) && r.text().contains("different kinds"), "{}: {}", what, r.text());
     }
     // D3: a bare list in a rule stays refused, naming ANY
-    let r = deploy(vec![("forms/f.form.json", r#"{"tfmd":1,"file":"ORDERS","sections":[{"fields":["status","qty","tags"]}],"rules":[{"when":"tags = status","then":"hide","fields":["qty"]}]}"#.to_string())]);
+    let r = deploy(vec![("forms/f.form.json", r#"{"webmv":1,"file":"ORDERS","sections":[{"fields":["status","qty","tags"]}],"rules":[{"when":"tags = status","then":"hide","fields":["qty"]}]}"#.to_string())]);
     assert!(r.status == 422 && r.text().contains("rule.multivalued") && r.text().contains("ANY"), "{}", r.text());
     // D4: a tree with no quantifier on a list is refused in a form's where and in where_fixed
     let r = deploy(vec![("forms/f.form.json", form(r#","where":{"field":"tags","op":"=","field_right":"status"}"#))]);
     assert!(r.status == 422 && r.text().contains("form.where") && r.text().contains("ANY"), "{}", r.text());
-    let r = deploy(vec![("queries/q.query.json", r#"{"tfmd":1,"title":"Q","sentence":"LIST ORDERS QTY","params":[],"where_fixed":{"field":"TAGS","op":"=","field_right":"STATUS"}}"#.to_string())]);
+    let r = deploy(vec![("queries/q.query.json", r#"{"webmv":1,"title":"Q","sentence":"LIST ORDERS QTY","params":[],"where_fixed":{"field":"TAGS","op":"=","field_right":"STATUS"}}"#.to_string())]);
     assert!(r.status == 422 && r.text().contains("ANY"), "{}", r.text());
     let r = deploy(vec![("forms/f.form.json", form(r#","where":{"field":"tags","op":"=","field_right":"status","quant":"any","quant_right":"any"}"#))]);
     assert_eq!(r.status, 201, "with the words it deploys: {}", r.text());

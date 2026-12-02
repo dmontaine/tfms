@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -466,7 +466,7 @@ fn approve_executes_exactly_once_as_the_person_and_a_second_approve_is_refused()
     assert_eq!(done.get("result").unwrap().get("body").unwrap().get("out").unwrap().str("MSG"), Some("hello Zed"), "{}", done.to_text());
     let (e, g) = ask(&r.agent, "get_approval", &format!(r#"{{"id":"{}"}}"#, gid));
     assert!(!e && g.get("result").unwrap().get("body").unwrap().get("out").unwrap().str("MSG") == Some("hello Zed"));
-    let query = esc(r#"{"tfmd":1,"title":"All","sentence":"LIST ORDERS NAME","params":[]}"#);
+    let query = esc(r#"{"webmv":1,"title":"All","sentence":"LIST ORDERS NAME","params":[]}"#);
     let bundle = format!(r#"{{"db":"main","programs":{{"greet":{},"peek":{}}},"files":{{"queries/all.query.json":{}}}}}"#, esc(&GREET.replace("hello", "hi")), esc(DEFINER), query);
     let (xid, d) = pending(&r.agent, "deploy_candidate", &bundle);
     assert!(d.contains("It would be version 2; the live version is 1.") && d.contains("program greet: CHANGED") && d.contains("program peek: unchanged") && d.contains("file queries/all.query.json: ADDED") && d.contains("The check passed"), "{}", d);
@@ -607,7 +607,7 @@ fn a_token_cannot_decide_an_approval_whatever_its_scopes() {
     let doc = r.env.client().get("/api/v1/openapi.json").json();
     let op = doc.object("paths").unwrap().iter().find(|(p, _)| p == "/dbs/{db}/approvals/{id}/approve").unwrap().1.get("post").unwrap().clone();
     assert_eq!(op.arr("security").unwrap().len(), 1);
-    assert!(op.str("x-tfmd-access").unwrap().contains("never an API token"));
+    assert!(op.str("x-webmv-access").unwrap().contains("never an API token"));
 }
 
 #[test]
@@ -827,7 +827,7 @@ fn the_approval_survives_a_restart_in_the_encrypted_system_database() {
     let mut r = rig();
     let (id, d) = pending(&r.agent, "put_record", &put_o1());
     // the system database file holds no clear text of the description or the request
-    let raw = std::fs::read(r.env.dir.join("system.tfmd")).expect("the system database file");
+    let raw = std::fs::read(r.env.dir.join("system.wmv")).expect("the system database file");
     assert!(raw.len() > 1000 && !String::from_utf8_lossy(&raw).contains("Change record"), "the description is not in the file in clear");
     r.env.restart();
     let mut person = r.env.client();

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -193,7 +193,7 @@ fn a_service_user_is_made_by_an_elevated_admin_has_no_password_and_shows_its_kin
 fn a_service_user_never_signs_in_whatever_the_password_and_the_refusal_is_audited() {
     let env = Env::new();
     shop(&env);
-    for pw in ["", "a-long-password-1", "shop", PW, "tfmd_000000000000_x"] {
+    for pw in ["", "a-long-password-1", "shop", PW, "wmv_000000000000_x", "tfmd_000000000000_x"] {
         let mut c = env.client();
         let r = c.sign_in("shop", pw);
         assert_eq!((r.status, r.code()), (401, "auth.invalid_credentials".to_string()), "{:?}: {}", pw, r.text());

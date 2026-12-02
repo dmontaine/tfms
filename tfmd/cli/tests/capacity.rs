@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd capacity` and the derived settings on the command line, with no server running (the shell reads its own machine and says so;
+//! `wmv capacity` and the derived settings on the command line, with no server running (the shell reads its own machine and says so;
 //! `cleanroom/shared/selfconfig-names.md` rows 1-9, 14, 27-31, 58): the forms of the command, `measure`, and `settings show` / `set` /
 //! `reset` of `heavy_slots`, `http_workers` and `http_wait_queue`.
 
@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
 use text::json::{self, Json};
 
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 static N: AtomicU32 = AtomicU32::new(0);
 
 struct Dir(PathBuf);

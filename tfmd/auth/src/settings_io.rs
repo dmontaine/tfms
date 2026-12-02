@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Export, plan and apply of the settings (`settings/1`, `settings::export`): what `tfmd settings
-//! export` writes and `tfmd settings apply FILE` reads.  The plan names every change and calls it
+//! Export, plan and apply of the settings (`settings/1`, `settings::export`): what `wmv settings
+//! export` writes and `wmv settings apply FILE` reads.  The plan names every change and calls it
 //! tighter or looser; applying writes it, each change one audit entry, and a refusal changes nothing.
 
 use crate::jx;

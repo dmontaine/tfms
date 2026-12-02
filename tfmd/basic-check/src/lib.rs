@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! `basic-check`: name binding, the diagnostics model, the compile errors of the BASIC design
-//! (sections 3 and 4), `tfmd lint` with its fixer, the counts report and `describe --json`.
+//! (sections 3 and 4), `wmv lint` with its fixer, the counts report and `describe --json`.
 //! Standard library only.
 //!
 //! * [`check_source`] returns compile errors and warnings (syntax errors included).
@@ -96,7 +96,7 @@ impl Catalog {
 }
 
 impl Catalog {
-    /// Reads an offline catalog: the file `tfmd catalog show --db DB --format json` saved.  The error is a sentence naming the file.
+    /// Reads an offline catalog: the file `wmv catalog show --db DB --format json` saved.  The error is a sentence naming the file.
     pub fn load(path: &Path) -> Result<Catalog, String> {
         let shown = path.display();
         let body = std::fs::read_to_string(path).map_err(|e| format!("cannot read the catalog file {shown}: {e}"))?;
@@ -122,7 +122,7 @@ impl Catalog {
             }
         }
         let Some(text::json::Json::Arr(files)) = member(&doc, "files") else {
-            return Err(format!("the catalog file {shown} has no `files` list: save `tfmd catalog show --db DB --format json`"));
+            return Err(format!("the catalog file {shown} has no `files` list: save `wmv catalog show --db DB --format json`"));
         };
         let mut cat = Catalog::default();
         for f in files {
@@ -312,10 +312,10 @@ pub struct Options {
     /// The file's path, for resolving relative includes.
     pub path: Option<PathBuf>,
     /// Do not report B0207 (a dot in a name).  Set only when a program ALREADY DEPLOYED under a
-    /// dotted name is loaded, so it and its approval keep working until `tfmd basic convert` is run;
+    /// dotted name is loaded, so it and its approval keep working until `wmv basic convert` is run;
     /// a deploy never sets it.
     pub allow_dotted_names: bool,
-    /// Read the program as an OLD one: every dotted word is a name and B0207 says so (what `tfmd basic convert` does to a program
+    /// Read the program as an OLD one: every dotted word is a name and B0207 says so (what `wmv basic convert` does to a program
     /// that shows no sign of the new language, so `a.b` becomes `a_b` and not a member).
     pub old_dotted_names: bool,
 }

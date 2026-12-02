@@ -1,7 +1,7 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
-//! `tfmd test` itself, on sample TEST programs (design section 2).
+//! `wmv test` itself, on sample TEST programs (design section 2).
 use basic_compile::{compile, CompileOptions, Deployment};
 use basic_vm::harness::*;
 use std::path::PathBuf;

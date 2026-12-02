@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -49,7 +49,7 @@ pub(crate) fn pct(s: &str) -> String {
 /// A page: a frame around `body`, with the headers every OAuth page carries (no cache, no referrer, no framing).
 pub(crate) fn page(status: u16, title: &str, body: &str) -> Response {
     let html = format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>{t} - tfmd</title>\
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>{t} - WebMV</title>\
 <style>:root{{color-scheme:light dark}}body{{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem}}h1{{font-size:1.4rem}}label{{display:block;margin:.6rem 0}}input[type=text],input[type=password],select{{width:100%;padding:.4rem;box-sizing:border-box}}button{{padding:.5rem 1rem;margin:.5rem .5rem .5rem 0;font:inherit}}.err{{border-left:4px solid #b00;padding:.2rem .8rem}}.gate{{border-left:4px solid #c70;padding:.2rem .8rem}}.who{{color:#555}}code{{font-family:ui-monospace,monospace}}</style></head><body><main><h1>{t}</h1>{b}</main></body></html>\n",
         t = esc(title),
         b = body
@@ -111,7 +111,7 @@ pub(crate) fn form_body(req: &Request) -> Option<String> {
     String::from_utf8(req.body.clone()).ok()
 }
 
-/// Whether the request's `Origin` is exactly the public URL's origin.  Missing is refused: a form posted from tfmd's own page
+/// Whether the request's `Origin` is exactly the public URL's origin.  Missing is refused: a form posted from WebMV's own page
 /// always carries it.
 pub(crate) fn origin_ok(req: &Request, issuer: &str) -> bool {
     req.header("origin") == Some(issuer)

@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd query DB "sentence"` and `tfmd catalog ...` (define, field, ref, index, check,
+//! `wmv query DB "sentence"` and `wmv catalog ...` (define, field, ref, index, check,
 //! show ...): the administrator's command line to the same engine the API serves. The command
 //! line sees every file; encrypted fields it has no key for are shown masked.
 
@@ -18,15 +18,15 @@ use text::json::{self, Json};
 
 /// Who audit entries name; "local administration, uid N" when the running server carries the command out.
 fn actor() -> String {
-    oslayer::capture::actor("tfmd (command line)")
+    oslayer::capture::actor("wmv (command line)")
 }
-const DEFAULT_DATA_DIR: &str = "/var/lib/tfmd";
+const DEFAULT_DATA_DIR: &str = "/var/lib/wmv";
 
 const QUERY_USAGE: &str = "Usage:
-  tfmd query run SENTENCE --db DB [--format text|json] [--as csv|text|json] [--width N] [--view iso|raw] [--param NAME=TEXT]... [--param-json NAME=JSON]...
+  wmv query run SENTENCE --db DB [--format text|json] [--as csv|text|json] [--width N] [--view iso|raw] [--param NAME=TEXT]... [--param-json NAME=JSON]...
                                   [--tree FILE] [--explain] [--no-index] [--data-dir DIR] [--key-file FILE]
-  tfmd query convert SENTENCE [--db DB]
-  tfmd query convert FILE... [--db DB] [--write] [--format text|json]
+  wmv query convert SENTENCE [--db DB]
+  wmv query convert FILE... [--db DB] [--write] [--format text|json]
 DB is a database name in the data directory or the path of a database file.
 --format is the form of the answer (text as delivered, json as the API's); --as names the document a run produces (csv).
 convert rewrites sentences written before the interface step (WITH, ->, SORT, BY.DSND, SAMPLE, IN (...), rel->(...)) into the new
@@ -34,38 +34,38 @@ words (WHERE, the dot, LIST, BY k DESC, LIMIT, IN [...], any(... for x in rel)),
 words comes back byte for byte. With --db it also finds lists and group columns. FILE is a saved query (queries/NAME.query.json): its
 sentence and its tree's members are rewritten; without --write the files are not touched.
 Parameters (:name in the sentence) are values, never part of the text. --tree runs a JSON query tree
-from FILE instead of a sentence; --explain shows the plan; --no-index runs it without indexes.\nWhile tfmd serve is running this goes to it (as root or the tfmd user, through its administration socket); with it stopped it works on the files.";
+from FILE instead of a sentence; --explain shows the plan; --no-index runs it without indexes.\nWhile wmv serve is running this goes to it (as root or the wmv user, through its administration socket); with it stopped it works on the files.";
 
 const CATALOG_USAGE: &str = "Usage:
-  tfmd catalog show [FILE] --db DB [--format json|text]
-  tfmd catalog define FILE --db DB [--description TEXT]
-  tfmd catalog field FILE NAME --db DB [--type TYPE] [--pos N] [--shape single|multi|multi2] [--list] [--group NAME]
+  wmv catalog show [FILE] --db DB [--format json|text]
+  wmv catalog define FILE --db DB [--description TEXT]
+  wmv catalog field FILE NAME --db DB [--type TYPE] [--pos N] [--shape single|multi|multi2] [--list] [--group NAME]
                      [--heading TEXT] [--description TEXT] [--unique] [--required] [--indexed] [--ci] [--natural]
                      [--allowed a,b,c] [--regex PATTERN] [--encrypted] [--no-build]
                                                               (a field is defined by its name: it is given the next position that was
                                                                never used; --pos names one when the data already has a layout; --list
                                                                makes it a list field)
-  tfmd catalog ref FILE NAME TARGET-FILE --db DB --reverse NAME [--pos N] [--shape multi] [--group NAME] [--key FIELD[,FIELD]] [--via FIELD]
-  tfmd catalog index FILE FIELD [on|off] --db DB [--no-build]  |  build-index FILE FIELD --db DB
-  tfmd catalog verify-indexes [FILE] --db DB                  (compares every index with a scan; exit 1 on any difference)
-  tfmd catalog check FILE --db DB [--format json|text]        (exit 1 when any value does not fit)
-  tfmd catalog checked FILE FIELD on|off --db DB              (turns enforcement at commit on or off)
-  tfmd catalog natural FILE FIELD on|off --db DB              (a text field's every order, and its index, compare digit runs by value: file2 before
+  wmv catalog ref FILE NAME TARGET-FILE --db DB --reverse NAME [--pos N] [--shape multi] [--group NAME] [--key FIELD[,FIELD]] [--via FIELD]
+  wmv catalog index FILE FIELD [on|off] --db DB [--no-build]  |  build-index FILE FIELD --db DB
+  wmv catalog verify-indexes [FILE] --db DB                  (compares every index with a scan; exit 1 on any difference)
+  wmv catalog check FILE --db DB [--format json|text]        (exit 1 when any value does not fit)
+  wmv catalog checked FILE FIELD on|off --db DB              (turns enforcement at commit on or off)
+  wmv catalog natural FILE FIELD on|off --db DB              (a text field's every order, and its index, compare digit runs by value: file2 before
                                                                file10; the field's index is rebuilt at once and the line says so; never the default)
-  tfmd catalog computed FILE NAME --db DB --formula TEXT [--type TYPE] [--group G] [--stored] [--heavy] [--pos N] [--indexed] [--approve]
+  wmv catalog computed FILE NAME --db DB --formula TEXT [--type TYPE] [--group G] [--stored] [--heavy] [--pos N] [--indexed] [--approve]
                                                               (defines a computed field, or changes the formula of one; the formula is one
                                                                expression or a body ending in `return`, read first: a mistake, and
                                                                anything that is not safe, is refused naming it; --group makes a row
                                                                formula (one answer per row of the group), --heavy marks one that needs
                                                                more than 32 MiB of values (it then takes a heavy slot), --approve clears `needs review` of an imported one)
-  tfmd catalog suggest [FILE] --db DB [--format json|text]    (relationships the data suggests, with match rates; applies nothing)
-  tfmd catalog retype FILE FIELD TYPE --db DB [--apply]       (reports the values that would become invalid first)
-  tfmd catalog drop FILE FIELD --db DB                        (drops a field from the description; the stored values stay in the record, its position is never
+  wmv catalog suggest [FILE] --db DB [--format json|text]    (relationships the data suggests, with match rates; applies nothing)
+  wmv catalog retype FILE FIELD TYPE --db DB [--apply]       (reports the values that would become invalid first)
+  wmv catalog drop FILE FIELD --db DB                        (drops a field from the description; the stored values stay in the record, its position is never
                                                                given again, a computed field, column list or ref that reads it must go first; audited)
-  tfmd catalog rename-id FILE OLD NEW --db DB                 (updates every checked ref in one transaction)
-  tfmd catalog timezone ZONE --db DB                          (UTC, +HH:MM or -HH:MM)
+  wmv catalog rename-id FILE OLD NEW --db DB                 (updates every checked ref in one transaction)
+  wmv catalog timezone ZONE --db DB                          (UTC, +HH:MM or -HH:MM)
 Types: text number number(N) integer date time datetime boolean binary ref.
-Every subcommand takes --db DB [--data-dir DIR] [--key-file FILE]. A usage error exits 2, a refusal 1.\nWhile tfmd serve is running this goes to it (as root or the tfmd user, through its administration socket); with it stopped it works on the files.";
+Every subcommand takes --db DB [--data-dir DIR] [--key-file FILE]. A usage error exits 2, a refusal 1.\nWhile wmv serve is running this goes to it (as root or the wmv user, through its administration socket); with it stopped it works on the files.";
 
 struct Args {
     pos: Vec<String>,
@@ -110,13 +110,13 @@ impl Args {
 
 /// A well-formed command the system refuses: exit 1.
 fn fail(tool: &str, msg: &str) -> i32 {
-    oslayer::errln!("tfmd {}: {}", tool, msg);
+    oslayer::errln!("wmv {}: {}", tool, msg);
     1
 }
 
 /// A command that is not one (an unknown word or flag, a missing argument, an old form): exit 2.
 fn usage_fail(tool: &str, msg: &str) -> i32 {
-    oslayer::errln!("tfmd {}: {}", tool, msg);
+    oslayer::errln!("wmv {}: {}", tool, msg);
     2
 }
 
@@ -139,7 +139,9 @@ fn db_arg<'a>(a: &'a Args, tool: &str, usage: &str) -> Result<&'a str, i32> {
 
 fn open(arg: &str, a: &Args) -> Result<Database, String> {
     let dir = PathBuf::from(a.opt("data-dir").unwrap_or(DEFAULT_DATA_DIR));
-    let paths = if arg.contains('/') || arg.ends_with(".tfmd") { Paths::from_arg(Path::new(arg)) } else { Paths::of(&dir.join(arg)) };
+    let paths = if arg.contains('/') || arg.ends_with(".wmv") || arg.ends_with(".tfmd") { Paths::from_arg(Path::new(arg)) } else { Paths::of(&dir.join(arg)) };
+    // a database made before the rename is still `NAME.tfmd` until the open below renames it once: look for it too
+    let paths = Paths::of_existing(&paths.base);
     // Inside the running server the database is the one it has open already: no key is needed.
     if let Some(d) = db::share::lookup(&paths.base) {
         return Ok(d);
@@ -196,12 +198,12 @@ impl Host for CliHost<'_> {
 }
 
 const AUDIT_USAGE: &str = "Usage:
-  tfmd audit verify --db DB [--data-dir DIR] [--key-file FILE]
+  wmv audit verify --db DB [--data-dir DIR] [--key-file FILE]
 Recomputes the audit chain of DB (`--db system` for the system's own), authenticates every frame of the transaction archive and checks
 the anchors between them; prints the head (entry count and hash) to note down elsewhere. Exit 1 on any break,
-naming the first broken entry. Refused while tfmd serve owns the database: use GET /api/v1/dbs/DB/audit/verify.";
+naming the first broken entry. Refused while wmv serve owns the database: use GET /api/v1/dbs/DB/audit/verify.";
 
-/// `tfmd audit verify --db DB`.
+/// `wmv audit verify --db DB`.
 pub fn run_audit(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(raw, &["data-dir", "key-file", "db", "format"], &[]) {
         Ok(a) => a,
@@ -223,7 +225,7 @@ pub fn run_audit(raw: &[Vec<u8>]) -> i32 {
         Ok(d) => d,
         // The journals themselves are broken: that is the answer.
         Err(m) if m.contains(".audit") || m.contains(".wal-archive") || m.contains("anchored") || m.contains("ends at") || m.contains("archive") => {
-            oslayer::errln!("tfmd audit verify: BROKEN: {}", m);
+            oslayer::errln!("wmv audit verify: BROKEN: {}", m);
             return 1;
         }
         Err(m) => return fail("audit", &m),
@@ -239,18 +241,18 @@ pub fn run_audit(raw: &[Vec<u8>]) -> i32 {
             0
         }
         Err(e) => {
-            oslayer::errln!("tfmd audit verify: BROKEN: {}.audit: {}", name, e);
+            oslayer::errln!("wmv audit verify: BROKEN: {}.audit: {}", name, e);
             1
         }
     }
 }
 
-/// `tfmd lists`: gone.  A kept list is a held result saved with POST /dbs/{db}/results/{id}/save.
+/// `wmv lists`: gone.  A kept list is a held result saved with POST /dbs/{db}/results/{id}/save.
 pub fn run_lists(_raw: &[Vec<u8>]) -> i32 {
-    usage_fail("lists", "retired: saved lists are held results now. Keep one with POST /api/v1/dbs/{db}/results/{id}/save, list them with GET /api/v1/dbs/{db}/results, drop one with DELETE /api/v1/dbs/{db}/results/{id}; a permanent definition is a saved query (tfmd project deploy)")
+    usage_fail("lists", "retired: saved lists are held results now. Keep one with POST /api/v1/dbs/{db}/results/{id}/save, list them with GET /api/v1/dbs/{db}/results, drop one with DELETE /api/v1/dbs/{db}/results/{id}; a permanent definition is a saved query (wmv project deploy)")
 }
 
-/// `tfmd query convert SENTENCE | FILE...`: the sentence (or the saved query file) in the new words.  No change is made without `--write`.
+/// `wmv query convert SENTENCE | FILE...`: the sentence (or the saved query file) in the new words.  No change is made without `--write`.
 fn run_convert(a: &Args) -> i32 {
     let json = match answer_format(a, "query") {
         Ok(j) => j,
@@ -309,7 +311,7 @@ fn run_convert(a: &Args) -> i32 {
         let text = match std::fs::read_to_string(f) {
             Ok(t) => t,
             Err(e) => {
-                oslayer::errln!("tfmd query: {}: {}", f, e);
+                oslayer::errln!("wmv query: {}: {}", f, e);
                 code = 1;
                 continue;
             }
@@ -319,7 +321,7 @@ fn run_convert(a: &Args) -> i32 {
                 let changed = new != text;
                 if changed && a.flag("write") {
                     if let Err(e) = std::fs::write(f, &new) {
-                        oslayer::errln!("tfmd query: {}: {}", f, e);
+                        oslayer::errln!("wmv query: {}: {}", f, e);
                         code = 1;
                         continue;
                     }
@@ -336,7 +338,7 @@ fn run_convert(a: &Args) -> i32 {
                 }
             }
             Err(m) => {
-                oslayer::errln!("tfmd query: {}: {}", f, m);
+                oslayer::errln!("wmv query: {}: {}", f, m);
                 if json {
                     report.push(jx::obj(vec![("file", jx::s(f)), ("changed", Json::Bool(false)), ("error", jx::s(&m))]));
                 }
@@ -359,7 +361,7 @@ pub fn run_query(raw: &[Vec<u8>]) -> i32 {
         Some("convert") => return run_convert(&a),
         Some("run") => {}
         Some(_) if a.opt("db").is_none() => {
-            return usage_fail("query", &format!("the form `tfmd query DB \"sentence\"` is retired: write `tfmd query run \"sentence\" --db DB`\n{}", QUERY_USAGE));
+            return usage_fail("query", &format!("the form `wmv query DB \"sentence\"` is retired: write `wmv query run \"sentence\" --db DB`\n{}", QUERY_USAGE));
         }
         _ => {
             oslayer::errln!("{}", QUERY_USAGE);
@@ -520,7 +522,7 @@ pub fn run_catalog(raw: &[Vec<u8>]) -> i32 {
         "show", "define", "field", "ref", "index", "build-index", "verify-indexes", "check", "checked", "natural", "computed", "suggest", "retype", "drop", "rename-id", "timezone",
     ];
     if !KNOWN.contains(&cmd) {
-        oslayer::errln!("tfmd catalog: {} is not a catalog command\n{}", cmd, CATALOG_USAGE);
+        oslayer::errln!("wmv catalog: {} is not a catalog command\n{}", cmd, CATALOG_USAGE);
         return 2;
     }
     let Some(db_name) = a.opt("db") else {
@@ -640,7 +642,7 @@ pub fn run_catalog(raw: &[Vec<u8>]) -> i32 {
                     Ok(d) => {
                         bad += d.len();
                         for x in d {
-                            oslayer::outln!("{}: {} (rebuild: tfmd catalog build-index {} FIELD --db DB)", f, x, f);
+                            oslayer::outln!("{}: {} (rebuild: wmv catalog build-index {} FIELD --db DB)", f, x, f);
                         }
                     }
                     Err(e) => return fail("catalog", &e.to_string()),
@@ -723,7 +725,7 @@ pub fn run_catalog(raw: &[Vec<u8>]) -> i32 {
             let report = match cat.apply(&actor(), "local", &op(vec![("op", Json::Str("set_natural".to_string())), ("file", s(2)), ("field", s(3)), ("natural", Json::Bool(on))])) {
                 Ok(r) => r,
                 Err(e) => {
-                    oslayer::errln!("tfmd catalog: {}", e);
+                    oslayer::errln!("wmv catalog: {}", e);
                     return 1;
                 }
             };
@@ -731,11 +733,11 @@ pub fn run_catalog(raw: &[Vec<u8>]) -> i32 {
             use catalog::jx::Get;
             let word = if on { "natural" } else { "collation" };
             if report.boolean("already") == Some(true) {
-                oslayer::errln!("tfmd: {}.{} already compares in {} order", p[2], p[3], word);
+                oslayer::errln!("wmv: {}.{} already compares in {} order", p[2], p[3], word);
             } else if report.boolean("rebuilt") == Some(true) {
-                oslayer::errln!("tfmd: {}.{} now compares in {} order; its index was rebuilt in that order", p[2], p[3], word);
+                oslayer::errln!("wmv: {}.{} now compares in {} order; its index was rebuilt in that order", p[2], p[3], word);
             } else {
-                oslayer::errln!("tfmd: {}.{} now compares in {} order (it has no index to rebuild)", p[2], p[3], word);
+                oslayer::errln!("wmv: {}.{} now compares in {} order (it has no index to rebuild)", p[2], p[3], word);
             }
             return 0;
         }
@@ -755,7 +757,7 @@ pub fn run_catalog(raw: &[Vec<u8>]) -> i32 {
             0
         }
         Err(e) => {
-            oslayer::errln!("tfmd catalog: {}", e);
+            oslayer::errln!("wmv catalog: {}", e);
             1
         }
     }

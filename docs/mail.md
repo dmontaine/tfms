@@ -1,6 +1,6 @@
 # Outgoing mail
 
-tfmd can send mail through the mail system already running on the same machine. This page is the
+WebMV can send mail through the mail system already running on the same machine. This page is the
 `mail` library, stage 1: it builds the message and hands it over; the features that use it (sign-in
 codes, notices, job reports, `SENDMAIL`) come later and are switched on by an administrator.
 
@@ -42,7 +42,7 @@ codes, notices, job reports, `SENDMAIL`) come later and are switched on by an ad
 ## Pointing it at your mail system
 
 Install a mail system that accepts mail from this machine and relays it outward with its own
-credentials, then give tfmd its address (`127.0.0.1`, port 25 or 587). Check that it listens on the
+credentials, then give WebMV its address (`127.0.0.1`, port 25 or 587). Check that it listens on the
 loopback only.
 
 ### Postfix
@@ -61,7 +61,7 @@ smtp_sasl_security_options = noanonymous
 
 `/etc/postfix/sasl_passwd` holds `[smtp.example.com]:587 user:password`; run
 `postmap /etc/postfix/sasl_passwd`, make the file readable by root only, then
-`systemctl reload postfix`. tfmd submits to `127.0.0.1:25`.
+`systemctl reload postfix`. WebMV submits to `127.0.0.1:25`.
 
 ### msmtp
 
@@ -80,13 +80,13 @@ port 587
 auth on
 user user@example.com
 passwordeval "cat /etc/msmtp-password"
-from tfmd@example.com
+from webmv@example.com
 ```
 
 ```
 msmtpd --interface=127.0.0.1 --port=2525 --command='msmtp --read-envelope-from -f %F -- %T'
 ```
 
-tfmd then submits to `127.0.0.1:2525`.
+WebMV then submits to `127.0.0.1:2525`.
 
 When nothing answers on the configured port, the error says so, and it is a temporary one.

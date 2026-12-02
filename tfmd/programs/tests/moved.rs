@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -55,7 +55,7 @@ fn a_moved_database_lists_its_approval_its_deployment_and_its_jobs() {
     assert_eq!(un.len(), 1);
     assert_eq!((un[0].0.name.as_str(), un[0].1.as_deref()), ("order.total", Some("B0258")));
     let text = approve::listing(&live, &ap, false);
-    assert!(text.contains("order.total") && text.contains("needs conversion: tfmd basic convert order.total"), "{}", text);
+    assert!(text.contains("order.total") && text.contains("needs conversion: wmv basic convert order.total"), "{}", text);
     let json = approve::listing(&live, &ap, true);
     assert!(json.contains(r#""compiles":false"#) && json.contains(r#""problem":"B0258""#) && json.contains(&ap[0].digest), "{}", json);
     let (meta, versions) = reg.versions(&d).unwrap();
@@ -72,7 +72,7 @@ fn a_moved_database_lists_its_approval_its_deployment_and_its_jobs() {
 #[test]
 fn a_program_deployed_under_a_dotted_name_loads_but_cannot_be_deployed_again() {
     let src = "subroutine order.total(order.id as text, total as number out) api runs as developer\ntotal = 0\nreturn\n".to_string();
-    // a new deploy still refuses the dot (B0207), naming `tfmd basic convert`
+    // a new deploy still refuses the dot (B0207), naming `wmv basic convert`
     let e = Registry::prepare(&[("order.total".to_string(), src)]);
     let text = match e {
         Err(e) => format!("{:?}", e),

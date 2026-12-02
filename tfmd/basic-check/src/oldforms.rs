@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Names stage 2 part B (30 Nov 2026): the refusals of the old forms of reading, writing and locking, of the old date and test
 //! functions and of `$legacy_forms` (names rows 90-94, 104, 111, 116, 120).  Each is a compile error on its line that names the
-//! form the language has now, with a fix where the rewrite is mechanical.  `tfmd basic convert` applies the fixes (a fix of one
+//! form the language has now, with a fix where the rewrite is mechanical.  `wmv basic convert` applies the fixes (a fix of one
 //! pass makes the next possible: the `open` is dropped and the file variable renamed first, then each `read x from f, id` is
 //! written as `x = read(f, id)`).
 //!
@@ -272,7 +272,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
             }
             None
         })();
-        let msg = "OPEN is removed: a file is named where it is used (`x = read(orders, id)`, `write x to orders, id`, `delete orders, id`); `tfmd basic convert` drops it".to_string();
+        let msg = "OPEN is removed: a file is named where it is used (`x = read(orders, id)`, `write x to orders, id`, `delete orders, id`); `wmv basic convert` drops it".to_string();
         let vsp = Span { end: sp.start + 4, ..sp };
         match (why, &o.name) {
             (None, Some(name)) => {
@@ -342,16 +342,16 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
     walk_stmts(&program.body, &mut |s| match &s.kind {
         StmtKind::Block { verb, .. } if verb == "begin transaction" => {
             let vsp = Span { end: s.span.start + "begin transaction".len().min(s.span.end - s.span.start), ..s.span };
-            let msg = "BEGIN TRANSACTION is removed: write `transaction` ... `end transaction` (the end commits, `rollback` undoes it, a conflict raises `record.conflict`); `tfmd basic convert` rewrites it".to_string();
+            let msg = "BEGIN TRANSACTION is removed: write `transaction` ... `end transaction` (the end commits, `rollback` undoes it, a conflict raises `record.conflict`); `wmv basic convert` rewrites it".to_string();
             out.push(shared_diag(file, vsp, msg, shared.get(&s.span.start), shared_why.get(&s.span.start)));
         }
         StmtKind::Generic { verb, items, clauses } => {
             let vsp = Span { end: s.span.start + verb.len(), ..s.span };
             let verb = verb.as_str();
-            let lock_msg = |what: &str| format!("{} is removed: a lock is a `transaction` ... `end transaction` block now (the work inside it is one unit and a change by someone else raises `record.conflict`); `tfmd basic convert` rewrites the READU ... WRITE pair", what.to_uppercase());
+            let lock_msg = |what: &str| format!("{} is removed: a lock is a `transaction` ... `end transaction` block now (the work inside it is one unit and a change by someone else raises `record.conflict`); `wmv basic convert` rewrites the READU ... WRITE pair", what.to_uppercase());
             match verb {
                 "commit" => {
-                    let msg = "COMMIT is removed: the end of `transaction` ... `end transaction` commits; `tfmd basic convert` writes the block".to_string();
+                    let msg = "COMMIT is removed: the end of `transaction` ... `end transaction` commits; `wmv basic convert` writes the block".to_string();
                     out.push(shared_diag(file, vsp, msg, shared.get(&s.span.start), shared_why.get(&s.span.start)));
                 }
                 "readu" | "readl" | "readvu" | "readvl" | "matreadu" | "matreadl" | "writeu" | "writevu" | "matwriteu" | "deleteu" | "release" | "recordlockl" | "recordlocku" | "filelock" | "fileunlock" => {
@@ -381,9 +381,9 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                     }
                     let Some(fs) = slot(verb, items) else { return };
                     let msg = if clauses.is_empty() {
-                        "READ x FROM f, id is removed: write `x = read(f, id)`; `tfmd basic convert` rewrites it".to_string()
+                        "READ x FROM f, id is removed: write `x = read(f, id)`; `wmv basic convert` rewrites it".to_string()
                     } else {
-                        "READ x FROM f, id THEN ... ELSE ... is removed: write `x = read(f, id)`, behind `if has(f, id) then` (or in a `try` that catches `record.missing`); `tfmd basic convert` rewrites it".to_string()
+                        "READ x FROM f, id THEN ... ELSE ... is removed: write `x = read(f, id)`, behind `if has(f, id) then` (or in a `try` that catches `record.missing`); `wmv basic convert` rewrites it".to_string()
                     };
                     match read_fix(src, a, s, verb, items, clauses, fs) {
                         Ok(edits) => out.push(removed_diag(file, vsp, FILE_CODE, Severity::Error, msg, "write `x = read(file, id)` with `has` where the record may be missing", edits, None)),
@@ -391,7 +391,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                     }
                 }
                 "delete" if clause(clauses, ClauseKind::Else).is_some() || clause(clauses, ClauseKind::Then).is_some() => {
-                    let msg = "DELETE f, id ELSE ... is removed: a record that is not there stops the run with `record.missing`; write the delete in a `try` and handle it in `catch 'record.missing'` (or test `has(f, id)` first); `tfmd basic convert` rewrites it".to_string();
+                    let msg = "DELETE f, id ELSE ... is removed: a record that is not there stops the run with `record.missing`; write the delete in a `try` and handle it in `catch 'record.missing'` (or test `has(f, id)` first); `wmv basic convert` rewrites it".to_string();
                     match delete_fix(src, a, s, items, clauses) {
                         Ok(edits) => out.push(removed_diag(file, vsp, FILE_CODE, Severity::Error, msg, "write the delete in a `try` with `catch 'record.missing'`", edits, None)),
                         Err(why) => out.push(removed_diag(file, vsp, FILE_CODE, Severity::Error, msg, "", vec![], Some(why))),
@@ -426,7 +426,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
             }
         }
         StmtKind::Directive { name, .. } if name.replace('_', ".") == "legacy.forms" => {
-            let msg = "$LEGACY_FORMS is removed: the stored forms are the forms a program sees (a date is a date, a number is a number, a day number is `days_between`); `tfmd basic convert` drops the line and lists the day-number and scaled-integer arithmetic to check".to_string();
+            let msg = "$LEGACY_FORMS is removed: the stored forms are the forms a program sees (a date is a date, a number is a number, a day number is `days_between`); `wmv basic convert` drops the line and lists the day-number and scaled-integer arithmetic to check".to_string();
             if alone(src, s.span) {
                 out.push(removed_diag(file, s.span, LEGACY_CODE, Severity::Error, msg, "drop the line", vec![delete_line(src, s.span)], None));
             } else {
@@ -448,11 +448,11 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
         let rename = |to: &str| vec![Edit { start: sp.start, end: sp.start + raw_len, replacement: to.to_string() }];
         match (name.as_str(), args.len()) {
             ("exists", 2) => {
-                let msg = "EXISTS() is removed: write has(file, id), true when the record is there; `tfmd basic convert` rewrites it".to_string();
+                let msg = "EXISTS() is removed: write has(file, id), true when the record is there; `wmv basic convert` rewrites it".to_string();
                 out.push(removed_diag(file, *sp, EXISTS_CODE, Severity::Error, msg, "write has", rename("has"), None));
             }
             ("date.add", 2 | 3) => {
-                let msg = "DATE_ADD() is removed: write add_days(date, n) (or add_months(date, n)); `tfmd basic convert` rewrites it".to_string();
+                let msg = "DATE_ADD() is removed: write add_days(date, n) (or add_months(date, n)); `wmv basic convert` rewrites it".to_string();
                 let d = etext(src, &args[0]);
                 let n = etext(src, &args[1]);
                 let unit = args.get(2).map(|u| match u {
@@ -467,11 +467,11 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 }
             }
             ("date.diff", 2) => {
-                let msg = "DATE_DIFF() is removed: write days_between(a, b); `tfmd basic convert` rewrites it".to_string();
+                let msg = "DATE_DIFF() is removed: write days_between(a, b); `wmv basic convert` rewrites it".to_string();
                 out.push(removed_diag(file, *sp, DATE_CODE, Severity::Error, msg, "write days_between", rename("days_between"), None));
             }
             ("date.format", 2) => {
-                let msg = "DATE_FORMAT() is removed: write format(date, 'yyyy-mm-dd') (a named format or a pattern); `tfmd basic convert` rewrites it".to_string();
+                let msg = "DATE_FORMAT() is removed: write format(date, 'yyyy-mm-dd') (a named format or a pattern); `wmv basic convert` rewrites it".to_string();
                 out.push(removed_diag(file, *sp, DATE_CODE, Severity::Error, msg, "write format", rename("format"), None));
             }
             ("date.add" | "date.diff" | "date.format", _) => {
@@ -479,11 +479,11 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 out.push(removed_diag(file, *sp, DATE_CODE, Severity::Error, msg, "", vec![], Some("the arguments are not the usual ones: write it by hand".into())));
             }
             ("is.empty", 1) => {
-                let msg = "IS_EMPTY(x) is removed: write `x is empty`; `tfmd basic convert` rewrites it".to_string();
+                let msg = "IS_EMPTY(x) is removed: write `x is empty`; `wmv basic convert` rewrites it".to_string();
                 out.push(removed_diag(file, *sp, IS_CODE, Severity::Error, msg, "write `x is empty`", whole(format!("({} is empty)", operand(src, &args[0]))), None));
             }
             ("is.invalid", 1) => {
-                let msg = "IS_INVALID(x) is removed: write `x is invalid`; `tfmd basic convert` rewrites it".to_string();
+                let msg = "IS_INVALID(x) is removed: write `x is invalid`; `wmv basic convert` rewrites it".to_string();
                 out.push(removed_diag(file, *sp, IS_CODE, Severity::Error, msg, "write `x is invalid`", whole(format!("({} is invalid)", operand(src, &args[0]))), None));
             }
             _ => {}

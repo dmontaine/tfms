@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `basic-vm`: the stack VM for tfmd BASIC (design sections 1, 5-9) and `tfmd test`.
+//! `basic-vm`: the stack VM for WebMV BASIC (design sections 1, 5-9) and `wmv test`.
 //!
 //! The VM owns all of its state (no Rust recursion for CALL, GOSUB or TRY), so a program that waits
 //! for INPUT is *parked* by returning [`Outcome::Suspended`] and resumed with [`Vm::provide_line`].
@@ -94,7 +94,7 @@ pub struct Config {
     pub clock: Clock,
     pub seed: u64,
     pub coverage: bool,
-    /// Where `tfmd` echoes screen codes: true writes ANSI sequences for `@(col,row)`.
+    /// Where `wmv` echoes screen codes: true writes ANSI sequences for `@(col,row)`.
     pub ansi: bool,
     /// Treat the run as reachable from the API: no list 0, no DATA, EXECUTE of built text refused.
     pub api_run: bool,
@@ -122,7 +122,7 @@ pub enum Need {
 }
 
 /// The grants a run is held to (design section 10): asked at every READ, WRITE, DELETE, CLEARFILE and
-/// SELECT.  A run with none (the command line, `tfmd test`) is unrestricted.
+/// SELECT.  A run with none (the command line, `wmv test`) is unrestricted.
 pub trait Access: Send + Sync {
     /// `Err(reason)` refuses.
     fn allow(&self, file: &str, need: Need) -> Result<(), String>;
@@ -315,7 +315,7 @@ pub struct ExecResult {
     pub consumed: usize,
 }
 
-/// EXECUTE and the stubs for CALL.  The query engine implements it later; `tfmd test` implements it
+/// EXECUTE and the stubs for CALL.  The query engine implements it later; `wmv test` implements it
 /// from the test's stub table.
 pub trait Executor: Send {
     fn execute(&mut self, req: &ExecRequest) -> Result<ExecResult, String>;

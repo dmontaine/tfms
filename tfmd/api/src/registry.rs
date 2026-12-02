@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The problem registry (interface step V1, section 3): THE table of every problem code the API answers - its HTTP
 //! status, the English message that says what is wrong and what to do, the parameters the message names, and (for the one
-//! 403) the `reason` values.  The OpenAPI's `x-tfmd-codes`, the docs' error table, `GET /api/v1/problems` and MCP's error
+//! 403) the `reason` values.  The OpenAPI's `x-webmv-codes`, the docs' error table, `GET /api/v1/problems` and MCP's error
 //! mapping are generated from it, and tests hold them: a code answered anywhere in the tree that is not here, or answered
 //! with another status than the one here, fails `tests/registry.rs`.
 //!
@@ -297,8 +297,8 @@ pub static PROBLEMS: &[Problem] = &[
     p("mcp.encrypted_field", 422, "An agent never writes an encrypted field. Send it back as *** (unchanged), or leave it out.", &[]),
     p("mcp.no_change", 422, "The record already holds exactly these fields. There is nothing to ask the person.", &[]),
     p("mcp.definer_rights", 422, "That subroutine runs with definer rights, not as its caller. An agent can never ask for it.", &[]),
-    // ---- the administration socket (not part of the JSON API: it answers POST /admin/run to root and the tfmd user only)
-    p("admin.denied", 403, "The connecting user may not administer this server. Connect as root or the tfmd user.", &[]),
+    // ---- the administration socket (not part of the JSON API: it answers POST /admin/run to root and the wmv user only)
+    p("admin.denied", 403, "The connecting user may not administer this server. Connect as root or the wmv user.", &[]),
     p("admin.malformed", 400, "The administration request is malformed. Send the command and its arguments as the wire format says.", &[]),
     p("admin.unknown_command", 404, "That command cannot be sent to a running server. Run it with the server stopped, or use the API.", &["command"]),
     p("admin.other_data_dir", 400, "That data directory is not the one this server is running on. Leave out --data-dir, or name the server's own.", &[]),

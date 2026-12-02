@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -44,7 +44,7 @@ impl Script {
         self.notify("initialized", "{}");
     }
     fn open(&mut self, uri: &str, text: &str) {
-        let p = format!("{{\"textDocument\":{{\"uri\":\"{}\",\"languageId\":\"tfmd-basic\",\"version\":1,\"text\":{}}}}}", uri, Json::Str(text.to_string()).to_text());
+        let p = format!("{{\"textDocument\":{{\"uri\":\"{}\",\"languageId\":\"wmv-basic\",\"version\":1,\"text\":{}}}}}", uri, Json::Str(text.to_string()).to_text());
         self.notify("textDocument/didOpen", &p);
     }
     fn finish(&mut self) {
@@ -147,20 +147,20 @@ fn a_whole_session() {
     let caps = get(result(&out, init_id), "capabilities").unwrap();
     assert_eq!(get(caps, "hoverProvider"), Some(&Json::Bool(true)));
     assert_eq!(get(caps, "documentFormattingProvider"), Some(&Json::Bool(true)));
-    assert_eq!(get(get(result(&out, init_id), "serverInfo").unwrap(), "name").and_then(as_str), Some("tfmd-basic-lsp"));
+    assert_eq!(get(get(result(&out, init_id), "serverInfo").unwrap(), "name").and_then(as_str), Some("wmv-basic-lsp"));
 
-    // the diagnostic: B0111 on `totl`, line 1, characters 6 to 10, an error from tfmd-basic
+    // the diagnostic: B0111 on `totl`, line 1, characters 6 to 10, an error from wmv-basic
     let ds = published(&out, URI);
     let d = ds.iter().find(|d| get(d, "code").and_then(as_str) == Some("B0111")).expect("B0111");
     let r = get(d, "range").unwrap();
     assert_eq!(pos(get(r, "start").unwrap()), (1, 6));
     assert_eq!(pos(get(r, "end").unwrap()), (1, 10));
     assert_eq!(get(d, "severity").and_then(as_i64), Some(1));
-    assert_eq!(get(d, "source").and_then(as_str), Some("tfmd-basic"));
+    assert_eq!(get(d, "source").and_then(as_str), Some("wmv-basic"));
     let msg = as_str(get(d, "message").unwrap()).unwrap();
     assert!(msg.contains("TOTL") && msg.contains("help: replace TOTL by TOTAL"), "{}", msg);
-    assert_eq!(as_str(get(get(d, "codeDescription").unwrap(), "href").unwrap()), Some("tfmd-explain:B0111"));
-    assert_eq!(as_str(get(get(d, "data").unwrap(), "explain").unwrap()), Some("tfmd basic explain B0111"));
+    assert_eq!(as_str(get(get(d, "codeDescription").unwrap(), "href").unwrap()), Some("wmv-explain:B0111"));
+    assert_eq!(as_str(get(get(d, "data").unwrap(), "explain").unwrap()), Some("wmv basic explain B0111"));
 
     // the code action carries the machine fix as a workspace edit
     let acts = as_arr(result(&out, act)).unwrap();
@@ -172,7 +172,7 @@ fn a_whole_session() {
     let hp = as_str(get(get(result(&out, h_print), "contents").unwrap(), "value").unwrap()).unwrap();
     assert!(hp.contains("print item [: item ...]") && hp.contains("Example"), "{}", hp);
     let hd = as_str(get(get(result(&out, h_diag), "contents").unwrap(), "value").unwrap()).unwrap();
-    assert!(hd.contains("B0111") && hd.contains("tfmd basic explain B0111"), "{}", hd);
+    assert!(hd.contains("B0111") && hd.contains("wmv basic explain B0111"), "{}", hd);
     assert_eq!(result(&out, h_none), &Json::Null);
 }
 
@@ -371,8 +371,8 @@ fn hover_on_functions_removed_forms_and_codes() {
     let minimum = h(&mut s, 1, 6);
     let crt = h(&mut s, 2, 1);
     let code = h(&mut s, 3, 8);
-    let ex = s.request("tfmd/explain", "{\"code\":\"B0111\"}");
-    let unknown = s.request("tfmd/explain", "{\"code\":\"ZZZ\"}");
+    let ex = s.request("wmv/explain", "{\"code\":\"B0111\"}");
+    let unknown = s.request("wmv/explain", "{\"code\":\"ZZZ\"}");
     s.finish();
     let (out, _) = s.run();
     let text = |id: i64| as_str(get(get(result(&out, id), "contents").unwrap(), "value").unwrap()).unwrap().to_string();

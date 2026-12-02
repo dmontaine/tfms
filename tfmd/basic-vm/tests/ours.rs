@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! The project's own BASIC (`ours/`): how much of it compiles, and a few programs run for real.
@@ -11,16 +11,16 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The owner's programs; `TFMD_OURS_DIR` points the same tests at a converted COPY of `ours/` (the acceptance run of batch 2a).
+/// The owner's programs; `WMV_OURS_DIR` points the same tests at a converted COPY of `ours/` (the acceptance run of batch 2a).
 fn ours() -> PathBuf {
-    match std::env::var("TFMD_OURS_DIR") {
+    match std::env::var("WMV_OURS_DIR") {
         Ok(d) if !d.is_empty() => PathBuf::from(d),
         _ => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ours"),
     }
 }
 
-/// An import: the fixer's parentheses and COMMON lifetimes, then `tfmd basic convert` (batch 2a).  Over a copy of `ours/`
-/// that was already converted (`TFMD_OURS_DIR`) the converter changes nothing.
+/// An import: the fixer's parentheses and COMMON lifetimes, then `wmv basic convert` (batch 2a).  Over a copy of `ours/`
+/// that was already converted (`WMV_OURS_DIR`) the converter changes nothing.
 fn import(p: &PathBuf, src: &str) -> String {
     let o = opts(p);
     let fixed = basic_check::fix_source(&p.to_string_lossy(), src, &o.check).text;

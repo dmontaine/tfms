@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! E5c with the real `tfmd` binary: deploy / pull / job on the command line, and the `os` double
+//! E5c with the real `wmv` binary: deploy / pull / job on the command line, and the `os` double
 //! approval end to end - the user's `os` grant, an administrator's approval of the program's
 //! source, the helper process, and its confinement (it cannot read the data directory, the
 //! master key or the server's own process files).  The program that uses sequential files is
@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 static N: AtomicU32 = AtomicU32::new(0);
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 struct Fx {
@@ -42,7 +42,7 @@ impl Drop for Fx {
 
 impl Fx {
     fn run(&self, args: &[&str]) -> (i32, String, String) {
-        let o = tfmd().args(args).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).output().unwrap();
+        let o = wmv().args(args).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).output().unwrap();
         (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
     }
 
@@ -61,7 +61,7 @@ impl Fx {
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&key).unwrap();
         f.write_all(format!("{}\n", "cd".repeat(32)).as_bytes()).unwrap();
         drop(f);
-        let fx = Fx { data: dir.join("data"), sock: dir.join("tfmd.sock"), key, dir, server: None };
+        let fx = Fx { data: dir.join("data"), sock: dir.join("wmv.sock"), key, dir, server: None };
         std::fs::write(fx.dir.join("pw"), "a-long-enough-password\n").unwrap();
         let pw = fx.dir.join("pw");
         let pw = pw.to_str().unwrap();
@@ -82,7 +82,7 @@ impl Fx {
     }
 
     fn serve(&mut self) {
-        let mut child = tfmd()
+        let mut child = wmv()
             .args(["serve", "--port", "0", "--socket"])
             .arg(&self.sock)
             .arg("--data-dir")
@@ -98,7 +98,7 @@ impl Fx {
         loop {
             let mut l = String::new();
             if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
-                panic!("tfmd serve did not start");
+                panic!("wmv serve did not start");
             }
             if l.contains("\"msg\":\"listening\"") {
                 break;
@@ -165,7 +165,7 @@ fn deploy_and_pull_on_the_command_line() {
     std::fs::write(proj.join("README.txt"), "not a program").unwrap();
     let p = proj.to_str().unwrap();
     let out = fx.ok(&["project", "deploy", p, "--db", "main"]);
-    assert!(out.contains("deployed version 1 as a CANDIDATE: 2 programs") && out.contains("tfmd deployment promote 1 --db main"), "{}", out);
+    assert!(out.contains("deployed version 1 as a CANDIDATE: 2 programs") && out.contains("wmv deployment promote 1 --db main"), "{}", out);
     // a candidate is not live: nothing is pulled until it is promoted
     let early = fx.dir.join("early");
     let (c, _, e) = fx.run(&["project", "pull", "--db", "main", early.to_str().unwrap()]);
@@ -233,7 +233,7 @@ fn os_needs_the_grant_and_a_trust_and_runs_confined_in_a_helper() {
     let area = fx.dir.join("area");
     std::fs::create_dir_all(&area).unwrap();
     let area_s = area.to_str().unwrap().to_string();
-    // the owner's program is written with the forms batch 2a removed: deploy what `tfmd basic convert` makes of it
+    // the owner's program is written with the forms batch 2a removed: deploy what `wmv basic convert` makes of it
     let ours = std::fs::read_to_string(OURS_OSWRITE).expect("the owner's own program");
     let ours = basic_check::convert::convert_source("oswrite", &ours, &basic_check::Options::default(), None).text;
     let (st, body) = fx.http("POST", "/api/v1/dbs/main/deployments", &dev1, Some(&bundle(&[("oswrite", &ours), ("save_text", SAVE), ("load_text", LOAD)])));
@@ -258,7 +258,7 @@ fn os_needs_the_grant_and_a_trust_and_runs_confined_in_a_helper() {
     assert!(listing.contains("\"items\":["), "{}", listing);
     let (d_os, d_load) = (digest(&listing, "oswrite"), digest(&listing, "load_text"));
     // Trusting is administration: here, local administration through the running server (root or the
-    // tfmd user, no admin mode); over the API it is an admin's, in admin mode (the server tests cover it).
+    // wmv user, no admin mode); over the API it is an admin's, in admin mode (the server tests cover it).
     let approve = |name: &str, d: &str, paths: &[String]| {
         let mut args: Vec<String> = ["trust", name, "--db", "main", "--digest", d].iter().map(|s| s.to_string()).collect();
         for p in paths {
@@ -283,7 +283,7 @@ fn os_needs_the_grant_and_a_trust_and_runs_confined_in_a_helper() {
     // the old command and the old options are refused, naming the new ones
     let (code, _, err) = fx.run(&["approve", "oswrite", "--db", "main", "--hash", &d_os, "--os", "--path", &area_s]);
     assert_eq!(code, 2, "an old command form is a usage error");
-    assert!(err.contains("tfmd trust"), "{}", err);
+    assert!(err.contains("wmv trust"), "{}", err);
     let (code, _, err) = fx.run(&["trust", "oswrite", "--db", "main", "--hash", &d_os, "--os", &area_s]);
     assert_eq!(code, 2, "an old option is a usage error");
     assert!(err.contains("--digest"), "{}", err);
@@ -316,7 +316,7 @@ fn os_needs_the_grant_and_a_trust_and_runs_confined_in_a_helper() {
     let pid = fx.server.as_ref().unwrap().id();
     let secret_paths = [
         format!("{}/main.key", fx.data.display()),
-        format!("{}/main.tfmd", fx.data.display()),
+        format!("{}/main.wmv", fx.data.display()),
         fx.key.display().to_string(),
         format!("/proc/{}/environ", pid),
         format!("/proc/{}/mem", pid),

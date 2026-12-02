@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! BASIC batch 2a: every removed form is a compile error that names its replacement and says that
-//! `tfmd basic convert` rewrites it, and the converter rewrites it (or reports it) and the result checks clean.
+//! `wmv basic convert` rewrites it, and the converter rewrites it (or reports it) and the result checks clean.
 
 use basic_check::convert::convert_source;
 use basic_check::*;

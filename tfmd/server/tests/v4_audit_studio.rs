@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -38,7 +38,7 @@ fn every_step_is_an_audit_entry_and_none_holds_a_secret() {
     let again = token(&env, &[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", OK), ("code_verifier", VERIFIER)], &[("Authorization", &basic)]);
     assert_eq!(again.json().str("error"), Some("invalid_grant"));
     let _ = consent(&env, &mut web, "dev1", &authorize_path(&c.id, OK, &[]), "cancel", &["read"]);
-    let d = Web::new(&env).request("POST", "/oauth/device_authorization", &[("Authorization", &basic)], Some(&form(&[("resource", "https://tfmd.example.com/api/v1/dbs/main")])));
+    let d = Web::new(&env).request("POST", "/oauth/device_authorization", &[("Authorization", &basic)], Some(&form(&[("resource", "https://wmv.example.com/api/v1/dbs/main")])));
     assert_eq!(d.status, 200, "{}", d.text());
     env.sys().oauth_client_set_disabled(&c.id, true, "test", "local").unwrap();
     env.sys().oauth_client_set_disabled(&c.id, false, "test", "local").unwrap();

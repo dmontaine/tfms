@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -217,7 +217,7 @@ pub(crate) fn is_builtin_name(n: &str) -> bool {
     tables::FUNCTIONS.contains(&c.as_str()) || tables::FUNCTIONS.contains(&n) || EXTRA_BUILTIN_ROUTINE_NAMES.contains(&n)
 }
 
-/// `tfmd basic lint` (row 11): a value read from a field that is not `required` goes into arithmetic with no test that it is there
+/// `wmv basic lint` (row 11): a value read from a field that is not `required` goes into arithmetic with no test that it is there
 /// (a warning, B0255).  Needs the catalog (`--catalog`); a record is a variable given by `read(F, ...)`, `read_or_new` or `new(F)`.
 pub fn unguarded_arithmetic(info: &SourceInfo, program: &Program, opts: &Options) -> Vec<Diagnostic> {
     let Some(cat) = opts.catalog.as_ref() else { return Vec::new() };
@@ -549,7 +549,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, _opts: &Options
                     });
                 }
             }
-            // ---- a developer's own error code may not forge tfmd's
+            // ---- a developer's own error code may not forge WebMV's
             StmtKind::Generic { verb, items, .. } if verb == "throw" => {
                 if let Some(Item::Expr(Expr::Str(code, _, sp))) = items.first() {
                     let first = code.split('.').next().unwrap_or("").to_ascii_lowercase();
@@ -559,7 +559,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, _opts: &Options
                             *sp,
                             "B0245",
                             format!(
-                                "throw '{}': `{}` begins tfmd's own (registry) error codes, and `sys` is the program's own mistakes; a program's code is its own word, for example `shop.oops`",
+                                "throw '{}': `{}` begins WebMV's own (registry) error codes, and `sys` is the program's own mistakes; a program's code is its own word, for example `shop.oops`",
                                 code, first
                             ),
                             None,

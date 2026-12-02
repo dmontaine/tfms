@@ -1,5 +1,5 @@
 <!--
-tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 -->
@@ -15,7 +15,7 @@ Every text the studio shows is a *message* in a *catalog*: one JSON file per lan
 2. In `meta`, set `lang` (the same tag as the file name), `name` (the language's own name, as its speakers write it: `Français`),
    `dir` (`ltr` or `rtl`) and `plurals` (below).
 3. Translate every value in `messages`. Keep every key; change nothing before the colon.
-4. Put the file in the directory the server is started with (`tfmd serve --i18n-dir DIR`, config key `i18n_dir`). The language
+4. Put the file in the directory the server is started with (`wmv serve --i18n-dir DIR`, config key `i18n_dir`). The language
    then appears in *My access*, in *Language and formats*, and a person whose browser asks for it gets it by default.
 
 A missing key is not an error for a person: the studio shows the English text. It is an error for the catalog test (below), which
@@ -37,7 +37,7 @@ wants every key.
 - A literal brace is `\{` and `\}`; a literal backslash is `\\`. There is no other escape, and an apostrophe is only an apostrophe.
 - Some messages end or begin with a space (`"Admin mode is on. "`): the page puts the next piece right after it. Keep the space.
 - Lower case, plain words, as in English; the studio's voice is short sentences that say what will happen and what it will not do.
-- Do not translate `tfmd`, a file or field name, `ID`, `JSON`, `CSV`, or a key such as `Ctrl+S`.
+- Do not translate `wmv`, a file or field name, `ID`, `JSON`, `CSV`, or a key such as `Ctrl+S`.
 
 ## Plural rules are data
 

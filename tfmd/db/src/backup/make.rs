@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -99,7 +99,7 @@ pub(crate) fn records_of_file(file: &store::RawFile) -> Result<u64, store::Error
 /// The free space the check sees at `at`: the file system's, lowered by the test hook when it is set.
 pub(crate) fn free_bytes(at: &Path) -> Option<u64> {
     let real = oslayer::free_bytes(at);
-    let hook = std::env::var(super::FREE_BYTES_ENV).ok().and_then(|v| v.trim().parse::<u64>().ok());
+    let hook = text::wmvenv::var(super::FREE_BYTES_ENV).and_then(|v| v.trim().parse::<u64>().ok());
     match (real, hook) {
         (Some(r), Some(h)) => Some(r.min(h)),
         (r, h) => r.or(h),
@@ -234,13 +234,14 @@ fn make_in(root: &Path, ndir: &Path, part: &Path, stamp: &str, created_ms: u64, 
     }
     let db_key = kf.db_key.key();
     let mut files: Vec<(String, PathBuf)> = vec![
-        (format!("{}.tfmd", name), to.data.clone()),
+        (format!("{}.wmv", name), to.data.clone()),
         (format!("{}.key", name), to.key.clone()),
         (format!("{}.audit", name), to.audit.clone()),
         (format!("{}.wal-archive", name), to.archive.clone()),
     ];
     if opts.open {
         // (the field root lines are what a restore on another machine needs to read the encrypted fields of the copy)
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         let body = format!(
             "TFMD-OPEN-KEY-1\ndb_id={}\ngeneration={}\ndatabase_key={}\nfield_root_generation={}\nfield_root={}\n",
             db.db_id(),
@@ -277,6 +278,7 @@ fn make_in(root: &Path, ndir: &Path, part: &Path, stamp: &str, created_ms: u64, 
         created_ms,
         tfmd_version: env!("CARGO_PKG_VERSION").to_string(),
         data_format,
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         archive_magic: "TFMDWAL3".to_string(),
         cipher,
         position: pos.seq,
@@ -292,6 +294,7 @@ fn make_in(root: &Path, ndir: &Path, part: &Path, stamp: &str, created_ms: u64, 
         audit_head: crypto::to_hex(&pin.audit.head),
         records,
         master_id: crate::keyfile::fingerprint_text(&kf.master_fp),
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         db_key_id: manifest::key_id(db_key, "tfmd database key id v1"),
         master_gen: kf.master_gen,
         db_key_gen: kf.db_key_gen(),

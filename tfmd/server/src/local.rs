@@ -1,25 +1,25 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Local administration: while `tfmd serve` owns the databases, the administration subcommands
+//! Local administration: while `wmv serve` owns the databases, the administration subcommands
 //! (`user`, `token`, `db`, `catalog`, `query`, `lists`, `audit`, `dump`, `deploy`, `trust`,
 //! `job`) do not open the files; they send the command to the running server, which carries it
 //! out on the databases it already has open and answers with what the command printed.
 //!
-//! - The request goes to the ADMINISTRATION SOCKET (`/run/tfmd/admin.sock`, mode 0600, made by
+//! - The request goes to the ADMINISTRATION SOCKET (`/run/wmv/admin.sock`, mode 0600, made by
 //!   the server). It is not the socket the reverse proxy is given, and the server answers
 //!   `/admin/...` on no other listener: through Caddy, the loopback port or the public socket the
 //!   path does not exist.
 //! - The caller is identified by the kernel's record of the connecting process (SO_PEERCRED),
-//!   never by anything it sends: uid 0 and the user the server runs as (`tfmd`) may; anyone else
+//!   never by anything it sends: uid 0 and the user the server runs as (`wmv`) may; anyone else
 //!   is refused. Every command is logged and every audit entry it makes names
 //!   `local administration, uid N` as its actor.
 //!
 //! Wire format of `POST /admin/run`: the body is the command name and arguments, each as a decimal
 //! length, a newline and that many bytes (`cmd`, then the argument count, then the arguments), then
-//! whatever follows is the command's standard input. The answer's headers `X-Tfmd-Exit` and
-//! `X-Tfmd-Stdout-Length` frame its body: standard output, then standard error.
+//! whatever follows is the command's standard input. The answer's headers `X-WebMV-Exit` and
+//! `X-WebMV-Stdout-Length` frame its body: standard output, then standard error.
 
 use api::Api;
 use auth::System;
@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// The file in the data directory that names the administration socket of the server running there.
-pub const DISCOVERY_FILE: &str = "tfmd.admin";
+pub const DISCOVERY_FILE: &str = "wmv.admin";
 
 /// A subcommand the server can carry out for a client.
 pub type CommandFn = fn(&[Vec<u8>]) -> i32;
@@ -42,7 +42,7 @@ static COMMANDS: Mutex<Vec<(String, CommandFn)>> = Mutex::new(Vec::new());
 type Contexts = HashMap<PathBuf, (Arc<System>, SecretKey)>;
 static CONTEXTS: Mutex<Option<Contexts>> = Mutex::new(None);
 
-/// Names the subcommands that may be sent to a running server (the `tfmd` program registers them).
+/// Names the subcommands that may be sent to a running server (the `wmv` program registers them).
 pub fn register_commands(list: &[(&str, CommandFn)]) {
     let mut c = COMMANDS.lock().unwrap_or_else(|e| e.into_inner());
     c.clear();
@@ -121,11 +121,11 @@ impl Admin {
         }
         // The kernel's record of who connected; a connection with none is refused.
         let Some(uid) = req.peer_uid else {
-            return Response::problem(403, "admin.denied", "The connecting user cannot be identified. Connect as root or the tfmd user.");
+            return Response::problem(403, "admin.denied", "The connecting user cannot be identified. Connect as root or the wmv user.");
         };
         if !self.uids.contains(&uid) {
             self.api.log("warn", "local administration refused", vec![("uid", auth::jx::n(uid as u64))]);
-            return Response::problem(403, "admin.denied", &format!("User {} may not administer this server. Only root and the tfmd user may.", uid));
+            return Response::problem(403, "admin.denied", &format!("User {} may not administer this server. Only root and the wmv user may.", uid));
         }
         let Some((cmd, mut args, stdin)) = parse_request(&req.body) else {
             return Response::problem(400, "admin.malformed", "The administration request is malformed. Send the command and its arguments as the wire format says.");
@@ -161,7 +161,7 @@ impl Admin {
         };
         let mut body = out.clone();
         body.extend_from_slice(&err);
-        Response::new(200).header("X-Tfmd-Exit", &code.to_string()).header("X-Tfmd-Stdout-Length", &out.len().to_string()).bytes("application/octet-stream", body)
+        Response::new(200).header("X-WebMV-Exit", &code.to_string()).header("X-WebMV-Stdout-Length", &out.len().to_string()).bytes("application/octet-stream", body)
     }
 }
 
@@ -280,7 +280,7 @@ pub enum SendError {
 pub fn send(sock: &Path, cmd: &str, args: &[Vec<u8>], stdin: &[u8]) -> Result<Answer, SendError> {
     let mut s = UnixStream::connect(sock).map_err(|e| SendError::NoServer(format!("{}: {}", sock.display(), db::master::reason(&e))))?;
     let body = encode_request(cmd, args, stdin);
-    let head = format!("POST /admin/run HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n", body.len());
+    let head = format!("POST /admin/run HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n", body.len());
     let refused = |m: String| SendError::Refused(m);
     s.write_all(head.as_bytes()).and_then(|_| s.write_all(&body)).map_err(|e| refused(format!("cannot send the command: {}", db::master::reason(&e))))?;
     let mut raw = Vec::new();
@@ -295,8 +295,8 @@ pub fn send(sock: &Path, cmd: &str, args: &[Vec<u8>], stdin: &[u8]) -> Result<An
         let detail = text.split("\"detail\":\"").nth(1).and_then(|d| d.split('"').next()).unwrap_or("").to_string();
         return Err(refused(format!("the server refused the command (status {}): {}", status, detail)));
     }
-    let exit: i32 = header("x-tfmd-exit").and_then(|v| v.parse().ok()).unwrap_or(1);
-    let n: usize = header("x-tfmd-stdout-length").and_then(|v| v.parse().ok()).unwrap_or(0).min(body.len());
+    let exit: i32 = header("x-webmv-exit").and_then(|v| v.parse().ok()).unwrap_or(1);
+    let n: usize = header("x-webmv-stdout-length").and_then(|v| v.parse().ok()).unwrap_or(0).min(body.len());
     Ok(Answer { exit, stdout: body[..n].to_vec(), stderr: body[n..].to_vec() })
 }
 
@@ -362,7 +362,7 @@ pub fn run_or_send(cmd: &str, direct: CommandFn, raw: &[Vec<u8>]) -> i32 {
             match raw.get(i + 1) {
                 Some(v) => socket = Some(PathBuf::from(String::from_utf8_lossy(v).into_owned())),
                 None => {
-                    oslayer::errln!("tfmd {}: --socket needs a path", cmd);
+                    oslayer::errln!("wmv {}: --socket needs a path", cmd);
                     return 1;
                 }
             }
@@ -407,7 +407,7 @@ pub fn run_or_send(cmd: &str, direct: CommandFn, raw: &[Vec<u8>]) -> i32 {
         // No server behind the socket (a stale file, or it stopped): the files are free.
         Err(SendError::NoServer(_)) if !explicit => direct(&args),
         Err(SendError::NoServer(m)) | Err(SendError::Refused(m)) => {
-            oslayer::errln!("tfmd {}: {}", cmd, m);
+            oslayer::errln!("wmv {}: {}", cmd, m);
             1
         }
     }

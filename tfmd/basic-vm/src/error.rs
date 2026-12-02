@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -90,7 +90,7 @@ pub struct RunError {
 impl RunError {
     pub fn to_json(&self) -> String {
         let mut o = String::from("{\"type\":");
-        write_string(&mut o, &format!("https://tfmd.invalid/errors/{}", self.code));
+        write_string(&mut o, &format!("https://webmv.invalid/errors/{}", self.code));
         o.push_str(",\"code\":");
         write_string(&mut o, &self.code);
         o.push_str(",\"title\":");

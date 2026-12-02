@@ -1,7 +1,7 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
-//! `tfmd basic run FILE --db BASE` against a real database file.
+//! `wmv basic run FILE --db BASE` against a real database file.
 use basic_vm::harness::run_basic_cmd;
 use std::sync::Arc;
 

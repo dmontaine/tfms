@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -65,7 +65,7 @@ impl System {
         keyfile::drop_prev(&paths);
         self.token_kept.write().unwrap_or_else(|e| e.into_inner()).retain(|(g, _)| !unused.contains(g));
         let note = Note::new("key.system_key_dropped", format!("{} older token key{} no token, code or client secret names any more {} removed", unused.len(), if unused.len() == 1 { "" } else { "s" }, if unused.len() == 1 { "was" } else { "were" })).n("keys", unused.len() as u64);
-        let _ = self.audit_note("tfmd key rotate", "local", Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);
+        let _ = self.audit_note("wmv key rotate", "local", Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);
         Ok(unused.len())
     }
 
@@ -134,6 +134,14 @@ impl System {
         let _ = self.audit_note(actor, "local", Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);
         Ok((tokens, refresh, codes, secrets))
     }
+
+    /// The system audit entry for a database whose data file was renamed from `NAME.tfmd` to `NAME.wmv` by the directory pass
+    /// (`db::adopt_dir`: the product's new name); the subject is the database's name.  Fail closed: an error is the caller's to treat.
+    pub fn audit_data_file_renamed(&self, name: &str, actor: &str) -> Result<(), String> {
+        let text = format!("data file renamed from {}{} to {}.wmv (the product's new name)", name, db::OLD_DATA_EXT, name);
+        let note = Note::new("db.data_file_renamed", text).s("database", name);
+        self.audit_note(actor, "local", Action::KeyEvent, Outcome::Success, name, &note)
+    }
 }
 
 #[cfg(test)]
@@ -143,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_kept_token_key_is_named_by_a_token_and_drops_when_none_names_it() {
-        let dir = std::env::temp_dir().join(format!("tfmd-syskeys-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wmv-syskeys-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let m = SecretKey::generate();
         let sys = System::create(&dir, &m, crate::Config { moderate_hash: false, ..crate::Config::default() }).unwrap();

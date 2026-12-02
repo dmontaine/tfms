@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,7 +18,7 @@ const TREE: &str = r#"{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":
 
 fn invoice() -> String {
     format!(
-        r##"{{"tfmd":1,"title":"Orders by customer","data":{{"tree":{}}},
+        r##"{{"webmv":1,"title":"Orders by customer","data":{{"tree":{}}},
 "params":[{{"name":"min","type":"number","default":0,"label":"Smallest order"}}],
 "computed":[{{"name":"LINE_TOTAL","expr":"QTY * PRICE","decimals":2}}],
 "report_header":[{{"text":"Orders of at least {{:min}}","bold":true}}],
@@ -100,7 +100,7 @@ fn a_parameter_narrows_the_data_and_every_total_follows() {
 #[test]
 fn a_required_parameter_is_asked_for() {
     let e = Env::shop();
-    let r = r#"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"ORDERS","where":{"test":{"quant":"any","expr":{"path":["STATUS"]},"op":"=","value":{"param":"s"}}}}},
+    let r = r#"{"webmv":1,"title":"t","data":{"tree":{"verb":"list","file":"ORDERS","where":{"test":{"quant":"any","expr":{"path":["STATUS"]},"op":"=","value":{"param":"s"}}}}},
       "params":[{"name":"s","type":"text","required":true,"label":"Status"}],"detail":[{"field":"ID"}]}"#;
     let err = e.run(r, None, &[]).unwrap_err();
     assert!(err.message.contains("parameter s is required") && err.message.contains("Status"), "{}", err);
@@ -111,8 +111,8 @@ fn a_required_parameter_is_asked_for() {
 #[test]
 fn the_data_may_be_a_saved_query_with_its_fixed_condition_and_its_parameters() {
     let e = Env::shop();
-    let saved = r#"{"tfmd":1,"title":"Orders","sentence":"LIST ORDERS STATUS AMOUNT WHERE AMOUNT >= :min","where_fixed":"STATUS = \"PAID\"","params":[{"name":"min","type":"number"}]}"#;
-    let r = r#"{"tfmd":1,"title":"Paid","data":{"query":"orders"},"detail":[{"field":"ID"},{"field":"AMOUNT"}],
+    let saved = r#"{"webmv":1,"title":"Orders","sentence":"LIST ORDERS STATUS AMOUNT WHERE AMOUNT >= :min","where_fixed":"STATUS = \"PAID\"","params":[{"name":"min","type":"number"}]}"#;
+    let r = r#"{"webmv":1,"title":"Paid","data":{"query":"orders"},"detail":[{"field":"ID"},{"field":"AMOUNT"}],
       "report_footer":[{"text":"{count} paid, {sum(AMOUNT)}"}]}"#;
     let d = dump(&e.run(r, Some(saved), &[("min", "0")]).unwrap());
     assert_eq!(d, ["detail | o2 | 250.50", "detail | o4 | 20.00", "report-footer | 2 paid, 270.50"]);
@@ -128,7 +128,7 @@ fn rows_are_put_in_break_order_and_a_summary_report_has_no_detail() {
     let e = Env::shop();
     // two levels: status, then customer; no detail band, only footers
     let r = format!(
-        r#"{{"tfmd":1,"title":"Summary","data":{{"tree":{}}},"params":[{{"name":"min","type":"number","default":0}}],
+        r#"{{"webmv":1,"title":"Summary","data":{{"tree":{}}},"params":[{{"name":"min","type":"number","default":0}}],
         "breaks":[{{"field":"STATUS","footer":[{{"text":"{{STATUS}}"}},{{"aggregate":{{"fn":"count"}}}},{{"aggregate":{{"fn":"sum","field":"AMOUNT"}}}}]}},
                   {{"field":"CUSTOMER","footer":[{{"text":"  {{CUSTOMER}}"}},{{"aggregate":{{"fn":"count"}}}},{{"aggregate":{{"fn":"max","field":"AMOUNT"}}}}]}}]}}"#,
         TREE
@@ -263,7 +263,7 @@ fn html_is_one_self_contained_page_with_every_text_escaped_and_no_script() {
 #[test]
 fn a_title_that_looks_like_markup_cannot_leave_the_title_element_or_the_stylesheet() {
     let e = Env::shop();
-    let r = r#"{"tfmd":1,"title":"</title><script>x</script>","data":{"tree":{"verb":"list","file":"CUSTOMERS"}},
+    let r = r#"{"webmv":1,"title":"</title><script>x</script>","data":{"tree":{"verb":"list","file":"CUSTOMERS"}},
       "page_footer":[{"page":"</style><script>y</script> {page}","align":"left"}],"detail":[{"field":"NAME"}]}"#;
     let doc = e.run(r, None, &[]).unwrap();
     let h = html::render(&doc);
@@ -276,7 +276,7 @@ fn a_title_that_looks_like_markup_cannot_leave_the_title_element_or_the_styleshe
 #[test]
 fn page_size_and_orientation_are_in_the_print_css() {
     let e = Env::shop();
-    let r = r#"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"CUSTOMERS"}},"page":{"size":"Letter","orientation":"landscape","margin":8},"detail":[{"field":"NAME"}]}"#;
+    let r = r#"{"webmv":1,"title":"t","data":{"tree":{"verb":"list","file":"CUSTOMERS"}},"page":{"size":"Letter","orientation":"landscape","margin":8},"detail":[{"field":"NAME"}]}"#;
     let h = html::render(&e.run(r, None, &[]).unwrap());
     assert!(h.contains("@page { size: letter landscape; margin: 8mm;"), "{}", h);
 }
@@ -295,13 +295,13 @@ o3,2026-04-10,OPEN,75.25,435.75,Hinge,1,75.25,75.25\r\n\
 o4,2026-04-12,PAID,20.00,455.75,,,,\r\n";
     assert_eq!(csv::render(&doc), want);
     // display formats are for pages: the file has the values as stored
-    let f = r##"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"ORDERS","ids":["o2"],"columns":[{"expr":{"path":["ORDER_DATE"]}},{"expr":{"path":["AMOUNT"]}}]}},
+    let f = r##"{"webmv":1,"title":"t","data":{"tree":{"verb":"list","file":"ORDERS","ids":["o2"],"columns":[{"expr":{"path":["ORDER_DATE"]}},{"expr":{"path":["AMOUNT"]}}]}},
       "detail":[{"field":"ID"},{"field":"ORDER_DATE","format":"dd mmm yyyy"},{"field":"AMOUNT","decimals":1,"currency":true,"thousands":true}]}"##;
     let doc = e.run(f, None, &[]).unwrap();
     assert_eq!(dump(&doc), ["detail | o2 | 09 Apr 2026 | $250.5"]);
     assert_eq!(csv::render(&doc), "ID,ORDER_DATE,AMOUNT\r\no2,2026-04-09,250.50\r\n");
     // a plain list report: a value with a comma or a quote is quoted, several values are joined with ;
-    let r = r#"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["LINES","ITEM"]},"as":"ITEM"}],"ids":["o1","o3"]}},"detail":[{"field":"ID","label":"Order"},{"field":"ITEM"}]}"#;
+    let r = r#"{"webmv":1,"title":"t","data":{"tree":{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["LINES","ITEM"]},"as":"ITEM"}],"ids":["o1","o3"]}},"detail":[{"field":"ID","label":"Order"},{"field":"ITEM"}]}"#;
     assert_eq!(csv::render(&e.run(r, None, &[]).unwrap()), "Order,ITEM\r\no1,Widget; Gadget\r\no3,Hinge\r\n");
     e.put("CUSTOMERS", &[("c7", rec(&["Smith, \"Bob\"", "West"]))]);
     assert!(csv::render(&e.default_doc("CUSTOMERS", &query::OpenHost)).contains("c7,\"Smith, \"\"Bob\"\"\",West\r\n"));
@@ -310,7 +310,7 @@ o4,2026-04-12,PAID,20.00,455.75,,,,\r\n";
 #[test]
 fn a_masked_field_stays_masked_in_values_formulas_aggregates_and_every_output() {
     let e = Env::shop().with_people();
-    let r = r#"{"tfmd":1,"title":"People","data":{"tree":{"verb":"list","file":"PEOPLE"}},
+    let r = r#"{"webmv":1,"title":"People","data":{"tree":{"verb":"list","file":"PEOPLE"}},
       "computed":[{"name":"PAY2","expr":"SALARY * 2","decimals":2}],
       "detail":[{"field":"NAME"},{"field":"SSN"},{"field":"SALARY"},{"field":"PAY2"},{"formula":"SALARY + 1"},{"field":"AGE"}],
       "report_footer":[{"aggregate":{"fn":"sum","field":"SALARY"}},{"aggregate":{"fn":"sum","field":"AGE"}},{"aggregate":{"fn":"count","field":"SSN"}}]}"#;
@@ -327,7 +327,7 @@ fn a_masked_field_stays_masked_in_values_formulas_aggregates_and_every_output() 
     let d = dump(&e.run_with(r, None, &[], &open).unwrap());
     assert_eq!(d, ["detail | Ann | 111-22-3333 | 1000.00 | 2000.00 | 1001 | 40", "detail | Bob | 444-55-6666 | 2500.50 | 5001.00 | 2501.5 | 30", "report-footer | 3500.50 | 70 | 2"]);
     // a break on a masked field is the query layer's refusal, not a report with the secret in its order
-    let b = r#"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"PEOPLE"}},"breaks":[{"field":"SSN"}],"detail":[{"field":"NAME"}]}"#;
+    let b = r#"{"webmv":1,"title":"t","data":{"tree":{"verb":"list","file":"PEOPLE"}},"breaks":[{"field":"SSN"}],"detail":[{"field":"NAME"}]}"#;
     let d = e.run_with(b, None, &[], &masked).unwrap();
     assert_eq!(dump(&d), ["detail | Ann", "detail | Bob"]);
 }
@@ -359,7 +359,7 @@ fn a_file_the_caller_may_not_read_is_refused_by_name() {
 #[test]
 fn a_report_with_no_records_still_has_its_headers_and_footers() {
     let e = Env::shop();
-    let r = r#"{"tfmd":1,"title":"Nothing","data":{"tree":{"verb":"list","file":"ORDERS","where":{"test":{"quant":"any","expr":{"path":["STATUS"]},"op":"=","value":{"string":"NOPE"}}}}},
+    let r = r#"{"webmv":1,"title":"Nothing","data":{"tree":{"verb":"list","file":"ORDERS","where":{"test":{"quant":"any","expr":{"path":["STATUS"]},"op":"=","value":{"string":"NOPE"}}}}},
       "report_header":[{"text":"{title}"}],"breaks":[{"field":"STATUS","footer":[{"text":"never"}]}],"detail":[{"field":"ID"}],
       "report_footer":[{"text":"{count} records, total {sum(AMOUNT)}, mean [{mean(AMOUNT)}]"}]}"#;
     assert_eq!(dump(&e.run(r, None, &[]).unwrap()), ["report-header | Nothing", "report-footer | 0 records, total 0.00, mean []"]);
@@ -368,14 +368,14 @@ fn a_report_with_no_records_still_has_its_headers_and_footers() {
 #[test]
 fn today_title_and_braces_in_text() {
     let e = Env::shop();
-    let r = r#"{"tfmd":1,"title":"T","data":{"tree":{"verb":"list","file":"CUSTOMERS","ids":["c1"]}},"detail":[{"text":"{{{title}}} on {today} {NAME|upper} {ID}"}]}"#;
+    let r = r#"{"webmv":1,"title":"T","data":{"tree":{"verb":"list","file":"CUSTOMERS","ids":["c1"]}},"detail":[{"text":"{{{title}}} on {today} {NAME|upper} {ID}"}]}"#;
     assert_eq!(dump(&e.run(r, None, &[]).unwrap()), ["detail | {T} on 2026-11-24 ACME TOOLS c1"]);
 }
 
 #[test]
 fn a_rule_a_border_and_rows_of_a_band() {
     let e = Env::shop();
-    let r = r#"{"tfmd":1,"title":"T","data":{"tree":{"verb":"list","file":"CUSTOMERS","ids":["c2"]}},"detail":[{"field":"NAME","bold":true,"border":true,"size":14},{"line":true,"row":2},{"field":"REGION","row":3,"align":"center"}]}"#;
+    let r = r#"{"webmv":1,"title":"T","data":{"tree":{"verb":"list","file":"CUSTOMERS","ids":["c2"]}},"detail":[{"field":"NAME","bold":true,"border":true,"size":14},{"line":true,"row":2},{"field":"REGION","row":3,"align":"center"}]}"#;
     let doc = e.run(r, None, &[]).unwrap();
     let rows = &doc.body[0].rows;
     assert_eq!(rows.len(), 3);
@@ -390,7 +390,7 @@ fn a_break_with_natural_true_breaks_in_natural_order_and_without_it_in_collation
     let e = Env::shop();
     e.put("CUSTOMERS", &[("c4", rec(&["Room 10", "North"])), ("c5", rec(&["Room 2", "North"])), ("c6", rec(&["Room 9", "North"])), ("c7", rec(&["Room 2", "South"]))]);
     let tree = r#"{"verb":"list","file":"CUSTOMERS","columns":[{"expr":{"path":["NAME"]}}]}"#;
-    let make = |flag: &str| format!(r#"{{"tfmd":1,"title":"Rooms","data":{{"tree":{}}},"breaks":[{{"field":"NAME"{},"footer":[{{"text":"{{NAME}}"}},{{"aggregate":{{"fn":"count"}}}}]}}]}}"#, tree, flag);
+    let make = |flag: &str| format!(r#"{{"webmv":1,"title":"Rooms","data":{{"tree":{}}},"breaks":[{{"field":"NAME"{},"footer":[{{"text":"{{NAME}}"}},{{"aggregate":{{"fn":"count"}}}}]}}]}}"#, tree, flag);
     let natural = dump(&e.run(&make(r#","natural":true"#), None, &[]).unwrap());
     assert_eq!(
         natural,
@@ -426,7 +426,7 @@ fn events() -> Env {
 #[test]
 fn csv_writes_dates_times_and_datetimes_in_iso_and_ignores_display_formats() {
     let e = events();
-    let r = r##"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"EV","columns":[{"expr":{"path":["VISITED"]}},{"expr":{"path":["AT"]}},{"expr":{"path":["LOGGED"]}},{"expr":{"path":["OK"]}},{"expr":{"path":["AMT"]}},{"expr":{"path":["SEEN"]}}]}},
+    let r = r##"{"webmv":1,"title":"t","data":{"tree":{"verb":"list","file":"EV","columns":[{"expr":{"path":["VISITED"]}},{"expr":{"path":["AT"]}},{"expr":{"path":["LOGGED"]}},{"expr":{"path":["OK"]}},{"expr":{"path":["AMT"]}},{"expr":{"path":["SEEN"]}}]}},
       "detail":[{"field":"ID"},{"field":"VISITED","format":"dd mmm yyyy"},{"field":"AT"},{"field":"LOGGED"},{"field":"OK"},{"field":"AMT"},{"field":"SEEN"}]}"##;
     let doc = e.run(r, None, &[]).unwrap();
     assert_eq!(
@@ -443,7 +443,7 @@ e3,11/12/26,00:00:00.01,,,,\r\n"
 #[test]
 fn a_break_on_a_natural_field_is_natural_with_no_flag() {
     let e = events();
-    let make = |flag: &str| format!(r#"{{"tfmd":1,"title":"P","data":{{"tree":{{"verb":"list","file":"EV","columns":[{{"expr":{{"path":["PART"]}}}}]}}}},"breaks":[{{"field":"PART"{},"footer":[{{"text":"{{PART}}"}}]}}]}}"#, flag);
+    let make = |flag: &str| format!(r#"{{"webmv":1,"title":"P","data":{{"tree":{{"verb":"list","file":"EV","columns":[{{"expr":{{"path":["PART"]}}}}]}}}},"breaks":[{{"field":"PART"{},"footer":[{{"text":"{{PART}}"}}]}}]}}"#, flag);
     let want = ["group-footer | P2", "group-footer | P9", "group-footer | P10"];
     assert_eq!(dump(&e.run(&make(""), None, &[]).unwrap()), want);
     assert_eq!(dump(&e.run(&make(r#","natural":false"#), None, &[]).unwrap()), want);

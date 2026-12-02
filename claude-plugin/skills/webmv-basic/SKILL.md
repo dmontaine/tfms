@@ -1,37 +1,37 @@
 ---
-name: tfmd-basic
-description: Write, fix, review or explain tfmd BASIC programs (.bas files, API subroutines, TEST programs, form handlers). Use when the user asks for a tfmd or multivalue BASIC program, pastes SD / UniVerse-style BASIC to port, gets a B0xxx diagnostic or a sys.* run-time error, or asks what a BASIC statement, function or lint code means in tfmd.
-when_to_use: Also for "write a subroutine for tfmd", "why does tfmd basic check refuse this", "make this callable from the API", "add a test for this program", "what replaces EXECUTE / SYSTEM(n) / @AM". Not for query sentences (tfmd-query) or the project layout and deploy cycle (tfmd-project).
+name: webmv-basic
+description: Write, fix, review or explain WebMV BASIC programs (.bas files, API subroutines, TEST programs, form handlers). Use when the user asks for a WebMV or multivalue BASIC program, pastes SD / UniVerse-style BASIC to port, gets a B0xxx diagnostic or a sys.* run-time error, or asks what a BASIC statement, function or lint code means in WebMV.
+when_to_use: Also for "write a subroutine for WebMV", "why does wmv basic check refuse this", "make this callable from the API", "add a test for this program", "what replaces EXECUTE / SYSTEM(n) / @AM". Not for query sentences (webmv-query) or the project layout and deploy cycle (webmv-project).
 ---
 <!--
-tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
-Licensed under CC BY-SA 4.0 (the plugin's text, like tfmd's documentation).
+WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
+Licensed under CC BY-SA 4.0 (the plugin's text, like WebMV's documentation).
 Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 -->
 
-# tfmd BASIC
+# WebMV BASIC
 
-tfmd has its own BASIC compiler and virtual machine. The language is the multivalue BASIC people know, with the surprises of the old
-dialects made **loud**: where old BASIC silently did something odd, tfmd stops at compile time with a message that says what the old
+WebMV has its own BASIC compiler and virtual machine. The language is the multivalue BASIC people know, with the surprises of the old
+dialects made **loud**: where old BASIC silently did something odd, WebMV stops at compile time with a message that says what the old
 behaviour was and how to fix it. Programs are plain UTF-8 text files ending `.bas`, kept in a project directory (see the
-`tfmd-project` skill) and in git.
+`webmv-project` skill) and in git.
 
 **Always check what you write.** Never hand over BASIC you have not compiled. Never invent a statement or function: the complete
 lists (generated from the compiler) are in [reference.md](reference.md). If a word is not there, the compiler does not know it. When
-the reference may be out of date for the tfmd the person runs, say so; `tools/refresh-reference.sh` in the plugin regenerates it.
+the reference may be out of date for the WebMV the person runs, say so; `tools/refresh-reference.sh` in the plugin regenerates it.
 
 ## The cycle for a program
 
 1. Write `programs/NAME.bas` (the file name is the program's name: lower-case letters, digits, `_`, `-` and `.` as the project allows).
-2. Check it: `tfmd basic check --format json programs/NAME.bas` (add `--project DIR` when it CALLs or USEs others). Empty list `[]` means clean.
+2. Check it: `wmv basic check --format json programs/NAME.bas` (add `--project DIR` when it CALLs or USEs others). Empty list `[]` means clean.
    With the MCP tools: `check` with `programs: {"NAME": "<source text>"}` (and `db`, so catalog references are checked too).
 3. Fix every `error`. Each finding has `file`, `line`, `column`, `code`, `severity`, `message` and, where mechanical, `fix` (a list of edits).
-   `tfmd basic explain CODE` gives the meaning, an example that produces it and the corrected version.
-4. Run the advice pass: `tfmd basic lint --format json PATH` (codes B2001-B2032); `tfmd basic lint --fix PATH` applies the mechanical fixes and
+   `wmv basic explain CODE` gives the meaning, an example that produces it and the corrected version.
+4. Run the advice pass: `wmv basic lint --format json PATH` (codes B2001-B2032); `wmv basic lint --fix PATH` applies the mechanical fixes and
    **preserves the old dialect's meaning**, it does not guess what you meant.
-5. `tfmd basic fmt --check FILE` (layout only; it makes hidden meaning visible, for example everything after `;` in `IF x THEN a ; b` belongs to THEN).
-6. Test it: write a TEST program (below) and run `tfmd basic test PATH`.
-7. Hand the file to the project cycle: `check`, then `deploy_candidate` (see `tfmd-project`).
+5. `wmv basic fmt --check FILE` (layout only; it makes hidden meaning visible, for example everything after `;` in `IF x THEN a ; b` belongs to THEN).
+6. Test it: write a TEST program (below) and run `wmv basic test PATH`.
+7. Hand the file to the project cycle: `check`, then `deploy_candidate` (see `webmv-project`).
 
 Warnings (`warning`) do not stop a deploy but read them: B0150 "assigned but never read" is usually a typo.
 
@@ -48,7 +48,7 @@ for i = 1 to dcount(list, fm)
 next i
 ```
 
-- **No declarations.** Assignment declares a variable. A name has **one spelling, written in lower case**: `Total` and `total` in one program are refused (B0209; `tfmd basic convert` rewrites them). Data keys, record ids and catalog names are exact (a bare collection key `userName` keeps its case). Identifiers are ASCII (B0110); strings may be any Unicode.
+- **No declarations.** Assignment declares a variable. A name has **one spelling, written in lower case**: `Total` and `total` in one program are refused (B0209; `wmv basic convert` rewrites them). Data keys, record ids and catalog names are exact (a bare collection key `userName` keeps its case). Identifiers are ASCII (B0110); strings may be any Unicode.
 - **Strings** use `'` or `"`; a quote inside a string is doubled, as in a query: `'O''Brien'`. A backslash is not a delimiter (B0210).
 - **Dynamic arrays**: a string with marks, `<field, value, subvalue>` to extract and assign; `fm` (field), `vm` (value), `sm` (subvalue) (the `@` spellings are removed). Use `dcount`, `field`, `ins`, `del`, `replace_at`, `convert`, `find(list, value)` (the position, 0 when absent) and `insert_sorted(list, value, order)` from [reference.md](reference.md). Cut text with `left(s, n)`, `mid(s, start, n)`, `right(s, n)`.
 - **Money is exact** and never rounded for you: `0.1 + 0.2` is `0.3`. Writing more decimals than a `number(2)` field holds is a run-time error `sys.data.scale`: `ROUND` first.
@@ -57,7 +57,7 @@ next i
 - `count(x [, mark])` counts **elements** (of a collection, a list, or a dynamic array cut at `fm`, `vm`, `sm`, `tm`; no mark: at `fm` and `vm`, as `in` and `find` do); `occurrences(s, part)` counts how often a part occurs (the old two-argument `count`, B0208). `mod(a, b)` takes the sign of the divisor (`mod(-7, 3)` is 2); `rem` is removed. `true` and `false` are boolean constants (a collection holds JSON `true` / `false`; `@true` and `@false` are removed, B0203); a JSON null read from a collection stays distinct from `''` (`is_null(x)`).
 - **Dates and times have types.** A value read from a `date` field is a date, not a number. `d + 30` stops with `sys.tag.conversion`; use
   `DATE_ADD(d, 30)`, `DATE_DIFF(a, b)`, `ISO_DATE(n)`, `DAY_NUMBER(iso)`. Compare dates with dates.
-- **Operators**: `**` chains and mixed `AND` / `OR` group left to right in the old dialects, unlike most languages, so tfmd refuses to guess:
+- **Operators**: `**` chains and mixed `AND` / `OR` group left to right in the old dialects, unlike most languages, so WebMV refuses to guess:
   mixed `AND`/`OR` without parentheses is B0120, a `**` chain is B0121 and unary minus with `**` is B0122. Always parenthesise.
   `and` / `or` stop at the first answer (the right side is not worked out when the left decides). One spelling for each operator: `= <> < > <= >=`,
   `matches`, `:`, `and`, `or`, `**`; `a between low and high` and `a in (x, y)` / `a in list` (and `not between`, `not in`) test ranges and membership,
@@ -65,7 +65,7 @@ next i
 - **Control**: `IF c THEN ... ELSE ... END`, `FOR/NEXT`, `FOR EACH v IN s`, `LOOP ... WHILE|UNTIL ... REPEAT`, `BEGIN CASE ... CASE ... END CASE`,
   `TRY ... CATCH name ... END`, `THROW`, `STOP`, `RETURN`, `LOCAL SUBROUTINE name ... END` called with `CALL name(args)` (there is no GOTO, GOSUB or label), `BEGIN TRANSACTION ... COMMIT / ROLLBACK ... END TRANSACTION`.
   The additions below (all optional, none changes old code) make newer-style programs shorter and clearer.
-- **Additions you may use in new code** (the compiler's own list is in [reference.md](reference.md); each refusal has a code, `tfmd basic explain CODE`):
+- **Additions you may use in new code** (the compiler's own list is in [reference.md](reference.md); each refusal has a code, `wmv basic explain CODE`):
   - Parameters: `subroutine s(byval a, byref b, c = 'dflt', d as integer)`. `BYVAL` the routine works on a copy; `BYREF` an alias, so the caller must pass a
     variable (an expression is B0165); a default is a constant expression (B0166); a call may name arguments after the positional ones,
     `call ship('A1', insured = true)`, when the callee is a LOCAL routine or a program of the project (B0167 for an unknown name, with a did-you-mean).
@@ -75,7 +75,7 @@ next i
   - `try ... catch [name] ... finally ... end try`: FINALLY runs on every way out, including `return`, `exit` and `continue`; `catch` with no name takes every error.
     Use it to release locks and close files.  - `local a, b = 0, c as integer, d as number(2)` (routine-scope names; types TEXT NUMBER NUMBER(n) INTEGER DATE TIME DATETIME BOOLEAN JSON refuse a wrong kind with
     `sys.program.datatype.mismatch`, never converting). `enum status` ... `end enum` (members `status.open`, counted from 0) and `const rate = 0.2` are constants.
-  - Collections: `cfg = collection { name: 'tfmd', tags: ['a', 'b'], size: 3 }`, `cfg{'size'}`, `cfg{'size'} = 4`, `list(1, 2)`, `add lst, 3`, `count(c)`, `has(c, k)`, `is_null(c{'k'})`,
+  - Collections: `cfg = collection { name: 'webmv', tags: ['a', 'b'], size: 3 }`, `cfg{'size'}`, `cfg{'size'} = 4`, `list(1, 2)`, `add lst, 3`, `count(c)`, `has(c, k)`, `is_null(c{'k'})`,
     `keys(c)`, `jparse(text)`; `for each k, v in cfg`. A collection is JSON text with a `json` tag; reading a missing element is an error, not an empty value.
   - `exit for` / `exit loop` / `continue for` (optionally `exit for i`) leave the loop you name.
   - Functions: `split(s, sep)` (a list) and `join(list, sep)`, `starts_with`, `ends_with`, `replace(s, old, new)`, `min` / `max` / `clamp` / `coalesce`,
@@ -89,7 +89,7 @@ next i
 ## Catalog-aware access
 
 `REC<ORDERS::ORDER_DATE>` names the file and the field and compiles to the field's position. An unknown file or field is a compile error
-(B0140, checked only when the check is given a catalog: pass `db` to `check` or `--db` to `tfmd project check`). Plain `REC<QTY>` keeps the
+(B0140, checked only when the check is given a catalog: pass `db` to `check` or `--db` to `wmv project check`). Plain `REC<QTY>` keeps the
 old meaning: QTY is a **variable**. `rec<order_date>` looks like a catalog field but reads a variable; lint B2011 flags it. Prefer the `FILE::FIELD` form.
 
 ## API subroutines (callable from outside, from jobs and as form handlers)
@@ -114,25 +114,25 @@ end
 - A program becomes a **form handler** (`load` / `save` in a `form/1` file) only with exactly `(record AS JSON, result AS JSON OUT)`; deploy refuses
   anything else (`form.handler_missing`, `form.handler_signature`).
 - An API run starts clean: no select lists, no DATA queue. `COMMON` and the matrix statements (`DIM`, `MAT`, `MATREAD`, `MATWRITE`) are removed (B0202, B0201): share state through module-level variables of a module (`use name`) or session values, and use lists, collections and record values.
-- **Formats and Invalid values.** There are no code strings and no mask strings. `format(value [, name or pattern] [, decimals = n, width = n, align = 'left'|'right'|'center', fill = '0', thousands = true, negative = 'parentheses', currency = true])` writes a value for a person (named formats `date.short` `date.long` `date.iso` `time.short` `time.iso` `datetime.short` `datetime.iso` `money` `number` `percent`; patterns such as `'yyyy-mm-dd'`, `'dd/mm/yyyy hh:mm'`, `'dddd d mmmm'`); `parse(text, kind [, format])` reads what a person typed (`'date'`, `'time'`, `'datetime'`, `'number(2)'`, `'integer'`, `'boolean'`, `'json'`). `fmt`, `oconv`, `iconv` and `x 'R2'` are compile errors (B0199, B0198, B0182) that `tfmd basic convert` rewrites. Bad data never stops a program: text that does not parse, or a stored value that does not fit its field's type, is an **Invalid value** (`is_invalid(x)`, `original(x)`; it propagates through every operator and function, matches no comparison, prints as `<invalid: text>`; `record.invalid` when written to a checked field). Bad code still stops: a wrong kind into a typed variable, `date + 1` (write `date_add`).
-- **The dot has one meaning, "a member of"** (`session.user`, `status.paid`, a field of a record): **names hold no dot**. Variables, constants, functions, subroutines, modules, labels and the catalog's file and field names are letters, digits and `_` (`with_vat`, `order_total`), and so are the language's own words (`date_add`, `is_invalid`, `starts_with`, `insert_sorted`, `replace_at`, `os_execute`). A dotted name is B0207, naming the `_` form; `tfmd basic convert` rewrites them. Named formats (`'date.short'`) and error codes in catch / throw (`record.invalid`) keep their dots: they are values.
+- **Formats and Invalid values.** There are no code strings and no mask strings. `format(value [, name or pattern] [, decimals = n, width = n, align = 'left'|'right'|'center', fill = '0', thousands = true, negative = 'parentheses', currency = true])` writes a value for a person (named formats `date.short` `date.long` `date.iso` `time.short` `time.iso` `datetime.short` `datetime.iso` `money` `number` `percent`; patterns such as `'yyyy-mm-dd'`, `'dd/mm/yyyy hh:mm'`, `'dddd d mmmm'`); `parse(text, kind [, format])` reads what a person typed (`'date'`, `'time'`, `'datetime'`, `'number(2)'`, `'integer'`, `'boolean'`, `'json'`). `fmt`, `oconv`, `iconv` and `x 'R2'` are compile errors (B0199, B0198, B0182) that `wmv basic convert` rewrites. Bad data never stops a program: text that does not parse, or a stored value that does not fit its field's type, is an **Invalid value** (`is_invalid(x)`, `original(x)`; it propagates through every operator and function, matches no comparison, prints as `<invalid: text>`; `record.invalid` when written to a checked field). Bad code still stops: a wrong kind into a typed variable, `date + 1` (write `date_add`).
+- **The dot has one meaning, "a member of"** (`session.user`, `status.paid`, a field of a record): **names hold no dot**. Variables, constants, functions, subroutines, modules, labels and the catalog's file and field names are letters, digits and `_` (`with_vat`, `order_total`), and so are the language's own words (`date_add`, `is_invalid`, `starts_with`, `insert_sorted`, `replace_at`, `os_execute`). A dotted name is B0207, naming the `_` form; `wmv basic convert` rewrites them. Named formats (`'date.short'`) and error codes in catch / throw (`record.invalid`) keep their dots: they are values.
 - **Named values** replace `@` variables: `fm vm sm tm`, `true false`, `today()`, `now()`, `session.user`, `session.database`, `session.language` (B0203). `use name` replaces `$include` / `$insert` (B0204). A `local subroutine` ends with `return`.
 - **`EXECUTE` of text built from data is an error in API-reachable code** (B0141). Use `EXECUTE QUERY 'literal' USING params` or `EXECUTE COMMAND name WITH args`.
   Never splice values into query text; pass them as parameters.
 - Arguments are by reference only for plain variables and matrix elements; an expression or `(x)` is a copy, so assigning to it is lost (B0152). Say which you
   mean with `BYVAL` (a copy, no B0152) or `BYREF` (an alias; an expression is then B0165).
 - **What an agent cannot do with a program**: a program with definer rights (`RUNS AS`) or operating-system (`os`) access needs an administrator's trust by source
-  digest (`tfmd trust`); an agent never asks for those. `call_subroutine` runs only subroutines that run with the caller's rights, as the approving person.
+  digest (`wmv trust`); an agent never asks for those. `call_subroutine` runs only subroutines that run with the caller's rights, as the approving person.
 
-## What the old dialects had that tfmd refuses, and what to write instead
+## What the old dialects had that WebMV refuses, and what to write instead
 
-| Old construct | tfmd | Instead |
+| Old construct | WebMV | Instead |
 |---|---|---|
 | `$EXECUTE`, `$NOCASE_STRINGS`, `$MODE UV.LOCATE`, `$DEBUG`, `$INTERNAL` | compile error (B0101-B0103) | remove; for a case-blind comparison write `upcase(a) = upcase(b)` |
-| `CRT`, `DISPLAY`, `ABORT`, `EQUATE`, `CASE 1`, `LOCATE`, `GOTO`, `GOSUB`, labels, `x[1,2]`, `EQ` `NE` `#` `CAT` `&` `ANDALSO` `~=`, `;*` comments, `x 'R2'` | B0174-B0191 | the one current spelling each message names; `tfmd basic convert PATH --write` rewrites a program and lists what needs a person |
-| `SYSTEM(n)` magic keys | B0106 | the named function in [reference.md](reference.md) (`tfmd basic explain B0106`) |
+| `CRT`, `DISPLAY`, `ABORT`, `EQUATE`, `CASE 1`, `LOCATE`, `GOTO`, `GOSUB`, labels, `x[1,2]`, `EQ` `NE` `#` `CAT` `&` `ANDALSO` `~=`, `;*` comments, `x 'R2'` | B0174-B0191 | the one current spelling each message names; `wmv basic convert PATH --write` rewrites a program and lists what needs a person |
+| `SYSTEM(n)` magic keys | B0106 | the named function in [reference.md](reference.md) (`wmv basic explain B0106`) |
 | `TTYGET` / `TTYSET`, printer pass-through | B0104, B0105 | none: terminal modes belong to the browser terminal |
-| debugging objects | B0107 | `tfmd basic test` and the structured run-time errors |
+| debugging objects | B0107 | `wmv basic test` and the structured run-time errors |
 | `@AM`, `@SVM`, `@USER`, `@FILENAME` and other removed `@` variables | B0109 | the `@` variables listed in [reference.md](reference.md) |
 | `KERNEL`, `OPTION`, `PTERM`, `TESTLOCK`, `GETLOCKS` | restricted (B0108) | not available to ordinary programs |
 | `EXECUTE 'LIST ':x` in API code | B0141 | `EXECUTE QUERY 'LIST ORDERS' USING x`, or a parameterised query |
@@ -146,7 +146,7 @@ sockets, embedded Python, mail raise `sys.feature.not_yet_available` naming the 
 `PAGE`, `CLEARCOMMON`, `CLEARINPUT` and task `LOCK` / `UNLOCK` work. The full-screen `@(col,row)` and `INPUT @` programs have no host yet. Do not write them.
 Most of SD's own system programs (dictionary editor, account tools, anything calling `KERNEL()` or `$INTERNAL`) are not BASIC here: do not port them.
 
-## Tests: `tfmd basic test`
+## Tests: `wmv basic test`
 
 A TEST program starts with `test 'name'` (so `ASSERT` is allowed only there: B0164). It runs with a frozen clock, a seeded random generator, scripted
 `INPUT` and an **in-memory** database loaded from the sidecar `NAME.json`, so it never touches real data.
@@ -170,13 +170,13 @@ with `NAME.json` next to it:
  "expect_output":"total    14.40\n"}
 ```
 
-Other sidecar keys: `input` (lines for `INPUT`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `tfmd basic test DIR` runs every test under a directory; `--json` gives
+Other sidecar keys: `input` (lines for `INPUT`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `wmv basic test DIR` runs every test under a directory; `--json` gives
 structured results with line coverage.
 
 ## Running a program for real
 
-`tfmd basic run FILE` runs it; `--input LINE` supplies each `INPUT`, `--project DIR` is where `CALL` and `USE` look. `--db FILE` opens a database,
-and **while `tfmd serve` has the database the command is refused** (one owner per database). So with a running server you test with `tfmd basic test`
+`wmv basic run FILE` runs it; `--input LINE` supplies each `INPUT`, `--project DIR` is where `CALL` and `USE` look. `--db FILE` opens a database,
+and **while `wmv serve` has the database the command is refused** (one owner per database). So with a running server you test with `wmv basic test`
 and `check`, and you try a deployed candidate through the API (`POST /api/v1/dbs/{db}/call/NAME?version=N`, a developer's own call), not with `basic run --db`.
 Never point `basic run --db` at a production data folder.
 

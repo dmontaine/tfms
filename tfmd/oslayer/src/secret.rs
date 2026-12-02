@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -51,7 +51,7 @@ struct Termios {
 }
 
 /// The text a panic prints in a command that holds a key: fixed, so no value can be in it.
-pub const PANIC_TEXT: &str = "tfmd: the command stopped on an internal error. Nothing of a key is shown here; run it again, and report this with the command's name only.";
+pub const PANIC_TEXT: &str = "wmv: the command stopped on an internal error. Nothing of a key is shown here; run it again, and report this with the command's name only.";
 
 /// Hardens this process before it reads or holds a key: it may not be dumped (`PR_SET_DUMPABLE` 0: no core file, no
 /// reading its memory with `ptrace` or `/proc/PID/mem` by the same user), a core file is of size 0, its memory is locked off

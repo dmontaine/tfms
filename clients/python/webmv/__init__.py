@@ -1,12 +1,12 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-"""A Python client for the tfmd HTTP API (v1).  Standard library only.
+"""A Python client for the WebMV HTTP API (v1).  Standard library only.
 
-    from tfmd import Client, Conflict
+    from webmv import Client, Conflict
 
-    db = Client("/run/tfmd/tfmd.sock", token=os.environ["TFMD_TOKEN"])
+    db = Client("/run/wmv/wmv.sock", token=os.environ["WMV_TOKEN"])
     rec = db.get_record("main", "ORDERS", "O1")
     rec.set("STATUS", "SHIPPED")
     try:
@@ -56,9 +56,9 @@ from .errors import (
     RecordExists,
     ServerError,
     StateConflict,
-    TfmdError,
     Unauthorized,
     Unprocessable,
+    WebMVError,
 )
 from .records import (
     Fields,
@@ -111,10 +111,10 @@ __all__ = [
     "RecordPage",
     "ServerError",
     "StateConflict",
-    "TfmdError",
     "TxResult",
     "Unauthorized",
     "Unprocessable",
+    "WebMVError",
     "Written",
     "check_fields",
 ]

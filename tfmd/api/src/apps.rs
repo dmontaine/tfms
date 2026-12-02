@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -45,6 +45,7 @@ pub(crate) fn app_key(dbh: &DbHandle) -> ApiResult<crypto::SecretKey> {
 }
 
 fn keyed_etag(key: &crypto::SecretKey, db: &str, form: &str, id: &[u8], shown: &str) -> String {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let mut data = format!("tfmd app etag v1\0{}\0{}\0", db, form).into_bytes();
     data.extend_from_slice(id);
     data.push(0);

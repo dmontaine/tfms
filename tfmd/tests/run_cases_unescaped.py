@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SD clean-room experiment. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 #
 # run-cases.py - run a module's cases.md against one program and record

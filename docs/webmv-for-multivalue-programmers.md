@@ -1,16 +1,16 @@
 Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
-# TFMD for Multi-value Programmers
+# WebMV for Multi-value Programmers
 
 This is the page for a developer who knows a traditional multivalue system - Pick, UniVerse, UniData, D3, jBASE, OpenQM / ScarletDME
-or SD - and is moving an application to TFMD. It is general multivalue, not one product: where the products differ it says "in most
+or SD - and is moving an application to WebMV. It is general multivalue, not one product: where the products differ it says "in most
 systems", or names them. It has two uses.
 
 - **A reference to look a feature up in.** Parts 1 to 5 hold one entry for each traditional feature, grouped by area. Each entry has
-  three short parts: **In multivalue** (what the feature is), **In TFMD** (what TFMD does instead, or "the same") and **How to do it in
-  TFMD** (the way to the same result, with an example that was run). Where TFMD has no equivalent yet, the entry says "Not yet built",
-  and nothing more. Where TFMD refuses something on purpose, the entry says why in one sentence and names what to use.
-- **A guide to moving.** Part 6 says what was unsafe in older systems and what TFMD does about it. Part 7 lists the steps of a
+  three short parts: **In multivalue** (what the feature is), **In WebMV** (what WebMV does instead, or "the same") and **How to do it in
+  WebMV** (the way to the same result, with an example that was run). Where WebMV has no equivalent yet, the entry says "Not yet built",
+  and nothing more. Where WebMV refuses something on purpose, the entry says why in one sentence and names what to use.
+- **A guide to moving.** Part 6 says what was unsafe in older systems and what WebMV does about it. Part 7 lists the steps of a
   conversion in order. Part 8 is a worked conversion with every command run, and its exercises.
 
 **What stays the same.** The data model is the one you know: a **file** of **records**, each with an **id**; a record is a list of
@@ -18,21 +18,21 @@ systems", or names them. It has two uses.
 `vm`, `sm`, and `tm` for the text mark), `<f, v, s>` still reads and writes them, and BASIC still looks like BASIC. You can still
 write a record before you describe it. The query language still reads like English.
 
-**What is different in one line.** TFMD is built to be closed when you receive it, and a change from old behaviour is never silent:
-where an older system would have done something surprising, TFMD stops with a message that says what to write instead. You open things
+**What is different in one line.** WebMV is built to be closed when you receive it, and a change from old behaviour is never silent:
+where an older system would have done something surprising, WebMV stops with a message that says what to write instead. You open things
 up on purpose, and part 6 lists each one.
 
-**How the examples were made.** Every example was run on the built `tfmd`, and what it printed is shown. The data is a small sample:
+**How the examples were made.** Every example was run on the built `wmv`, and what it printed is shown. The data is a small sample:
 a database `shop` in a folder `d`, with the files `CUSTOMERS` (`NAME`, `STATE`, and a group `CONTACT` of `PHONE` and `PHONE_KIND`) and
 `ORDERS` (`ORDER_DATE`, `STATUS`, `CUSTOMER` - a reference to `CUSTOMERS`, with the way back named `ORDERS_PLACED` - `AMOUNT` with two
 decimals, and a group `LINES` of `ITEM` and `QTY`). Every command that opens a database also takes `--data-dir d --key-file
-d/system.master`; the examples leave them out. A program is run with `tfmd basic run programs/NAME.bas --db shop`; one that touches no
+d/system.master`; the examples leave them out. A program is run with `WebMV basic run programs/NAME.bas --db shop`; one that touches no
 file needs no `--db`. Where a number or a message may change from one version to the next, the reference page named in the entry is the
 one to trust.
 
 The other pages are the reference for each part: [basic.md](basic.md), [queries.md](queries.md), [catalog.md](catalog.md),
 [reports.md](reports.md), [scheduler.md](scheduler.md), [security.md](security.md), [importing-from-sd.md](importing-from-sd.md) and
-[api.md](api.md). [Appendix B](book/appendix-b-new-to-mv.md) of the book lists the technologies that TFMD uses and an older
+[api.md](api.md). [Appendix B](book/appendix-b-new-to-mv.md) of the book lists the technologies that WebMV uses and an older
 multivalue system did not have (HTTP, JSON, tokens, TLS, Unicode, and so on).
 
 ## Contents
@@ -42,7 +42,7 @@ multivalue system did not have (HTTP, JSON, tokens, TLS, Unicode, and so on).
 - [3. Queries and reports](#3-queries-and-reports): [verbs](#list-sort-sselect-count-and-sum) - [conditions](#with-and-where) - [sorting](#by-by-dsnd-and-by-exp) - [WHEN](#when) - [BREAK-ON and TOTAL](#break-on-and-total) - [display words](#det-supp-id-supp-heading-and-footing) - [saved lists](#select-save-list-and-get-list) - [Q-files](#q-files-and-translate-in-queries) - [I-descriptors](#i-descriptors-in-queries) - [parameters](#sentences-built-from-text) - [printer](#output-to-a-printer-or-the-spooler) - [reports](#reports) - [old sentences](#converting-old-sentences)
 - [4. Running things](#4-running-things): [PROCs](#procs-paragraphs-and-menus) - [phantoms](#phantoms) - [scheduled jobs](#scheduled-jobs) - [spooler](#the-spooler-and-forms-queues) - [TCL commands](#tcl-commands-an-administrator-uses) - [editors](#editors) - [the terminal](#the-terminal-and-term-settings)
 - [5. Users, security, operations](#5-users-security-and-operations): [accounts](#accounts-and-logins) - [permissions](#file-permissions) - [passwords](#passwords-and-the-second-factor) - [encrypted fields](#encrypted-fields) - [audit](#audit) - [backups](#backups-and-restore) - [logging](#transaction-logging-and-recovery) - [replication](#replication) - [other languages](#connecting-from-other-languages) - [web](#web-access) - [mail](#mail) - [importing](#bringing-old-files-in)
-- [6. What was unsafe, and TFMD's answer](#6-what-was-unsafe-and-tfmds-answer)
+- [6. What was unsafe, and WebMV's answer](#6-what-was-unsafe-and-webmvs-answer)
 - [7. How to convert](#7-how-to-convert)
 - [8. A worked conversion](#8-a-worked-conversion), with its [exercises](#exercises)
 
@@ -55,15 +55,15 @@ multivalue system did not have (HTTP, JSON, tokens, TLS, Unicode, and so on).
 **In multivalue.** A file is made with `CREATE.FILE` (UniVerse, UniData, QM) or `CREATE-FILE` (Pick, D3) with a **modulo** and a type,
 and has a data portion and a dictionary portion (`DICT FILE`).
 
-**In TFMD.** A file is made by name and has no sizes. There is no dictionary portion: one **catalog** describes every file of a
+**In WebMV.** A file is made by name and has no sizes. There is no dictionary portion: one **catalog** describes every file of a
 database. A file needs no description to hold records; a field with no definition is called by its position (`F1`, `F2`, `F3.2` for the
 second value of field 3).
 
-**How to do it in TFMD.** Make the file, then describe its fields when you want names, types and reports. If the records are there
+**How to do it in WebMV.** Make the file, then describe its fields when you want names, types and reports. If the records are there
 already (imported, or written before anyone described the file), `define` adopts the file and keeps them.
 
 ```text
-$ tfmd catalog define CUSTOMERS --db shop
+$ wmv catalog define CUSTOMERS --db shop
 {"file":"CUSTOMERS","keyspace":40}
 ```
 
@@ -75,23 +75,23 @@ one that clears a file. Delete the records one by one (`delete orders, id` in a 
 **In multivalue.** A record is a string of fields cut by marks, kept under an id (the key). The id is "field 0" in a dictionary and in
 `@ID`. Ids are strings, and in most systems case matters unless the file was made without case.
 
-**In TFMD.** The same: a record under an id. The id is text, never empty, at most 4096 bytes, with no control character and no space at
+**In WebMV.** The same: a record under an id. The id is text, never empty, at most 4096 bytes, with no control character and no space at
 either end. It is not field 0: it is called `ID`, and the first field after it is field 1. An id is kept in **NFC** form, so an accented
 letter written as one character or as a letter and a separate accent is one id. Stored and dumped, a record is three nested lists
 (fields, values, subvalues), not a string with marks in it.
 
-**How to do it in TFMD.** Write a record under an id, then look at it with `tfmd dump` (it prints one record a line, in the order of
+**How to do it in WebMV.** Write a record under an id, then look at it with `wmv dump` (it prints one record a line, in the order of
 the ids):
 
 ```text
-$ tfmd dump --key-file d/system.master d/shop --file CUSTOMERS
+$ wmv dump --key-file d/system.master d/shop --file CUSTOMERS
 {"id":"C1001","fields":[[["Zürich Bikes"]],[["CA"]],[["555-0100"],["555-0123"]],[["shop"],["mobile"]]]}
 {"id":"C1002","fields":[[["Acme Tools"]],[["NY"]]]}
 {"id":"C1003","fields":[[["Blue Fox"]],[["CA"]]]}
 ```
 
 Read the lists as field, value, subvalue: field 3 of `C1001` holds two values. A record can be given the next sequential id by the API
-(`POST /dbs/{db}/files/{file}/records`). `tfmd db check-ids NAME` lists ids that break the rules. Read more: [catalog.md](catalog.md),
+(`POST /dbs/{db}/files/{file}/records`). `wmv db check-ids NAME` lists ids that break the rules. Read more: [catalog.md](catalog.md),
 [queries.md](queries.md) (record ids are NFC).
 
 ### Dynamic arrays and the marks
@@ -99,14 +99,14 @@ Read the lists as field, value, subvalue: field 3 of `C1001` holds two values. A
 **In multivalue.** A dynamic array is a string with three marks: the field mark (`@FM` / `@AM`), the value mark (`@VM`) and the
 subvalue mark (`@SVM` / `@SM`). Some systems add a text mark (`@TM`).
 
-**In TFMD.** The same, with other names: the constants `fm`, `vm`, `sm` and `tm` (the `@` forms are gone). The mark bytes differ from
+**In WebMV.** The same, with other names: the constants `fm`, `vm`, `sm` and `tm` (the `@` forms are gone). The mark bytes differ from
 those of an older system (`0x1C` to `0x1F` and `0x1A`), so a file is **imported**, not opened as it is. A record that already holds one
 of those bytes in its text is skipped by the import and named.
 
-**How to do it in TFMD.** Use the marks as you did:
+**How to do it in WebMV.** Use the marks as you did:
 
 ```text
-$ tfmd basic run programs/marks.bas
+$ wmv basic run programs/marks.bas
 Zürich Bikes
 555-0123
 3 2
@@ -144,15 +144,15 @@ For a file whose fields have names, a program reads `order.status` and `order.li
 **In multivalue.** A field can hold several values, and a value several subvalues. Multivalued fields that line up (a part number, its
 quantity and its price) form an **association** with a controlling field and dependent fields.
 
-**In TFMD.** A field is `single`, `multi` (a list of values) or `multi2` (values that hold subvalues). Fields that belong together form
+**In WebMV.** A field is `single`, `multi` (a list of values) or `multi2` (values that hold subvalues). Fields that belong together form
 a **group**: they keep their values in step, and a program or a query reads the group as rows. A group whose lists are of unequal
 length is padded with empty values when read, never refused. A multivalued field with subvalues that is in no group is imported as the
 only member of a group of its own.
 
-**How to do it in TFMD.** Declare the group when you describe the fields: the fields share a `--group` name.
+**How to do it in WebMV.** Declare the group when you describe the fields: the fields share a `--group` name.
 
 ```text
-$ tfmd query run 'LIST CUSTOMERS NAME CONTACT.PHONE CONTACT.PHONE_KIND' --db shop
+$ wmv query run 'LIST CUSTOMERS NAME CONTACT.PHONE CONTACT.PHONE_KIND' --db shop
 ID     Name          PHONE               PHONE_KIND
 -----  ------------  ------------------  ------------
 C1001  Zürich Bikes  555-0100, 555-0123  shop, mobile
@@ -171,14 +171,14 @@ group is a list of rows: `for each row in rec.contact` and `row.phone`. Read mor
 format and a single or multivalued flag), `I` or `V` (a calculated value), `A` and `S` (the older forms of `D` and of a calculated
 value), `C` (a calculated item in one system), `X`, `PH` (a phrase), `L` (a link or a list of fields). Each file has its own dictionary.
 
-**In TFMD.** One catalog for the database, with four kinds of item: a **stored field** (a name, a type, rules and one position), a
+**In WebMV.** One catalog for the database, with four kinds of item: a **stored field** (a name, a type, rules and one position), a
 **reference** (a field that holds the id of a record in another file, with a name each way), a **group** and a **computed field** (a
 formula). The types `A`, `S` and `C` are gone. Headings and widths belong to the field or to a report. A field has one name, and a
 second view of the same data is a computed field. Nothing is enforced until you ask.
 
-**How to do it in TFMD.** Describe fields with `tfmd catalog field`, and import an old dictionary with `tfmd conv --dict`:
+**How to do it in WebMV.** Describe fields with `wmv catalog field`, and import an old dictionary with `wmv conv --dict`:
 
-| SD dictionary item | In TFMD |
+| SD dictionary item | In WebMV |
 |---|---|
 | `D` at position n | one stored field at position n, named after the item (dots become `_`) |
 | `I` (calculated) | a computed field marked `needs review`, with the expression kept as written (one that does not compile is kept with its error) |
@@ -193,26 +193,26 @@ Part 7 has the whole table of what the import makes. Read more: [catalog.md](cat
 correlative (`A`, `F`, `TRANS`, a `G` group extract) works a value out from the record or from another file. An F-correlative is a
 small stack program over the fields (`F;2;3;*`).
 
-**In TFMD.** A **type** does the work of the code: `number(2)`, `date`, `time`, `integer`, `text`, `boolean`. A **reference** replaces
+**In WebMV.** A **type** does the work of the code: `number(2)`, `date`, `time`, `integer`, `text`, `boolean`. A **reference** replaces
 `TRANS`: a query follows it with the dot, in either direction, with no join. A **computed field** replaces an I-type and an
 F-correlative: a formula in BASIC with the record's fields written by name. A formula is safe: it reads the record, its groups and the
 records its references lead to, and it cannot write, call or print.
 
-**How to do it in TFMD.** Declare the formula once; a query reads it like any field.
+**How to do it in WebMV.** Declare the formula once; a query reads it like any field.
 
 ```text
-$ tfmd catalog computed ORDERS AMOUNT_X2 --formula 'amount * 2' --type 'number(2)' --db shop
+$ wmv catalog computed ORDERS AMOUNT_X2 --formula 'amount * 2' --type 'number(2)' --db shop
 {"file":"ORDERS","field":"AMOUNT_X2","id":7,"pos":0}
-$ tfmd query run 'LIST ORDERS AMOUNT AMOUNT_X2' --db shop
+$ wmv query run 'LIST ORDERS AMOUNT AMOUNT_X2' --db shop
 ID    AMOUNT  AMOUNT_X2
 ----  ------  ---------
 O1    100.00     200.00
 O2    250.50     501.00
 O3     75.25     150.50
 3 record(s) listed
-$ tfmd catalog computed ORDERS UP_CUSTOMER --formula 'upcase(customer.name)' --type text --db shop
+$ wmv catalog computed ORDERS UP_CUSTOMER --formula 'upcase(customer.name)' --type text --db shop
 {"file":"ORDERS","field":"UP_CUSTOMER","id":8,"pos":0}
-$ tfmd query run 'LIST ORDERS UP_CUSTOMER' --db shop
+$ wmv query run 'LIST ORDERS UP_CUSTOMER' --db shop
 ID    UP_CUSTOMER
 ----  ------------
 O1    ZÜRICH BIKES
@@ -231,14 +231,14 @@ group, and one through a reference to a list, do not all evaluate yet: [catalog.
 **In multivalue.** Names are written with dots (`ORDER.DATE`, `CUST.NO`), in upper case; most systems fold case in a name. One position
 can have several names (aliases), each its own dictionary item.
 
-**In TFMD.** A name holds letters, digits and `_` (`ORDER_DATE`). The dot means only "a member of" (`session.user`, `order.status`). A
+**In WebMV.** A name holds letters, digits and `_` (`ORDER_DATE`). The dot means only "a member of" (`session.user`, `order.status`). A
 BASIC name has one spelling in lower case (two spellings of one name are an error). Catalog names, record ids and collection keys are
 exact. A field has **one name**; a second view of the same data is a computed field. A name that is a word of the query language
 (`TOTAL`, `BY`, `WHERE`, `NO`, `LIMIT` ...) cannot be a field name, and the message says so. The import renames each dotted name and
 lists every rename.
 
-**How to do it in TFMD.** Write `ORDER_DATE` where you wrote `ORDER.DATE`. A sentence that still writes the dot is told the new name,
-and `tfmd basic convert` rewrites the dotted names of a program. Words and file names in a query sentence are not case-sensitive; a
+**How to do it in WebMV.** Write `ORDER_DATE` where you wrote `ORDER.DATE`. A sentence that still writes the dot is told the new name,
+and `wmv basic convert` rewrites the dotted names of a program. Words and file names in a query sentence are not case-sensitive; a
 value inside quotes is exact, unless the field was declared case-blind (`--ci`). Read more: [catalog.md](catalog.md),
 [queries.md](queries.md).
 
@@ -247,19 +247,19 @@ value inside quotes is exact, unless the field was declared case-blind (`--ci`).
 **In multivalue.** Any field holds any text. A conversion code is a hint for output only, and nothing checks what is stored. A date
 that is `soon` is stored and found later by a report that is wrong.
 
-**In TFMD.** Typeless data is still allowed: describe nothing, and a field is a position. A described field has a **type**, and a value
-that does not fit it is **invalid**: stored as it was written, found with `IS INVALID`, counted by `tfmd catalog check`. An invalid
+**In WebMV.** Typeless data is still allowed: describe nothing, and a field is a position. A described field has a **type**, and a value
+that does not fit it is **invalid**: stored as it was written, found with `IS INVALID`, counted by `wmv catalog check`. An invalid
 value is never guessed at: arithmetic with it gives Invalid, and every comparison is false. A field you mark `checked` refuses a bad
 write. Checking is **off for what you import**, and you turn it on field by field once the data is clean.
 
-**How to do it in TFMD.** Add a rule, check, then enforce. The rules are `--required`, `--unique`, `--allowed a,b,c` and `--regex`.
+**How to do it in WebMV.** Add a rule, check, then enforce. The rules are `--required`, `--unique`, `--allowed a,b,c` and `--regex`.
 
 ```text
-$ tfmd catalog field ORDERS PRIORITY --type text --allowed low,high --db shop
+$ wmv catalog field ORDERS PRIORITY --type text --allowed low,high --db shop
 {"file":"ORDERS","field":"PRIORITY","id":9,"pos":7}
-$ tfmd catalog checked ORDERS PRIORITY on --db shop
+$ wmv catalog checked ORDERS PRIORITY on --db shop
 {"file":"ORDERS","field":"PRIORITY","checked":true}
-$ tfmd catalog check ORDERS --db shop
+$ wmv catalog check ORDERS --db shop
 catalog check ORDERS: 3 record(s), 0 violation(s)
 ```
 
@@ -271,14 +271,14 @@ violation. Read more: [catalog.md](catalog.md), [book chapter 4](book/04-describ
 **In multivalue.** A date is stored as a day number (day 0 is 31 December 1967 in most systems), a time as seconds since midnight, and
 money as a scaled integer (`449.99` stored as `44999` with conversion `MD2`). A program adds a number to a date.
 
-**In TFMD.** A date is stored as digits `YYYYMMDD`, a time as `HHMMSSCC`, a datetime as `YYYYMMDDHHMMSSCC` **in UTC**; they are shown
+**In WebMV.** A date is stored as digits `YYYYMMDD`, a time as `HHMMSSCC`, a datetime as `YYYYMMDDHHMMSSCC` **in UTC**; they are shown
 as ISO 8601 (`2026-11-23`). Money is an exact decimal with a fixed number of places: `number(2)` holds `449.99`, and a value with
 more places than the field is an error (`sys.data.scale`), never rounded. Adding a number to a date is refused, with the functions to
 use. `$LEGACY_FORMS` (a mode that kept the old forms) is a compile error (B0263).
 
-**How to do it in TFMD.** Use `add_days`, `add_months`, `days_between`, `day_number` and `iso_date`; compare a date with a date or
+**How to do it in WebMV.** Use `add_days`, `add_months`, `days_between`, `day_number` and `iso_date`; compare a date with a date or
 with text that names one. A date in a query is written in quotes as ISO text, or with `TODAY`:
-`WHERE ORDER_DATE >= TODAY - 30`, `WHERE ORDER_DATE IN LAST MONTH`. The database has a time zone (`tfmd catalog timezone`) that
+`WHERE ORDER_DATE >= TODAY - 30`, `WHERE ORDER_DATE IN LAST MONTH`. The database has a time zone (`wmv catalog timezone`) that
 decides what "today" is. Read more: [catalog.md](catalog.md), [basic.md](basic.md), [queries.md](queries.md).
 
 ### Text: bytes, case and order
@@ -286,12 +286,12 @@ decides what "today" is. Read more: [catalog.md](catalog.md), [basic.md](basic.m
 **In multivalue.** Text is single-byte (`NLS` adds a map in some systems). Sorting is by byte value, left-justified or right-justified
 by the dictionary. A search for `Z*` finds names that start with Z.
 
-**In TFMD.** Text is UTF-8; `len` counts characters (`Zürich` has six). Text sorts by the Unicode collation (`a` before `A`, accented
+**In WebMV.** Text is UTF-8; `len` counts characters (`Zürich` has six). Text sorts by the Unicode collation (`a` before `A`, accented
 letters beside their base letters). A **number** field sorts by value; a **text** field that holds numbers (`file2`, `Room 10`, `v1.9`)
 sorts by value too when you say `BY field NATURAL`, or mark the field `--natural`. `=` is exact: `*` and `?` are ordinary
 characters, and `LIKE "Z%"` is the pattern form. An import reads UTF-8 by default and `--from latin1` converts single-byte text.
 
-**How to do it in TFMD.** Look at the text of an old file first (`tfmd dump --sd FILE`); a file in another code page comes out wrong
+**How to do it in WebMV.** Look at the text of an old file first (`wmv dump --sd FILE`); a file in another code page comes out wrong
 without a warning. In BASIC, `sort(list, 'code')` gives the order of character codes, and `'natural'` the natural order. Read more:
 [queries.md](queries.md) (how text is ordered), [importing-from-sd.md](importing-from-sd.md).
 
@@ -300,48 +300,48 @@ without a warning. In BASIC, `sort(list, 'code')` gives the order of character c
 **In multivalue.** A Q-pointer (or an `F` / `Q` item in the VOC) makes a file of another account, or another place, appear as a file
 of this one.
 
-**In TFMD.** Nothing like it. A reference stays inside one database, and each database has its own key, its own people and its own
+**In WebMV.** Nothing like it. A reference stays inside one database, and each database has its own key, its own people and its own
 grants. A program reaches another database only through the HTTP API, with a token that belongs to one person, one database and one
 role, expires, and is never admin.
 
-**How to do it in TFMD.** Put the files that must be joined in one database. To read another database from a program, use the API
+**How to do it in WebMV.** Put the files that must be joined in one database. To read another database from a program, use the API
 (see [connecting from other languages](#connecting-from-other-languages)). Read more: [security.md](security.md), [api.md](api.md).
 
 ### Distributed files and part files
 
 **In multivalue.** A distributed file (UniVerse, D3's partitioning) presents several part files as one, split by a rule on the id.
 
-**In TFMD.** Not yet built. A file lives in one database, and the database file holds up to 16 TiB; `tfmd limits` says what each
+**In WebMV.** Not yet built. A file lives in one database, and the database file holds up to 16 TiB; `wmv limits` says what each
 limit is and what happens at it.
 
-**How to do it in TFMD.** Use one file. [limits.md](limits.md) has the numbers.
+**How to do it in WebMV.** Use one file. [limits.md](limits.md) has the numbers.
 
 ### File sizing and resizing
 
 **In multivalue.** A hashed file has a modulo, a separation, a hash type, groups and overflow. A file that is badly sized is slow, and
 `RESIZE`, `ANALYZE.FILE` and `FILE.STAT` find and fix it.
 
-**In TFMD.** There are no sizes, caches or loads to choose: files size themselves. There is no `RESIZE`, no group and no overflow to
+**In WebMV.** There are no sizes, caches or loads to choose: files size themselves. There is no `RESIZE`, no group and no overflow to
 watch. The only thing to look after is an index, and an index never changes an answer, only how fast it is found.
 
-**How to do it in TFMD.** Nothing to do. To prove that every index equals what a scan gives (with the server stopped), run
-`tfmd catalog verify-indexes`. Read more: [catalog.md](catalog.md), [book chapter 3](book/03-records-and-files.md), [limits.md](limits.md).
+**How to do it in WebMV.** Nothing to do. To prove that every index equals what a scan gives (with the server stopped), run
+`wmv catalog verify-indexes`. Read more: [catalog.md](catalog.md), [book chapter 3](book/03-records-and-files.md), [limits.md](limits.md).
 
 ### Secondary indexes
 
 **In multivalue.** An index is made with `CREATE.INDEX` / `BUILD.INDEX` (UniVerse), `CREATE-INDEX` (D3, jBASE) or `MAKE.INDEX` (QM),
 on a field, and `SELECT ... WITH` uses it. Some systems need the index rebuilt after a bulk change.
 
-**In TFMD.** A reference field and a `unique` field are indexed automatically. Any other field is indexed with one command, and the
+**In WebMV.** A reference field and a `unique` field are indexed automatically. Any other field is indexed with one command, and the
 index is kept in step in the same commit as the data, by whichever program writes. A query uses an index when it narrows the search; it
 does not choose by statistics. An index never changes an answer.
 
-**How to do it in TFMD.** Index the field, and ask the query how it ran:
+**How to do it in WebMV.** Index the field, and ask the query how it ran:
 
 ```text
-$ tfmd catalog index ORDERS STATUS --db shop
+$ wmv catalog index ORDERS STATUS --db shop
 {"file":"ORDERS","field":"STATUS","index":"ready"}
-$ tfmd query run 'LIST ORDERS STATUS WHERE STATUS = "OPEN"' --explain --db shop
+$ wmv query run 'LIST ORDERS STATUS WHERE STATUS = "OPEN"' --explain --db shop
 {"file":"ORDERS","strategy":"index","candidates":[{"kind":"equality","field":"STATUS","probe":2,"probe_capped":false,"chosen":true,"note":""}],"base_file_probe":3,"base_file_probe_capped":false,"every_candidate_rechecked":true,"materialised_sort":false,"notes":["equality on STATUS gave 2 candidate(s)"]}
 ```
 
@@ -354,16 +354,16 @@ equality on an encrypted field is not built yet (equality works, but scans). Rea
 **In multivalue.** A trigger is a subroutine that the file calls before a write (UniVerse, UniData, jBASE, QM, SD), to check or change
 a record.
 
-**In TFMD.** A rule of the catalog does the common work: a `checked` field refuses a value that does not fit its type, is not one of
+**In WebMV.** A rule of the catalog does the common work: a `checked` field refuses a value that does not fit its type, is not one of
 `--allowed`, breaks `--required`, `--unique` or `--regex`, or refers to a record that is not there. A checked reference also refuses
 the delete of a record that others point at (there is no cascade). A form's `save` handler runs before the write, inside its
 transaction, and may refuse or change the values. Code that you attach to a file for every writer (the `SET_TRIGGER` statement, code
 on events) is **not yet built**.
 
-**How to do it in TFMD.** Declare the rule in the catalog, as above. A program that breaks it stops with a code you can catch:
+**How to do it in WebMV.** Declare the rule in the catalog, as above. A program that breaks it stops with a code you can catch:
 
 ```text
-$ tfmd basic run programs/refused.bas --db shop
+$ wmv basic run programs/refused.bas --db shop
 record.invalid: A trigger refused the change: ORDERS O1: PRIORITY holds 'urgent', which is not one of low, high at line 4 of refused
   called from refused line 4
 ```
@@ -376,16 +376,16 @@ A delete of a record that others point at is `sys.trigger.refused`. Read more: [
 **In multivalue.** `SELECT` makes an active list of ids (numbered 0 to 9), `READNEXT` takes them one at a time, and `SAVE-LIST`,
 `GET-LIST`, `FORM.LIST` and `DELETE.LIST` keep a list in a file (`&SAVEDLISTS&`, `POINTER-FILE`).
 
-**In TFMD.** In a program, `select f` and `readnext` still run, and there are two shorter forms: `select(order in orders where ...)`
+**In WebMV.** In a program, `select f` and `readnext` still run, and there are two shorter forms: `select(order in orders where ...)`
 gives a list of ids, and `for each order in orders where ...` walks the records. In a query, `SELECT file WHERE ... TO name` makes a
 named list that the **server** holds for 24 hours for the person who made it, and `USING name` reads it. Lists that are kept
 permanently (**saved lists**) are not built yet: a permanent question is a saved query. Numbered lists and `getlist 'x' to 2` are
 refused.
 
-**How to do it in TFMD.** In a program:
+**How to do it in WebMV.** In a program:
 
 ```text
-$ tfmd basic run programs/selectlist.bas --db shop
+$ wmv basic run programs/selectlist.bas --db shop
 C1001
 C1002
 C1003
@@ -411,12 +411,12 @@ next order
 end
 ```
 
-On the command line each `tfmd query` is its own process, so a query list is gone by the next command; use the API for lists:
+On the command line each `wmv query` is its own process, so a query list is gone by the next command; use the API for lists:
 
 ```text
-$ tfmd query run 'SELECT ORDERS WHERE STATUS = "OPEN" TO open.orders' --db shop
+$ wmv query run 'SELECT ORDERS WHERE STATUS = "OPEN" TO open.orders' --db shop
 2 record(s) selected to open.orders
-$ tfmd query run 'LIST ORDERS AMOUNT USING open.orders' --db shop
+$ wmv query run 'LIST ORDERS AMOUNT USING open.orders' --db shop
 query.list_missing: there is no select list open.orders (a held list may have expired; keep a held result with POST /dbs/{db}/results/{id}/save)
 ```
 
@@ -427,9 +427,9 @@ Read more: [queries.md](queries.md), [basic.md](basic.md).
 **In multivalue.** The VOC (UniVerse, UniData, QM, SD) or the master dictionary (Pick, D3) is one file of mixed records: verbs, files,
 pointers, sentences, paragraphs, phrases, menus and settings. An **account** is a place with its own VOC, files and users.
 
-**In TFMD.** There is no VOC. Each job has its own home, one kind of thing each:
+**In WebMV.** There is no VOC. Each job has its own home, one kind of thing each:
 
-| In the VOC | In TFMD |
+| In the VOC | In WebMV |
 |---|---|
 | verbs and keywords | part of the language and of the query grammar |
 | file entries and pointers | the **catalog** |
@@ -439,7 +439,7 @@ pointers, sentences, paragraphs, phrases, menus and settings. An **account** is 
 | menus | apps |
 | an account | a **database**, with three roles of person: admin, developer and user, and grants for each file |
 
-**How to do it in TFMD.** One database holds the files of one application and the people who use it. `tfmd db create NAME` makes it.
+**How to do it in WebMV.** One database holds the files of one application and the people who use it. `wmv db create NAME` makes it.
 The old rule "one kind of record in each file" holds for the system's own storage too: the file's description is one record. Read more:
 [catalog.md](catalog.md), [api.md](api.md) (projects), [security.md](security.md) (section 4), [studio.md](studio.md).
 
@@ -452,15 +452,15 @@ The old rule "one kind of record in each file" holds for the system's own storag
 **In multivalue.** `OPEN 'ORDERS' TO F ELSE ...` gives a file variable; `READ R FROM F, ID THEN ... ELSE ...` reads a record,
 `WRITE R ON F, ID` and `DELETE F, ID` change one. `RELEASE` frees a lock.
 
-**In TFMD.** There is nothing to open: a file is named where it is used, by the catalog's name. `open`, `read x from f, id`, `exists`,
-`delete f, id else ...` and `write ... on error` are compile errors that name the new form (B0258, B0259), and `tfmd basic convert`
+**In WebMV.** There is nothing to open: a file is named where it is used, by the catalog's name. `open`, `read x from f, id`, `exists`,
+`delete f, id else ...` and `write ... on error` are compile errors that name the new form (B0258, B0259), and `wmv basic convert`
 writes it. `read(orders, id)` is a **record value** that knows its catalog: `order.amount`, `order.customer.name` (follows a
 reference), `order.lines` (a group's rows). A record that is not there is the error `record.missing`, not an empty string.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd basic run programs/readwrite.bas --db shop
+$ wmv basic run programs/readwrite.bas --db shop
 OPEN 100.00
 Zürich Bikes
 2 HELMET-L
@@ -500,11 +500,11 @@ record read by position from a described file is refused and the message names t
 
 **In multivalue.** `READV V FROM F, ID, 3` reads one field; `WRITEV V ON F, ID, 3` writes one.
 
-**In TFMD.** Read the record and take the field by name: `read(orders, id).status`. To change one field, change it on the record and
+**In WebMV.** Read the record and take the field by name: `read(orders, id).status`. To change one field, change it on the record and
 `write` it; the write is checked as a whole, and the record's ETag keeps another writer's change from being lost. `REC<FILE::FIELD>`
 (a field read by its catalog name, without reading the record) is not built.
 
-**How to do it in TFMD.** See the program above (`order.status = 'SHIPPED'`, then `write order`). Over the API, `PATCH` changes only
+**How to do it in WebMV.** See the program above (`order.status = 'SHIPPED'`, then `write order`). Over the API, `PATCH` changes only
 the fields sent. Read more: [basic.md](basic.md), [api.md](api.md).
 
 ### READU, WRITEU, RELEASE and lock waits
@@ -512,15 +512,15 @@ the fields sent. Read more: [basic.md](basic.md), [api.md](api.md).
 **In multivalue.** `READU` reads and locks a record; `READL` is a shared lock; `LOCKED` runs when another process holds it; `WRITEU`
 keeps the lock, `WRITE` and `RELEASE` free it. `LOCK n` is a task lock. `LIST-LOCKS` / `LISTU` shows them and `UNLOCK` frees one.
 
-**In TFMD.** `readu`, `readl`, `writeu`, `release`, `locked`, `begin transaction` and `commit` are compile errors (B0260). The default
+**In WebMV.** `readu`, `readl`, `writeu`, `release`, `locked`, `begin transaction` and `commit` are compile errors (B0260). The default
 is **optimistic**: no lock is held between reading and saving, and a write says what it expects. Work that must not be interrupted goes
 in a `transaction` block. A write inside the block that meets a record another session holds **waits** (up to 5 seconds) and then
 raises `sys.lock.timeout`, which a program can catch; two sessions that wait for each other get `sys.lock.refused` at once. Where a
 program must lock across requests, the API has locks: a lock belongs to the session or token, waits a stated time (`423 lock.timeout`)
 and is gone when the session ends. A restart leaves no locks. A lock that a program held while it waited for input has no equal:
-`tfmd basic convert` lists it for a person.
+`wmv basic convert` lists it for a person.
 
-**How to do it in TFMD.** See [transactions](#transactions) for the block, and `POST /dbs/{db}/locks` with
+**How to do it in WebMV.** See [transactions](#transactions) for the block, and `POST /dbs/{db}/locks` with
 `{"file","id","mode":"shared|update|file","wait_seconds"}` for a lock across requests. `GET /dbs/{db}/locks` lists the locks (and so
 replaces `LISTU` for locks). Read more: [basic.md](basic.md), [api.md](api.md) (Locks, ETags).
 
@@ -529,15 +529,15 @@ replaces `LISTU` for locks). Read more: [basic.md](basic.md), [api.md](api.md) (
 **In multivalue.** `BEGIN TRANSACTION` ... `COMMIT` / `ROLLBACK` (UniVerse, UniData, jBASE, QM) group writes. In most systems a
 failure half-way left half an update.
 
-**In TFMD.** `transaction` ... `end transaction`: reaching `end transaction` commits every write inside; `rollback` undoes them and
+**In WebMV.** `transaction` ... `end transaction`: reaching `end transaction` commits every write inside; `rollback` undoes them and
 leaves the block; an error leaves it undone; `return`, `exit` and `continue` commit on the way out. A block inside another joins it.
 The database commits through a log that is checked when it opens. Over the API, `POST /dbs/{db}/batch` applies many writes, all or
 none, each with its own precondition.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd basic run programs/tx.bas --db shop
+$ wmv basic run programs/tx.bas --db shop
 saved
 ```
 
@@ -566,12 +566,12 @@ A write that is refused by a checked rule inside the block undoes every write of
 
 **In multivalue.** `DIM A(10)`, `MATREAD A FROM F, ID` and `MATWRITE` put a record in a numbered array, and `MAT A = ''` clears it.
 
-**In TFMD.** `dim`, `mat`, `matread`, `matwrite`, `matparse` and `matbuild` are removed (B0201). A record is one value in a program,
+**In WebMV.** `dim`, `mat`, `matread`, `matwrite`, `matparse` and `matbuild` are removed (B0201). A record is one value in a program,
 and its fields have names. Where the old program used the array as a list, use a **list** (`['a', 'b']`) or `split`; where it used
 fields by number, use the **record value**; where it kept named items, use a **collection** (`{ size: 3, tags: ['a', 'b'] }`).
-`tfmd basic convert` lists each one, because the shape of the data decides which.
+`wmv basic convert` lists each one, because the shape of the data decides which.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
 rec = read(customers, 'C1001')
@@ -588,10 +588,10 @@ Read more: [basic.md](basic.md) (Collections and lists), [book chapter 7](book/0
 **In multivalue.** `R<2, 3>` reads value 3 of field 2, `R<2, 3> = X` replaces it, `R<-1> = X` appends a field, and `R<2, 0, 1> = X`
 inserts a value.
 
-**In TFMD.** The same on a value that holds a dynamic array: `s<f, v, sv>` reads and assigns. `extract(s, f, v, sv)` is removed (write
+**In WebMV.** The same on a value that holds a dynamic array: `s<f, v, sv>` reads and assigns. `extract(s, f, v, sv)` is removed (write
 the `<f, v, s>` form). For an described file, write the field by name (`order.status`).
 
-**How to do it in TFMD.** See the `marks.bas` program under [dynamic arrays](#dynamic-arrays-and-the-marks). Read more:
+**How to do it in WebMV.** See the `marks.bas` program under [dynamic arrays](#dynamic-arrays-and-the-marks). Read more:
 [basic.md](basic.md).
 
 ### LOCATE
@@ -599,15 +599,15 @@ the `<f, v, s>` form). For an described file, write the field by name (`order.st
 **In multivalue.** `LOCATE X IN LIST<1> BY 'AL' SETTING P THEN ... ELSE ...` finds a value, or the place to insert it in a sorted
 list. The syntax differs between systems.
 
-**In TFMD.** `locate` is removed (B0190). `find(list, value [, mark])` gives the position, and **0 when the value is absent** (an
+**In WebMV.** `locate` is removed (B0190). `find(list, value [, mark])` gives the position, and **0 when the value is absent** (an
 unsorted `LOCATE` gave the end of the list). `insert_sorted(list, value [, order])` inserts in place, and `insert_at(list, value,
 order)` gives the place. The orders are `'text'` (the collation), `'code'` (character code, SD's way), `'number'` and `'natural'`, each
-with a `.desc` form. `tfmd basic convert` rewrites the forms it can, and lists a `LOCATE` whose position is used on a miss.
+with a `.desc` form. `wmv basic convert` rewrites the forms it can, and lists a `LOCATE` whose position is used on a miss.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd basic run programs/strings.bas
+$ wmv basic run programs/strings.bas
 y
 4
 3
@@ -646,22 +646,22 @@ Read more: [basic.md](basic.md) (One way to write each thing).
 **In multivalue.** `INS X BEFORE R<2>`, `DEL R<2>`, `R = REPLACE(R, 2, 0, 0; X)` and `EXTRACT(R, 2, 1, 1)` change and read a dynamic
 array. `CHANGE` and `SWAP` replace text.
 
-**In TFMD.** `ins` and `del` still run (see `marks.bas`). The five-argument `replace` is `replace_at(s, f, v, sv, new)`; the
+**In WebMV.** `ins` and `del` still run (see `marks.bas`). The five-argument `replace` is `replace_at(s, f, v, sv, new)`; the
 three-argument `replace(s, old, new)` replaces every occurrence of text (it is `change`). `extract(...)` is the `<f, v, s>` form;
 `change`, `swap` and `pwr` are gone. Lists have `add`, `remove`, `split`, `join`, `find` and `sort`.
 
-**How to do it in TFMD.** See the `marks.bas` and `strings.bas` programs above. Read more: [basic.md](basic.md).
+**How to do it in WebMV.** See the `marks.bas` and `strings.bas` programs above. Read more: [basic.md](basic.md).
 
 ### FIELD, INDEX, COUNT, DCOUNT and substrings
 
 **In multivalue.** `FIELD(S, '/', 2)`, `INDEX(S, 'an', 2)`, `COUNT(S, 'a')` (occurrences), `DCOUNT(S, '/')` (pieces), and the
 substring forms `S[1, 3]`, `S[2]`, `S[3, 'x', 1]`.
 
-**In TFMD.** `field`, `index` and `dcount` are as before. The two-argument `count(s, part)` is renamed `occurrences(s, part)`
+**In WebMV.** `field`, `index` and `dcount` are as before. The two-argument `count(s, part)` is renamed `occurrences(s, part)`
 (B0208); `count(x [, mark])` now counts the **elements** of a list, a collection or a dynamic array cut at a mark. The substring
 forms are removed (B0191): `left(s, n)`, `mid(s, start [, n])`, `right(s, n)` and `field`. `len` counts characters.
 
-**How to do it in TFMD.** See `strings.bas`. `tfmd basic convert` rewrites every old call exactly.
+**How to do it in WebMV.** See `strings.bas`. `wmv basic convert` rewrites every old call exactly.
 
 ### ICONV and OCONV
 
@@ -669,12 +669,12 @@ forms are removed (B0191): `left(s, n)`, `mid(s, start [, n])`, `right(s, n)` an
 (times), `MD` and `MR` (decimals, with scaling), `MC` (character changes, `MCU` upper, `MCL` lower, `MCT` title, `MCN` numeric), `ML`,
 `MR` and `MASK` (left, right, mask), `G` (group extract), and a dozen more.
 
-**In TFMD.** Code strings are removed (B0198). **`parse(text, kind)`** is the way in (what a person typed into the stored form) and
+**In WebMV.** Code strings are removed (B0198). **`parse(text, kind)`** is the way in (what a person typed into the stored form) and
 **`format(value, name, options)`** the way out. A **type** in the catalog already decides how a value is stored, compared, sorted and
 shown, so most codes of a dictionary disappear. A value that `parse` cannot read is an **Invalid value**, not a stop and not a zero.
-`tfmd basic convert` rewrites the common codes with a literal code and lists the rest.
+`wmv basic convert` rewrites the common codes with a literal code and lists the rest.
 
-| Code | In TFMD |
+| Code | In WebMV |
 |---|---|
 | `D`, `D4/`, `D2-` ... | `format(d, 'date.short')`, `'date.long'`, `'date.iso'`, or a pattern such as `'dd/mm/yyyy'` |
 | `MT`, `MTS` | `format(t, 'time.short')`, `'time.iso'` |
@@ -685,10 +685,10 @@ shown, so most codes of a dictionary disappear. A value that `parse` cannot read
 | `ICONV(T, 'MD2')` | `parse(t, 'number(2)')` |
 | `G1*1` and the rest | `field(s, delimiter, n)`, or a computed field |
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd basic run programs/convert.bas
+$ wmv basic run programs/convert.bas
 20261224
 12/24/2026
 December 24, 2026
@@ -743,13 +743,13 @@ values).
 
 **In multivalue.** `FMT(X, 'R2#10')` and the mask after a value (`X 'L#12'`) set width, justification, decimals and fill.
 
-**In TFMD.** `fmt` and a mask after a value are removed (B0199, B0182). `format` takes keyword options: `decimals = n`, `width = n`,
+**In WebMV.** `fmt` and a mask after a value are removed (B0199, B0182). `format` takes keyword options: `decimals = n`, `width = n`,
 `align = 'left' | 'right' | 'center'`, `fill = '0'`, `thousands = true`, `negative = 'minus' | 'parentheses'` and `currency = true`. A
 name or option written as a literal is checked when the program compiles (`format(x, 'mony')` is an error with the nearest right
 word). A value cut to fit its `width` loses its end, so a fixed-width column never grows, and `width` counts display columns (an East
 Asian character takes two).
 
-**How to do it in TFMD.** `fmt(x, 'R2#10')` is `format(x, decimals = 2, width = 10)`. See `convert.bas`. A string with values inside
+**How to do it in WebMV.** `fmt(x, 'R2#10')` is `format(x, decimals = 2, width = 10)`. See `convert.bas`. A string with values inside
 it can be written `$'Order {id} total {format(total, decimals = 2, width = 8)}'`. Read more: [basic.md](basic.md).
 
 ### PRECISION and numbers
@@ -757,13 +757,13 @@ it can be written `$'Order {id} total {format(total, decimals = 2, width = 8)}'`
 **In multivalue.** `PRECISION n` sets the number of decimals kept after each step; arithmetic is floating point or fixed point by
 system, and money is usually kept as a scaled integer.
 
-**In TFMD.** Arithmetic is **exact decimal**: `0.1 + 0.2` is `0.3`. A division that does not come out even keeps its full decimal (28
+**In WebMV.** Arithmetic is **exact decimal**: `0.1 + 0.2` is `0.3`. A division that does not come out even keeps its full decimal (28
 places). A number is rounded only when it is **shown**, to 6 places; `precision n` changes only how many places a run shows. `round(x,
 2)` is the way to a given number of places in the value itself, and `idiv(a, b)` is the whole part of a quotient. A value with more
-places than a typed field is the error `sys.data.scale`. `tfmd basic convert` lists every `PRECISION`, because it used to round
+places than a typed field is the error `sys.data.scale`. `wmv basic convert` lists every `PRECISION`, because it used to round
 after each step.
 
-**How to do it in TFMD.** Write `round(x, n)` where the rounding was wanted (see `convert.bas`: `22 / 7` shows `3.142857`, with
+**How to do it in WebMV.** Write `round(x, n)` where the rounding was wanted (see `convert.bas`: `22 / 7` shows `3.142857`, with
 `precision 2` it shows `3.14`, and `round(22 / 7, 4)` is `3.1429`). Read more: [basic.md](basic.md).
 
 ### Operators and precedence
@@ -771,40 +771,40 @@ after each step.
 **In multivalue.** `AND` and `OR` group from left to right at equal precedence in most systems; `**` chains left to right; `#` is
 not-equal; `//` is integer division in some systems; `!` and `&` join strings or compare in others; `~=` compares without case.
 
-**In TFMD.** There is one spelling for each operator: `=` `<>` `<` `>` `<=` `>=` `matches` `:` `and` `or` `**`. Mixed `and` / `or`
+**In WebMV.** There is one spelling for each operator: `=` `<>` `<` `>` `<=` `>=` `matches` `:` `and` `or` `**`. Mixed `and` / `or`
 without parentheses is an error (B0120), and so is a `**` chain (B0121); `and` and `or` stop at the first answer. `//` starts a
 comment (whole-number division is `idiv`). `upcase(a) = upcase(b)` replaces `a ~= b`. A comparison is by the kind of the values:
 numbers by value (`'10' < '9'` is false), dates as dates, text by the Unicode collation.
 
-**How to do it in TFMD.** `tfmd basic lint --fix FILE` adds the parentheses that keep the old meaning, and
-`tfmd basic explain B0120` explains the code. Read more: [basic.md](basic.md) (One comparison).
+**How to do it in WebMV.** `wmv basic lint --fix FILE` adds the parentheses that keep the old meaning, and
+`wmv basic explain B0120` explains the code. Read more: [basic.md](basic.md) (One comparison).
 
 ### CALL, subroutines and functions
 
 **In multivalue.** `CALL NAME(A, B)` calls a catalogued subroutine; `SUBROUTINE NAME(A, B)` starts one; arguments go by reference;
 `DEFFUN` declares a user function.
 
-**In TFMD.** A routine is written the one way, anywhere in a program or a module: `subroutine name(a, b = 5)` ... `end subroutine`, and
+**In WebMV.** A routine is written the one way, anywhere in a program or a module: `subroutine name(a, b = 5)` ... `end subroutine`, and
 `function name(x) as number` ... `return x` ... `end function`. **Arguments go by value**; `byref` on a parameter makes it the
 caller's variable. A routine's assigned names are its **own**; `shared name` at the top reaches the program's variables. A
 parameter can have a default (`speed = 'STANDARD'`) and a call can name its arguments. `as TYPE` types a parameter or a result. A
 program in the project is called by its file name.
 
-**How to do it in TFMD.** The `usemod.bas` program under [COMMON](#common-and-named-common). Read more: [basic.md](basic.md) (Routines).
+**How to do it in WebMV.** The `usemod.bas` program under [COMMON](#common-and-named-common). Read more: [basic.md](basic.md) (Routines).
 
 ### COMMON and named common
 
 **In multivalue.** `COMMON /NAME/ A, B` shares variables between programs that are called one from another, for the life of the
 process.
 
-**In TFMD.** `common` and `clearcommon` are removed (B0202). Share state through the **module-level variables of a module** (`use
-name`; its routines reach them with `shared`) or through session values. `tfmd basic convert` lists each one, because which
+**In WebMV.** `common` and `clearcommon` are removed (B0202). Share state through the **module-level variables of a module** (`use
+name`; its routines reach them with `shared`) or through session values. `WebMV basic convert` lists each one, because which
 program owns each variable, and for how long it lives, decides the module.
 
-**How to do it in TFMD.** Write the module once, and `use` it:
+**How to do it in WebMV.** Write the module once, and `use` it:
 
 ```text
-$ tfmd basic run programs/usemod.bas --project programs --db shop
+$ wmv basic run programs/usemod.bas --project programs --db shop
 20
 12
 Hello, Ann
@@ -847,11 +847,11 @@ end
 **In multivalue.** `GOSUB LABEL` runs an internal subroutine in the same program and `RETURN` comes back; `GOTO`, `ON n GOSUB` and
 labels move about.
 
-**In TFMD.** `gosub`, `goto`, `on ... gosub` and labels are removed. A block that you entered with `GOSUB` and left with `RETURN` is a
+**In WebMV.** `gosub`, `goto`, `on ... gosub` and labels are removed. A block that you entered with `GOSUB` and left with `RETURN` is a
 `subroutine` that you `call`; a `GOTO` is a `loop` with `exit` and `continue`, or a routine. The converter turns the first kind into a
 call and lists the second for a person.
 
-**How to do it in TFMD.** Run the converter on a copy. This old program has an `OPEN`, a lock, a `LOCATE`, a conversion, a mask and a
+**How to do it in WebMV.** Run the converter on a copy. This old program has an `OPEN`, a lock, a `LOCATE`, a conversion, a mask and a
 `GOSUB`:
 
 ```text
@@ -868,7 +868,7 @@ RETURN
 ```
 
 ```text
-$ tfmd basic convert old
+$ wmv basic convert old
 old/old.bas:1:1: drop the OPEN; the file is named where it is used: OPEN 'ORDERS' TO F ELSE STOP\n -> 
 old/old.bas:4:7: write format / parse: OCONV(@DATE, 'D4/') -> format(today(), 'date.short')
 old/old.bas:4:13: write today(): @DATE -> today()
@@ -898,34 +898,34 @@ Without `--write` nothing is changed. The two lines it leaves are the ones that 
 
 **In multivalue.** `INCLUDE BP KEYS` or `$INSERT BP KEYS` pastes a record of a file into the program at compile time.
 
-**In TFMD.** `$include` and `$insert` are removed (B0204). A **module** is a file of `const`, `enum`, `function` and `subroutine`
+**In WebMV.** `$include` and `$insert` are removed (B0204). A **module** is a file of `const`, `enum`, `function` and `subroutine`
 (and statements outside any routine that run once where the module is `use`d). `use name` makes them callable, and the compiler checks
-the call. `tfmd basic convert` writes `use`.
+the call. `wmv basic convert` writes `use`.
 
-**How to do it in TFMD.** See `helpers.bas` and `usemod.bas`. Read more: [basic.md](basic.md).
+**How to do it in WebMV.** See `helpers.bas` and `usemod.bas`. Read more: [basic.md](basic.md).
 
 ### EQUATE
 
 **In multivalue.** `EQUATE NAME TO VALUE` names a constant.
 
-**In TFMD.** `const name = value` (`equate` is removed, and the converter rewrites it); `enum` gives a set of named integers, used as `status.paid`. Both are
+**In WebMV.** `const name = value` (`equate` is removed, and the converter rewrites it); `enum` gives a set of named integers, used as `status.paid`. Both are
 resolved when the program is compiled, and assigning one is an error.
 
-**How to do it in TFMD.** `const rate = 20` (see `helpers.bas`).
+**How to do it in WebMV.** `const rate = 20` (see `helpers.bas`).
 
 ### EXECUTE, PERFORM and CAPTURING
 
 **In multivalue.** `EXECUTE 'LIST ORDERS' CAPTURING OUT` runs a TCL sentence and captures its output; `PERFORM` is the same; `RETURNING`
 and `SETTING` read the status.
 
-**In TFMD.** A sentence must not be built from text that came from a person. The forms are:
+**In WebMV.** A sentence must not be built from text that came from a person. The forms are:
 `execute query 'LIST orders WHERE amount > :limit' using limit = lim` (a value goes in as a parameter), and a sentence in which only
 **names** are computed: `execute $'LIST {fname} BY {sort_field}'`, where each `{...}` is looked up as a file or a field. `EXECUTE` of
 text built from data is an error in any code the API can reach (B0141); a `{...}` where a value goes is refused (B0256). `PERFORM` is
-not a statement. **`EXECUTE` of a sentence does not run yet** in a program run by `tfmd basic run` or by the server: it stops with
-`sys.feature.not_yet_available` (only `tfmd basic test` runs it, against answers from the test's `stubs`). Not yet built: `CAPTURING`.
+not a statement. **`EXECUTE` of a sentence does not run yet** in a program run by `wmv basic run` or by the server: it stops with
+`sys.feature.not_yet_available` (only `wmv basic test` runs it, against answers from the test's `stubs`). Not yet built: `CAPTURING`.
 
-**How to do it in TFMD.** Until it is built, a program selects with `select(...)` or `for each ... where` (see
+**How to do it in WebMV.** Until it is built, a program selects with `select(...)` or `for each ... where` (see
 [select lists](#select-lists-and-saved-lists)), or asks the server for a saved query over the API. Read more: [basic.md](basic.md)
 (Names computed while the program runs), [book chapter 18](book/18-coming-from-multivalue.md) (now a pointer to part 8, section 8.8).
 
@@ -933,32 +933,32 @@ not a statement. **`EXECUTE` of a sentence does not run yet** in a program run b
 
 **In multivalue.** `CHAIN 'PROG'` ends this program and starts another in its place.
 
-**In TFMD.** `chain` and `enter` are removed (B0186). Write `call`, and `return`, `stop` or `throw` to leave.
+**In WebMV.** `chain` and `enter` are removed (B0186). Write `call`, and `return`, `stop` or `throw` to leave.
 
-**How to do it in TFMD.** `call other_program(args)`. `tfmd basic convert` lists a `CHAIN` for a person.
+**How to do it in WebMV.** `call other_program(args)`. `wmv basic convert` lists a `CHAIN` for a person.
 
 ### ON ERROR, ELSE clauses and errors
 
 **In multivalue.** `READ ... ON ERROR`, `ELSE`, `THEN`, `LOCKED` clauses, `ON ERROR GOTO`, and the `STATUS()` function tell what
 happened. `ABORT` ends the program.
 
-**In TFMD.** Errors are **named** and caught by name: `try` ... `catch 'record.missing' as err` ... `finally` ... `end try`, with
+**In WebMV.** Errors are **named** and caught by name: `try` ... `catch 'record.missing' as err` ... `finally` ... `end try`, with
 `err.code`, `err.message`, `err.field` and `err.line`. A bare `catch` takes the registry's codes (`record.*`, `field.*`,
 `permission.*`, `value.*` ...) and never the program's own mistakes (`sys.*`), which still stop the run unless a `catch` names them.
-`throw 'shop.credit_limit', 'message'` raises your own code (it may not begin with a code TFMD raises). `abort` is removed: write `stop`
+`throw 'shop.credit_limit', 'message'` raises your own code (it may not begin with a code WebMV raises). `abort` is removed: write `stop`
 or `throw`. `on error goto` is gone with `goto`. `@EXCEPTION` and an unquoted `catch record.missing` are removed (B0246). Bad data
 gives Invalid; bad code stops.
 
-**How to do it in TFMD.** See `readwrite.bas` and `tx.bas`. A run that stops prints the code, the message and the line, and
-`tfmd basic explain CODE` explains any code. Read more: [basic.md](basic.md), [book chapter 7](book/07-basic-with-data.md).
+**How to do it in WebMV.** See `readwrite.bas` and `tx.bas`. A run that stops prints the code, the message and the line, and
+`wmv basic explain CODE` explains any code. Read more: [basic.md](basic.md), [book chapter 7](book/07-basic-with-data.md).
 
 ### @variables
 
 **In multivalue.** `@DATE`, `@TIME`, `@LOGNAME` / `@USER`, `@USERNO`, `@ID`, `@RECORD`, `@FILENAME`, `@TRUE`, `@FM` and many more.
 
-**In TFMD.** Named values replace them:
+**In WebMV.** Named values replace them:
 
-| Old | TFMD |
+| Old | WebMV |
 |---|---|
 | `@DATE`, `@TIME` | `today()`, `now()` (a date value, a datetime value) |
 | `@YEAR4`, `@MONTH`, `@DAY` | `year(today())`, `month(today())`, `day(today())` |
@@ -968,18 +968,18 @@ gives Invalid; bad code stops.
 | `@ID`, `@RECORD` | the record variable (`order.id`, `order`); in a formula, the fields by name |
 | `@SENTENCE`, `@SYSTEM.RETURN.CODE` | the read-only ones with no named form yet still read as before; `@AM`, `@USER.NO` and the writable ones are gone (B0109) |
 
-`tfmd basic convert` rewrites each one it can. Read more: [basic.md](basic.md) (Named values).
+`wmv basic convert` rewrites each one it can. Read more: [basic.md](basic.md) (Named values).
 
 ### PRINTER ON, HEADING and FOOTING
 
 **In multivalue.** `PRINTER ON` sends `PRINT` to the spooler; `HEADING` and `FOOTING` set the page headings; `PRINTER CLOSE` ends the job.
 
-**In TFMD.** `heading`, `footing` and `page` run on the standard output. `printer on` and the print units are **not yet built**: the
+**In WebMV.** `heading`, `footing` and `page` run on the standard output. `printer on` and the print units are **not yet built**: the
 statement stops with `sys.feature.not_yet_available` when it is reached, so nothing looks as if it worked. Printer pass-through is a
 compile error. A printed answer is made by a **report** (see [reports](#reports)) that goes to a PDF and to a printer an
 administrator has named.
 
-**How to do it in TFMD.** Run a deployed report with `tfmd report run`, or print it with `tfmd report print`. Read more:
+**How to do it in WebMV.** Run a deployed report with `wmv report run`, or print it with `wmv report print`. Read more:
 [basic.md](basic.md), [reports.md](reports.md).
 
 ### INPUT, PROMPT and PRINT @(x, y)
@@ -987,15 +987,15 @@ administrator has named.
 **In multivalue.** `INPUT X` reads a line; `INPUT @(10, 5), X` and `PRINT @(10, 5): 'text'` place text on a screen; `PRINT @(-1)` clears it.
 `PROMPT` sets the prompt character; `ECHO OFF` hides the typing.
 
-**In TFMD.** `input` reads a line, and `tfmd basic run --input LINE` supplies one for each `INPUT` (an `INPUT` with none left is an
+**In WebMV.** `input` reads a line, and `wmv basic run --input LINE` supplies one for each `INPUT` (an `INPUT` with none left is an
 error, never a hang). `prompt`, `echo` and `hush` run. The full-screen terminal that the `@(x, y)` forms need is **not yet built**:
 the terminal interface is a later step, and a statement that only makes sense on a terminal raises
 `sys.feature.not_yet_available` when it is reached. In a web application, a screen is a **form**.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd basic run programs/ask.bas --input Ann
+$ wmv basic run programs/ask.bas --input Ann
 ?Hello Ann
 ```
 
@@ -1013,18 +1013,18 @@ Read more: [basic.md](basic.md), [studio.md](studio.md).
 **In multivalue.** `SYSTEM(n)` answers about the process (printer state, terminal width, the user number); `STATUS()` is the result of
 the last statement.
 
-**In TFMD.** The numbered keys are removed (B0106): `system(9)` is an error that asks for a named function. Statements that name
+**In WebMV.** The numbered keys are removed (B0106): `system(9)` is an error that asks for a named function. Statements that name
 errors replace `status()`; a program that tests `status()` after an `iconv` is listed by the converter. `kernel`, `option`, `pterm`,
 `testlock` and `getlocks` are restricted to system programs (B0108). `env(name)` reads `TZ`, `LANG` and `LC_ALL` and answers empty
 for any other name.
 
-**How to do it in TFMD.** Use the named values of the table under [@variables](#variables), and `try` ... `catch`.
+**How to do it in WebMV.** Use the named values of the table under [@variables](#variables), and `try` ... `catch`.
 
 ### SELECT and READNEXT in a program
 
 **In multivalue.** `SELECT F TO 2` and `READNEXT ID FROM 2` walk a list.
 
-**In TFMD.** `select f` and `readnext` run; `select f to 2` and `readnext id from 2` are refused and name `for each`. `getlist` and
+**In WebMV.** `select f` and `readnext` run; `select f to 2` and `readnext id from 2` are refused and name `for each`. `getlist` and
 `savelist` are refused and name a saved query. See [select lists](#select-lists-and-saved-lists) for the example.
 
 ### Cataloguing programs
@@ -1032,19 +1032,19 @@ for any other name.
 **In multivalue.** `BASIC BP PROG` compiles, `CATALOG BP PROG` makes it callable by name (locally, directly or globally), and a
 failed compile leaves the old version running.
 
-**In TFMD.** The program is a **file**, not a record in `BP`. A project is a directory (`programs/*.bas`, and `forms/`, `queries/`,
-`reports/`, `apps/`). `tfmd project deploy DIR --db DB` checks the **whole project** and stores it as one **candidate** version;
-nothing is stored if any file is wrong. `tfmd deployment promote VERSION --db DB` makes it live (`--promote` on the deploy does both).
+**In WebMV.** The program is a **file**, not a record in `BP`. A project is a directory (`programs/*.bas`, and `forms/`, `queries/`,
+`reports/`, `apps/`). `wmv project deploy DIR --db DB` checks the **whole project** and stores it as one **candidate** version;
+nothing is stored if any file is wrong. `wmv deployment promote VERSION --db DB` makes it live (`--promote` on the deploy does both).
 Rolling back is promoting an older version. One version is live: API calls, jobs and computed fields all use it, and a run that
 began before a promotion finishes on the version it began with. A program that borrows rights (`RUNS AS`) or reaches the operating
-system (`os`) is **trusted by an administrator, by the digest of its source** (`tfmd trust`).
+system (`os`) is **trusted by an administrator, by the digest of its source** (`wmv trust`).
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd project check proj --db shop
+$ wmv project check proj --db shop
 1 program(s), 0 file(s) checked: 0 error(s), 0 warning(s)
-$ tfmd project deploy proj --promote --db shop
+$ wmv project deploy proj --promote --db shop
 deployed version 1 and made it live (it replaces version 0): 1 programs, 0 files
 ```
 
@@ -1054,12 +1054,12 @@ Read more: [basic.md](basic.md) (Programs in a project), [api.md](api.md), [book
 
 **In multivalue.** `DEBUG`, `PDUMP` and the debugger step through a program; there is no standard test tool.
 
-**In TFMD.** `debug` and `pdump` are removed. `tfmd basic check` compiles without running (with a code, a line, a column and the fix
-for each finding), `tfmd basic lint` gives advice, and `tfmd basic test` runs a **test program** (its first line is `test 'name'`)
+**In WebMV.** `debug` and `pdump` are removed. `wmv basic check` compiles without running (with a code, a line, a column and the fix
+for each finding), `wmv basic lint` gives advice, and `wmv basic test` runs a **test program** (its first line is `test 'name'`)
 with a frozen clock, a seeded random generator, scripted `INPUT` and an **in-memory** database filled from a file next to it, so it
 never touches real data. A language server checks a program as you type in VS Code, Neovim and Emacs.
 
-**How to do it in TFMD.** `tfmd basic test tests/NAME_test.bas`; part 8, section 8.10 shows one. Read more: [basic.md](basic.md),
+**How to do it in WebMV.** `wmv basic test tests/NAME_test.bas`; part 8, section 8.10 shows one. Read more: [basic.md](basic.md),
 [editors.md](editors.md), [book chapter 21](book/21-testing-your-programs.md).
 
 ---
@@ -1070,32 +1070,32 @@ never touches real data. A language server checks a program as you type in VS Co
 
 **In multivalue.** `LIST` shows records, `SORT` sorts them, `SSELECT` makes a sorted list, `COUNT` counts, `SUM` and `STAT` add.
 
-**In TFMD.** The same words, in one language: `LIST` is the one listing verb (`SORT` and `SSELECT` are refused with the sentence
+**In WebMV.** The same words, in one language: `LIST` is the one listing verb (`SORT` and `SSELECT` are refused with the sentence
 rewritten), `COUNT` counts records (`COUNT DISTINCT file column` counts different values), and `SUM`, `AVERAGE`, `MIN` and `MAX` give
 one number, or one per group with `PER`. `SELECT` makes a named list. The sentence is a view of a JSON tree, so a program never has to
 build a sentence out of text.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query run 'LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT BY AMOUNT DESC' --db shop
+$ wmv query run 'LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT BY AMOUNT DESC' --db shop
 ID    Name          ORDER_DATE  AMOUNT
 ----  ------------  ----------  ------
 O2    Zürich Bikes  2026-04-09  250.50
 O1    Zürich Bikes  2026-04-01  100.00
 O3    Blue Fox      2026-04-10   75.25
 3 record(s) listed
-$ tfmd query run 'COUNT ORDERS WHERE STATUS = "OPEN"' --db shop
+$ wmv query run 'COUNT ORDERS WHERE STATUS = "OPEN"' --db shop
 COUNT
 -----
     2
 1 record(s) listed
-$ tfmd query run 'SUM ORDERS AMOUNT PER CUSTOMER.STATE' --db shop
+$ wmv query run 'SUM ORDERS AMOUNT PER CUSTOMER.STATE' --db shop
 CUSTOMER.STATE  SUM(AMOUNT)
 --------------  -----------
 CA                   425.75
 1 record(s) listed
-$ tfmd query run 'SSELECT ORDERS BY AMOUNT' --db shop
+$ wmv query run 'SSELECT ORDERS BY AMOUNT' --db shop
 query.removed_keyword: SSELECT was removed: LIST file BY field
   SSELECT ORDERS BY AMOUNT
   ^^^^^^^
@@ -1110,7 +1110,7 @@ boolean `true` or `false`. Read more: [queries.md](queries.md), [book chapter 5]
 **In multivalue.** `WITH FIELD = "X"`, `WITH EVERY`, `WITH NO`, `LIKE "A..."`, `UNLIKE`, `[` and `]` patterns, and `AND` / `OR` taken
 left to right.
 
-**In TFMD.** The condition word is `WHERE` (`WITH` is refused, with the sentence rewritten). The tests are `=` `<>` `<` `<=` `>` `>=`,
+**In WebMV.** The condition word is `WHERE` (`WITH` is refused, with the sentence rewritten). The tests are `=` `<>` `<` `<=` `>` `>=`,
 `BETWEEN low AND high`, `IN ("a", "b")`, `LIKE "Z%"` (`%` any run, `_` one character), `MATCHES REGEX`, `IS EMPTY`, `IS MISSING`,
 `IS INVALID`, and a period of dates (`IN THIS MONTH`, `IN LAST 30 DAYS`, `IN MONTH "2026-04"`). `UNLIKE` is `NOT field LIKE`. A
 reference is followed with the dot (`CUSTOMER.STATE = "CA"`), and a field is compared with another field of the same record.
@@ -1118,16 +1118,16 @@ Mixing `AND` and `OR` without brackets is refused, and you choose the grouping. 
 it runs: a field on its own (`WHERE PAID`) is a test only for a boolean field; `f <> x` means no value equals x; `EVERY f = x` needs at
 least one value. A value from outside goes in as a parameter, `:name`.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query run 'LIST ORDERS AMOUNT WITH STATUS = "OPEN"' --db shop
+$ wmv query run 'LIST ORDERS AMOUNT WITH STATUS = "OPEN"' --db shop
 query.removed_keyword: WITH was retired: write WHERE The same sentence in the new words: LIST ORDERS AMOUNT WHERE STATUS = "OPEN"
   LIST ORDERS AMOUNT WITH STATUS = "OPEN"
                      ^^^^
   suggestion: WHERE
   suggestion: LIST ORDERS AMOUNT WHERE STATUS = "OPEN"
-$ tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = :s' --param s=OPEN --db shop
+$ wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = :s' --param s=OPEN --db shop
 ID    AMOUNT
 ----  ------
 O1    100.00
@@ -1142,14 +1142,14 @@ Read more: [queries.md](queries.md) (Conditions), [book chapter 5](book/05-askin
 **In multivalue.** `BY FIELD` sorts ascending, `BY-DSND` descending, `BY-EXP` sorts on each value of a multivalued field (and so lists
 a record once for each value).
 
-**In TFMD.** `BY field` ascending, `BY field DESC` descending, `BY field EXPLODE` for each value (`BY-DSND` and `BY-EXP` are refused
+**In WebMV.** `BY field` ascending, `BY field DESC` descending, `BY field EXPLODE` for each value (`BY-DSND` and `BY-EXP` are refused
 with the sentence rewritten). Numbers sort by value, dates by date, text by the Unicode collation; `NATURAL` gives `file2` before
 `file10`. `BY` only sorts; it never groups. `LIMIT n` keeps the first n and says so (`SAMPLE` is `LIMIT`).
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query run 'LIST ORDERS BY LINES.ITEM EXPLODE LINES.ITEM' --db shop
+$ wmv query run 'LIST ORDERS BY LINES.ITEM EXPLODE LINES.ITEM' --db shop
 ID    ITEM
 ----  --------
 O3    BELL
@@ -1165,13 +1165,13 @@ Read more: [queries.md](queries.md) (Sorting, limits).
 
 **In multivalue.** `WHEN` limits which values of a multivalued field are shown (UniVerse, UniData, Pick), as `WITH` limits records.
 
-**In TFMD.** `WHEN` filters the values of a **group of the base file**; `WHEN` on a path through a reference is not yet built. To
+**In WebMV.** `WHEN` filters the values of a **group of the base file**; `WHEN` on a path through a reference is not yet built. To
 require that one related record satisfy all of several tests, put them in one `any(... for x in rel)`.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query run 'LIST ORDERS LINES.ITEM LINES.QTY WHEN LINES.QTY > 1' --db shop
+$ wmv query run 'LIST ORDERS LINES.ITEM LINES.QTY WHEN LINES.QTY > 1' --db shop
 ID    ITEM       QTY
 ----  --------  ----
 O1    HELMET-L     2
@@ -1188,14 +1188,14 @@ The record `O3` is listed with no lines, because `WHEN` limits values, not recor
 **In multivalue.** `BREAK-ON FIELD` prints a break line when the value changes, `TOTAL FIELD` adds a column, and `BREAK-ON` with
 `TOTAL` makes subtotals.
 
-**In TFMD.** `BREAK ON` and `TOTAL` are there (`BREAK-ON` is refused with the sentence rewritten). Sort the groups together first with
+**In WebMV.** `BREAK ON` and `TOTAL` are there (`BREAK-ON` is refused with the sentence rewritten). Sort the groups together first with
 `BY`. The id column widens to fit the labels. The grammar also has `AVERAGE`, `MIN`, `MAX`, `PERCENT`, `NO DETAIL` and `NO ID`. A total
 is an exact decimal.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query run 'LIST ORDERS BREAK ON STATUS TOTAL AMOUNT BY STATUS' --db shop
+$ wmv query run 'LIST ORDERS BREAK ON STATUS TOTAL AMOUNT BY STATUS' --db shop
 ID          AMOUNT
 ----------  ------
 O1          100.00
@@ -1215,15 +1215,15 @@ headings, breaks on several levels and nested lines, use a [report](#reports). R
 **In multivalue.** `DET-SUPP` hides the detail lines, `ID-SUPP` hides the id, `HDR-SUPP` and `COL-HDR-SUPP` hide headings, `HEADING`
 and `FOOTING` set page headings, `DBL-SPC` double-spaces, `NOPAGE` stops the page prompt, `COUNT.SUP` hides the count.
 
-**In TFMD.** `NO DETAIL` and `NO ID` replace `DET-SUPP` and `ID-SUPP`; `HEADING "text"` and `FOOTING "text"` work. Words that only
+**In WebMV.** `NO DETAIL` and `NO ID` replace `DET-SUPP` and `ID-SUPP`; `HEADING "text"` and `FOOTING "text"` work. Words that only
 made sense on a terminal or a printer (`NOPAGE`, `NO.PAGE`, `LPTR`, `BOXED`, `COUNT.SUP`, margins, labels) are errors that name what
 replaced them: layout belongs to the output (text, HTML, CSV, PDF), not to the sentence. A heading of a column is the field's
 heading; a field name with a hyphen cannot be written in a sentence.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query run 'LIST ORDERS AMOUNT HEADING "Open orders" FOOTING "end" WHERE STATUS = "OPEN"' --db shop
+$ wmv query run 'LIST ORDERS AMOUNT HEADING "Open orders" FOOTING "end" WHERE STATUS = "OPEN"' --db shop
 Open orders
 ID    AMOUNT
 ----  ------
@@ -1231,7 +1231,7 @@ O1    100.00
 O3     75.25
 end
 2 record(s) listed
-$ tfmd query run 'LIST ORDERS AMOUNT NO ID TOTAL AMOUNT' --db shop
+$ wmv query run 'LIST ORDERS AMOUNT NO ID TOTAL AMOUNT' --db shop
 AMOUNT  AMOUNT
 ------  ------
 100.00  100.00
@@ -1248,10 +1248,10 @@ Read more: [queries.md](queries.md).
 **In multivalue.** `SELECT`, `SSELECT`, `SAVE-LIST NAME`, `GET-LIST NAME`, then `LIST ... ` on the active list; `SAVING` in a
 sentence.
 
-**In TFMD.** See [select lists](#select-lists-and-saved-lists). `SAVE-LIST` and `GET-LIST` are not words (`SAVE is not a verb`);
+**In WebMV.** See [select lists](#select-lists-and-saved-lists). `SAVE-LIST` and `GET-LIST` are not words (`SAVE is not a verb`);
 `SAVING` is removed and names `SELECT file ... TO name`. Saved lists that are kept permanently are not yet built.
 
-**How to do it in TFMD.** `SELECT file WHERE ... TO name`, then `LIST file columns USING name`, over the API. A permanent question is
+**How to do it in WebMV.** `SELECT file WHERE ... TO name`, then `LIST file columns USING name`, over the API. A permanent question is
 a saved query (`queries/NAME.query.json`) in a project. Read more: [queries.md](queries.md), [query-tree.md](query-tree.md).
 
 ### Q-files and TRANSLATE in queries
@@ -1259,16 +1259,16 @@ a saved query (`queries/NAME.query.json`) in a project. Read more: [queries.md](
 **In multivalue.** A Q-pointer puts a file of another account in a sentence; `TRANS` / `TRANSLATE` (and `->` in some systems) takes a
 field of another record.
 
-**In TFMD.** A **reference** is declared once, with a name in each direction, and a sentence follows it with the dot, in either
+**In WebMV.** A **reference** is declared once, with a name in each direction, and a sentence follows it with the dot, in either
 direction, with no join. A path through a reference with several values (a customer has several orders) gives a list in the cell,
 never extra rows; an aggregate over it is computed per record. A to-many path cannot be a `PER` key, because totals would be wrong:
 the query says so and shows the two correct forms (`query.fan_out`).
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --db shop
-$ tfmd query run 'LIST CUSTOMERS NAME ORDERS_PLACED.AMOUNT' --db shop
+$ wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --db shop
+$ wmv query run 'LIST CUSTOMERS NAME ORDERS_PLACED.AMOUNT' --db shop
 ID     Name                  AMOUNT
 -----  ------------  --------------
 C1001  Zürich Bikes  100.00, 250.50
@@ -1279,18 +1279,18 @@ C1003  Blue Fox               75.25
 
 (The first command printed `{"file":"ORDERS","field":"CUSTOMER","id":3,"pos":3}` when the field was made.)
 
-`tfmd catalog suggest` proposes references from the data, and applies none. Read more: [catalog.md](catalog.md) (Relationships),
+`wmv catalog suggest` proposes references from the data, and applies none. Read more: [catalog.md](catalog.md) (Relationships),
 [queries.md](queries.md) (Following relationships).
 
 ### I-descriptors in queries
 
 **In multivalue.** An I-descriptor is a calculated column that a sentence can show, sort and test.
 
-**In TFMD.** A **computed field** (see [conversions](#conversions-correlatives-and-f-correlatives)) is read by its name in a column, a
+**In WebMV.** A **computed field** (see [conversions](#conversions-correlatives-and-f-correlatives)) is read by its name in a column, a
 `WHERE`, a `BY`, a `TOTAL`. For a column you want only once, `EVAL "formula"` after the file name:
 
 ```text
-$ tfmd query run 'LIST ORDERS EVAL "amount * 2" AMOUNT' --db shop
+$ wmv query run 'LIST ORDERS EVAL "amount * 2" AMOUNT' --db shop
 ID     eval  AMOUNT
 ----  -----  ------
 O1      200  100.00
@@ -1306,34 +1306,34 @@ Read more: [catalog.md](catalog.md), [queries.md](queries.md).
 **In multivalue.** A program builds `'LIST CUSTOMER WITH NAME = "':NAME:'"'` and executes it. A name with a quote in it breaks the
 sentence, and a person who types the name chooses the sentence.
 
-**In TFMD.** A value goes in as a **parameter**: `:name` in the sentence, the value given apart. A value is only ever a value, so a
+**In WebMV.** A value goes in as a **parameter**: `:name` in the sentence, the value given apart. A value is only ever a value, so a
 quote or a keyword inside it cannot change the query. Without the value the query says `query.param_missing`; a parameter is typed by
 the field it meets, so a bad value is `query.bad_literal`. Programs and AI assistants should always do this.
 
-**How to do it in TFMD.** See the `--param` example above. Over HTTP: `{"sentence":"... WHERE STATUS = :s","params":{"s":"OPEN"}}`.
+**How to do it in WebMV.** See the `--param` example above. Over HTTP: `{"sentence":"... WHERE STATUS = :s","params":{"s":"OPEN"}}`.
 Read more: [queries.md](queries.md) (Parameters).
 
 ### Output to a printer or the spooler
 
 **In multivalue.** `LPTR` after a sentence (or `SETPTR`) sends the output to the spooler.
 
-**In TFMD.** `LPTR` is an error:
+**In WebMV.** `LPTR` is an error:
 
 ```text
-$ tfmd query run 'LIST ORDERS AMOUNT LPTR' --db shop
+$ wmv query run 'LIST ORDERS AMOUNT LPTR' --db shop
 query.removed_keyword: LPTR was removed: printing is done from the result (text or PDF output), not by a keyword
   LIST ORDERS AMOUNT LPTR
                      ^^^^
   suggestion: printing is done from the result (text or PDF output), not by a keyword
 ```
 
-**How to do it in TFMD.** Print a **report** (see below). PDF and spreadsheet output of a plain query is not yet built.
+**How to do it in WebMV.** Print a **report** (see below). PDF and spreadsheet output of a plain query is not yet built.
 
 ### Reports
 
 **In multivalue.** A report is one long sentence (`LIST ... BREAK-ON ... TOTAL ... HEADING ...`) or a BASIC program that prints.
 
-**In TFMD.** A report is a file, `reports/NAME.report.json`, that names a saved query for its data: the question and the layout are two
+**In WebMV.** A report is a file, `reports/NAME.report.json`, that names a saved query for its data: the question and the layout are two
 files, so a question can have several layouts, and the layout is checked when it is deployed. It has page and report headers and
 footers, breaks with their own headers and subtotals, a detail band, nested bands for the lines of an order, running totals and
 parameters. It runs as the person who runs it, so it can never show more than the same query would, and a field the person may not
@@ -1341,31 +1341,31 @@ read shows `***`, in a total as well. Outputs: a web page that prints well (HTML
 Not yet built: invoices and letters (one record for each page), labels, images and barcodes, a chart, the band designer, mailing a
 report at night.
 
-**How to do it in TFMD.** For a file with no report, a default is generated:
+**How to do it in WebMV.** For a file with no report, a default is generated:
 
 ```text
-$ tfmd report run --default ORDERS --as csv --db shop
+$ wmv report run --default ORDERS --as csv --db shop
 ID,AMOUNT_X2,UP_CUSTOMER,ORDER_DATE,STATUS,CUSTOMER,AMOUNT,ITEM,QTY,PRIORITY
 O1,200.00,ZÜRICH BIKES,2026-04-01,OPEN,C1001,100.00,BIKE-R56; HELMET-L,1; 2,
 O2,501.00,ZÜRICH BIKES,2026-04-09,PAID,C1001,250.50,LOCK-U,3,
 O3,150.50,BLUE FOX,2026-04-10,PAID,C1003,75.25,BELL,1,
 ```
 
-A deployed report is run with `tfmd report run --db shop NAME --as text|html|csv|pdf`. Read more: [reports.md](reports.md),
+A deployed report is run with `wmv report run --db shop NAME --as text|html|csv|pdf`. Read more: [reports.md](reports.md),
 [book chapter 11](book/11-reports.md).
 
 ### Converting old sentences
 
 **In multivalue.** Old sentences are saved in the VOC, in paragraphs and in programs.
 
-**In TFMD.** `tfmd query convert 'SENTENCE'` writes the sentence that gives the **same records as before**, with a note for each
+**In WebMV.** `wmv query convert 'SENTENCE'` writes the sentence that gives the **same records as before**, with a note for each
 change, and opens no database. It does not rename dotted names or group a mixed `AND` / `OR`; the query refuses both and says what to
 write.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd query convert 'SORT ORDERS BY.DSND AMOUNT WITH STATUS = "OPEN"'
+$ wmv query convert 'SORT ORDERS BY.DSND AMOUNT WITH STATUS = "OPEN"'
 LIST ORDERS BY AMOUNT DESC WHERE STATUS = "OPEN"
 note: at character 1: `SORT` is now `LIST`
 note: at character 13: `BY.DSND` is now `BY`
@@ -1374,7 +1374,7 @@ note: at character 28: `WITH` is now `WHERE`
 ```
 
 Convert a sentence once: one already written in the new forms is not old, and converting it changes it. Read more:
-[queries.md](queries.md) (`tfmd query convert`).
+[queries.md](queries.md) (`wmv query convert`).
 
 ---
 
@@ -1385,11 +1385,11 @@ Convert a sentence once: one already written in the new forms is not old, and co
 **In multivalue.** A PROC (Pick, D3), a paragraph (UniVerse, UniData) or a sentence stored in the VOC runs several commands in turn;
 a menu is a VOC entry or a BASIC program that prints a list and reads a choice.
 
-**In TFMD.** A sentence is a **saved query** (`queries/NAME.query.json`) or a program; a paragraph is a program or a **job**; a menu is
+**In WebMV.** A sentence is a **saved query** (`queries/NAME.query.json`) or a program; a paragraph is a program or a **job**; a menu is
 an **app**, published by an administrator for an audience of roles or people, with forms, reports and handlers. An app narrows what a
 person may do and never widens it.
 
-**How to do it in TFMD.** Write the steps as a BASIC program in the project and deploy it, or schedule it as a job. A form is a file
+**How to do it in WebMV.** Write the steps as a BASIC program in the project and deploy it, or schedule it as a job. A form is a file
 (`forms/NAME.form.json`) that names its fields, rules and handlers. Read more: [studio.md](studio.md), [api.md](api.md) (Publishing
 and the app routes), [book chapter 15](book/15-projects-and-deployment.md).
 
@@ -1397,83 +1397,83 @@ and the app routes), [book chapter 15](book/15-projects-and-deployment.md).
 
 **In multivalue.** A phantom (`PHANTOM`, `PH` in Pick, D3, UniVerse and QM) is a background process with no terminal.
 
-**In TFMD.** A **job** is a deployed program that runs inside the server, as the person who defined it, with that person's grants as
+**In WebMV.** A **job** is a deployed program that runs inside the server, as the person who defined it, with that person's grants as
 they stand when it runs. The `phantom` statement is not built; every run is kept with its output and audited, and has a time limit
 (5 minutes unless you say).
 
-**How to do it in TFMD.** `tfmd job schedule ID PROGRAM --db DB --user USER --schedule "..."` (next entry). To run one now:
-`tfmd job run`. Read more: [scheduler.md](scheduler.md), [book chapter 17](book/17-jobs-and-the-scheduler.md).
+**How to do it in WebMV.** `wmv job schedule ID PROGRAM --db DB --user USER --schedule "..."` (next entry). To run one now:
+`wmv job run`. Read more: [scheduler.md](scheduler.md), [book chapter 17](book/17-jobs-and-the-scheduler.md).
 
 ### Scheduled jobs
 
 **In multivalue.** `cron` or `at` logs in and starts a phantom, with the password or the account of whoever wrote it. A missed or
 overlapping run is whatever the script does.
 
-**In TFMD.** A job has a schedule, one line of text, checked when it is saved: `every N minutes`, `hourly at :MM`, `daily HH:MM`,
+**In WebMV.** A job has a schedule, one line of text, checked when it is saved: `every N minutes`, `hourly at :MM`, `daily HH:MM`,
 `weekdays HH:MM`, `weekly mon,fri HH:MM`, `monthly D HH:MM` (1 to 28, or `last`), `once YYYY-MM-DD HH:MM`, each with an optional
 `between HH:MM and HH:MM` window. Times are the database's time zone, and summer time has stated rules. An overlapping run is skipped
 and recorded. A missed run (the server was down) is skipped, or run once with `--missed run-once` - never a burst of catch-up runs.
 Retries are a rule of the job (`--retries N --retry-wait SECONDS`, doubling). Chains, notices and system jobs are not built.
 
-**How to do it in TFMD.** Preview a schedule before you define it:
+**How to do it in WebMV.** Preview a schedule before you define it:
 
 ```text
-$ tfmd job next --schedule "weekdays 06:30" --from "2026-12-04 12:00" --count 3 --db shop
+$ wmv job next --schedule "weekdays 06:30" --from "2026-12-04 12:00" --count 3 --db shop
 2026-12-07 06:30 +00:00
 2026-12-08 06:30 +00:00
 2026-12-09 06:30 +00:00
 ```
 
-Then `tfmd job schedule nightly report --db shop --user alice --schedule "weekdays 06:30" --retries 2 --missed run-once`. Read more:
+Then `wmv job schedule nightly report --db shop --user alice --schedule "weekdays 06:30" --retries 2 --missed run-once`. Read more:
 [scheduler.md](scheduler.md).
 
 ### The spooler and forms queues
 
 **In multivalue.** `SP-ASSIGN`, `SP.EDIT`, `LISTPEQS` and the hold file send output to a queue; a forms queue holds paper types.
 
-**In TFMD.** No spooler, no hold file, no `SP-ASSIGN`. Printing is a **PDF** handed to the machine's own CUPS over IPP, on the loopback
+**In WebMV.** No spooler, no hold file, no `SP-ASSIGN`. Printing is a **PDF** handed to the machine's own CUPS over IPP, on the loopback
 only, to a printer that an administrator has named. The default is no printer at all, so a report cannot print to a place nobody
-chose. TFMD never runs a shell command to print.
+chose. WebMV never runs a shell command to print.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd report printers --db shop
+$ wmv report printers --db shop
 shop has no printer: printing is off (name one with --add QUEUE --name TEXT)
 ```
 
-An administrator names a queue (`tfmd report printers --db shop --add QUEUE --name TEXT`); `tfmd report print --db shop NAME
---printer QUEUE` prints a report, and `tfmd report status` follows the job. Read more: [reports.md](reports.md) (Printing).
+An administrator names a queue (`wmv report printers --db shop --add QUEUE --name TEXT`); `wmv report print --db shop NAME
+--printer QUEUE` prints a report, and `WebMV report status` follows the job. Read more: [reports.md](reports.md) (Printing).
 
 ### TCL commands an administrator uses
 
 **In multivalue.** An administrator works at the TCL prompt: `CREATE.FILE`, `CLEAR.FILE`, `DELETE.FILE`, `COPY`, `ED`, `T-DUMP`,
 `T-LOAD`, `ACCOUNT.SAVE`, `LISTU`, `LOGTO`, `CATALOG`, `HELP`.
 
-**In TFMD.** Subcommands of one program, `tfmd`, and the same through the HTTP API and the studio:
+**In WebMV.** Subcommands of one program, `wmv`, and the same through the HTTP API and the studio:
 
-| Old command | TFMD |
+| Old command | WebMV |
 |---|---|
-| `CREATE.FILE`, `CREATE-FILE` | `tfmd catalog define FILE --db DB` |
+| `CREATE.FILE`, `CREATE-FILE` | `wmv catalog define FILE --db DB` |
 | `CLEAR.FILE` | Not yet built (delete the records one by one) |
 | `DELETE.FILE` | Not yet built |
-| `DICT FILE`, `LISTDICT`, `LIST DICT` | `tfmd catalog show [FILE] --db DB` |
-| `COPY FROM A TO B` | read and write in a program; `tfmd query run ... --as csv`; `GET .../records` with `Accept: application/x-ndjson` |
-| `LIST.ITEM`, `COPY ... TO` a printer | `tfmd dump --file FILE DB` (one record a line) |
+| `DICT FILE`, `LISTDICT`, `LIST DICT` | `wmv catalog show [FILE] --db DB` |
+| `COPY FROM A TO B` | read and write in a program; `wmv query run ... --as csv`; `GET .../records` with `Accept: application/x-ndjson` |
+| `LIST.ITEM`, `COPY ... TO` a printer | `wmv dump --file FILE DB` (one record a line) |
 | `ED`, `AE`, `ED BP PROG` | any editor on a `.bas` file; the language server |
-| `BASIC`, `COMPILE`, `RUN` | `tfmd basic check`, `tfmd basic run` |
-| `CATALOG` | `tfmd project deploy`, `tfmd deployment promote` |
-| `T-DUMP`, `T-LOAD`, `ACCOUNT.SAVE` | `tfmd backup now` and `tfmd backup restore`; `tfmd dump`; the streamed export; `tfmd conv` for an old file |
-| `LISTU`, `WHO`, `LIST.LOCKS` | `tfmd user list`; `GET /dbs/{db}/locks` |
+| `BASIC`, `COMPILE`, `RUN` | `wmv basic check`, `wmv basic run` |
+| `CATALOG` | `wmv project deploy`, `wmv deployment promote` |
+| `T-DUMP`, `T-LOAD`, `ACCOUNT.SAVE` | `wmv backup now` and `wmv backup restore`; `wmv dump`; the streamed export; `wmv conv` for an old file |
+| `LISTU`, `WHO`, `LIST.LOCKS` | `wmv user list`; `GET /dbs/{db}/locks` |
 | `LOGTO` | a database name (`--db shop`) |
-| `HELP`, `ERRMSG` | `tfmd basic explain CODE`, `tfmd --help`, `tfmd limits` |
+| `HELP`, `ERRMSG` | `wmv basic explain CODE`, `wmv --help`, `wmv limits` |
 | `SET.FILE`, `Q-pointers` | none (see [Q-pointers](#q-pointers-and-remote-files)) |
-| `ANALYZE.FILE`, `RESIZE`, `FILE.STAT` | not needed; `tfmd catalog verify-indexes` |
-| `SP-ASSIGN`, `SETPTR` | `tfmd report printers`, `tfmd report print` |
+| `ANALYZE.FILE`, `RESIZE`, `FILE.STAT` | not needed; `wmv catalog verify-indexes` |
+| `SP-ASSIGN`, `SETPTR` | `wmv report printers`, `wmv report print` |
 | `UPDATE.RECORD`, `DELETE` on a list | `POST /dbs/{db}/bulk/plan` (a plan, a run, an undo for seven days) |
 
-`tfmd` is installed as a service behind Caddy by `tfmd install`. While `tfmd serve` runs, the command-line tools that open a database
-are refused and go through the server's administration socket (as root or the `tfmd` user); the others use the API. **One owner for a
+`wmv` is installed as a service behind Caddy by `wmv install`. While `wmv serve` runs, the command-line tools that open a database
+are refused and go through the server's administration socket (as root or the `wmv` user); the others use the API. **One owner for a
 database** is the rule, so that two programs cannot damage the data. Read more: [getting-started.md](getting-started.md),
 [api.md](api.md).
 
@@ -1482,21 +1482,21 @@ database** is the rule, so that two programs cannot damage the data. Read more: 
 **In multivalue.** `ED`, `AE`, `VI`, or a vendor's editor (Visual Studio plug-in, UniDev, MVSP, WinDev), keeping programs as records
 of a file.
 
-**In TFMD.** A program is a plain file. Edit it with any editor and keep it in git. `tfmd-basic-lsp` is a language server (VS Code
+**In WebMV.** A program is a plain file. Edit it with any editor and keep it in git. `wmv-basic-lsp` is a language server (VS Code
 with a generic client, Neovim, Emacs): problems as you type, quick fixes, hover, completion, outline and format.
 
-**How to do it in TFMD.** Point the editor at `tfmd-basic-lsp`. `tfmd basic fmt --write FILE` fixes the layout and the lower case.
+**How to do it in WebMV.** Point the editor at `wmv-basic-lsp`. `wmv basic fmt --write FILE` fixes the layout and the lower case.
 Read more: [editors.md](editors.md).
 
 ### The terminal and TERM settings
 
 **In multivalue.** The terminal session is the way in; `TERM`, `TERMINFO`, `SET-TERM-TYPE` and `TTYSET` set the terminal.
 
-**In TFMD.** The way in is a **server** with an HTTP / JSON API; the studio in a browser is one client, and a program with a token is
+**In WebMV.** The way in is a **server** with an HTTP / JSON API; the studio in a browser is one client, and a program with a token is
 another. A terminal interface over `ssh` and a browser terminal for screen programs are **not yet built**; `ttyget` and `ttyset` are
 compile errors.
 
-**How to do it in TFMD.** Use the studio and the commands of `tfmd`. Read more: [studio.md](studio.md), [api.md](api.md).
+**How to do it in WebMV.** Use the studio and the commands of `wmv`. Read more: [studio.md](studio.md), [api.md](api.md).
 
 ---
 
@@ -1506,16 +1506,16 @@ compile errors.
 
 **In multivalue.** A user logs in to an operating-system account or an MV account; many sites share a `SYSPROG` or `dba` login.
 
-**In TFMD.** A person has a named user, central to the system, and a **role** in each database: `developer` or `user`. The `admin`
+**In WebMV.** A person has a named user, central to the system, and a **role** in each database: `developer` or `user`. The `admin`
 role belongs to the person, works only in **admin mode** (a second password and a current authenticator code, for 15 minutes),
 and has no per-database form. There is no shared admin account. A **service user** has no password and only tokens, and has an owner.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd user add ann --display Ann --password-file pw.key
+$ wmv user add ann --display Ann --password-file pw.key
 created user ann
-$ tfmd user role ann user --db shop
+$ wmv user role ann user --db shop
 ann is user of shop
 ```
 
@@ -1525,16 +1525,16 @@ Read more: [security.md](security.md) (sections 4 and 5), [book chapter 16](book
 
 **In multivalue.** File access is by the operating system, and in a few systems by a file's `READ.ONLY` or a VOC setting.
 
-**In TFMD.** A **grant** narrows a developer or a user to files and rights (`read`, `create`, `update`, `delete`, `run`), and gives
+**In WebMV.** A **grant** narrows a developer or a user to files and rights (`read`, `create`, `update`, `delete`, `run`), and gives
 `decrypt` on encrypted fields. Grants never widen a role. Once a grant names a file, the person reaches only the files it names.
 A **user** reaches the data only through published applications and programs written for them, with no raw record access.
 
-**How to do it in TFMD.**
+**How to do it in WebMV.**
 
 ```text
-$ tfmd user grant ann --db shop --file CUSTOMERS=read
+$ wmv user grant ann --db shop --file CUSTOMERS=read
 ann is user of shop
-$ tfmd user list
+$ wmv user list
 ann	active	-	no-totp	shop=user (only CUSTOMERS (read))	person	-	no-api
 ```
 
@@ -1545,81 +1545,81 @@ bypasses every application's narrowing). Read more: [security.md](security.md).
 
 **In multivalue.** A password is the operating system's, or one in a file or a VOC record in plain text.
 
-**In TFMD.** Passwords are hashed with Argon2id, at least 10 characters. Sign-in has a second factor (an authenticator app); passkeys
+**In WebMV.** Passwords are hashed with Argon2id, at least 10 characters. Sign-in has a second factor (an authenticator app); passkeys
 are not built. An API token is shown once and only a keyed hash is kept; it expires, belongs to one person and one database, and is
 never admin. A token needs two switches, both off as delivered: the person's `api` flag and the database's `api_enabled`
-(`tfmd user api NAME on`, `tfmd db api DB on`). Five wrong tries lock admin mode for 15 minutes.
+(`wmv user api NAME on`, `wmv db api DB on`). Five wrong tries lock admin mode for 15 minutes.
 
-**How to do it in TFMD.** `tfmd user passwd NAME --generate-password`; `tfmd token ...` makes tokens. Read more:
+**How to do it in WebMV.** `wmv user passwd NAME --generate-password`; `wmv token ...` makes tokens. Read more:
 [security.md](security.md).
 
 ### Encrypted fields
 
 **In multivalue.** A tax number or a medical field is readable by anyone who can read the file; some sites encrypt in a program.
 
-**In TFMD.** Every database file is encrypted as a whole (AES-256), and the ids, indexes and catalog are inside it. A field marked
+**In WebMV.** Every database file is encrypted as a whole (AES-256), and the ids, indexes and catalog are inside it. A field marked
 **encrypted** is sealed again with its own key. Only people granted `decrypt` on it see it; everyone else, administrators included,
 sees `***`. An encrypted field stays encrypted. A formula that reads the whole record is refused in a file that has an encrypted field.
 
-**How to do it in TFMD.** `tfmd catalog field FILE NAME --type text --encrypted`, then
-`tfmd user grant NAME --db DB --decrypt FILE=FIELD`. An administrator can open a field for a short time ("break glass", only in admin
+**How to do it in WebMV.** `wmv catalog field FILE NAME --type text --encrypted`, then
+`wmv user grant NAME --db DB --decrypt FILE=FIELD`. An administrator can open a field for a short time ("break glass", only in admin
 mode, always audited). Read more: [security.md](security.md) (sections 1 and 2).
 
 ### Audit
 
 **In multivalue.** Some systems keep a log file or use a trigger to write one.
 
-**In TFMD.** Every database has an encrypted **audit journal** of every write, delete, sign-in, failed sign-in, token and grant change,
+**In WebMV.** Every database has an encrypted **audit journal** of every write, delete, sign-in, failed sign-in, token and grant change,
 with who, when, from where and which field numbers, never a password or a token. Each entry holds the hash of the one before it, so an
 edit or a removal is found. A file marked `sensitive` makes every **read** an entry too. If the audit write fails, the operation
 fails. Nothing turns the audit off. Not yet built: an export to a monitoring system, and retention settings.
 
-**How to do it in TFMD.** `tfmd audit verify --db DB`. Read more: [security.md](security.md) (section 3).
+**How to do it in WebMV.** `wmv audit verify --db DB`. Read more: [security.md](security.md) (section 3).
 
 ### Backups and restore
 
 **In multivalue.** `ACCOUNT.SAVE`, `T-DUMP` or operating-system copies, taken by hand or by a script; a restore is `ACCOUNT.RESTORE` or
 a file copy.
 
-**In TFMD.** Backups are **on as delivered**: every database is backed up every night at 03:30, each backup is checked before it counts,
+**In WebMV.** Backups are **on as delivered**: every database is backed up every night at 03:30, each backup is checked before it counts,
 and only what is needed is kept (14 days and at least 3 verified backups). A backup is sealed (restores only with the machine's master
 key or the recovery kit) unless an administrator, at the machine's terminal, turns open backups on. A restore is prepared as a checked
-copy beside the live database, looked at, and then swapped in. Every week TFMD proves the backups can be put back. Not yet built:
+copy beside the live database, looked at, and then swapped in. Every week WebMV proves the backups can be put back. Not yet built:
 copies to object storage.
 
-**How to do it in TFMD.** `tfmd backup now DB`, `tfmd backup list`, `tfmd backup verify DB`, `tfmd backup restore DB --latest` then
-`tfmd backup swap DB RESTORE_ID`, `tfmd backup kit` (the recovery key), `tfmd backup status`. Back up the data folder and the master key
+**How to do it in WebMV.** `wmv backup now DB`, `wmv backup list`, `wmv backup verify DB`, `wmv backup restore DB --latest` then
+`wmv backup swap DB RESTORE_ID`, `wmv backup kit` (the recovery key), `wmv backup status`. Back up the data folder and the master key
 separately, and keep both. Read more: [backups.md](backups.md), [cloud.md](cloud.md).
 
 ### Transaction logging and recovery
 
 **In multivalue.** Transaction logging (`TLOG`, `LOGON`, `RECOVER`) records changes between backups, so that a restore can roll forward.
 
-**In TFMD.** The database commits through a log (a **commit archive**) that is checked when the database opens; a database whose
+**In WebMV.** The database commits through a log (a **commit archive**) that is checked when the database opens; a database whose
 archive does not match is refused, not read as well as possible. A restore can go to a moment or a transaction number. The archive and
 audit files are meant to be kept with the data.
 
-**How to do it in TFMD.** `tfmd backup restore DB --to TIME` or `--before N`. Read more: [backups.md](backups.md) (Restoring to a
+**How to do it in WebMV.** `wmv backup restore DB --to TIME` or `--before N`. Read more: [backups.md](backups.md) (Restoring to a
 backup or to a moment).
 
 ### Replication
 
 **In multivalue.** Replication (UniVerse's, jBASE's, D3's) keeps a second copy by shipping the changes.
 
-**In TFMD.** Not yet built (peers and replication). The change feed (`GET /dbs/{db}/changes?since=SEQ`, and a live tail as
+**In WebMV.** Not yet built (peers and replication). The change feed (`GET /dbs/{db}/changes?since=SEQ`, and a live tail as
 Server-Sent Events) lets a program follow every change it may read.
 
-**How to do it in TFMD.** Follow the feed from a program of yours, or use backups. Read more: [api.md](api.md) (The change feed).
+**How to do it in WebMV.** Follow the feed from a program of yours, or use backups. Read more: [api.md](api.md) (The change feed).
 
 ### Connecting from other languages
 
 **In multivalue.** UniObjects, UniData's UO, jBASE's JDBC, ODBC drivers, sockets (`OPENSOCKET`), telnet and SSH.
 
-**In TFMD.** One door: the **HTTP / JSON API** (`/api/v1`), with OpenAPI, ETags and problem documents. There is a Python client, an MCP
+**In WebMV.** One door: the **HTTP / JSON API** (`/api/v1`), with OpenAPI, ETags and problem documents. There is a Python client, an MCP
 server for AI agents (off as delivered, read-only by default, writes only through a person's approval) and a Claude Code plugin.
 `ODBC` and sockets in BASIC are not built. The server listens on `127.0.0.1` and a Unix socket, and nothing else.
 
-**How to do it in TFMD.** Make a token (both switches on), then call the API with any HTTP client, for example
+**How to do it in WebMV.** Make a token (both switches on), then call the API with any HTTP client, for example
 `GET /dbs/shop/files/ORDERS/records/O1`. A write says what it expects (`If-Match`), a conflict is `409 record.conflict`, and a query
 takes parameters. Read more: [api.md](api.md), [python.md](python.md), [agents.md](agents.md), [book chapter 20](book/20-the-web-json-and-the-api.md).
 
@@ -1627,80 +1627,80 @@ takes parameters. Read more: [api.md](api.md), [python.md](python.md), [agents.m
 
 **In multivalue.** A web front end is a separate product (a gateway, a CGI script, a web server calling BASIC).
 
-**In TFMD.** Web first: the **studio** in a browser is built on the API and nothing else. Published apps give a person forms and
-reports. The way in from outside is TLS at **Caddy**, a web server that the installer puts in front of TFMD; sessions use a `__Host-`
+**In WebMV.** Web first: the **studio** in a browser is built on the API and nothing else. Published apps give a person forms and
+reports. The way in from outside is TLS at **Caddy**, a web server that the installer puts in front of WebMV; sessions use a `__Host-`
 cookie that is `Secure`, `HttpOnly` and `SameSite=Strict`. The installer is not yet tested on a real machine.
 
-**How to do it in TFMD.** `tfmd serve`, and the studio at its address. Read more: [studio.md](studio.md), [getting-started.md](getting-started.md).
+**How to do it in WebMV.** `wmv serve`, and the studio at its address. Read more: [studio.md](studio.md), [getting-started.md](getting-started.md).
 
 ### Mail
 
 **In multivalue.** `SENDMAIL` (UniVerse, UniData), or a call to the operating system's `mail`.
 
-**In TFMD.** TFMD can send mail through the mail system already running on the same machine (Postfix or msmtp), switched on by an
+**In WebMV.** WebMV can send mail through the mail system already running on the same machine (Postfix or msmtp), switched on by an
 administrator. The BASIC `sendmail` statement is **not yet built**.
 
-**How to do it in TFMD.** Read [mail.md](mail.md).
+**How to do it in WebMV.** Read [mail.md](mail.md).
 
 ### Bringing old files in
 
 **In multivalue.** A file is moved with `T-DUMP` and `T-LOAD`, or by copying the operating-system files.
 
-**In TFMD.** An SD file is **imported**, because marks and text differ. `tfmd dump --sd FILE` shows what an import would store and writes
-nothing; `tfmd conv --dict DICTIONARY --dry-run SOURCE` reports what it would make; `tfmd conv ... --into DATABASE` imports. The old
+**In WebMV.** An SD file is **imported**, because marks and text differ. `wmv dump --sd FILE` shows what an import would store and writes
+nothing; `wmv conv --dict DICTIONARY --dry-run SOURCE` reports what it would make; `wmv conv ... --into DATABASE` imports. The old
 file is opened read-only and never changed. Not yet built: SD index files and the `.out` / `BP` directory files (programs are brought
 in as source text).
 
-**How to do it in TFMD.** Part 7 gives the steps in order, and part 8 runs them. Read more: [importing-from-sd.md](importing-from-sd.md).
+**How to do it in WebMV.** Part 7 gives the steps in order, and part 8 runs them. Read more: [importing-from-sd.md](importing-from-sd.md).
 
 ---
 
-## 6. What was unsafe, and TFMD's answer
+## 6. What was unsafe, and WebMV's answer
 
-TFMD is delivered **closed**. Where a capability could go either way, it is off, and an administrator opens it on purpose, for one
-person or one database, with a command that is written to the audit trail. Each item below says what the risk was, what TFMD does, and
+WebMV is delivered **closed**. Where a capability could go either way, it is off, and an administrator opens it on purpose, for one
+person or one database, with a command that is written to the audit trail. Each item below says what the risk was, what WebMV does, and
 what can still be loosened. Where nothing can, it says so: some protections have no switch.
 
 ### Data and passwords in plain text on disk
 
 - **The risk.** In most systems a data file can be read with any editor, and passwords and keys sit in plain files.
-- **TFMD.** Every database file is encrypted as a whole (AES-256, a check on every page), with the ids, indexes and catalog inside the
+- **WebMV.** Every database file is encrypted as a whole (AES-256, a check on every page), with the ids, indexes and catalog inside the
   encryption, and so are the audit and archive files. Passwords are hashed with Argon2id. An API token is shown once and only a keyed hash
   is kept. The system never writes a password or token into the audit trail.
-- **Loosen.** Nothing: there is no unencrypted mode. The master key is a file beside the data on a development machine, which TFMD
-  says out loud when it makes it; `tfmd install` is designed to seal the key with `systemd-creds` instead (the installer has not yet
+- **Loosen.** Nothing: there is no unencrypted mode. The master key is a file beside the data on a development machine, which WebMV
+  says out loud when it makes it; `wmv install` is designed to seal the key with `systemd-creds` instead (the installer has not yet
   been tested on a real machine). Back up the data folder and the key separately.
 
 ### A field everyone can read
 
 - **The risk.** A tax number or a medical field is readable by anyone who can read the file.
-- **TFMD.** A field marked **encrypted** is sealed again with its own key. Only people granted `decrypt` on it see it; everyone else,
+- **WebMV.** A field marked **encrypted** is sealed again with its own key. Only people granted `decrypt` on it see it; everyone else,
   administrators included, sees `***`. A formula that reads the whole record (`@RECORD`) is refused in a file that has an encrypted
   field.
-- **Loosen.** Grant the right to a person for a field: `tfmd user role NAME developer --db DB && tfmd user grant NAME --db DB --decrypt FILE=FIELD`. An administrator can open
+- **Loosen.** Grant the right to a person for a field: `wmv user role NAME developer --db DB && wmv user grant NAME --db DB --decrypt FILE=FIELD`. An administrator can open
   a field for a short time ("break glass", only in admin mode, always audited).
 
 ### Telnet and plain-text connections
 
 - **The risk.** A session crossed the network without protection.
-- **TFMD.** The server listens on `127.0.0.1` and a Unix socket, and nothing else. The way in from outside is TLS at **Caddy**, a web
-  server that the installer puts in front of TFMD. Sessions use a `__Host-` cookie that is `Secure`, `HttpOnly` and `SameSite=Strict`,
+- **WebMV.** The server listens on `127.0.0.1` and a Unix socket, and nothing else. The way in from outside is TLS at **Caddy**, a web
+  server that the installer puts in front of WebMV. Sessions use a `__Host-` cookie that is `Secure`, `HttpOnly` and `SameSite=Strict`,
   with a token against cross-site requests.
-- **Loosen.** TFMD has no switch to listen on another address. You decide what Caddy shows to the network. (A terminal interface over
+- **Loosen.** WebMV has no switch to listen on another address. You decide what Caddy shows to the network. (A terminal interface over
   `ssh` is planned, not built.)
 
 ### No field types: garbage accepted without a word
 
 - **The risk.** `soon` in a date field, `twelve` in an amount, and the report that adds them is wrong without an error.
-- **TFMD.** A field has a type, and a value that does not fit it is **invalid**: stored as it was written, found with `WHERE f IS INVALID`,
-  counted by `tfmd catalog check`. A field you mark `checked` refuses a bad write with `integrity.violation`, naming the record and
+- **WebMV.** A field has a type, and a value that does not fit it is **invalid**: stored as it was written, found with `WHERE f IS INVALID`,
+  counted by `wmv catalog check`. A field you mark `checked` refuses a bad write with `integrity.violation`, naming the record and
   field. An invalid value is never guessed at: any arithmetic with it gives Invalid, and every comparison is false. A **checked**
   reference also protects the other end: a record that is referred to cannot be deleted. There is no cascade.
 - **Loosen.** Checking is **off as delivered for what you import**, and you turn it on field by field once the data is clean. A field
-  cannot be checked while it has a violation. `tfmd catalog checked FILE FIELD --off --db DB` turns it off again.
+  cannot be checked while it has a violation. `wmv catalog checked FILE FIELD --off --db DB` turns it off again.
 
 ```text
-tfmd catalog check ORDERS --data-dir work/data --key-file work/data/system.master --db shop
+wmv catalog check ORDERS --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```text
@@ -1714,25 +1714,25 @@ catalog check ORDERS: 5 record(s), 2 violation(s)
 ### Shell escapes: `SH`, `!`, and `EXECUTE` of built text
 
 - **The risk.** A program, or a person who could make a program do it, ran any operating-system command.
-- **TFMD.** `$EXECUTE`, `TTYGET` and `TTYSET` and printer pass-through are compile errors that name a replacement. A form handler never
+- **WebMV.** `$EXECUTE`, `TTYGET` and `TTYSET` and printer pass-through are compile errors that name a replacement. A form handler never
   reaches the operating system. `EXECUTE` of text built from data is an error in any code the API can reach (B0141). A program reaches
   the operating system only through the `os` statements, and its `os` access, like its definer rights (`RUNS AS`), is **trusted by an
   administrator by the digest of its source**: a changed source needs trusting again, and withdrawing a trust takes effect at
   the next call.
-- **Loosen.** An administrator trusts a program's `os` access, or its definer rights, by the digest of its source (`tfmd trust`, or
+- **Loosen.** An administrator trusts a program's `os` access, or its definer rights, by the digest of its source (`wmv trust`, or
   the API in admin mode). Nothing else opens the operating system to a program.
 
 ### Sentences built from strings
 
 - **The risk.** `EXECUTE 'LIST CUSTOMER WHERE NAME = "':NAME:'"'` is wrong for a name with a quote in it, and a person who types the name
   chooses the sentence.
-- **TFMD.** A value goes in as a **parameter**, so it is a value and never part of the sentence (in BASIC: `execute 'LIST orders WHERE
+- **WebMV.** A value goes in as a **parameter**, so it is a value and never part of the sentence (in BASIC: `execute 'LIST orders WHERE
   amount > :limit' using limit = lim`). Only **names** may be computed into a sentence - `execute $'LIST {fname} BY {sort_field}'`,
   where each `{...}` is looked up as a file or a field and a wrong one stops the run with `file.unknown`, `field.unknown` or
   `name.invalid`; a `{...}` where a value goes is refused (B0256). A query tree can also be sent as data.
 
 ```text
-tfmd query run 'LIST CUSTOMER NAME WHERE NAME = :n' --param 'n=x" OR NAME <> "' --data-dir work/data --key-file work/data/system.master --db shop
+wmv query run 'LIST CUSTOMER NAME WHERE NAME = :n' --param 'n=x" OR NAME <> "' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```text
@@ -1747,7 +1747,7 @@ ID    Name
 ### Locks that were unbounded or left behind
 
 - **The risk.** A `READU` lock held while a person thinks stops everyone else, and an error can leave it held.
-- **TFMD.** The default is **optimistic**: no lock is held between reading and saving, and a write says what it expects (an ETag). A
+- **WebMV.** The default is **optimistic**: no lock is held between reading and saving, and a write says what it expects (an ETag). A
   stale write is refused as `record.conflict` and the answer carries the current record. Where a program must lock across requests,
   a lock belongs to the session or token, waits a stated time (`423 lock.timeout`), and is gone when the session ends. A restart of
   the server leaves no locks.
@@ -1756,7 +1756,7 @@ ID    Name
 ### No transactions
 
 - **The risk.** A failure half-way left half of an update.
-- **TFMD.** `transaction` ... `end transaction` in BASIC, and `POST /dbs/{db}/batch` over the API, apply all of a set of writes or
+- **WebMV.** `transaction` ... `end transaction` in BASIC, and `POST /dbs/{db}/batch` over the API, apply all of a set of writes or
   none, each with its own precondition. The database commits through a log that is checked when it opens; a database whose commit
   archive does not match is refused, not read as well as possible.
 - **Loosen.** Nothing.
@@ -1764,14 +1764,14 @@ ID    Name
 ### No record of who did what
 
 - **The risk.** After a change, nobody could say who made it, or whether the log had been edited.
-- **TFMD.** Every database has an encrypted **audit journal** of every write, delete, sign-in, failed sign-in, token and grant change,
+- **WebMV.** Every database has an encrypted **audit journal** of every write, delete, sign-in, failed sign-in, token and grant change,
   with who, when, from where and which field numbers, and never a password or a token. Each entry holds the hash of the one before it,
-  so `tfmd audit verify` shows an edit or a removal. A file can be marked `sensitive`, and then every **read** of it is an entry as well.
+  so `wmv audit verify` shows an edit or a removal. A file can be marked `sensitive`, and then every **read** of it is an entry as well.
   If the audit write fails, the operation fails.
 - **Loosen.** Nothing turns the audit off. (Retention settings and an export are not built yet.)
 
 ```text
-tfmd audit verify --db shop --data-dir work/data --key-file work/data/system.master | cut -d';' -f1
+wmv audit verify --db shop --data-dir work/data --key-file work/data/system.master | cut -d';' -f1
 ```
 
 ```text
@@ -1782,7 +1782,7 @@ shop: 24 transaction archive frame(s) authenticate, and the anchors between the 
 ### A change that every account could see
 
 - **The risk.** One file or program change showed up everywhere, and a person with access to an account had all of it.
-- **TFMD.** A person has a role in a database (developer or user) and may be narrowed to some files and rights (`read`, `create`,
+- **WebMV.** A person has a role in a database (developer or user) and may be narrowed to some files and rights (`read`, `create`,
   `update`, `delete`, `run`). A **user** reaches the data only through the published applications and programs written for them, and has no raw
   record access. A developer's new version is a **candidate**, and nobody runs it until an administrator promotes it (unless the database's
   setting `developers_promote` allows developers to).
@@ -1793,38 +1793,38 @@ shop: 24 transaction archive frame(s) authenticate, and the anchors between the 
 ### Pointers into other accounts
 
 - **The risk.** A Q-pointer made another account's file part of yours, with its rights.
-- **TFMD.** There is no such thing. A reference joins two files of one database. A program reaches another database only through the HTTP
+- **WebMV.** There is no such thing. A reference joins two files of one database. A program reaches another database only through the HTTP
   API, with a token that belongs to one person, one database and one role, expires, and is never admin.
 - **Loosen.** A token needs two switches, both off as delivered: the person's `api` flag and the database's `api_enabled`
-  (`tfmd user api NAME on`, `tfmd db api DB on`).
+  (`wmv user api NAME on`, `wmv db api DB on`).
 
 ### Mixed kinds of record in one file
 
 - **The risk.** A file held data records, and settings and pointers, in one place, and the first field of a record decided what the
   rest of it meant.
-- **TFMD.** One kind of record in each file, and the same for the system's own storage. The file's description is one record. A
+- **WebMV.** One kind of record in each file, and the same for the system's own storage. The file's description is one record. A
   stored field has exactly one name and one position.
 - **Loosen.** Nothing.
 
 ### Numbers rounded to `PRECISION`, and money in integers
 
 - **The risk.** A result was rounded after each step, and a scaled integer was shown with a wrong decimal point.
-- **TFMD.** Numbers are exact decimals: `0.1 + 0.2` is `0.3`. Money has a fixed number of places and is never rounded for you; a value
+- **WebMV.** Numbers are exact decimals: `0.1 + 0.2` is `0.3`. Money has a fixed number of places and is never rounded for you; a value
   with too many is the error `sys.data.scale`. A number is rounded only when it is shown.
 - **Loosen.** `round(x, n)` in the program, where you want it.
 
 ### Dates that are numbers that are text
 
 - **The risk.** A day number, a text that looks like a number, and a date were the same thing until a report added 30 to a date.
-- **TFMD.** A value read from a `date` field is a date: arithmetic on it stops with `value.wrong_kind` and names `add_days`,
+- **WebMV.** A value read from a `date` field is a date: arithmetic on it stops with `value.wrong_kind` and names `add_days`,
   `days_between`, `day_number` and `iso_date`. Dates compare as dates, and text that is not a date has no order with a date.
 - **Loosen.** Nothing. (`$LEGACY_FORMS`, which made dates and scaled numbers read and write in the old forms, was removed: it is a
-  compile error, B0263. `tfmd basic convert` drops it and lists the arithmetic to check.)
+  compile error, B0263. `wmv basic convert` drops it and lists the arithmetic to check.)
 
 ### One admin login that everybody shared
 
 - **The risk.** A shared `SYSPROG` or `dba` password, no way to say who did what, and a person who left still had it.
-- **TFMD.** There is no shared admin account. Each administrator signs in as themself, with a second factor (an authenticator app). To
+- **WebMV.** There is no shared admin account. Each administrator signs in as themself, with a second factor (an authenticator app). To
   administer they **enter admin mode**: a separate second password and a current code, for a window of 15 minutes. Five wrong tries lock admin
   mode for 15 minutes. Admin mode is an audit entry from start to end. A token is never admin.
 - **Loosen.** The length of the window is a setting of the system (`elevate_window_seconds`), changed in admin mode.
@@ -1835,13 +1835,13 @@ These are also off as delivered. An administrator turns each on, and each change
 
 | Capability | Off as delivered | Turn on |
 |---|---|---|
-| API tokens | the person's `api` flag, the database's `api_enabled` | `tfmd user api NAME on`; `tfmd db api DB on` |
-| AI agents (MCP) | the person's `ai` flag, the database's `ai_enabled`; read-only by default; writes need a person's approval | `tfmd user ai NAME on`; `tfmd db ai DB on` |
+| API tokens | the person's `api` flag, the database's `api_enabled` | `wmv user api NAME on`; `wmv db api DB on` |
+| AI agents (MCP) | the person's `ai` flag, the database's `ai_enabled`; read-only by default; writes need a person's approval | `wmv user ai NAME on`; `wmv db ai DB on` |
 | The built-in AI helper | no provider; the database's switch; a person's `ai` flag | [ai-helper.md](ai-helper.md) |
 | Users reading raw records | `users_read_raw` | [security.md](security.md) (section 4) |
 | Published applications | `apps_enabled`, and an audience for each app | [studio.md](studio.md) |
-| Printing | an empty list of printers | `tfmd report printers --db DB --add QUEUE --name TEXT` |
-| Open backups (for learning and hobbies) | backups are sealed | `tfmd backup security open`, at the machine's terminal only |
+| Printing | an empty list of printers | `wmv report printers --db DB --add QUEUE --name TEXT` |
+| Open backups (for learning and hobbies) | backups are sealed | `wmv backup security open`, at the machine's terminal only |
 
 The other end, for a student or a hobby: each of these is one plain, warned command. Nothing here makes the approachable path harder
 than it must be.
@@ -1857,13 +1857,13 @@ the files you name and only writes when you say `--write`.
 1. **Take stock.** List the files, their dictionaries, the programs, the saved sentences and paragraphs, who uses them, and what
    runs at night. Back up everything. *Changes: nothing. Never: anything for you.*
 
-2. **Make a database.** `tfmd db create shop --data-dir DIR`. It makes the database, its key and its audit file. Keep the master key
+2. **Make a database.** `wmv db create shop --data-dir DIR`. It makes the database, its key and its audit file. Keep the master key
    away from the data. *One database holds the files of one application and the people who use it.*
 
-3. **Look at the data.** `tfmd dump --sd FILE` prints what an import would store, and writes nothing.
+3. **Look at the data.** `wmv dump --sd FILE` prints what an import would store, and writes nothing.
 
    ```text
-   tfmd dump --sd work/sd/ORDERS
+   wmv dump --sd work/sd/ORDERS
    ```
 
    ```text
@@ -1873,28 +1873,28 @@ the files you name and only writes when you say `--write`.
    ```
 
    Check the **text**. If the old system stored single-byte text (Latin-1), say `--from latin1`; a file in another code page comes out
-   wrong without a warning, so look first. A record that already holds one of TFMD's mark bytes is skipped and named. Two ids that
+   wrong without a warning, so look first. A record that already holds one of WebMV's mark bytes is skipped and named. Two ids that
    are one id in NFC form are refused until you decide (`--merge-nfc-equal`, which keeps the last and loses the data of the others).
    [importing-from-sd.md](importing-from-sd.md) has each message. *Changes: nothing.*
 
 4. **Decide what the import cannot make.** The import describes each dictionary `D` item as a stored field of text, number or date.
-   It cannot make a **reference** or an **encrypted** field. `tfmd catalog drop FILE FIELD --db DB` removes a described field, but the position is
+   It cannot make a **reference** or an **encrypted** field. `wmv catalog drop FILE FIELD --db DB` removes a described field, but the position is
    never given to a second field, so the described position cannot become either. For each
    position that should be one of those, leave its item out of a copy of the dictionary, and describe the position yourself after
-   the import (part 8, section 8.4). *Never: guess that a field is a reference. `tfmd catalog suggest` proposes references from
+   the import (part 8, section 8.4). *Never: guess that a field is a reference. `wmv catalog suggest` proposes references from
    the data, and applies none.*
 
 5. **Import with the dictionary, after a dry run.** `--dry-run` prints the report and writes nothing; the same command without it
    imports.
 
    ```text
-   tfmd conv --dry-run --dict DICTIONARY SOURCE
-   tfmd conv --key-file KEY --data-dir DIR --dict DICTIONARY SOURCE --into DATABASE
+   wmv conv --dry-run --dict DICTIONARY SOURCE
+   wmv conv --key-file KEY --data-dir DIR --dict DICTIONARY SOURCE --into DATABASE
    ```
 
    What the import converts, and what it keeps:
 
-   | In the SD dictionary | In TFMD |
+   | In the SD dictionary | In WebMV |
    |---|---|
    | `D` at position n | one stored field at position n, named after the item (dots become `_`) |
    | `MDn` | `number(n)`; the stored integer `1250` becomes `12.50`. `MD0` is `integer` |
@@ -1915,14 +1915,14 @@ the files you name and only writes when you say `--write`.
    that the dictionary calls single valued and the data does not, values that did not convert, merged ids. Nothing in it has been
    applied.
 
-7. **Describe the rest, and turn checking on.** `tfmd catalog ref` makes a reference with its name each way; `tfmd catalog computed`
-   rewrites a formula so that it names its fields; `tfmd catalog field ... --encrypted` seals a field and the values already in it.
-   `tfmd catalog check` lists every value that does not fit. Fix the data, and then `tfmd catalog checked FILE FIELD --db DB` for each clean
+7. **Describe the rest, and turn checking on.** `wmv catalog ref` makes a reference with its name each way; `wmv catalog computed`
+   rewrites a formula so that it names its fields; `wmv catalog field ... --encrypted` seals a field and the values already in it.
+   `wmv catalog check` lists every value that does not fit. Fix the data, and then `wmv catalog checked FILE FIELD --db DB` for each clean
    field. In this build a formula over the values of a group, and a formula through a reference, do not all evaluate; use the reference in a
    query (`CUSTOMER.NAME`) or compute in a program.
 
    ```text
-   tfmd catalog ref ORDERS CUSTOMER CUSTOMER --reverse ORDERS_PLACED --pos 1 --data-dir work/data --key-file work/data/system.master --db shop
+   wmv catalog ref ORDERS CUSTOMER CUSTOMER --reverse ORDERS_PLACED --pos 1 --data-dir work/data --key-file work/data/system.master --db shop
    ```
 
    ```text
@@ -1931,12 +1931,12 @@ the files you name and only writes when you say `--write`.
 
    *Never: change a value for you.*
 
-8. **Convert the sentences.** `tfmd query convert 'SENTENCE'` writes the sentence that gives the **same records as before**, with a
+8. **Convert the sentences.** `wmv query convert 'SENTENCE'` writes the sentence that gives the **same records as before**, with a
    note for each change, and opens no database. It does not rename dotted names or group a mixed `AND` / `OR`; the query refuses
    both and says what to write.
 
    ```text
-   tfmd query convert 'LIST ORDERS WHERE EVERY LINE_QTY > 1'
+   wmv query convert 'LIST ORDERS WHERE EVERY LINE_QTY > 1'
    ```
 
    ```text
@@ -1946,11 +1946,11 @@ the files you name and only writes when you say `--write`.
 
    Convert a sentence once. A sentence already written in the new forms is not old, and converting it changes it.
 
-9. **Convert the programs.** Work on a copy. `tfmd basic convert PATH...` shows each edit and writes nothing; `--write` writes, and
-   a rewrite that would add an error is not written. Then `tfmd basic fmt --write` sets the layout and the lower case.
+9. **Convert the programs.** Work on a copy. `wmv basic convert PATH...` shows each edit and writes nothing; `--write` writes, and
+   a rewrite that would add an error is not written. Then `wmv basic fmt --write` sets the layout and the lower case.
 
    ```text
-   tfmd basic convert work/bp | tail -11
+   wmv basic convert work/bp | tail -11
    ```
 
    ```text
@@ -1975,17 +1975,17 @@ the files you name and only writes when you say `--write`.
    `DIM` and `MAT` statements, every `PRECISION`, every `GOTO` and a `GOSUB` it cannot turn into a call, `RETURN TO`, a `mod` with a
    negative operand, text compared with `<` or `>` (the order is the collation now), a collection key written with capitals, a
    `CRT` that used headings, pages or print units, and a mask in a variable. It **keeps the old meaning of each line**, not the old
-   meaning of your data: see the next step. The same lines are what `tfmd basic check` refuses, with a code you can look up
-   (`tfmd basic explain B0201`):
+   meaning of your data: see the next step. The same lines are what `wmv basic check` refuses, with a code you can look up
+   (`wmv basic explain B0201`):
 
    ```text
-   tfmd basic explain B0201
+   wmv basic explain B0201
    ```
 
    ```text
    B0201 (error): matrices are removed
 
-   DIM, MAT, MATREAD, MATWRITE and the other matrix statements are gone: use a list, a collection or a record value.  `tfmd basic convert` lists each one for a person.
+   DIM, MAT, MATREAD, MATWRITE and the other matrix statements are gone: use a list, a collection or a record value.  `wmv basic convert` lists each one for a person.
 
    Example that produces it:
        dim a(10)
@@ -1995,7 +1995,7 @@ the files you name and only writes when you say `--write`.
        a = list(1, 2)
        print a
 
-   `tfmd basic convert PATH... --write` rewrites this where it can and lists the rest.
+   `wmv basic convert PATH... --write` rewrites this where it can and lists the rest.
    ```
 
    A lock needs a person's reading too: the converter rewrites a `READU` ... `WRITE` pair with no input between them as a `transaction`, and
@@ -2003,18 +2003,18 @@ the files you name and only writes when you say `--write`.
 
 10. **Decide the forms your programs see.** The import changed what the data **is**: a date is `20260401` and an amount is `449.99`.
     An old program that adds to a day number, divides an amount by 100 or calls `iso_date` on a field is wrong for it, and the
-    converter's rewrite kept it as it was. TFMD refuses day-number arithmetic on a date with an error that names the functions to use,
+    converter's rewrite kept it as it was. WebMV refuses day-number arithmetic on a date with an error that names the functions to use,
     so this is loud. You can write for the stored forms (the answer that lasts), and check the results by hand (`$LEGACY_FORMS` is refused,
     B0263: the converter drops it and lists the arithmetic to check).
 
-11. **Test.** `tfmd basic test` runs a program that begins `test 'name'`, with a frozen clock and a database in memory filled from a file next
+11. **Test.** `wmv basic test` runs a program that begins `test 'name'`, with a frozen clock and a database in memory filled from a file next
     to it, so it never touches real data.
 
-12. **Deploy and promote.** `tfmd project deploy DIR --db DB` checks the whole project (every program compiled, every form and query checked
-    against the catalog) and stores it as a candidate; `tfmd deployment promote VERSION --db DB` makes it live. Keep the old system running, compare the
+12. **Deploy and promote.** `wmv project deploy DIR --db DB` checks the whole project (every program compiled, every form and query checked
+    against the catalog) and stores it as a candidate; `wmv deployment promote VERSION --db DB` makes it live. Keep the old system running, compare the
     answers of a few important sentences, and move people over when they agree.
 
-13. **Open up what people need, and nothing more.** Add people with `tfmd user add`, give each a role and grants for each database, and
+13. **Open up what people need, and nothing more.** Add people with `wmv user add`, give each a role and grants for each database, and
     turn on tokens, applications or the AI helper only for those who need them (part 6, the table of closed capabilities).
 
 ### What the conversion never does
@@ -2037,10 +2037,10 @@ error that names it. It never does nothing quietly.
 ## 8. A worked conversion
 
 **Goal.** By the end of this part you have taken one small old multivalue application - two files, their dictionaries and three
-BASIC programs - and moved it to TFMD, step by step. You know what each tool did for you, what it left for a person to decide, and
+BASIC programs - and moved it to WebMV, step by step. You know what each tool did for you, what it left for a person to decide, and
 what it never does.
 
-**What you need.** The `tfmd` program on your path, and a terminal in the folder `docs/book` of the book. The old application is in
+**What you need.** The `wmv` program on your path, and a terminal in the folder `docs/book` of the book. The old application is in
 [examples_mv](book/examples_mv/make_sd_files.py) (the data, made by a script) and `examples_mv/BP` (the programs). Chapters 3 to 6 of
 the book help (records, the catalog, queries, BASIC), and part 7 holds the same steps as a list for any multivalue system. Every
 command below runs from the folder `docs/book`. The commands write to a folder `work`; remove it when you have finished.
@@ -2068,7 +2068,7 @@ converts.
 An SD file is a directory of binary files, so it cannot be printed in a book. If you have an SD system, use your own files. For the
 book, a script writes small ones.
 
-```tfmd-run
+```wmv-run
 python3 examples_mv/make_sd_files.py work/sd
 ```
 
@@ -2081,15 +2081,15 @@ with one item left out; section 8.4 says why. The data holds two mistakes of the
 text `soon` where a date should be, and it names a customer, `C9999`, who does not exist.
 
 **Try it.** Look at the two dictionaries' idea of a field: in a dictionary, the item `ORDER.DATE` says "position 2, conversion `D4/`,
-heading `Date`". Find the words that tell TFMD the same in section 8.3.
+heading `Date`". Find the words that tell WebMV the same in section 8.3.
 
 ### 8.2 Look before you import
 
-`tfmd dump --sd` reads an SD file and prints it as TFMD would store it, without writing anything. It is the safe first look.
+`wmv dump --sd` reads an SD file and prints it as WebMV would store it, without writing anything. It is the safe first look.
 
-```tfmd-run
-tfmd dump --sd work/sd/CUSTOMER
-tfmd dump --sd work/sd/ORDERS
+```wmv-run
+wmv dump --sd work/sd/CUSTOMER
+wmv dump --sd work/sd/ORDERS
 ```
 
 ```output
@@ -2104,7 +2104,7 @@ tfmd dump --sd work/sd/ORDERS
 {"id":"O5","fields":[[["C9999"]],[["soon"]],[["open"]],[["BELL-1"]],[["12"]],[["450"]]]}
 ```
 
-The separators of the old file (the bytes 254, 253 and 252) are now the three nested lists of a TFMD record: fields, values,
+The separators of the old file (the bytes 254, 253 and 252) are now the three nested lists of a WebMV record: fields, values,
 subvalues. The text is UTF-8: `Zürich` came through whole. The date `21200` and the money `500000` are still the old forms. Importing
 the data alone would keep them as they are.
 
@@ -2114,8 +2114,8 @@ the data alone would keep them as they are.
 
 Give `conv` the dictionary with `--dict` and add `--dry-run`, and it reports what it would make, writing nothing.
 
-```tfmd-run
-tfmd conv --dict work/sd/CUSTOMER.DIC --dry-run work/sd/CUSTOMER
+```wmv-run
+wmv conv --dict work/sd/CUSTOMER.DIC --dry-run work/sd/CUSTOMER
 ```
 
 ```output
@@ -2131,7 +2131,7 @@ fields that would be created (described, none enforced):
   TAX_ID pos 6 text single from TAX.ID: no conversion and not right-justified: text
 computed fields (all marked needs review):
   NAME_UP text from NAME.UP: I-type: no conversion = UPCASE(@RECORD<1>); compiles
-  SHORT_NAME text from SHORT.NAME: I-type: no conversion = @RECORD<1>[1,10]; does not compile (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `tfmd basic convert` rewrites it (in: @RECORD<1>[1,10])); kept with its error
+  SHORT_NAME text from SHORT.NAME: I-type: no conversion = @RECORD<1>[1,10]; does not compile (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `wmv basic convert` rewrites it (in: @RECORD<1>[1,10])); kept with its error
 notes:
   @ID (position 0) is the id column's heading ("Cust#"): the id is headed ID
 review (5 item(s) need a person):
@@ -2142,8 +2142,8 @@ review (5 item(s) need a person):
   SHORT.NAME was renamed SHORT_NAME: the dot means only "a member of", so names hold none (letters, digits and '_')
 catalog check would report 0 value(s) that do not fit their field's type (counted from the converted values)
 next steps:
-  tfmd catalog check CUSTOMER --db DB   (every value that does not fit its field, by field)
-  tfmd catalog checked CUSTOMER NAME on --db DB   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
+  wmv catalog check CUSTOMER --db DB   (every value that does not fit its field, by field)
+  wmv catalog checked CUSTOMER NAME on --db DB   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
   read the review items, the computed fields marked needs review, and the ref suggestions above; none of them was applied for you
 ```
 
@@ -2154,14 +2154,14 @@ Read it as a list of decisions that were made for you, each with its reason.
   A value with no conversion is `text`.
 - **A name holds no dot**, so `CREDIT.LIMIT` is `CREDIT_LIMIT`. Each rename is listed, so that you can find the places that use the old
   name.
-- **A calculated item (`I` type) became a computed field**, marked `needs review`. `SHORT_NAME` uses `[1,10]`, which TFMD's language
+- **A calculated item (`I` type) became a computed field**, marked `needs review`. `SHORT_NAME` uses `[1,10]`, which WebMV's language
   does not have; the import kept it with its error and did not drop it.
 - **Nothing is enforced.** Every field arrives unchecked, because an import never refuses data.
 
 The same for the orders:
 
-```tfmd-run
-tfmd conv --dict work/sd/ORDERS.DIC --dry-run work/sd/ORDERS
+```wmv-run
+wmv conv --dict work/sd/ORDERS.DIC --dry-run work/sd/ORDERS
 ```
 
 ```output
@@ -2188,14 +2188,14 @@ review (6 item(s) need a person):
   ORDER_DATE: 1 value(s) did not convert and were left as they were (e.g. O5: "soon"): they are invalid until fixed
 catalog check would report 1 value(s) that do not fit their field's type (counted from the converted values)
 next steps:
-  tfmd catalog check ORDERS --db DB   (every value that does not fit its field, by field)
-  tfmd catalog checked ORDERS CUSTOMER on --db DB   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
+  wmv catalog check ORDERS --db DB   (every value that does not fit its field, by field)
+  wmv catalog checked ORDERS CUSTOMER on --db DB   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
   read the review items, the computed fields marked needs review, and the ref suggestions above; none of them was applied for you
 ```
 
 - **The association `LINES` became a group**: the three fields that were kept together by an association name are kept together
   here, so that the first quantity still belongs to the first price.
-- **The date `soon` was not converted.** It stays as it was, and the report counts it. It is data, and TFMD never throws data away or
+- **The date `soon` was not converted.** It stays as it was, and the report counts it. It is data, and WebMV never throws data away or
   guesses what it meant. Section 8.5 finds it again.
 - **`CUSTOMER` is plain text.** The import describes position 1 as a text field, although its values are the ids of customers. The
   import does not make references. It is your decision, and section 8.4 takes it.
@@ -2207,7 +2207,7 @@ next steps:
 Two things in these dictionaries are better described by you than by the import:
 
 - `CUSTOMER` in `ORDERS` should be a **reference** to the customer file, so that a query can follow it. The import can only make a
-  text field there. `tfmd catalog drop FILE FIELD --db DB` removes a described field, but a position is never given to a second field, so
+  text field there. `wmv catalog drop FILE FIELD --db DB` removes a described field, but a position is never given to a second field, so
   the position cannot become a reference afterwards.
 - `TAX.ID` in `CUSTOMER` should be an **encrypted** field. The import does not encrypt, and a field that is already described stays as
   it is.
@@ -2218,9 +2218,9 @@ SD system you would copy the dictionary file and delete the item.) The copies ar
 
 First make an empty database. The folder holds secrets, so it is private to you.
 
-```tfmd-run
+```wmv-run
 mkdir -m 700 work/data
-tfmd db create shop --data-dir work/data
+wmv db create shop --data-dir work/data
 ```
 
 ```output
@@ -2230,8 +2230,8 @@ created database shop
 
 Then import. `--into shop` puts the file in that database, and the file keeps the name of the source:
 
-```tfmd-run
-tfmd conv --key-file work/data/system.master --data-dir work/data --dict work/sd/CUSTOMER.IMPORT.DIC work/sd/CUSTOMER --into shop
+```wmv-run
+wmv conv --key-file work/data/system.master --data-dir work/data --dict work/sd/CUSTOMER.IMPORT.DIC work/sd/CUSTOMER --into shop
 ```
 
 ```output
@@ -2246,7 +2246,7 @@ fields created (described, none enforced):
   CREDIT_LIMIT pos 5 number(2) single from CREDIT.LIMIT: MD2: stored integers become decimals with 2 place(s); 4 converted, 0 kept as is
 computed fields (all marked needs review):
   NAME_UP text from NAME.UP: I-type: no conversion = UPCASE(@RECORD<1>); compiles
-  SHORT_NAME text from SHORT.NAME: I-type: no conversion = @RECORD<1>[1,10]; does not compile (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `tfmd basic convert` rewrites it (in: @RECORD<1>[1,10])); kept with its error
+  SHORT_NAME text from SHORT.NAME: I-type: no conversion = @RECORD<1>[1,10]; does not compile (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `wmv basic convert` rewrites it (in: @RECORD<1>[1,10])); kept with its error
 notes:
   @ID (position 0) is the id column's heading ("Cust#"): the id is headed ID
 review (4 item(s) need a person):
@@ -2256,13 +2256,13 @@ review (4 item(s) need a person):
   SHORT.NAME was renamed SHORT_NAME: the dot means only "a member of", so names hold none (letters, digits and '_')
 catalog check: 4 record(s), 0 value(s) that do not fit their field's type
 next steps:
-  tfmd catalog check CUSTOMER --db shop   (every value that does not fit its field, by field)
-  tfmd catalog checked CUSTOMER NAME on --db shop   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
+  wmv catalog check CUSTOMER --db shop   (every value that does not fit its field, by field)
+  wmv catalog checked CUSTOMER NAME on --db shop   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
   read the review items, the computed fields marked needs review, and the ref suggestions above; none of them was applied for you
 ```
 
-```tfmd-run
-tfmd conv --key-file work/data/system.master --data-dir work/data --dict work/sd/ORDERS.IMPORT.DIC work/sd/ORDERS --into shop
+```wmv-run
+wmv conv --key-file work/data/system.master --data-dir work/data --dict work/sd/ORDERS.IMPORT.DIC work/sd/ORDERS --into shop
 ```
 
 ```output
@@ -2289,15 +2289,15 @@ review (6 item(s) need a person):
 catalog check: 5 record(s), 1 value(s) that do not fit their field's type
   e.g. ORDERS O5: ORDER_DATE holds 'soon', which is not a valid date
 next steps:
-  tfmd catalog check ORDERS --db shop   (every value that does not fit its field, by field)
-  tfmd catalog checked ORDERS STATUS on --db shop   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
+  wmv catalog check ORDERS --db shop   (every value that does not fit its field, by field)
+  wmv catalog checked ORDERS STATUS on --db shop   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)
   read the review items, the computed fields marked needs review, and the ref suggestions above; none of them was applied for you
 ```
 
 The old file was **not changed**: the import opens it read-only. The data is now in `shop`, with the dates and money converted.
 
-```tfmd-run
-tfmd query run 'LIST ORDERS' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST ORDERS' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -2314,7 +2314,7 @@ O5    soon        open    BELL-1                12           4.50
 The dates are dates, `449.99` is money, and `O5` still says `soon`. Nothing in the column `CUSTOMER` shows yet, because that position is not
 described: you do it in the next section.
 
-**Try it.** Run `tfmd dump --catalog --key-file work/data/system.master work/data/shop` and find the record of the file `ORDERS`.
+**Try it.** Run `wmv dump --catalog --key-file work/data/system.master work/data/shop` and find the record of the file `ORDERS`.
 
 ### 8.5 Settle what the import left for you
 
@@ -2323,9 +2323,9 @@ The import's review said what needs a person. Work through it in the order that 
 **A reference.** The orders' `CUSTOMER` holds a customer id. Describe position 1 of `ORDERS` as a reference to `CUSTOMER`, with a
 name for the way back (`ORDERS_PLACED`, seen from a customer). Then a query follows it with the dot, which replaces `TRANS` and a join:
 
-```tfmd-run
-tfmd catalog ref ORDERS CUSTOMER CUSTOMER --reverse ORDERS_PLACED --pos 1 --data-dir work/data --key-file work/data/system.master --db shop
-tfmd query run 'LIST ORDERS CUSTOMER.NAME ORDER_DATE STATUS' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv catalog ref ORDERS CUSTOMER CUSTOMER --reverse ORDERS_PLACED --pos 1 --data-dir work/data --key-file work/data/system.master --db shop
+wmv query run 'LIST ORDERS CUSTOMER.NAME ORDER_DATE STATUS' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -2343,9 +2343,9 @@ O5                  soon        open
 `O5` has no name, because there is no customer `C9999`. In the old system that was an empty cell, and nobody knew. Ask the catalog
 for every value that does not fit, and look at the other direction of the reference:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMER NAME ORDERS_PLACED.ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
-tfmd catalog check ORDERS --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMER NAME ORDERS_PLACED.ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
+wmv catalog check ORDERS --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output exit=1
@@ -2367,10 +2367,10 @@ catalog check ORDERS: 5 record(s), 2 violation(s)
 `IS INVALID`. Then turn **enforcement** on for a field that reports no violation. A field that does report one is refused, and the
 message names the record:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER_DATE WHERE ORDER_DATE IS INVALID' --data-dir work/data --key-file work/data/system.master --db shop
-tfmd catalog checked ORDERS ORDER_DATE on --data-dir work/data --key-file work/data/system.master --db shop
-tfmd catalog checked ORDERS STATUS on --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER_DATE WHERE ORDER_DATE IS INVALID' --data-dir work/data --key-file work/data/system.master --db shop
+wmv catalog checked ORDERS ORDER_DATE on --data-dir work/data --key-file work/data/system.master --db shop
+wmv catalog checked ORDERS STATUS on --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -2378,32 +2378,32 @@ ID    Date
 ----  ----
 O5    soon
 1 record(s) listed
-tfmd catalog: ORDERS ORDER_DATE cannot be checked yet: 1 violation(s), e.g. ORDERS O5: ORDER_DATE holds 'soon', which is not a valid date
+wmv catalog: ORDERS ORDER_DATE cannot be checked yet: 1 violation(s), e.g. ORDERS O5: ORDER_DATE holds 'soon', which is not a valid date
 {"file":"ORDERS","field":"STATUS","checked":true}
 ```
 
 `STATUS` is checked now: from here on a commit that breaks a rule of a checked field is refused. `ORDER_DATE` waits until `O5` is
-corrected. TFMD did not correct it for you, and it never will.
+corrected. WebMV did not correct it for you, and it never will.
 
 **The calculated items.** `SHORT_NAME` has an old substring in it, and a query that names it says so:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMER NAME SHORT_NAME' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMER NAME SHORT_NAME' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output exit=1
-query.computed: computed field SHORT_NAME does not compile yet (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `tfmd basic convert` rewrites it (in: @RECORD<1>[1,10])): fix it with the catalog's computed change
+query.computed: computed field SHORT_NAME does not compile yet (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `wmv basic convert` rewrites it (in: @RECORD<1>[1,10])): fix it with the catalog's computed change
 ```
 
 A formula that cannot work does not stop you changing anything else in the catalog; it only fails when it is used. Rewrite both
 formulas so that they name the fields they read (`name`, not `@RECORD<1>`), which does not depend on where a field sits, and then
 describe `TAX_ID` as **encrypted**:
 
-```tfmd-run
-tfmd catalog computed CUSTOMER NAME_UP --formula 'upcase(name)' --approve --data-dir work/data --key-file work/data/system.master --db shop
-tfmd catalog computed CUSTOMER SHORT_NAME --formula 'left(name, 10)' --approve --data-dir work/data --key-file work/data/system.master --db shop
-tfmd catalog field CUSTOMER TAX_ID --pos 6 --type text --encrypted --data-dir work/data --key-file work/data/system.master --db shop
-tfmd query run 'LIST CUSTOMER NAME TAX_ID NAME_UP SHORT_NAME' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv catalog computed CUSTOMER NAME_UP --formula 'upcase(name)' --approve --data-dir work/data --key-file work/data/system.master --db shop
+wmv catalog computed CUSTOMER SHORT_NAME --formula 'left(name, 10)' --approve --data-dir work/data --key-file work/data/system.master --db shop
+wmv catalog field CUSTOMER TAX_ID --pos 6 --type text --encrypted --data-dir work/data --key-file work/data/system.master --db shop
+wmv query run 'LIST CUSTOMER NAME TAX_ID NAME_UP SHORT_NAME' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -2423,8 +2423,8 @@ C1004  Rapid Wheels          RAPID WHEELS      Rapid Whee
 everyone who has not been given the right to decrypt them sees `***`, an administrator included. In the stored record (the sealed text
 is cut off, because it is different every time):
 
-```tfmd-run
-tfmd dump --key-file work/data/system.master work/data/shop --file CUSTOMER | sed 's/\\u0001e2:[^"]*/(sealed)/'
+```wmv-run
+wmv dump --key-file work/data/system.master work/data/shop --file CUSTOMER | sed 's/\\u0001e2:[^"]*/(sealed)/'
 ```
 
 ```output
@@ -2441,12 +2441,12 @@ numbers. Section 8.7 returns to that, because it decides what your old programs 
 
 ### 8.6 Convert the sentences
 
-The old system ran sentences from the terminal: `LIST ORDERS ...`. Some of their words changed in TFMD (the condition word is `WHERE`,
+The old system ran sentences from the terminal: `LIST ORDERS ...`. Some of their words changed in WebMV (the condition word is `WHERE`,
 and `BY.DSND key` is `BY key DESC`), three of their meanings changed, and the dot in a name is gone. Run an old sentence as it was
 written. It lists the orders that are not paid, the newest first:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER.DATE WITH STATUS <> "PAID" BY.DSND ORDER.DATE' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER.DATE WITH STATUS <> "PAID" BY.DSND ORDER.DATE' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output exit=1
@@ -2460,8 +2460,8 @@ query.removed_keyword: WITH was retired: write WHERE The same sentence in the ne
 It stops at the first old word, and the message holds the whole sentence in the new words, ready to run. The dotted name is still
 in it. Run that sentence:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER.DATE WHERE STATUS <> "PAID" BY ORDER.DATE DESC' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER.DATE WHERE STATUS <> "PAID" BY ORDER.DATE DESC' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output exit=1
@@ -2476,9 +2476,9 @@ with the name of the group in front, as chapter 4 showed: the quantity of a line
 words and the group names. It needs the database to know which names are columns of a group, so give it `--db`. Take a sentence with
 `EVERY`, because in an old system `EVERY LINE.QTY > 1` was also true for an order that had no quantity at all:
 
-```tfmd-run
-tfmd query convert 'LIST ORDERS ORDER_DATE WITH STATUS <> "PAID" AND EVERY LINE_QTY > 1 BY.DSND ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
-tfmd query run 'LIST ORDERS ORDER_DATE WHERE STATUS <> "PAID" AND EVERY LINES.LINE_QTY > 1 BY ORDER_DATE DESC' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query convert 'LIST ORDERS ORDER_DATE WITH STATUS <> "PAID" AND EVERY LINE_QTY > 1 BY.DSND ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
+wmv query run 'LIST ORDERS ORDER_DATE WHERE STATUS <> "PAID" AND EVERY LINES.LINE_QTY > 1 BY ORDER_DATE DESC' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -2494,19 +2494,19 @@ O3    2026-04-10
 2 record(s) listed
 ```
 
-`tfmd query convert` writes the sentence in the new words, which gives the same records, and prints a note for each change. It does
+`wmv query convert` writes the sentence in the new words, which gives the same records, and prints a note for each change. It does
 not rename a dotted name: that, you do yourself (the query told you the new name). It does not change what a plain `<>` or `EVERY`
 means either, and the meaning is the new one: `EVERY LINES.LINE_QTY > 1` needs at least one value, so an order with no lines is not in
 the answer; add `OR LINES.LINE_QTY IS EMPTY` to include it. `STATUS <> "PAID"` means that no value of `STATUS` is `PAID`; write
 `ANY STATUS <> "PAID"` for "some value is not `PAID`". Mixing `AND` and `OR` without parentheses, which an old system grouped from left
 to right, is refused outright, and you choose the grouping:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS ORDER_DATE WHERE STATUS = "OPEN" OR LINES.LINE_QTY > 2 AND CUSTOMER = "C1001"' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query run 'LIST ORDERS ORDER_DATE WHERE STATUS = "OPEN" OR LINES.LINE_QTY > 2 AND CUSTOMER = "C1001"' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output exit=1
-query.mixed_and_or: AND and OR are mixed without parentheses: tfmd will not choose an order for you
+query.mixed_and_or: AND and OR are mixed without parentheses: wmv will not choose an order for you
   LIST ORDERS ORDER_DATE WHERE STATUS = "OPEN" OR LINES.LINE_QTY > 2 AND CUSTOMER = "C1001"
                                                                      ^^^
   suggestion: (a AND b) OR c
@@ -2547,13 +2547,13 @@ LINE.AMOUNT:
 END
 ```
 
-`tfmd basic convert` rewrites the old forms to the current language. Work on a copy. Without `--write` it shows the edits and writes nothing; the
+`wmv basic convert` rewrites the old forms to the current language. Work on a copy. Without `--write` it shows the edits and writes nothing; the
 last lines are its count by kind, and the lines it leaves for a person (`not rewritten`) are kept apart here with `grep`:
 
-```tfmd-run
+```wmv-run
 cp -r examples_mv/BP work/bp
-tfmd basic convert work/bp | tail -15
-tfmd basic convert work/bp | grep 'not rewritten'
+wmv basic convert work/bp | tail -15
+wmv basic convert work/bp | grep 'not rewritten'
 ```
 
 ```output
@@ -2584,13 +2584,13 @@ work/bp/order.total.bas:23:116: not rewritten [B0198] OCONV / ICONV: the money c
 ```
 
 The first line of the full output counts 61 edits and 9 items left for a person (the tail above starts below it). `order.total.bas` took the dotted names, `CRT`, `EQUATE`, the two `OPEN`s (dropped: a file is named where it is used), the `READ ... ELSE` lines (now `has` and `read`), `DCOUNT` (now `count`), the `GOSUB` block (now a `subroutine` that is called, with a `shared` line for the variables it uses), the
-`@VM` and the masks. The comments changed too: a line that starts with `*` is the older form, which TFMD still reads, and the converter writes `//`. It left two `OCONV(..., 'MD2')` for a person, and the note says why: the converter cannot know whether the value
+`@VM` and the masks. The comments changed too: a line that starts with `*` is the older form, which WebMV still reads, and the converter writes `//`. It left two `OCONV(..., 'MD2')` for a person, and the note says why: the converter cannot know whether the value
 is a stored decimal (`format(x, decimals = 2)`, no division) or a scaled integer that the program made (`x / 100`). That depends on your
-data, so it asks. Write the edits, and let `tfmd basic fmt` set the layout and the lower case:
+data, so it asks. Write the edits, and let `wmv basic fmt` set the layout and the lower case:
 
-```tfmd-run
-tfmd basic convert --write work/bp | tail -1
-tfmd basic fmt --write work/bp/order.total.bas work/bp/open.orders.bas work/bp/credit.check.bas
+```wmv-run
+wmv basic convert --write work/bp | tail -1
+wmv basic fmt --write work/bp/order.total.bas work/bp/open.orders.bas work/bp/credit.check.bas
 cat work/bp/order.total.bas
 ```
 
@@ -2626,12 +2626,12 @@ end
 
 Two lines are still waiting for you. Run the program against the imported data, for order `O1`. `INPUT` takes its line from `--input`.
 A program with an error is not run. There are two kinds of error: the two lines the converter listed, and every place that reads a
-field of an order by its position. `tfmd basic run --db` knows the shop's catalog, and in a described file a field is read by its
+field of an order by its position. `wmv basic run --db` knows the shop's catalog, and in a described file a field is read by its
 name (chapter 4, section 4.6), so `order<2>` is refused and the message names the field to write, `order.ORDER_DATE`. The converter
 does not turn a position into a name. The command below shows only the lines that start an error:
 
-```tfmd-run
-tfmd basic run work/bp/order.total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1 2>&1 | grep '^error'
+```wmv-run
+wmv basic run work/bp/order.total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1 2>&1 | grep '^error'
 ```
 
 ```output
@@ -2639,12 +2639,12 @@ error[B0222]: order<1> reads CUSTOMER by position, and ORDERS is described: writ
 error[B0222]: order<1> reads CUSTOMER by position, and ORDERS is described: write order.CUSTOMER
 error[B0222]: order<2> reads ORDER_DATE by position, and ORDERS is described: write order.ORDER_DATE
 error[B0222]: order<4> reads LINE_SKU by position, and ORDERS is described: write order.LINE_SKU
-error[B0198]: OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `tfmd basic convert` rewrites the common codes
+error[B0198]: OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `wmv basic convert` rewrites the common codes
 error[B0222]: order<5> reads LINE_QTY by position, and ORDERS is described: write order.LINE_QTY
 error[B0222]: order<6> reads LINE_PRICE by position, and ORDERS is described: write order.LINE_PRICE
 error[B0222]: order<4> reads LINE_SKU by position, and ORDERS is described: write order.LINE_SKU
 error[B0222]: order<5> reads LINE_QTY by position, and ORDERS is described: write order.LINE_QTY
-error[B0198]: OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `tfmd basic convert` rewrites the common codes
+error[B0198]: OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `wmv basic convert` rewrites the common codes
 ```
 
 The `B0222` lines are the positions: each one says which field the position holds and what to write. The `B0198` lines are the two
@@ -2653,7 +2653,7 @@ money codes the converter left. Each message also shows the line of the program 
 This is the most important thing in this part. **The data's meaning changed at the import, and only you know which form each line
 sees.** The converter does not guess for money, and it says so. For a date it did rewrite `OCONV(ORDER<2>, 'D4/')` to
 `format(iso_date(order<2>), 'date.short')`, which is right for a day number, and `order<2>` is no longer a day number: it is a date,
-stored as `20260401`. TFMD refuses day-number arithmetic on a date at once, with a message that names the functions to use. So you
+stored as `20260401`. WebMV refuses day-number arithmetic on a date at once, with a message that names the functions to use. So you
 have to write for the stored forms, and there is no switch that keeps the old ones: a date is a date, money is a decimal. Only where
 the program itself makes a scaled integer is `x / 100` right. This is shorter, and it is the answer that lasts.
 
@@ -2661,7 +2661,7 @@ Here is the program written for the stored forms. Compared with the converter's 
 reads every field by its name (`order.order_date` goes straight to `format`), and the lines of the order are the rows of the group
 `LINES`:
 
-```tfmd-basic file=ch18_order_total.bas
+```wmv-basic file=ch18_order_total.bas
 // Chapter 18, section 18.7: ORDER.TOTAL, converted
 input order_id
 if not has(ORDERS, order_id) then
@@ -2694,10 +2694,10 @@ end subroutine
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1
-tfmd basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O5
-tfmd basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O9
+```wmv-run
+wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1
+wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O5
+wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O9
 ```
 
 ```output
@@ -2721,7 +2721,7 @@ value**, it prints as `<invalid: soon>`, and the run ends with a count of the in
 
 ### 8.8 Convert a program: `OPEN.ORDERS`
 
-The second program lists the open orders. It uses four things that TFMD does not have: `PRECISION`, `COMMON`, a dimensioned array
+The second program lists the open orders. It uses four things that WebMV does not have: `PRECISION`, `COMMON`, a dimensioned array
 (`DIM` and `MATREAD`) and a built `EXECUTE` of a `SELECT` sentence.
 
 ```text
@@ -2746,11 +2746,11 @@ CRT 'Report run ':OCONV(@DATE, 'D4/'):' by ':@LOGNAME
 END
 ```
 
-The converter left four lines for a person, shown in the section before. After the rewrite, `tfmd basic check` still refuses the file, and
+The converter left four lines for a person, shown in the section before. After the rewrite, `wmv basic check` still refuses the file, and
 says why for each one:
 
-```tfmd-run
-tfmd basic check work/bp/open.orders.bas | grep '^error'
+```wmv-run
+wmv basic check work/bp/open.orders.bas | grep '^error'
 ```
 
 ```output
@@ -2771,16 +2771,16 @@ Decide each one as a person. In this program:
   date. It prints the day the program runs, so the program below leaves the line out and its output stays the same from one day to
   the next.
 
-The built `EXECUTE 'SELECT ...'` is the last change, and the only one where TFMD's answer is not there yet:
+The built `EXECUTE 'SELECT ...'` is the last change, and the only one where WebMV's answer is not there yet:
 
-```tfmd-basic file=ch18_execute.bas
+```wmv-basic file=ch18_execute.bas
 // Chapter 18, section 18.8: EXECUTE of a sentence does not run in BASIC yet
 execute 'SELECT ORDERS WHERE STATUS = "OPEN" BY ORDER_DATE'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch18_execute.bas --db shop --data-dir work/data --key-file work/data/system.master
+```wmv-run
+wmv basic run programs/ch18_execute.bas --db shop --data-dir work/data --key-file work/data/system.master
 ```
 
 ```output exit=1
@@ -2790,10 +2790,10 @@ sys.feature.not_yet_available: EXECUTE (the query engine and command processor) 
 
 It stops with a message that names the statement and the line, and it does not pretend to work. Until it is built, a program selects a whole file with `select` and tests
 each record with `if`, as the program below does. (The old program also sorted by date; this one lists in id order.) Note that
-`execute` of a sentence **built from text** was never safe: a customer name with a quote in it would change the sentence. TFMD
+`execute` of a sentence **built from text** was never safe: a customer name with a quote in it would change the sentence. WebMV
 refuses it in code that the API can reach (B0141), and a query takes a value as a **parameter** (`:name`; chapter 5).
 
-```tfmd-basic file=ch18_open_orders.bas
+```wmv-basic file=ch18_open_orders.bas
 // Chapter 18, section 18.8: OPEN.ORDERS, converted
 select ORDERS
 cutoff = parse('04/05/2026', 'date')
@@ -2814,8 +2814,8 @@ print old_count:' open order(s) before ':format(cutoff, 'date.short')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch18_open_orders.bas --db shop --data-dir work/data --key-file work/data/system.master
+```wmv-run
+wmv basic run programs/ch18_open_orders.bas --db shop --data-dir work/data --key-file work/data/system.master
 ```
 
 ```output
@@ -2860,30 +2860,30 @@ END
 
 The converter's edits to this file are the names, the `OPEN` (dropped), `CRT`, the comments and `byref`. It lists the lock for a person, together with the bare `END` that closes the `READU ... LOCKED` statement (it leaves that closer with the statement for you to settle), and it says nothing about a
 second thing that a person must read, which the checker does say. That thing is the line with `AND` and `OR` without parentheses. An old system grouped it from left to right, as
-`(AMOUNT > LIMIT AND LIMIT > 0) OR CUST<2> = 'WA'`. That is probably what was meant here, and TFMD makes you say it:
+`(AMOUNT > LIMIT AND LIMIT > 0) OR CUST<2> = 'WA'`. That is probably what was meant here, and WebMV makes you say it:
 
-```tfmd-run
-tfmd basic check work/bp/credit.check.bas | grep '^error'
-tfmd basic lint work/bp/credit.check.bas | grep '^lint'
+```wmv-run
+wmv basic check work/bp/credit.check.bas | grep '^error'
+wmv basic lint work/bp/credit.check.bas | grep '^lint'
 ```
 
 ```output
-error[B0260]: READU is removed: a lock is a `transaction` ... `end transaction` block now (the work inside it is one unit and a change by someone else raises `record.conflict`); `tfmd basic convert` rewrites the READU ... WRITE pair
+error[B0260]: READU is removed: a lock is a `transaction` ... `end transaction` block now (the work inside it is one unit and a change by someone else raises `record.conflict`); `wmv basic convert` rewrites the READU ... WRITE pair
 error[B0240]: a bare `end` does not say what it closes: write `end if`
 error[B0120]: AND and OR mixed without parentheses: SD gives them equal precedence and groups left to right, so this means (amount > limit and limit > 0) or cust<2> = 'WA'
-error[B0260]: RELEASE is removed: a lock is a `transaction` ... `end transaction` block now (the work inside it is one unit and a change by someone else raises `record.conflict`); `tfmd basic convert` rewrites the READU ... WRITE pair
+error[B0260]: RELEASE is removed: a lock is a `transaction` ... `end transaction` block now (the work inside it is one unit and a change by someone else raises `record.conflict`); `wmv basic convert` rewrites the READU ... WRITE pair
 lint[B2001]: AND and OR mixed without parentheses: SD gives them equal precedence and groups left to right, so this means (amount > limit and limit > 0) or cust<2> = 'WA'
 ```
 
 The other is the lock, which the converter lists for a person (the two `B0260` lines of section 8.7; the `B0240` line is the bare `end` of its `LOCKED` branch) and the checker refuses, because
 only a person can tell what the lock protected. The old program takes a lock with `READU` and gives it back with `RELEASE`, and it
 has a branch for a record that is `LOCKED` by someone else. A lock that a program holds can be left behind by an error, and nothing
-in the file shows the lock was needed. Here it guards a read followed by a write, and TFMD's form for that is a **transaction**:
+in the file shows the lock was needed. Here it guards a read followed by a write, and WebMV's form for that is a **transaction**:
 the reads and writes between `transaction` and `end transaction` are written together or not at all, and the end commits. There is
 no `LOCKED` branch: a write in a transaction that meets a record someone else holds waits a few seconds for it, and then raises
 an error that the program can catch. The money is a decimal now, so the amounts are no longer cents:
 
-```tfmd-basic file=ch18_credit_check.bas
+```wmv-basic file=ch18_credit_check.bas
 // Chapter 18, section 18.9: CREDIT.CHECK, converted
 subroutine ch18_credit_check(cust_id, amount, byref ok)
    ok = 0
@@ -2911,7 +2911,7 @@ end
 subroutine is named like its file, `ch18_credit_check`.) A caller follows. `--project .` is where `call` looks for the subroutine, in
 the folder `programs`:
 
-```tfmd-basic file=ch18_credit_demo.bas
+```wmv-basic file=ch18_credit_demo.bas
 // Chapter 18, section 18.9: a caller of CREDIT.CHECK
 call ch18_credit_check('C1001', 1200.50, ok)
 print 'C1001, 1200.50: ':ok
@@ -2960,8 +2960,8 @@ end
  "fixtures":[{"file":"customer","id":"C1","fields":["Test Shop","CA","2026-01-01","555-0000","1000.00"]}]}
 ```
 
-```tfmd-run
-tfmd basic test --project examples_bp examples_bp_tests/tests/ch18_credit_test.bas
+```wmv-run
+wmv basic test --project examples_bp examples_bp_tests/tests/ch18_credit_test.bas
 ```
 
 ```output
@@ -2977,9 +2977,9 @@ Chapter 21 of the book teaches tests.
 
 Now run the caller. It changes the credit of `C1001` in the database.
 
-```tfmd-run
-tfmd basic run programs/ch18_credit_demo.bas --project . --db shop --data-dir work/data --key-file work/data/system.master
-tfmd query run 'LIST CUSTOMER NAME CREDIT_LIMIT' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv basic run programs/ch18_credit_demo.bas --project . --db shop --data-dir work/data --key-file work/data/system.master
+wmv query run 'LIST CUSTOMER NAME CREDIT_LIMIT' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -3005,10 +3005,10 @@ the message for an amount over the limit. The third, for `C1004`, is refused too
 customer is in state `WA`. The fourth names a customer who is not there.
 
 Last, a check that the old system did not have. The audit trail of the database is a chain, each entry holding the hash
-of the one before it, and `tfmd audit verify` checks that nothing was changed or removed. The hash is cut from the line here:
+of the one before it, and `wmv audit verify` checks that nothing was changed or removed. The hash is cut from the line here:
 
-```tfmd-run
-tfmd audit verify --db shop --data-dir work/data --key-file work/data/system.master | cut -d';' -f1
+```wmv-run
+wmv audit verify --db shop --data-dir work/data --key-file work/data/system.master | cut -d';' -f1
 ```
 
 ```output
@@ -3016,7 +3016,7 @@ shop: audit chain of 81 entries verifies
 shop: 24 transaction archive frame(s) authenticate, and the anchors between the journals match
 ```
 
-**Try it.** Run `tfmd audit verify` again after one more import or change, and watch the number of entries grow.
+**Try it.** Run `wmv audit verify` again after one more import or change, and watch the number of entries grow.
 
 ### What the conversion never does, in this example
 
@@ -3035,17 +3035,17 @@ shop: 24 transaction archive frame(s) authenticate, and the anchors between the 
 
 ### Summary
 
-- You can look before you import: `tfmd dump --sd` shows the records, and `tfmd conv --dict ... --dry-run` shows the whole report and
+- You can look before you import: `wmv dump --sd` shows the records, and `wmv conv --dict ... --dry-run` shows the whole report and
   writes nothing.
-- `tfmd conv --dict` describes the file in the catalog from the old dictionary and converts day numbers and scaled money to dates and
+- `wmv conv --dict` describes the file in the catalog from the old dictionary and converts day numbers and scaled money to dates and
   decimals. It never rejects data, never enforces, and never changes the SD file.
-- Describe what the import cannot make: a reference (`tfmd catalog ref`) and an encrypted field (`--encrypted`) are best made by you,
+- Describe what the import cannot make: a reference (`wmv catalog ref`) and an encrypted field (`--encrypted`) are best made by you,
   before the import describes the position as plain text.
-- `tfmd query convert` writes an old sentence in the new words (`WITH`, `BY.DSND`, the names of group columns) and gives the same
+- `wmv query convert` writes an old sentence in the new words (`WITH`, `BY.DSND`, the names of group columns) and gives the same
   records; a dotted name and mixed `AND` / `OR` are for you.
-- `tfmd basic convert` rewrites the old forms and lists what only a person can decide. Then read the program once more for dates and
+- `wmv basic convert` rewrites the old forms and lists what only a person can decide. Then read the program once more for dates and
   money, locks and `EXECUTE`.
-- A test with a frozen clock and an in-memory database (`tfmd basic test`) shows that the converted program behaves.
+- A test with a frozen clock and an in-memory database (`wmv basic test`) shows that the converted program behaves.
 
 ### Exercises
 
@@ -3062,14 +3062,14 @@ shop: 24 transaction archive frame(s) authenticate, and the anchors between the 
 **1. A balance.** The conversion `MD2` gives the type `number(2)`, a number with exactly two decimals, and the stored integer `150050` becomes
 `1500.50`. (The same table in [importing from SD](importing-from-sd.md): `1250` becomes `12.50`.)
 
-**2. The date `soon`.** Two ways: correct the record (write a real date in place of `soon`, and then `tfmd catalog checked ORDERS ORDER_DATE on --db shop`
+**2. The date `soon`.** Two ways: correct the record (write a real date in place of `soon`, and then `wmv catalog checked ORDERS ORDER_DATE on --db shop`
 is accepted), or leave the field unchecked and find the record whenever you need it with `WHERE ORDER_DATE IS INVALID`. The
-second leaves the data as it is. TFMD never changes a value for you.
+second leaves the data as it is. WebMV never changes a value for you.
 
 **3. A converted sentence.**
 
-```tfmd-run
-tfmd query convert 'LIST ORDERS WITH EVERY LINE_QTY > 1 BY.DSND ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
+```wmv-run
+wmv query convert 'LIST ORDERS WITH EVERY LINE_QTY > 1 BY.DSND ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
 ```
 
 ```output
@@ -3088,5 +3088,5 @@ least one value. Add `OR LINES.LINE_QTY IS EMPTY` to include those orders.
 and the converter cannot see which from the program text alone, so it lists the line (section 8.7). For a stored amount write
 `print 'total  ':format(total, decimals = 2)`, with no division. For a scaled integer that the program made, `total / 100`.
 
-*See also [appendix B](book/appendix-b-new-to-mv.md) of the book, which names the technologies that TFMD uses and an older multivalue
+*See also [appendix B](book/appendix-b-new-to-mv.md) of the book, which names the technologies that WebMV uses and an older multivalue
 system did not have.*

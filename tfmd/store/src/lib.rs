@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -24,7 +24,7 @@ pub use sql::{engine_limits, BackupPin, EngineLimits, ReadOnlyStore, SqlStore};
 /// `IDEMPOTENCY` and `OPERATIONS` as keyspaces of their own).  A database moved to 3 is refused by every
 /// older build.
 pub const FORMAT: u32 = 3;
-/// The newest storage format this build reads: 4 is a data file a key rotation rebuilt (`tfmd key rekey`, key-rotation-names.md section 15
+/// The newest storage format this build reads: 4 is a data file a key rotation rebuilt (`wmv key rekey`, key-rotation-names.md section 15
 /// "Older builds"): same layout as 3, but its encrypted values may be `e3` ones, so a build that knows only `e1` / `e2` refuses it
 /// (`Error::NewerFormat`) instead of reading `e3` as plain text.  Nothing creates a database in format 4: only a rekey's swap makes one.
 pub const FORMAT_ROTATED: u32 = 4;
@@ -39,7 +39,7 @@ use std::time::Duration;
 /// How long a snapshot may be read before it is refused (design 7a item 4): 5 minutes.
 pub const DEFAULT_SNAPSHOT_LIMIT: Duration = Duration::from_secs(limits::SNAPSHOT_SECS);
 
-/// A keyspace: one per tfmd file, one per index, plus the fixed ones in `ks`.
+/// A keyspace: one per WebMV file, one per index, plus the fixed ones in `ks`.
 pub type Keyspace = u32;
 
 pub mod ks;
@@ -79,7 +79,7 @@ impl fmt::Display for Error {
             Error::WrongKey => f.write_str("cannot be opened: the key is wrong or the file is damaged"),
             Error::Full => f.write_str("storage is full"),
             Error::SnapshotExpired => f.write_str("snapshot expired"),
-            Error::OldFormat(n) => write!(f, "the file is in storage format {} and this build uses format {}: it has to be moved first (`tfmd db migrate`)", n, FORMAT),
+            Error::OldFormat(n) => write!(f, "the file is in storage format {} and this build uses format {}: it has to be moved first (`wmv db migrate`)", n, FORMAT),
             Error::NewerFormat(n) => write!(f, "the file is in storage format {}, newer than this build understands (format {}): use the build that made it", n, FORMAT),
             Error::KeyspaceRule(m) => write!(f, "keyspace rule: {}", m),
             Error::Io(m) => write!(f, "i/o error: {}", m),
@@ -132,7 +132,7 @@ pub enum Direction {
 pub type Pair = (Vec<u8>, Vec<u8>);
 
 /// A reader as a trait object.  `&dyn Store` and `&dyn Snapshot` cannot be turned into a
-/// `&dyn Reader` without trait upcasting (stable only from Rust 1.86, and tfmd builds with 1.85):
+/// `&dyn Reader` without trait upcasting (stable only from Rust 1.86, and WebMV builds with 1.85):
 /// a function that takes `&dyn Rd` is given a concrete reader, or a reference to one -
 /// `&store.as_ref()` for a `&dyn Store` - which is a concrete (sized) reader itself.
 pub trait Rd: Reader {}

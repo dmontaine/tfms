@@ -1,14 +1,14 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The limits registry: ONE table in code that says what every limit of tfmd is - its name, what it
-//! bounds, its value and unit, where the number comes from (a constant of tfmd, a setting of the
+//! The limits registry: ONE table in code that says what every limit of WebMV is - its name, what it
+//! bounds, its value and unit, where the number comes from (a constant of WebMV, a setting of the
 //! administrator, or the storage engine), whether an administrator can change it, and what happens
 //! at the limit (the problem code and its message, or the refusal).
 //!
 //! Where code enforces a limit it takes the number from the constants below (`limits::RECORD_ID_BYTES`),
-//! never from a number of its own.  The page `docs/limits.md`, `tfmd limits` and
+//! never from a number of its own.  The page `docs/limits.md`, `wmv limits` and
 //! `GET /api/v1/system/limits` are all made from `ALL`, so they cannot disagree with the code; a test
 //! holds the page to `docs_body()`, one test per limit holds the number to the code that enforces it
 //! (`proof`), and the tests of the settings registry hold a setting-sourced row to its setting.
@@ -19,7 +19,7 @@
 
 /// The storage engine (SQLite as built into the system's SQLCipher): the largest value (a blob), `SQLITE_MAX_LENGTH`.
 pub const ENGINE_VALUE_BYTES: u64 = 1_000_000_000;
-/// The engine's page size as tfmd's databases are made with it.
+/// The engine's page size as WebMV's databases are made with it.
 pub const ENGINE_PAGE_BYTES: u64 = 4096;
 /// The engine's page count limit, `SQLITE_MAX_PAGE_COUNT`.
 pub const ENGINE_MAX_PAGES: u64 = 4_294_967_294;
@@ -158,7 +158,7 @@ pub const HELD_CELLS_AUTO_MIN: u64 = 1_000_000;
 /// The bytes a held cell stands for: the cell cap is the share of memory divided by this (row 138).
 pub const HELD_CELL_BYTES: u64 = 64;
 pub const HELD_RESULT_SECS: u64 = 900;
-/// The rules of the two derived settings of 2b, as `tfmd capacity --explain` and the limits table say them.
+/// The rules of the two derived settings of 2b, as `wmv capacity --explain` and the limits table say them.
 pub const BODY_ALLOWANCE_FORMULA: &str = "max(residents_share_bytes / 2, 64 MiB), where residents_share_bytes = a quarter of (memory_bytes - baseline_bytes), less 128 MiB when the machine's memory (not a limit) is what binds";
 pub const HELD_CELLS_FORMULA: &str = "(residents_share_bytes - residents_share_bytes / 2) / cell_bytes, from 1,000,000 to 20,000,000, where cell_bytes = 64 and residents_share_bytes is as for http_body_allowance";
 /// A scan of a file of more than this many records takes a heavy slot (row 133).
@@ -349,7 +349,7 @@ impl Area {
     /// What the limits of the area mean in practice: one sentence for the page.
     pub fn practice(self) -> &'static str {
         match self {
-            Area::Storage => "One database is one encrypted file; at the sizes below the engine, not tfmd, is the limit, and a database of that size is a matter of disk space and backup time long before it is a matter of these numbers.",
+            Area::Storage => "One database is one encrypted file; at the sizes below the engine, not WebMV, is the limit, and a database of that size is a matter of disk space and backup time long before it is a matter of these numbers.",
             Area::Files => "A database holds some thirty-two thousand files over its whole life (a dropped file's number is not used again), and a file may have 9,999 numbered field positions: far more than any business file needs; a file that wants more has outgrown being one file.",
             Area::Records => "A record of 900 MB is refused (the delivered limit is 64 MiB): split a large document into several records, one per page or section, and keep the big ones out of the database.",
             Area::Names => "Names are short on purpose: a person reads them in a heading, a menu or a command.",
@@ -374,14 +374,14 @@ pub enum Value {
     Num(u64),
     /// A range or a form that is not one number.
     Text(&'static str),
-    /// No limit of tfmd's own: what bounds it in the end (memory, the size of a record, the disk).
+    /// No limit of WebMV's own: what bounds it in the end (memory, the size of a record, the disk).
     Unbounded(&'static str),
 }
 
 /// Where a limit's number comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// A constant of tfmd (a number in the build; the place says where it is enforced).
+    /// A constant of WebMV (a number in the build; the place says where it is enforced).
     Constant(&'static str),
     /// A setting an administrator can change; the value of the row is the delivered one.
     Setting { name: &'static str, min: u64, max: u64 },
@@ -389,7 +389,7 @@ pub enum Source {
     Engine(&'static str),
     /// Worked out from other limits.
     Derived(&'static str),
-    /// Worked out from the machine by a formula (shown by `tfmd capacity --explain`), delivered as `auto` and pinnable with the setting; the
+    /// Worked out from the machine by a formula (shown by `wmv capacity --explain`), delivered as `auto` and pinnable with the setting; the
     /// value of the row is the effective one, which only a running server knows (selfconfig names row 68).
     Auto { setting: &'static str, formula: &'static str, min: u64, max: u64 },
 }
@@ -479,7 +479,7 @@ pub const ALL: &[Limit] = &[
     Limit { note: "The page size is fixed when the database is made.", ..row("storage.page_bytes", Storage, "Page size", "The engine's page size", n(ENGINE_PAGE_BYTES), "bytes", Source::Engine("the page size SQLCipher gives a new database"), "not a refusal: it sets the unit of the database size.", Engine("the_engine_is_what_the_registry_says")) },
     row("storage.max_pages", Storage, "Pages in a database", "The engine's SQLITE_MAX_PAGE_COUNT", n(ENGINE_MAX_PAGES), "pages", Source::Engine("SQLITE_MAX_PAGE_COUNT as built into libsqlcipher"), "a write fails with `storage is full` (`server.internal`); nothing of that write is kept", Engine("the_engine_is_what_the_registry_says")),
     row("storage.database_bytes", Storage, "Database size", "One database file: page size times page count (about 16 TiB)", n(DATABASE_BYTES), "bytes", Source::Derived("the page size times the page count"), "a write fails with `storage is full` (`server.internal`); reads go on", CheckFn("the_engine_is_what_the_registry_says")),
-    row("storage.databases", Storage, "Databases per system", "How many databases one tfmd installation holds", mem("disk space, and the operating system's limit on open files (each database in use is open)"), "", Source::Derived("no limit of tfmd's own"), "creating one fails when the disk or the open-file limit is reached", NotEnforced),
+    row("storage.databases", Storage, "Databases per system", "How many databases one WebMV installation holds", mem("disk space, and the operating system's limit on open files (each database in use is open)"), "", Source::Derived("no limit of WebMV's own"), "creating one fails when the disk or the open-file limit is reached", NotEnforced),
     row("storage.snapshot_seconds", Storage, "Read snapshot", "How long one consistent read snapshot may be used", n(SNAPSHOT_SECS), "seconds", k("store::DEFAULT_SNAPSHOT_LIMIT"), "the read stops with `snapshot expired`; take a new one", CheckFn("the_constants_are_the_ones_the_code_enforces")),
     row("storage.busy_seconds", Storage, "Wait for the file lock", "How long a connection waits for another writer of the same file", n(BUSY_WAIT_SECS), "seconds", k("store::sql BUSY_MS"), "the operation fails with an I/O error (`server.internal`, \"database is locked\"); one server owns a database, so this is a safety net", NotEnforced),
     row("storage.archive_frame_bytes", Storage, "One commit's size in the transaction archive", "The sealed bytes of everything one commit writes", n(ARCHIVE_FRAME_BYTES), "bytes", k("journal::archive MAX_FRAME_BYTES"), "the commit is refused (\"the batch is too large for one archive frame\") and nothing is written", CheckFn("the_constants_are_the_ones_the_code_enforces")),
@@ -489,7 +489,7 @@ pub const ALL: &[Limit] = &[
     row("files.fields_ever", Files, "Field definitions per file", "Field ids are 16 bits and are never given twice, so a dropped field still counts", n(MAX_FIELD_ID as u64), "fields", k("catalog::state::MAX_FIELD_ID"), "defining another field is refused (422 `catalog.invalid`: \"a file has at most 65535 field definitions\")", CheckFn("the_keyspace_numbering_holds_together")),
     row("files.positions", Files, "Field positions per file", "A defined field sits at a position 1 to 9999; a position is never given twice", n(MAX_FIELD_POSITION as u64), "positions", k("catalog::change (define_field)"), "refused (422 `catalog.invalid`: \"pos is 1 to 9999\", or \"has used every position\")", Boundary("the_catalog_limits_at_and_past_the_boundary")),
     row("files.indexes", Files, "Indexes per file", "One index per field, so no more than the fields", mem("one per field: the field limits above"), "", Source::Derived("one index keyspace per file number and field id"), "an index of a binary field is refused (422 `catalog.invalid`)", NotEnforced),
-    row("files.groups", Files, "Groups per file", "A group is a name for fields that repeat together", mem("the number of fields"), "", Source::Derived("no limit of tfmd's own"), "no refusal of its own", NotEnforced),
+    row("files.groups", Files, "Groups per file", "A group is a name for fields that repeat together", mem("the number of fields"), "", Source::Derived("no limit of WebMV's own"), "no refusal of its own", NotEnforced),
     row("files.expression_bytes", Files, "Computed field expression", "The text of one computed field's expression", n(EXPRESSION_BYTES as u64), "bytes", k("catalog::computed"), "the definition is refused (422 `catalog.invalid`: \"an expression is at most 4096 bytes\")", Boundary("the_catalog_limits_at_and_past_the_boundary")),
     row("files.formula_steps", Files, "Steps of one formula", "The steps one run of a formula takes for one record (every instruction its program executes: a statement is a few, a turn of a `for each` a few more)", n(FORMULA_STEPS), "steps", k("basic_vm::computed (Limits::steps)"), "the formula stops, and the query (or the read of the record) that needed its answer is refused, naming `formula_steps`", Engine("formula_limits_are_enforced")),
     row("files.formula_ref_hops", Files, "Refs one formula path follows", "The refs one path of a formula follows (`customer.region.manager.name` follows three)", n(FORMULA_REF_HOPS as u64), "refs", k("basic_check::formula::REF_HOPS"), "the formula is refused when it is written (a message naming `formula_ref_hops`)", Engine("formula_limits_are_enforced")),
@@ -574,7 +574,7 @@ pub const ALL: &[Limit] = &[
     row("job.seconds", Programs, "Job run time", "One run of a scheduled job (`--time-ms` lowers or raises it)", n(JOB_SECONDS), "seconds", k("programs::jobs::execute"), "the run is stopped and recorded as failed", NotEnforced),
     row("job.retries", Programs, "Job retries", "Retries of a failed run (`--retries`)", n(JOB_RETRIES as u64), "retries", k("programs::jobs::MAX_RETRIES"), "the job is refused (\"at most 10\")", CheckFn("the_constants_are_the_ones_the_code_enforces")),
     row("job.runs_kept", Programs, "Job runs kept", "Runs kept per job", n(JOB_RUNS_KEPT as u64), "runs", k("programs::jobs::KEEP_RUNS"), "the oldest are dropped as new ones are recorded", CheckFn("the_constants_are_the_ones_the_code_enforces")),
-    row("job.count", Programs, "Jobs per database", "Jobs a database may hold", mem("storage (only a developer makes a job)"), "", Source::Derived("no limit of tfmd's own"), "no refusal of its own", NotEnforced),
+    row("job.count", Programs, "Jobs per database", "Jobs a database may hold", mem("storage (only a developer makes a job)"), "", Source::Derived("no limit of WebMV's own"), "no refusal of its own", NotEnforced),
     row("os.file_bytes", Programs, "File a program reads or writes", "One file opened by a program trusted for `os` access", n(OS_FILE_BYTES), "bytes", k("programs::oshelper"), "the operation fails", NotEnforced),
     row("os.line_bytes", Programs, "Line of a file", "One line read by such a program", n(OS_LINE_BYTES as u64), "bytes", k("programs::oshelper"), "\"the line is longer than the limit\"", NotEnforced),
     row("os.handles", Programs, "Open files", "Files such a program has open at once", n(OS_HANDLES as u64), "files", k("programs::oshelper"), "\"too many files are open\"", NotEnforced),
@@ -620,7 +620,7 @@ pub const ALL: &[Limit] = &[
     row("person.session_idle", People, "Idle session", "How long a signed-in session may sit unused", n(SESSION_IDLE_SECS), "seconds", setting("session_idle_seconds", 1, 604_800), "401 `auth.required`: sign in again", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("person.session_absolute", People, "Session life", "The longest a session lasts, however busy", n(SESSION_ABSOLUTE_SECS), "seconds", setting("session_absolute_seconds", 1, 2_592_000), "401 `auth.required`: sign in again", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("person.lockout", People, "Lock-out", "Failed sign-ins in a row (5) lock the person out for 15 minutes; the same for entering admin mode", n(LOCKOUT_FAILURES as u64), "failures", k("auth::Config"), "403 `auth.locked` (or `auth.elevation_locked`) with Retry-After", CheckFn("the_defaults_in_force_are_the_registry")),
-    row("person.users", People, "Users per system", "People and service users of one installation", mem("storage; each is one small record"), "", Source::Derived("no limit of tfmd's own"), "no refusal of its own", NotEnforced),
+    row("person.users", People, "Users per system", "People and service users of one installation", mem("storage; each is one small record"), "", Source::Derived("no limit of WebMV's own"), "no refusal of its own", NotEnforced),
     // ---- server ----
     row("backup.keep_days", Server, "Days of backups kept", "How many days of backups are kept, with at least the minimum of verified ones", n(BACKUP_KEEP_DAYS), "days", setting("backup_keep_days", 1, 3650), "older backups are removed after the next verified backup of the database", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("backup.keep_min", Server, "Verified backups kept", "The fewest verified backups kept of each database, however old", n(BACKUP_KEEP_MIN), "backups", setting("backup_keep_min", 1, 1000), "0 is refused (`settings.invalid`)", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
@@ -652,8 +652,8 @@ pub fn find(id: &str) -> Option<&'static Limit> {
     ALL.iter().find(|l| l.id == id)
 }
 
-/// The limits tfmd ENFORCES that have no test at the boundary yet, each with why (a row whose proof is
-/// `NotEnforced` and is not here is a number tfmd does not refuse at: a measure, a lifetime, a default).
+/// The limits WebMV ENFORCES that have no test at the boundary yet, each with why (a row whose proof is
+/// `NotEnforced` and is not here is a number WebMV does not refuse at: a measure, a lifetime, a default).
 /// A test holds every id here to a row, and the JSON says `"proof":"untested"` for them.
 pub const UNTESTED: &[(&str, &str)] = &[
     ("storage.busy_seconds", "needs a second writer holding the file for 30 seconds"),
@@ -745,7 +745,7 @@ pub fn show_value(l: &Limit) -> String {
 /// Where the number comes from, as a person reads it.
 pub fn show_source(l: &Limit) -> String {
     match l.source {
-        Source::Constant(place) => format!("a constant of tfmd (`{}`)", place),
+        Source::Constant(place) => format!("a constant of WebMV (`{}`)", place),
         Source::Setting { name, min, max } => {
             if l.id == "report.printers_text" {
                 format!("the database setting `{}` (a text of up to {} characters)", name, group(PRINTERS_TEXT_CHARS as u64))
@@ -767,9 +767,9 @@ const DATABASE_SETTINGS: &[&str] = &["report_printers"];
 /// Who can change it, as a person reads it.
 pub fn show_changeable(l: &Limit) -> String {
     match l.source {
-        Source::Setting { name, .. } if DATABASE_SETTINGS.contains(&name) => format!("an administrator, in admin mode: `tfmd settings set {} VALUE --db DATABASE` or `PATCH /api/v1/dbs/{{db}}/settings`; each change is audited", name),
-        Source::Setting { name, .. } => format!("an administrator, in admin mode: `tfmd settings set {} VALUE` or `PATCH /api/v1/system/settings`; each change is audited, and the settings table says which direction is the tighter one", name),
-        Source::Auto { setting, .. } => format!("an administrator, in admin mode, pins it: `tfmd settings set {} N` (`auto` again with `tfmd settings reset {}`); each change is audited", setting, setting),
+        Source::Setting { name, .. } if DATABASE_SETTINGS.contains(&name) => format!("an administrator, in admin mode: `wmv settings set {} VALUE --db DATABASE` or `PATCH /api/v1/dbs/{{db}}/settings`; each change is audited", name),
+        Source::Setting { name, .. } => format!("an administrator, in admin mode: `wmv settings set {} VALUE` or `PATCH /api/v1/system/settings`; each change is audited, and the settings table says which direction is the tighter one", name),
+        Source::Auto { setting, .. } => format!("an administrator, in admin mode, pins it: `wmv settings set {} N` (`auto` again with `wmv settings reset {}`); each change is audited", setting, setting),
         _ => "no: fixed in the build".to_string(),
     }
 }
@@ -873,7 +873,7 @@ pub fn json_with(effective: &dyn Fn(&str) -> Option<u64>) -> String {
     format!("{{\"limits\":[{}]}}", items.join(","))
 }
 
-/// The plain-text list `tfmd limits` prints.
+/// The plain-text list `wmv limits` prints.
 pub fn list_text() -> String {
     let mut s = String::new();
     for area in Area::ALL {

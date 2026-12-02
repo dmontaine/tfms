@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd serve`: the process of server design section 1. It wires the HTTP server to the API,
+//! `wmv serve`: the process of server design section 1. It wires the HTTP server to the API,
 //! listens on a Unix socket (mode 0660, a named group) and optionally on 127.0.0.1 - never on
 //! another address - writes JSON log lines to standard error, publishes every audit journal's
 //! head at start, stop and on an interval, and stops gracefully on SIGTERM.
@@ -31,9 +31,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// The default data directory.
-pub const DEFAULT_DATA_DIR: &str = "/var/lib/tfmd";
+pub const DEFAULT_DATA_DIR: &str = "/var/lib/wmv";
 /// The default Unix socket.
-pub const DEFAULT_SOCKET: &str = "/run/tfmd/tfmd.sock";
+pub const DEFAULT_SOCKET: &str = "/run/wmv/wmv.sock";
 /// How often the nightly backup looks whether a database is due.
 const BACKUP_POLL: Duration = Duration::from_secs(10);
 
@@ -51,7 +51,7 @@ pub struct ServerConfig {
     /// The administration socket (mode 0600): the command line's way to a running server. It is
     /// never the socket Caddy is given and nothing is served on it but local administration.
     pub admin_socket: Option<PathBuf>,
-    /// The user ids that may use it. None: root and the user this server runs as (`tfmd`).
+    /// The user ids that may use it. None: root and the user this server runs as (`wmv`).
     pub admin_uids: Option<Vec<u32>>,
 }
 
@@ -235,8 +235,8 @@ impl Server {
             let api = api.clone();
             bg.push(std::thread::spawn(move || {
                 if api.sys.after_theft_active().is_some_and(|r| !r.paused) {
-                    match api.sys.after_theft_run("tfmd (start)", "local") {
-                        auth::theft::Run::Stopped(m) => eprintln!("tfmd: the rotation after a theft stopped and is waiting: {}", m),
+                    match api.sys.after_theft_run("wmv (start)", "local") {
+                        auth::theft::Run::Stopped(m) => eprintln!("wmv: the rotation after a theft stopped and is waiting: {}", m),
                         _ => {}
                     }
                 }
@@ -301,11 +301,11 @@ impl Drop for Server {
     }
 }
 
-/// Set by a master key rotation that has journaled its start: the server stops as it does for a signal and `tfmd serve` starts it again
+/// Set by a master key rotation that has journaled its start: the server stops as it does for a signal and `wmv serve` starts it again
 /// in the same process (the one restart of `key-rotation-names.md` section 9, N7).
 pub(crate) static RESTART: AtomicBool = AtomicBool::new(false);
 
-/// Runs the server until SIGTERM or SIGINT, then stops it gracefully. For `tfmd serve`.
+/// Runs the server until SIGTERM or SIGINT, then stops it gracefully. For `wmv serve`.
 pub fn serve_until_signal(cfg: ServerConfig, sys: Arc<System>, master: SecretKey) -> Result<(), String> {
     serve_until_signal_or_restart(cfg, sys, master).map(|_| ())
 }

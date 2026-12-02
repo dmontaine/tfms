@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 #![allow(dead_code)]
@@ -25,7 +25,7 @@ pub fn cfg() -> Config {
 
 /// The test programs of the older suites were written with the forms batch 2a removed (CRT, GOSUB, LOCATE, `x[1,2]` ...):
 /// they are run through the converter first, so what they check (the run-time behaviour) is still checked, now on the
-/// program `tfmd basic convert` makes of them.  `compile_err` takes its text as written.
+/// program `wmv basic convert` makes of them.  `compile_err` takes its text as written.
 pub fn modern(src: &str) -> String {
     basic_check::convert::convert_source("t.bas", src, &basic_check::Options::default(), None).text
 }

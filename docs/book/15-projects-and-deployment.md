@@ -6,7 +6,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 (**git**), you check them before they reach the database, you put a new version in the database without disturbing anyone, you make it live,
 and you go back to an older one when it is wrong.
 
-**What you need.** A built `tfmd`, `curl`, `jq`, `git`, and chapter 20's basics (a token, a request). For section 15.7 you also need the
+**What you need.** A built `wmv`, `curl`, `jq`, `git`, and chapter 20's basics (a token, a request). For section 15.7 you also need the
 idea of a role from [chapter 16](16-security-in-practice.md). The files of the chapter are in the folder `examples_bp`: the project
 `ch15_shop`, the program `ch15_shop_totals/programs/shop_totals.bas`, and two changed files in `ch15_variants`.
 
@@ -20,7 +20,7 @@ that open the database files themselves run with the server stopped.
 In the old systems a program lived **in the database**: you edited it there and ran it there. There was one copy, and the only history
 was the memory of the people who had worked on it.
 
-In tfmd the **source of truth is a folder of files**, called a **project**. The database holds a *deployed copy*. This gives the
+In WebMV the **source of truth is a folder of files**, called a **project**. The database holds a *deployed copy*. This gives the
 shop what every software team has: a history of every change, who made it and why, a way to go back, and a copy that is not in the
 database.
 
@@ -36,9 +36,9 @@ files/*.file.json       the description of the database's files (the catalog), a
 ```
 
 **The name of the file is the name of the thing.** `programs/order_price.bas` is the program `order_price`, and the subroutine inside
-it must be called the same (tfmd checks). A `form` is named in an app by its file name without `.form.json`. A name is lower case
+it must be called the same (WebMV checks). A `form` is named in an app by its file name without `.form.json`. A name is lower case
 letters, digits and `_`; a file with another name (`Open-Orders.query.json`) is refused, never changed. The kind of a file is given by
-its folder and its ending, and every JSON file starts with `"tfmd": 1`, which says which version of the format it is written in.
+its folder and its ending, and every JSON file starts with `"webmv": 1`, which says which version of the format it is written in.
 
 **Try it.** Look at the files of `examples_bp/ch15_shop` (the next section lists them). Which program is named by which file?
 
@@ -67,7 +67,7 @@ given when the query is run:
 
 ```text
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Open orders over a minimum",
   "sentence": "LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT WHERE STATUS = \"OPEN\" AND AMOUNT >= :min BY AMOUNT DESC",
   "params": [ { "name": "min", "type": "number", "required": true, "label": "Smallest amount" } ]
@@ -79,7 +79,7 @@ code, and starts every new order as `OPEN`:
 
 ```text
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Orders",
   "file": "ORDERS",
   "allow": ["read", "create", "update"],
@@ -96,7 +96,7 @@ The **app** (chapter 8) is a menu with two entries, the form and the query:
 
 ```text
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Sales",
   "menu": [ { "label": "Orders", "form": "orders" }, { "label": "Open orders", "query": "open_orders" } ]
 }
@@ -106,23 +106,23 @@ To work along, you need a database for the project to be checked against. It has
 developer `alice` and a token with the scopes `read`, `create`, `update` and `run`. The commands are those of chapters 14 and 20, with made-up
 data. The server is started for a moment to put in three records, and stopped.
 
-```tfmd-run
+```wmv-run
 mkdir ch15 && cd ch15
 mkdir -m 700 data
 printf '%s\n' 'ShopPass-4711-xx' > pw.txt
-tfmd db create shop --data-dir data
-tfmd user add alice --display "Alice Example" --password-file pw.txt --data-dir data
-tfmd user role alice developer --db shop --data-dir data
-tfmd user api alice on --data-dir data
-tfmd db api shop on --data-dir data
-tfmd catalog define CUSTOMERS --data-dir data --db shop
-tfmd catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
-tfmd catalog define ORDERS --data-dir data --db shop
-tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS --pos 1 --data-dir data --db shop
-tfmd catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir data --db shop
-tfmd catalog field ORDERS AMOUNT --pos 3 --type 'number(2)' --data-dir data --db shop
-tfmd catalog field ORDERS STATUS --pos 4 --type text --data-dir data --db shop
-tfmd token create --user alice --db shop --role developer --scopes read,create,update,run --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token
+wmv db create shop --data-dir data
+wmv user add alice --display "Alice Example" --password-file pw.txt --data-dir data
+wmv user role alice developer --db shop --data-dir data
+wmv user api alice on --data-dir data
+wmv db api shop on --data-dir data
+wmv catalog define CUSTOMERS --data-dir data --db shop
+wmv catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
+wmv catalog define ORDERS --data-dir data --db shop
+wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS --pos 1 --data-dir data --db shop
+wmv catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir data --db shop
+wmv catalog field ORDERS AMOUNT --pos 3 --type 'number(2)' --data-dir data --db shop
+wmv catalog field ORDERS STATUS --pos 4 --type text --data-dir data --db shop
+wmv token create --user alice --db shop --role developer --scopes read,create,update,run --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token
 . ../examples_bp/ch15_lib.sh
 start
 a -X PUT -H 'If-None-Match: *' -d '{"fields":{"NAME":"Zürich Bikes"}}' http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1001 | jq -r .id
@@ -156,7 +156,7 @@ does the same acts in the studio or through the API; this chapter says where.)
 
 Copy the project folder, so that you can change it:
 
-```tfmd-run
+```wmv-run
 cd ch15
 cp -r ../examples_bp/ch15_shop shop-project
 cd shop-project
@@ -184,7 +184,7 @@ names its main line of history `main`. Then **add** what you want in the next co
 *why*. `git log` lists the commits (here only the message of each: `--format='%s'`). `git status --short` lists what has changed since
 the last commit, and prints nothing now: nothing has.
 
-```tfmd-run
+```wmv-run
 cd ch15/shop-project
 git init -q -b main
 git config user.name "Alice Example"
@@ -207,13 +207,13 @@ away the changes of one file and go back to the last commit).
 
 ## 15.4 Check before you deploy
 
-`tfmd project check` does what a deploy would do, and stores nothing. It compiles every program. It reads every JSON file and checks it against
+`wmv project check` does what a deploy would do, and stores nothing. It compiles every program. It reads every JSON file and checks it against
 its schema. And when you give it the database with `--db`, it checks the files against the **catalog**: that each field, file and
 reference they name exists, and that a query's words mean something.
 
-```tfmd-run
+```wmv-run
 cd ch15
-tfmd project check shop-project --db shop --data-dir data; echo "exit $?"
+wmv project check shop-project --db shop --data-dir data; echo "exit $?"
 ```
 
 ```output
@@ -225,21 +225,21 @@ Now break something. Change `STATUS` to `STATUZ` in the sentence of `queries/ope
 word; the book's folder `ch15_variants` holds the changed file, so that the example can be run by anybody: copy it over the query. Git
 shows the change as a difference, and the check refuses it, with the exit status 1:
 
-```tfmd-run
+```wmv-run
 cd ch15
 cp ../examples_bp/ch15_variants/open_orders_misspelt.query.json.txt shop-project/queries/open_orders.query.json
 (cd shop-project && git diff)
-tfmd project check shop-project --db shop --data-dir data; echo "exit $?"
+wmv project check shop-project --db shop --data-dir data; echo "exit $?"
 ```
 
 ```output
 diff --git a/queries/open_orders.query.json b/queries/open_orders.query.json
-index 1d63827..67c937b 100644
+index 82043b3..1921831 100644
 --- a/queries/open_orders.query.json
 +++ b/queries/open_orders.query.json
 @@ -1,6 +1,6 @@
  {
-   "tfmd": 1,
+   "webmv": 1,
    "title": "Open orders over a minimum",
 -  "sentence": "LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT WHERE STATUS = \"OPEN\" AND AMOUNT >= :min BY AMOUNT DESC",
 +  "sentence": "LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT WHERE STATUZ = \"OPEN\" AND AMOUNT >= :min BY AMOUNT DESC",
@@ -255,11 +255,11 @@ exit 1
 The message names the file, the line and the column, the mistake, and a suggestion. `--format json` gives the same findings as data, one
 object for each, for an editor or a program. Then undo the mistake with git, and check again:
 
-```tfmd-run
+```wmv-run
 cd ch15
-tfmd project check shop-project --db shop --format json --data-dir data | jq -c '.diagnostics[]'
+wmv project check shop-project --db shop --format json --data-dir data | jq -c '.diagnostics[]'
 (cd shop-project && git restore queries/open_orders.query.json && git status --short; echo "clean")
-tfmd project check shop-project --db shop --data-dir data; echo "exit $?"
+wmv project check shop-project --db shop --data-dir data; echo "exit $?"
 ```
 
 ```output
@@ -272,9 +272,9 @@ exit 0
 Without `--db` the check cannot look at the catalog, and **says so** with a warning, so that a clean answer is never mistaken for more
 than it is:
 
-```tfmd-run
+```wmv-run
 cd ch15
-tfmd project check shop-project; echo "exit $?"
+wmv project check shop-project; echo "exit $?"
 ```
 
 ```output
@@ -285,51 +285,51 @@ exit 0
 ```
 
 The same check is behind the API (`POST /api/v1/dbs/shop/check` with `"kind":"project"`) and behind the deploy of the next section, so a project that
-passes `tfmd project check --db` is a project that can be deployed.
+passes `wmv project check --db` is a project that can be deployed.
 
 **Try it.** Break a program instead: rename the subroutine in `programs/order_price.bas` to `order_prise`. Read the message. Which rule
 of section 15.1 did you break?
 
 ## 15.5 Deploy: a candidate, then live
 
-`tfmd project deploy` checks the **whole** project and, only if everything is right, stores it in the database as a new numbered
+`wmv project deploy` checks the **whole** project and, only if everything is right, stores it in the database as a new numbered
 **version**, called a **candidate**. If anything is wrong, nothing is stored.
 
 A candidate **runs for nobody**. Only one version of a database is **live** at a time, and every run uses it: calls to API
 subroutines, jobs, computed fields, and every application. **Promote** makes a version live, **atomically**: a run that began
 earlier finishes on the version it began with; every run that begins afterwards uses the new one; programs, jobs and apps switch together.
 
-```tfmd-run
+```wmv-run
 cd ch15
-tfmd project deploy shop-project --db shop --data-dir data
-tfmd deployment promote 1 --db shop --data-dir data
+wmv project deploy shop-project --db shop --data-dir data
+wmv deployment promote 1 --db shop --data-dir data
 ```
 
 ```output
 deployed version 1 as a CANDIDATE: 1 programs, 3 files. It is not live: nothing changed for anyone else.
-To make it live: tfmd deployment promote 1 --db shop
+To make it live: wmv deployment promote 1 --db shop
 version 1 is live now (was 0): 5 added, 0 removed, 0 changed, 1 app(s) affected
 ```
 
 The last line says what changed compared with what was live before (here nothing was): how many things were added, removed and
 changed, and how many apps' reach changed. Promoting is **a person's decision, not a developer's reflex**. An administrator in admin
-mode does it (chapter 16), or `tfmd deployment promote` as root or the service's user on the server (it needs no admin mode, and is audited), or
+mode does it (chapter 16), or `wmv deployment promote` as root or the service's user on the server (it needs no admin mode, and is audited), or
 a developer in the studio, only where the administrator has turned on the database setting `developers_promote` (off as delivered).
 **A token never promotes, and neither does an AI agent**. That is why deploy and promote are two steps.
 
-**Try it.** Run `tfmd project deploy` again with no change. What version number does it make? ([api.md](../api.md) says how many versions are kept.)
+**Try it.** Run `wmv project deploy` again with no change. What version number does it make? ([api.md](../api.md) says how many versions are kept.)
 
 ## 15.6 Try a candidate; change and deploy again
 
 A developer may run a candidate before it is live. Add `?version=N` to a call; it runs as that developer, and is never shown to users.
 Add a second program to the project first. `shop_totals` adds up every open order. Copy it in, commit it, check and deploy:
 
-```tfmd-run
+```wmv-run
 cd ch15
 cp ../examples_bp/ch15_shop_totals/programs/shop_totals.bas shop-project/programs/shop_totals.bas
 (cd shop-project && git add . && git commit -q -m "Add shop_totals, which runs with its author's rights" && git log --format='%s')
-tfmd project check shop-project --db shop --data-dir data
-tfmd project deploy shop-project --db shop --data-dir data
+wmv project check shop-project --db shop --data-dir data
+wmv project deploy shop-project --db shop --data-dir data
 ```
 
 ```output
@@ -337,7 +337,7 @@ Add shop_totals, which runs with its author's rights
 The shop project: one program, a saved query, a form and an app
 2 program(s), 3 file(s) checked: 0 error(s), 0 warning(s)
 deployed version 2 as a CANDIDATE: 2 programs, 3 files. It is not live: nothing changed for anyone else.
-To make it live: tfmd deployment promote 2 --db shop
+To make it live: wmv deployment promote 2 --db shop
 ```
 
 The program (section 15.7 explains its second line):
@@ -366,14 +366,14 @@ needs the `run` scope; the body names the arguments in `args`; `out` holds the p
 `output` what it printed). Last, promote version 2. The server may run for this one, as `promote` goes to it on its administration
 socket (as the owner of the data folder here, as root or the service user on a real machine):
 
-```tfmd-run
+```wmv-run
 cd ch15
 . ../examples_bp/ch15_lib.sh
 start
 a http://localhost/api/v1/dbs/shop/deployments | jq -c '.items[] | {version,state}'
 a -X POST -d '{"args":{"order_id":"O1","rate":0.2}}' "http://localhost/api/v1/dbs/shop/call/order_price?version=2"
 a -i -X POST -d '{"args":{"order_id":"O1","rate":0.2}}' "http://localhost/api/v1/dbs/shop/call/order_price" | grep -E '^(HTTP|\{)'
-tfmd deployment promote 2 --db shop --data-dir data
+wmv deployment promote 2 --db shop --data-dir data
 stop
 ```
 
@@ -393,7 +393,7 @@ version 2 is live now (was 1): 1 added, 0 removed, 0 changed, 0 app(s) affected
 The second line of `shop_totals` ends with `runs as developer`. Normally a program runs **with the rights of the person who calls it**,
 so it can read only what that person can read. A program with `runs as` runs with the rights of the **role** it names, whoever calls
 it. That is **definer rights**. It lets a person who may only *run* the program, for example a clerk who uses an application, reach a
-total without being given access to every order. It is also the strongest thing a program can have, so tfmd does not let it work until
+total without being given access to every order. It is also the strongest thing a program can have, so WebMV does not let it work until
 an administrator has read the program and **trusted** it. (The word *approval* is kept for something else: a person approving what an
 AI agent asked to do, chapter 14.)
 
@@ -402,14 +402,14 @@ lists the programs and their state. The columns are the program, its kind, the r
 trust. `order_price` has no role to trust. Read `shop_totals`; when you are sure it does what it says, trust **that digest**
 (the `awk` takes it from the list). Then list again and call the program:
 
-```tfmd-run
+```wmv-run
 cd ch15
 . ../examples_bp/ch15_lib.sh
 start
-tfmd trust --list --db shop --data-dir data
-H=$(tfmd trust --list --db shop --data-dir data | awk '$1=="shop_totals"{print $4}')
-tfmd trust shop_totals --db shop --digest $H --definer --data-dir data
-tfmd trust --list --db shop --data-dir data
+wmv trust --list --db shop --data-dir data
+H=$(wmv trust --list --db shop --data-dir data | awk '$1=="shop_totals"{print $4}')
+wmv trust shop_totals --db shop --digest $H --definer --data-dir data
+wmv trust --list --db shop --data-dir data
 a -X POST -d '{"args":{}}' "http://localhost/api/v1/dbs/shop/call/shop_totals"
 stop
 ```
@@ -428,13 +428,13 @@ has fewer. This chapter does not run such a caller.) Now the point of "the sourc
 a comment. In an editor you would type it; the book's folder `ch15_variants` holds the changed file. Commit, deploy and promote it as
 version 3, and list the trust:
 
-```tfmd-run
+```wmv-run
 cd ch15
 cp ../examples_bp/ch15_variants/shop_totals_v3.bas.txt shop-project/programs/shop_totals.bas
 (cd shop-project && git diff && git add . && git commit -q -m "Say in shop_totals whose rights it uses" && git log --format='%s')
-tfmd project deploy shop-project --db shop --data-dir data
-tfmd deployment promote 3 --db shop --data-dir data
-tfmd trust --list --db shop --data-dir data
+wmv project deploy shop-project --db shop --data-dir data
+wmv deployment promote 3 --db shop --data-dir data
+wmv trust --list --db shop --data-dir data
 ```
 
 ```output
@@ -452,7 +452,7 @@ Say in shop_totals whose rights it uses
 Add shop_totals, which runs with its author's rights
 The shop project: one program, a saved query, a form and an app
 deployed version 3 as a CANDIDATE: 2 programs, 3 files. It is not live: nothing changed for anyone else.
-To make it live: tfmd deployment promote 3 --db shop
+To make it live: wmv deployment promote 3 --db shop
 version 3 is live now (was 2): 0 added, 0 removed, 1 changed, 0 app(s) affected
 order_price	subroutine	-	f78a04d5f023c2f64d7c5e00cdbe6ed77bb8c30b1e783e8f854d59ff55c5e889	not trusted
 shop_totals	subroutine	developer	55ca12b7bd29c38901f9f992cf6f995490e4599f127edee9738798be8a0af93d	trust is of an older source
@@ -462,12 +462,12 @@ The new text has a new digest, so the old trust **does not carry over**: "trust 
 rights cannot be changed quietly after it was read. The trust was given to a digest and is kept: if the old text comes back
 (next section), the trust is valid again. **Withdrawing** a trust takes effect at the next call, whatever version is live:
 
-```tfmd-run
+```wmv-run
 cd ch15
-tfmd deployment promote 2 --db shop --data-dir data
-tfmd trust --list --db shop --data-dir data
-tfmd trust --withdraw shop_totals --db shop --data-dir data
-tfmd trust --list --db shop --data-dir data
+wmv deployment promote 2 --db shop --data-dir data
+wmv trust --list --db shop --data-dir data
+wmv trust --withdraw shop_totals --db shop --data-dir data
+wmv trust --list --db shop --data-dir data
 ```
 
 ```output
@@ -483,7 +483,7 @@ Two more rules. **Access to the operating system** (`os`: running a command, rea
 way, by the digest, with the paths it may reach (`--os PATH[:rw]`). And an AI agent can never call a program that has
 definer rights (chapter 14). Chapter 16 says who may trust.
 
-**Try it.** Trust the digest of version 2 again (`tfmd trust --list`, then `tfmd trust shop_totals ... --definer`). Then change
+**Try it.** Trust the digest of version 2 again (`wmv trust --list`, then `wmv trust shop_totals ... --definer`). Then change
 version 3's first line back, deploy it as version 4, and look at the list. Is the program trusted? Why?
 
 ## 15.8 Roll back, and pull
@@ -498,16 +498,16 @@ folder has version 3's change in its first line: `diff` finds the only differenc
 file of the database, as `files/NAME.file.json`; the project of this chapter has none, so `-x files` leaves that folder out of the
 comparison, and `-x reports` leaves out the empty folder for reports that the pull makes. If your project and the live version differ, you now see where.
 
-```tfmd-run
+```wmv-run
 cd ch15
-tfmd deployment promote 9 --db shop --data-dir data; echo "exit $?"
-tfmd project pull pulled --db shop --data-dir data
+wmv deployment promote 9 --db shop --data-dir data; echo "exit $?"
+wmv project pull pulled --db shop --data-dir data
 find pulled -type f | sort
 diff -r pulled shop-project -x .git -x files -x reports; true
 ```
 
 ```output
-tfmd deployment promote: there is no version 9 (versions kept: the live one and the last 10)
+wmv deployment promote: there is no version 9 (versions kept: the live one and the last 10)
 exit 1
 pulled version 2: 2 programs, 3 files, 2 file declarations into pulled
 pulled/apps/sales.app.json
@@ -554,21 +554,21 @@ check, deploy a candidate, try it, promote, and roll back if it is wrong.
 
 - The source of truth is a folder of files: `programs/`, `forms/`, `apps/`, `queries/`, `reports/` and `files/`. The file name is the name.
 - git keeps the history: `git init`, `git add`, `git commit`, `git log`, `git diff`, `git restore`.
-- `tfmd project check DIR --db DB` checks everything a deploy would, and stores nothing. Without `--db` it says what it did not check.
-- `tfmd project deploy` stores a candidate version; it changes nothing for anyone. `tfmd deployment promote N --db DB` makes version N live, atomically, and
+- `wmv project check DIR --db DB` checks everything a deploy would, and stores nothing. Without `--db` it says what it did not check.
+- `wmv project deploy` stores a candidate version; it changes nothing for anyone. `wmv deployment promote N --db DB` makes version N live, atomically, and
   promoting an older version is the rollback. A token and an AI agent never promote.
 - A program with `runs as` or `os` access is trusted by the digest of its source. A changed source needs trusting again.
-- `tfmd project pull` writes the live version back to files.
+- `wmv project pull` writes the live version back to files.
 
 ## Exercises
 
-1. A project has `programs/total.bas` that begins `subroutine order_total(...)`. What does `tfmd project check` say, and what are two ways to fix it?
+1. A project has `programs/total.bas` that begins `subroutine order_total(...)`. What does `wmv project check` say, and what are two ways to fix it?
 2. You deployed version 4 and promoted it, and then found a bug. What is the fastest safe step, and what do you do afterwards to fix
    the bug without losing the history?
 3. You made version 5 and nobody has promoted it. A colleague asks: "Is it in use?" Which command or request shows the state of each
    version, and what state does version 5 have?
 4. An administrator trusted `shop_totals`. A developer then adds a comment to its first line and deploys. Is the new text trusted?
-   What does `tfmd trust --list` say?
+   What does `wmv trust --list` say?
 
 Answers: [appendix A](appendix-a-answers.md).
 

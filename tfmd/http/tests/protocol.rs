@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -331,7 +331,7 @@ fn a_stream_has_its_own_thread_and_ends_when_the_server_stops() {
 
 #[test]
 fn the_unix_socket_serves_too_and_marks_its_peer() {
-    let path = std::path::PathBuf::from(format!("/tmp/tfmd-http-{}.sock", std::process::id()));
+    let path = std::path::PathBuf::from(format!("/tmp/wmv-http-{}.sock", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let l = std::os::unix::net::UnixListener::bind(&path).unwrap();
     let srv = Server::start(Arc::new(Echo), vec![Listener::Unix(l, path.clone())], small()).unwrap();
@@ -404,7 +404,7 @@ fn the_administration_socket_is_served_outside_the_worker_pool() {
     // fix 1 item 9b: the only worker and the one queue place are held by slow clients; a request on the administration socket is answered
     let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
     let a = tcp.local_addr().unwrap();
-    let path = std::path::PathBuf::from(format!("/tmp/tfmd-http-admin-{}.sock", std::process::id()));
+    let path = std::path::PathBuf::from(format!("/tmp/wmv-http-admin-{}.sock", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let l = std::os::unix::net::UnixListener::bind(&path).unwrap();
     let srv = Server::start(Arc::new(Echo), vec![Listener::Tcp(tcp), Listener::UnixAdmin(l, path.clone())], Limits { workers: 1, queue: 1, header_timeout: Duration::from_secs(8), ..small() }).unwrap();

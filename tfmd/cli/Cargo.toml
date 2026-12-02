@@ -1,11 +1,11 @@
 [package]
-name = "tfmd"
+name = "wmv"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.93"
 
 [[bin]]
-name = "tfmd"
+name = "wmv"
 path = "src/main.rs"
 
 # One library crate per subcommand; add `fix` here and in SUBCOMMANDS.

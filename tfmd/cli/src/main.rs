@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! tfmd: one binary, many subcommands. Each subcommand is a library crate exposing
+//! wmv (WebMV): one binary, many subcommands. Each subcommand is a library crate exposing
 //! `run(args) -> exit status`; a new one is a new row in `SUBCOMMANDS`.
 
 use std::os::unix::ffi::OsStringExt;
@@ -47,7 +47,7 @@ const SUBCOMMANDS: &[Subcommand] = &[
     },
     Subcommand {
         name: "capacity",
-        about: "what the machine is, what tfmd works out from it, and how many people can work at once (--explain, --format json); `capacity measure` measures it",
+        about: "what the machine is, what WebMV works out from it, and how many people can work at once (--explain, --format json); `capacity measure` measures it",
         run: server::admin::run_capacity,
     },
     Subcommand {
@@ -67,7 +67,7 @@ const SUBCOMMANDS: &[Subcommand] = &[
     },
     Subcommand {
         name: "mcp",
-        about: "the MCP tools for an AI agent over stdio (--stdio; token in TFMD_TOKEN; talks to the running server)",
+        about: "the MCP tools for an AI agent over stdio (--stdio; token in WMV_TOKEN; talks to the running server)",
         run: mcpcli::run,
     },
     Subcommand {
@@ -137,7 +137,7 @@ const SUBCOMMANDS: &[Subcommand] = &[
     },
     Subcommand {
         name: "install",
-        about: "install tfmd as a service behind Caddy (run once, as root)",
+        about: "install WebMV as a service behind Caddy (run once, as root)",
         run: install::run_install,
     },
     Subcommand {
@@ -162,12 +162,12 @@ const RETIRED: &[(&str, &str)] = &[
     ("restore", "backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME], then backup swap DB RESTORE_ID"),
 ];
 
-/// `tfmd basic run ...` runs a program; `check`, `lint`, `fmt`, `describe` and `explain` are
-/// the BASIC tools (also installed as `tfmd-basic`).
+/// `wmv basic run ...` runs a program; `check`, `lint`, `fmt`, `describe` and `explain` are
+/// the BASIC tools (also installed as `wmv-basic`).
 fn basic(args: &[Vec<u8>]) -> i32 {
     if args.is_empty() || (args.len() == 1 && (args[0] == b"--help" || args[0] == b"help")) {
         let to_err = args.is_empty();
-        let text = "Usage: tfmd basic <command> [arguments]\n\
+        let text = "Usage: wmv basic <command> [arguments]\n\
                     \x20 run FILE [--project DIR] [--db NAME] [--input LINE]... [--format json|text]   run a program\n\
                     \x20 check PATH...      compile and check programs (structured diagnostics with --format json)\n\
                     \x20 lint PATH...       style and safety findings (--fix applies the mechanical ones)\n\
@@ -176,7 +176,7 @@ fn basic(args: &[Vec<u8>]) -> i32 {
                     \x20 test PATH...       run TEST programs (frozen clock, fixtures, stubs)\n\
                     \x20 describe           the language reference (statements, functions, codes)\n\
                     \x20 explain CODE       explain one diagnostic code\n\
-                    Tests are `tfmd basic test [--project DIR] [--format json|text] PATH...` (TEST programs with a frozen clock, fixtures and stubs).";
+                    Tests are `wmv basic test [--project DIR] [--format json|text] PATH...` (TEST programs with a frozen clock, fixtures and stubs).";
         if to_err {
             eprintln!("{}", text);
             return 2;
@@ -192,18 +192,18 @@ fn basic(args: &[Vec<u8>]) -> i32 {
         Some(b"test") => basic_vm::harness::run_test_cmd(&args[1..]),
         Some(b"check") | Some(b"lint") | Some(b"fmt") | Some(b"describe") | Some(b"explain") => {
             let a: Vec<String> = args.iter().map(|x| String::from_utf8_lossy(x).into_owned()).collect();
-            basic_check::cli::run("tfmd basic", &a)
+            basic_check::cli::run("wmv basic", &a)
         }
         _ => basic_vm::harness::run_basic_cmd(args),
     }
 }
 
-/// `tfmd install ... --restore DIR`: with `--data-dir` and no DOMAIN or `--local` it is the development form (no root, nothing of the
+/// `wmv install ... --restore DIR`: with `--data-dir` and no DOMAIN or `--local` it is the development form (no root, nothing of the
 /// machine changes); with DOMAIN or `--local` it is the real install adopting the typed recovery key; neither is exit 2.
 fn install_restore(s: &Subcommand, rest: &[Vec<u8>]) -> i32 {
     let has = |name: &[u8]| rest.iter().any(|a| a.as_slice() == name);
     if has(b"--root") {
-        eprintln!("tfmd install: a rehearsal (--root) never reads a recovery key: leave out --restore, or run it for real");
+        eprintln!("wmv install: a rehearsal (--root) never reads a recovery key: leave out --restore, or run it for real");
         return 2;
     }
     // a word that is no option and no option's value is the DOMAIN
@@ -225,18 +225,18 @@ fn install_restore(s: &Subcommand, rest: &[Vec<u8>]) -> i32 {
     } else if has(b"--data-dir") {
         server::kitcli::run_install_restore(rest)
     } else {
-        eprintln!("tfmd install: --restore needs a DOMAIN or --local (the real install, as root), or --data-dir D and --key-file F (the development form)");
+        eprintln!("wmv install: --restore needs a DOMAIN or --local (the real install, as root), or --data-dir D and --key-file F (the development form)");
         2
     }
 }
 
 fn usage() -> i32 {
     println!("Usage:");
-    println!("  tfmd <subcommand> {{arguments}}");
-    println!("  tfmd --version        print the version (also -V, version)");
+    println!("  wmv <subcommand> {{arguments}}");
+    println!("  wmv --version        print the version (also -V, version)");
     println!();
-    println!("A database belongs to the one server process that has it open: while tfmd serve runs, user, token, db, settings, dump, audit, query, lists, catalog, deploy, promote, check, trust and job go to it");
-    println!("through its administration socket (as root or the tfmd user, e.g. `sudo tfmd user list`); the others that open a database are refused (use the API).");
+    println!("A database belongs to the one server process that has it open: while wmv serve runs, user, token, db, settings, dump, audit, query, lists, catalog, deploy, promote, check, trust and job go to it");
+    println!("through its administration socket (as root or the wmv user, e.g. `sudo wmv user list`); the others that open a database are refused (use the API).");
     println!();
     println!("Subcommands:");
     for s in SUBCOMMANDS {
@@ -247,10 +247,10 @@ fn usage() -> i32 {
 
 fn main() {
     let mut args: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_vec()).collect();
-    // `tfmd --version` (also `-V`, `version`): one line, nothing opened; with any extra argument it is a usage error
+    // `wmv --version` (also `-V`, `version`): one line, nothing opened; with any extra argument it is a usage error
     if matches!(args.first().map(|a| a.as_slice()), Some(b"--version") | Some(b"-V") | Some(b"version")) {
         if args.len() == 1 {
-            println!("tfmd {}", env!("CARGO_PKG_VERSION"));
+            println!("wmv {}", env!("CARGO_PKG_VERSION"));
             std::process::exit(0);
         }
         usage();
@@ -266,7 +266,7 @@ fn main() {
     basic_vm::computed::install_default();
     server::admin::install_master_resolver();
     basic_check::convert::set_sentence_hook(|s| query::convert::convert(s).map(|c| c.sentence).map_err(|e| e.message));
-    // The administration subcommands are what a running server carries out for root and the tfmd
+    // The administration subcommands are what a running server carries out for root and the wmv
     // user (see `server::local`); `serve` itself holds the table.
     let table: Vec<(&str, server::local::CommandFn)> = SUBCOMMANDS.iter().filter(|s| PROXIED.contains(&s.name)).map(|s| (s.name, s.run)).collect();
     server::local::register_commands(&table);
@@ -290,7 +290,7 @@ fn main() {
             Some(s) => (s.run)(rest),
             None => match RETIRED.iter().find(|(old, _)| old.as_bytes() == first.as_slice()) {
                 Some((old, new)) => {
-                    eprintln!("tfmd: `tfmd {}` is retired: it is `tfmd {}`", old, new);
+                    eprintln!("wmv: `wmv {}` is retired: it is `wmv {}`", old, new);
                     2
                 }
                 None => {

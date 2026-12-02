@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -521,6 +521,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 }
 
 fn mac_of(key: &crypto::SecretKey, payload: &[u8]) -> String {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let mut data = b"tfmd table cursor v1\0".to_vec();
     data.extend_from_slice(payload);
     crypto::to_hex(&crypto::keyed_hash(key, &data)[..16])

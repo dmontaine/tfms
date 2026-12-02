@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -37,7 +37,7 @@ fn rec(fields: &[&str]) -> Vec<u8> {
 
 fn temp(tag: &str) -> PathBuf {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let p = std::env::temp_dir().join(format!("tfmd-convdict-{}-{}-{}", tag, std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    let p = std::env::temp_dir().join(format!("wmv-convdict-{}-{}-{}", tag, std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).unwrap();
     p
@@ -362,8 +362,8 @@ fn the_text_and_json_reports_say_the_same_things() {
     assert!(text.contains("kept as a computed view of AMT"), "{}", text);
     assert!(text.contains("WHO") && text.contains("does not compile"), "{}", text);
     assert!(text.contains("ref suggestions (none created):") && text.contains("not created:") && text.contains("next steps:"), "{}", text);
-    assert!(text.contains("tfmd catalog check orders --db main") && text.contains("tfmd catalog checked orders ") && text.contains(" on --db main"), "{}", text);
-    assert!(!text.contains("tfmd catalog check main"), "{}", text);
+    assert!(text.contains("wmv catalog check orders --db main") && text.contains("wmv catalog checked orders ") && text.contains(" on --db main"), "{}", text);
+    assert!(!text.contains("wmv catalog check main"), "{}", text);
     let j = report::json(&i.plan, &i.outcome, &ctx);
     let parsed = text::json::parse(&j.to_text()).unwrap();
     use catalog::jx::Get;

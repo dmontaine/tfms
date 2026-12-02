@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 #
@@ -235,6 +235,9 @@ out["recovery_secret"] = {
     "secret_hex": _rs.hex(), "bits115": _rsbits, "alphabet": CROCKFORD,
     "data23": _rdata, "check2": _rcheck, "typed25": _rtyped25, "groups": _rgroups, "typed29": _rtyped29,
     "paper": _rpaper, "paper_len": len(_rpaper), "canonical_bytes_hex": _rdata.encode().hex(),
+    # 2 Dec 2026, the rename to WebMV (rename-webmv-names.md RN12, clarification (a)): a NEW kit prints `WMV-K2-` + the same 29 typed
+    # characters; `paper` above (`TFMD-K2-`) stays - a kit already printed is still accepted.  Additions only: no existing answer moves.
+    "paper_wmv": "WMV-K2-" + _rtyped29, "paper_wmv_len": len("WMV-K2-" + _rtyped29),
     "check_rule": "s0 ^= v; s1 = xtime(s1) ^ v over the 25 values in order; valid when s0 == 2 and s1 == 2; e0 = s0 ^ 2, e1 = s1 ^ 2; both non-zero: "
                   "position = 24 - log2(e1 / e0), group = position / 5 + 1 (outside 0..24: checksum); exactly one zero: checksum",
     "located_error": {"position": _err_pos, "group": _err_pos // 5 + 1, "wrong_char": _err_char, "right_char": _rtyped25[_err_pos],

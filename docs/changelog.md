@@ -2,9 +2,43 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Changelog
 
-What changed between releases, for the people and programs that use tfmd. This page is the one place in the documentation where the
+What changed between releases, for the people and programs that use WebMV (called tfmd before 2 December 2026). This page is the one place in the documentation where the
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
+
+## The product is renamed WebMV - Web Multi-value Database, and its command is `wmv`
+
+The product that was called tfmd is now **WebMV**, and the command you type is `wmv`. Older entries below keep the names they had at the
+time they were written. Old -> new:
+
+- **The programs:** `tfmd` -> `wmv`, `wmv-basic` -> `wmv-basic`, `wmv-basic-lsp` -> `wmv-basic-lsp`. `wmv --version` prints `wmv 0.1.0`; the
+  messages a command prints start `wmv ...`.
+- **Environment variables:** every `TFMD_*` -> `WMV_*` (`TFMD_TOKEN` -> `WMV_TOKEN`, `TFMD_SOCKET` -> `WMV_SOCKET`, `TFMD_URL` -> `WMV_URL`,
+  `TFMD_DB` -> `WMV_DB`, `TFMD_MASTER_KEY_FILE` -> `WMV_MASTER_KEY_FILE`, and the rest). **An old name set while the new one is not is an error at
+  start, naming the new one** - it is never silently ignored. Rename the variable in the service file, the shell profile or the job.
+- **Database files:** a new database is `NAME.wmv` (and `system.wmv`); the files beside it (`.key`, `.audit`, `.wal-archive`, `.lock`) keep their
+  names. An existing `NAME.tfmd` in the data folder is **opened and renamed once to `NAME.wmv`** by any command that opens the data folder (the
+  move is logged and audited), so a copy kept from before the rename still works. A backup taken before the rename, holding `NAME.tfmd`, still
+  verifies and restores - as `NAME.wmv`.
+- **Project files** (`forms/`, `queries/`, `reports/`, `apps/`, `files/`, ...): the format key is `"webmv": 1`. **A file with the old
+  `"tfmd": 1` is refused**, with a message naming the one-line fix: change `"tfmd": 1` to `"webmv": 1`. The book's example projects are already changed.
+- **The settings export:** a file written by `wmv settings export` starts `{"webmv": "settings/1", ...}`; an export with the old `"tfmd"` key is still
+  imported.
+- **Tokens and ids** are issued with the new prefixes: `tfmd_` -> `wmv_`, `tfmda_` -> `wmva_`, `tfmdr_` -> `wmvr_`, `tfmdc_` -> `wmvc_`, `tfmds_` ->
+  `wmvs_`, `tfmdv_` -> `wmvv_`, `tfmdo_` -> `wmvo_`. **A token or client id with an old prefix is still accepted** - nothing already issued stops working.
+- **The paper recovery key** is printed `WMV-K2-` and the 25 characters (typed `WMVK2` is accepted); a kit printed `TFMD-K2-` is still accepted
+  when typed.
+- **The API:** problem types `urn:tfmd:problem:CODE` -> `urn:webmv:problem:CODE`; OpenAPI extensions `x-tfmd-*` -> `x-webmv-*`; the headers
+  `X-TFMD-*` -> `X-WebMV-*`; the session cookie `__Host-tfmd` -> `__Host-wmv` (people signed in at the time of the change sign in once more); the
+  doorway answers `{"name":"WebMV", ...}`; MCP resources `tfmd://docs/...` -> `webmv://docs/...`, the MCP server is named `webmv`.
+- **The installer and the system:** the user and group, the folders and the unit are `wmv` - `/var/lib/wmv`, `/run/wmv`, `/run/wmv/wmv.sock`,
+  `/etc/wmv`, `/usr/local/bin/wmv`, `wmv.service`, the credentials `wmv.master` and `wmv.master.next`. **`wmv install` refuses an older install**: when it
+  finds `/var/lib/tfmd` or `tfmd.service` it says so by name and stops (no install outside test machines had these).
+- **The Python client:** the package and import are `webmv` (`pip` distribution `webmv-client`), the error class `WebMVError`, the script `wmv-py`.
+- **The Claude Code plugin:** named `webmv`; its skills are `webmv-basic`, `webmv-data`, `webmv-project`, `webmv-query`.
+- **Kept on purpose:** the identifiers inside stored data - the magic bytes (`TFMDWAL1` to `TFMDWAL3`, `TFMDKEY`, `TFMD-KF1`), the off-site marker
+  `TFMD-OFFSITE`, the check value `tfmd-store`, the key-derivation labels and the backup manifest's `tfmd` and `tfmd_version` keys. They are
+  historical identifiers, kept so that every existing database, key, backup and archive stays readable. The source folder is still `tfmd/`.
 
 ## The other residents of memory: request bodies, held results and tables, streams, large queries (self-configuration stage 2b)
 

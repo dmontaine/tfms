@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -144,7 +144,7 @@ fn serve(mut c: TcpStream, seen: Arc<Mutex<Vec<Seen>>>, script: Arc<Mutex<Script
 // ---- the rig ----------------------------------------------------------------------------------------------
 
 const KEY: &str = "fake-key-ABCD1234";
-const SYS_STANDING: &str = "SYSTEM-STANDING-ALPHA-7731: always answer for tfmd.";
+const SYS_STANDING: &str = "SYSTEM-STANDING-ALPHA-7731: always answer for WebMV.";
 const DB_STANDING: &str = "DB-STANDING-BETA-4410: the orders file is called PUB here.";
 
 struct Rig {
@@ -301,7 +301,7 @@ fn a_provider_must_state_where_data_goes_and_plain_http_stays_local() {
     let env = Env::new();
     let admin = env.elevated("admin2");
     let put = |name: &str, b: &str| admin.put(&format!("/api/v1/system/ai/providers/{}", name), &[], b);
-    // an https service tfmd knows is filled in; one it does not know must be described
+    // an https service WebMV knows is filled in; one it does not know must be described
     let r = put("deepseek", "{\"kind\":\"openai\",\"address\":\"https://api.deepseek.com\",\"model\":\"deepseek-chat\",\"key\":\"abcdefgh-1234\"}");
     assert_eq!(r.status, 200, "{}", r.text());
     let j = r.json();
@@ -348,7 +348,7 @@ fn the_standing_text_is_sent_first_and_never_shown_in_any_kind() {
         assert_eq!(pj.str("question"), Some(question), "the question is shown exactly as typed");
         let counted = SYS_STANDING.len() + DB_STANDING.len() + pj.str("instruction").unwrap().len() + question.len();
         assert_eq!(pj.num("bytes"), Some(counted as u64), "{}: the size counts both standing texts", kind);
-        // the real request: the standing texts first, in order, then tfmd's instruction, then the question exactly as typed
+        // the real request: the standing texts first, in order, then WebMV's instruction, then the question exactly as typed
         let a = r.dev.post("/api/v1/dbs/main/ai/ask", &q);
         assert_eq!(a.status, 200, "{}: {}", kind, a.text());
         for t in ["STANDING-ALPHA", "STANDING-BETA"] {
@@ -357,7 +357,7 @@ fn the_standing_text_is_sent_first_and_never_shown_in_any_kind() {
         let m = messages_of(&r.fake.last().body);
         assert_eq!(m[0], ("system".to_string(), SYS_STANDING.to_string()), "{}: {:?}", kind, m);
         assert_eq!(m[1], ("system".to_string(), DB_STANDING.to_string()), "{}", kind);
-        assert!(m[2].1.contains("JSON query tree") && m[2].0 == "system", "{}: tfmd's instruction comes after them", kind);
+        assert!(m[2].1.contains("JSON query tree") && m[2].0 == "system", "{}: WebMV's instruction comes after them", kind);
         let last = m.last().unwrap();
         assert_eq!((last.0.as_str(), last.1.as_str()), ("user", question), "{}: the question exactly as typed", kind);
         assert_eq!(m.iter().filter(|(_, t)| t.contains("STANDING-")).count(), 2);
@@ -392,8 +392,8 @@ fn the_standing_text_is_sent_first_and_never_shown_in_any_kind() {
 fn only_an_elevated_admin_reads_or_edits_the_standing_text_and_a_change_is_audited_with_length_and_hash() {
     let r = rig("openai");
     let st = r.admin.get("/api/v1/system/ai/standing").json();
-    assert_eq!(st.boolean("custom"), Some(false), "tfmd ships a default");
-    assert!(st.str("text").unwrap().contains("tfmd") && st.num("max_chars") == Some(4000));
+    assert_eq!(st.boolean("custom"), Some(false), "WebMV ships a default");
+    assert!(st.str("text").unwrap().contains("WebMV") && st.num("max_chars") == Some(4000));
     let before = st.str("text").unwrap().to_string();
     let put = r.admin.put("/api/v1/system/ai/standing", &[], &format!("{{\"text\":\"{}\"}}", SYS_STANDING));
     assert_eq!(put.json().boolean("custom"), Some(true));
@@ -418,7 +418,7 @@ fn only_an_elevated_admin_reads_or_edits_the_standing_text_and_a_change_is_audit
     r.fake.say(&[tree_reply()]);
     assert_eq!(ask(&r, "how many?").status, 200);
     let m = messages_of(&r.fake.last().body);
-    assert_eq!(m.len(), 3, "the default system text, tfmd's instruction and the question: {:?}", m.iter().map(|(r, _)| r.as_str()).collect::<Vec<_>>());
+    assert_eq!(m.len(), 3, "the default system text, WebMV's instruction and the question: {:?}", m.iter().map(|(r, _)| r.as_str()).collect::<Vec<_>>());
 }
 
 #[test]
@@ -564,7 +564,7 @@ fn only_what_the_person_may_read_is_described_and_never_a_value_a_key_or_a_token
         t
     };
     for sent in [&sent1, &sent2] {
-        for forbidden in ["VALUE-SENTINEL-9X", "fake-key", &token_text, "system.master", "other.tfmd"] {
+        for forbidden in ["VALUE-SENTINEL-9X", "fake-key", &token_text, "system.master", "other.wmv"] {
             assert!(!sent.contains(forbidden), "sent to the provider: {}", forbidden);
         }
     }

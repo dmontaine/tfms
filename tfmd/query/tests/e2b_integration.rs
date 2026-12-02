@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -89,7 +89,7 @@ fn with_ranges_agree_with_by() {
 #[test]
 fn an_old_format_index_is_detected_and_rebuilt_on_open_with_a_log_line() {
     let e = words();
-    // make the index what an older tfmd wrote: raw text bytes as keys, and no format stamp
+    // make the index what an older version wrote: raw text bytes as keys, and no format stamp
     let st = e.cat.state();
     let meta = &st.files["WORDS"];
     let fid = meta.def.as_ref().unwrap().field("NAME").unwrap().id;

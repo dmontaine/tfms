@@ -11,16 +11,16 @@ no definition is called by its position (`F1`, `F2`, `F3.2` for the second value
 means, and queries read the values through it. Enforcement is switched on field by field (`checked`, below) and is off for data you
 import.
 
-All changes can be made with `tfmd catalog ...` (server **stopped**) or, while the server runs, with
-`POST /dbs/{db}/catalog/changes` ([api.md](api.md)). **A database has one owner:** while `tfmd serve` has it, every `tfmd catalog`
-command is refused with `main is in use by another tfmd process (pid N, tfmd serve): use the API, or stop that process`
+All changes can be made with `wmv catalog ...` (server **stopped**) or, while the server runs, with
+`POST /dbs/{db}/catalog/changes` ([api.md](api.md)). **A database has one owner:** while `wmv serve` has it, every `wmv catalog`
+command is refused with `main is in use by another wmv process (pid N, wmv serve): use the API, or stop that process`
 ([getting-started.md](getting-started.md)). Every change is one audited transaction. Each subcommand takes `--data-dir DIR` and
 `--key-file FILE`.
 
 ## Files
 
 ```
-tfmd catalog define CUSTOMERS --description "People and companies we sell to" --db main
+wmv catalog define CUSTOMERS --description "People and companies we sell to" --db main
 ```
 
 ```
@@ -29,27 +29,27 @@ tfmd catalog define CUSTOMERS --description "People and companies we sell to" --
 
 A file's records and indexes start at keyspace **32**; the keyspaces below hold the database's own records ([upgrading.md](upgrading.md)).
 
-`define` creates the file. If records already exist under that name - imported from SD (`tfmd conv ... --into`) or written through
+`define` creates the file. If records already exist under that name - imported from SD (`wmv conv ... --into`) or written through
 the API before anyone described the file - `define` **adopts** the file instead: the records stay as they are, the file gets its
 description, and the answer says so:
 
 ```
-tfmd catalog define plain --description "An imported file" --db main
+wmv catalog define plain --description "An imported file" --db main
 ```
 
 ```
 {"file":"plain","keyspace":41,"adopted":true}
 ```
 
-So the schema can come later, as the page above promised: `tfmd catalog field plain WORD --pos 1 --type text --db main` then describes
-the existing records, and `tfmd catalog check plain --db main` reported `13 record(s), 0 violation(s)`. Through the API, the `create_file`
+So the schema can come later, as the page above promised: `wmv catalog field plain WORD --pos 1 --type text --db main` then describes
+the existing records, and `wmv catalog check plain --db main` reported `13 record(s), 0 violation(s)`. Through the API, the `create_file`
 change adopts in the same way. A file that is **already described** is refused (`the file CUSTOMERS is described already`, exit 1;
-`409 catalog.exists` over the API); a file made through the API can be given a description with the `describe_file` change. A file's **id** is text, named `ID`. `tfmd catalog show [FILE] --db DB`
+`409 catalog.exists` over the API); a file made through the API can be given a description with the `describe_file` change. A file's **id** is text, named `ID`. `wmv catalog show [FILE] --db DB`
 prints the whole catalog, or one file, as JSON: its fields, a JSON Schema for a record, its relationships in both directions, groups
 and the database time zone.
 
 A file can be marked **sensitive**: every read of it is then written to the audit journal ([security.md](security.md)). That is set
-through the API (`PATCH /dbs/{db}/files/{file}` with `{"sensitive":true}`, administrators only), not by `tfmd catalog`.
+through the API (`PATCH /dbs/{db}/files/{file}` with `{"sensitive":true}`, administrators only), not by `wmv catalog`.
 
 Two catalog change operations belong to administrators in admin mode alone and are the same changes that `PATCH` makes:
 `{"op":"set_sensitive","file":"ORDERS","sensitive":true}` turns the audit of every read on (or off with `false`), and
@@ -62,12 +62,12 @@ it used to wait for the caller's API transaction, and it no longer takes part in
 **Names hold no dot.** A file, field, ref, reverse or computed field name (and a saved list's name) is letters, digits and `_` (`order_date`, `orders_placed`).
 The dot means only "a member of" (a field of a record, `order.customer.name`), so it is never part of a name: a name with a dot is
 refused with a message that names the `_` form (`order.price` is refused; write `order_price`). The import of an SD dictionary
-(`tfmd conv --dict ...`) renames each dotted name the same way (`ORDER.PRICE` becomes `ORDER_PRICE`), lists every rename in its
+(`wmv conv --dict ...`) renames each dotted name the same way (`ORDER.PRICE` becomes `ORDER_PRICE`), lists every rename in its
 report, and refuses an item whose new name is already another item's name (it is listed under "not created"). The same holds for
 the names a sentence uses ([queries.md](queries.md)); a sentence that still writes `ORDER.PRICE` is told to write `ORDER_PRICE`.
 
 ```
-tfmd catalog field FILE NAME [--type TYPE] [--pos N] [--shape single|multi|multi2] [--group NAME] --db DB
+wmv catalog field FILE NAME [--type TYPE] [--pos N] [--shape single|multi|multi2] [--group NAME] --db DB
                    [--heading TEXT] [--description TEXT] [--unique] [--required] [--indexed] [--ci] [--natural]
                    [--allowed a,b,c] [--regex PATTERN] [--encrypted] [--no-build]
 ```
@@ -81,11 +81,11 @@ name for it. Names are unique within a file (and need not be unique across files
 `NO`, `LIMIT`, ...) cannot be field names:
 
 ```
-tfmd catalog field CUSTOMERS TOTAL --type text --db main
+wmv catalog field CUSTOMERS TOTAL --type text --db main
 ```
 
 ```
-tfmd catalog: TOTAL is a query keyword and cannot be a name
+wmv catalog: TOTAL is a query keyword and cannot be a name
 ```
 
 ### Types and what is stored
@@ -113,7 +113,7 @@ There are no SD day numbers and no scaled integers: `20260401` and `100.00`. (To
 **Dates and times are digits when stored, and ISO 8601 when shown.** The three stored forms are digits only and of fixed width, so
 they sort the same as text and as numbers, a datetime's first eight characters are its date, and comparing two dates is plain
 comparison. A datetime is always UTC (a database's time zone is for what a person means by "today", not for what is kept); a time
-keeps hundredths of a second, so a value with more than two fraction digits is not a valid `time` (tfmd never rounds it). What is
+keeps hundredths of a second, so a value with more than two fraction digits is not a valid `time` (WebMV never rounds it). What is
 shown to a person is a conversion: the JSON API, the command line and the reports show `2026-11-23`, `07:05:00.5` (the fraction
 only when it is not zero) and `2026-11-23T15:05:00Z`, and **accept** the same forms when a value is written, a query is asked or a
 job is called, so a client never has to know the digits:
@@ -134,7 +134,7 @@ curl -H "Authorization: Bearer $TOKEN" ".../dbs/shop/files/VISITS/records/V1?vie
 {"id":"V1","etag":"\"...\"","fields":[[["20261123"]],[["07050050"]],[["2026112315050000"]]],"masked":[]}
 ```
 
-`?view=raw` (on a record, a list of records, a query and the pages of a held answer; `--view raw` of `tfmd query`) shows the stored
+`?view=raw` (on a record, a list of records, a query and the pages of a held answer; `--view raw` of `wmv query`) shows the stored
 digits, a record in its positional form; `?view=iso` is the default. Writing takes either form of a value: the record above was written as `2026-11-23`, `07:05:00.5` and
 `2026-11-23T15:05:00Z`, and `{"fields":{"VISITED":"20261124","AT":"07050025","LOGGED":"2026112415050000"}}` writes the digits as they are.
 A value that is not valid is shown as `null` with its text in the record's `invalid` member (in the raw view, as it was stored), and a field that is not `checked` stores it that way (`catalog check` counts
@@ -149,7 +149,7 @@ A literal in a query, an `allowed` list, a form's rule or a job's argument may b
 same rows before and after a database was moved to this storage format ([upgrading.md](upgrading.md)):
 
 ```
-tfmd query run 'LIST ORDERS ODATE OTIME OWHEN WHERE ODATE >= "2026-04-09"' --db main
+wmv query run 'LIST ORDERS ODATE OTIME OWHEN WHERE ODATE >= "2026-04-09"' --db main
 ```
 
 ```
@@ -161,7 +161,7 @@ O3    2026-05-01  12:00:00  2026-05-01T10:00:00Z
 ```
 
 ```
-tfmd query run 'LIST ORDERS ODATE OTIME OWHEN WHERE ODATE >= "20260409"' --view raw --db main
+wmv query run 'LIST ORDERS ODATE OTIME OWHEN WHERE ODATE >= "20260409"' --view raw --db main
 ```
 
 ```
@@ -176,7 +176,7 @@ A program that writes a record by position should write the digits (ISO text is 
 the stored digits ([basic.md](basic.md)).
 
 **Fixed-scale numbers.** On a `checked` `number(2)` field, a value written as `"5"` is stored as `5.00` (observed through the API;
-`5.005` is refused, because tfmd never rounds money silently). BASIC programs do the same: a number written to a `number(2)` field
+`5.005` is refused, because WebMV never rounds money silently). BASIC programs do the same: a number written to a `number(2)` field
 is stored with two decimals, and more than two is the run-time error `sys.data.scale`. A field that is not `checked` stores what it
 is sent.
 
@@ -186,8 +186,8 @@ is sent.
 together - a phone number and its kind - form a **group**, so the values stay parallel:
 
 ```
-tfmd catalog field CUSTOMERS PHONE      --type text --shape multi --group CONTACT --db main
-tfmd catalog field CUSTOMERS PHONE_KIND --type text --shape multi --group CONTACT --allowed home,work,mobile --db main
+wmv catalog field CUSTOMERS PHONE      --type text --shape multi --group CONTACT --db main
+wmv catalog field CUSTOMERS PHONE_KIND --type text --shape multi --group CONTACT --allowed home,work,mobile --db main
 ```
 
 Groups of unequal length are padded with empty values when read, never refused. In the file's record (below) a group is a named list
@@ -205,21 +205,21 @@ the default. A field that is not text is refused (`catalog.natural_not_text`, ex
 already sorts by value. Change an existing field with
 
 ```
-tfmd catalog natural FILE FIELD on|off --db DB
+wmv catalog natural FILE FIELD on|off --db DB
 ```
 
-which rebuilds the field's index at once and says so in one line (`tfmd: rooms.NAME now compares in natural order; its index was
+which rebuilds the field's index at once and says so in one line (`wmv: rooms.NAME now compares in natural order; its index was
 rebuilt in that order`), says `already` when nothing changes, and exits 2 for a usage mistake. In the API it is the catalog change
 `{"op":"set_natural","file":F,"field":N,"natural":true}` (or `natural` in `define_field` / `alter_field`), and `catalog show` and the
 catalog's JSON carry `"natural"` on each field. [queries.md](queries.md#how-text-is-ordered-and-compared) says what natural order
-is; `tfmd catalog verify-indexes` passes after each switch.
+is; `wmv catalog verify-indexes` passes after each switch.
 
 ### No aliases
 
-A field has **one name**. A database made by an earlier build could give one position several names (`tfmd catalog alias`); that is
+A field has **one name**. A database made by an earlier build could give one position several names (`wmv catalog alias`); that is
 gone, and so are the `alias` and `drop_alias` changes of the API:
 
-`tfmd catalog alias CUSTOMERS NAME COMPANY --db main` prints the usage of `tfmd catalog` (which no longer lists `alias`) and exits 2; the
+`wmv catalog alias CUSTOMERS NAME COMPANY --db main` prints the usage of `wmv catalog` (which no longer lists `alias`) and exits 2; the
 API answers `422`: `aliases were removed in storage format 2: a field has one name (a heading belongs to a report or a form; a second
 view of the same data is a computed field)`.
 
@@ -231,18 +231,18 @@ list, a deployed program or query, a job, a saved view), and kept whole in the m
 
 ## One record per file
 
-A file is described by **one record**, a `file/1`, in the `FILES` keyspace (the key is the file's name). `tfmd dump --catalog DB`
+A file is described by **one record**, a `file/1`, in the `FILES` keyspace (the key is the file's name). `wmv dump --catalog DB`
 prints it:
 
 ```
-tfmd dump --catalog --key-file master.hex /srv/tfmd/main
+wmv dump --catalog --key-file master.hex /srv/wmv/main
 ```
 
 ```
-{"id":"CUSTOMERS","fields":[[["{\"tfmd\":\"file/1\",\"name\":\"CUSTOMERS\",\"id\":\"3f9c1d0a5b7e4c28a6d1e09b7f42c5d3\",\"keyspace\":32,\"defined\":true,\"sensitive\":false,\"description\":\"People and companies we sell to\",\"id_type\":\"text\",\"next_field_id\":6,\"next_pos\":6,\"fields\":[{\"fid\":1,\"name\":\"NAME\",\"pos\":1,\"type\":\"text\",\"shape\":\"single\"},{\"fid\":2,\"name\":\"STATE\",\"pos\":2,\"type\":\"text\",\"shape\":\"single\",\"indexed\":true,\"index\":\"ready\"},{\"fid\":3,\"name\":\"PHONE\",\"pos\":3,\"type\":\"text\",\"shape\":\"multi\"},{\"fid\":4,\"name\":\"PHONE_KIND\",\"pos\":4,\"type\":\"text\",\"shape\":\"multi\"},{\"fid\":5,\"name\":\"EXTRA\",\"pos\":5,\"type\":\"text\",\"shape\":\"single\"}],\"computed\":[],\"groups\":[{\"name\":\"CONTACT\",\"fields\":[3,4]}]}"]]]}
+{"id":"CUSTOMERS","fields":[[["{\"wmv\":\"file/1\",\"name\":\"CUSTOMERS\",\"id\":\"3f9c1d0a5b7e4c28a6d1e09b7f42c5d3\",\"keyspace\":32,\"defined\":true,\"sensitive\":false,\"description\":\"People and companies we sell to\",\"id_type\":\"text\",\"next_field_id\":6,\"next_pos\":6,\"fields\":[{\"fid\":1,\"name\":\"NAME\",\"pos\":1,\"type\":\"text\",\"shape\":\"single\"},{\"fid\":2,\"name\":\"STATE\",\"pos\":2,\"type\":\"text\",\"shape\":\"single\",\"indexed\":true,\"index\":\"ready\"},{\"fid\":3,\"name\":\"PHONE\",\"pos\":3,\"type\":\"text\",\"shape\":\"multi\"},{\"fid\":4,\"name\":\"PHONE_KIND\",\"pos\":4,\"type\":\"text\",\"shape\":\"multi\"},{\"fid\":5,\"name\":\"EXTRA\",\"pos\":5,\"type\":\"text\",\"shape\":\"single\"}],\"computed\":[],\"groups\":[{\"name\":\"CONTACT\",\"fields\":[3,4]}]}"]]]}
 ```
 
-(The same file, after five `tfmd catalog field` commands - `NAME` to `EXTRA`, each given the next position with no `--pos`; the
+(The same file, after five `wmv catalog field` commands - `NAME` to `EXTRA`, each given the next position with no `--pos`; the
 `dump` shows the record as one text value of the generic dump line.) `keyspace` is where the file's records and indexes live (files start at keyspace 40; the keyspaces below it are the fixed ones,
 [upgrading.md](upgrading.md)) and `id` is the file's own identity: 128 random bits (32 hex digits), made when the file is, never
 reused, and kept by a rename. The keys of the file's encrypted fields are derived from it (and from the database's id and the field's
@@ -266,7 +266,7 @@ A record that is not a `file/1` is refused where it is written: each fixed keysp
 A **relationship** is a field of type `ref`: its values are the ids of records in another file. Declare it once:
 
 ```
-tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --pos 1 --db main
+wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --pos 1 --db main
 ```
 
 ```
@@ -278,7 +278,7 @@ name (`ORDERS_PLACED`, seen from `CUSTOMERS`). A reverse name already in use is 
 CUSTOMERS`. Two references to one file (billing and shipping) simply have different names. A multivalued ref (`--shape multi`) is
 one-to-many with no extra table. Queries use the dot: `CUSTOMER.NAME`, `ORDERS_PLACED.AMOUNT` ([queries.md](queries.md)).
 
-`tfmd catalog show CUSTOMERS --db main` lists the relationships that point at the file:
+`wmv catalog show CUSTOMERS --db main` lists the relationships that point at the file:
 
 ```
 "reverse_relationships": [{"name":"ORDERS_PLACED","from":"ORDERS","field":"CUSTOMER","cardinality":"one-to-many"}, ...]
@@ -287,9 +287,9 @@ one-to-many with no extra table. Queries use the dot: `CUSTOMER.NAME`, `ORDERS_P
 A ref may match another file's unique field instead of its id (`--key FIELD[,FIELD]`, `--via FIELD`); those options are in the usage
 text and were not exercised in these runs.
 
-`tfmd catalog suggest [FILE] [--format json] --db DB` proposes refs by looking at the data and changes nothing. A field is suggested when it holds
+`wmv catalog suggest [FILE] [--format json] --db DB` proposes refs by looking at the data and changes nothing. A field is suggested when it holds
 text or integers with **at least 3 distinct values**, **90% or more** of which are the ids (or the values of a unique field) of another
-file; each suggestion shows its match rate, samples of what matches and does not, and the `tfmd catalog ref` command that would accept
+file; each suggestion shows its match rate, samples of what matches and does not, and the `wmv catalog ref` command that would accept
 it (its reverse name is in the `_` form: `ORDERS_CUSTOMER`, never a dotted name). A field with fewer than 3 distinct values is not
 suggested, because two customers in a dozen orders would match any list of two ids; when such a field does match, a `note:` line says so
 and names the field, the file it matches and the `catalog ref` that makes it a ref if it is one. A field that is already a ref, a
@@ -301,18 +301,18 @@ A ref field and a `unique` field are indexed automatically (`"index":"ready"` in
 command, and the index is kept in step in the same commit as the data:
 
 ```
-tfmd catalog index ORDERS STATUS --db main
+wmv catalog index ORDERS STATUS --db main
 ```
 
 ```
 {"file":"ORDERS","field":"STATUS","index":"ready"}
 ```
 
-`--off` removes it (administrator). An index never changes an answer, only how it is found: `tfmd query ... --explain` shows whether one
+`--off` removes it (administrator). An index never changes an answer, only how it is found: `wmv query ... --explain` shows whether one
 was used.
 
 ```
-tfmd query run 'LIST ORDERS STATUS WHERE STATUS = "OPEN"' --explain --db main
+wmv query run 'LIST ORDERS STATUS WHERE STATUS = "OPEN"' --explain --db main
 ```
 
 ```
@@ -322,12 +322,12 @@ tfmd query run 'LIST ORDERS STATUS WHERE STATUS = "OPEN"' --explain --db main
 (Output from a run with five records, two of them with STATUS OPEN; the sample of [queries.md](queries.md) gives the same shape.)
 There are no sizes, caches or loads to choose: files size themselves.
 
-**Every process keeps the indexes.** Whichever program writes - the server, a BASIC program run with `tfmd basic run --db`, an
+**Every process keeps the indexes.** Whichever program writes - the server, a BASIC program run with `wmv basic run --db`, an
 import - the catalog's indexes are updated in the same commit, so an index never lags the data. To prove it, compare every index with a
 full scan (it changes nothing):
 
 ```
-tfmd catalog verify-indexes --db main
+wmv catalog verify-indexes --db main
 ```
 
 ```
@@ -335,17 +335,17 @@ CUSTOMERS: every index equals what a scan gives
 ORDERS: every index equals what a scan gives
 ```
 
-`tfmd catalog verify-indexes [FILE] --db DB` exits 1 on any difference. It is a command-line check (server stopped); there is no API
+`wmv catalog verify-indexes [FILE] --db DB` exits 1 on any difference. It is a command-line check (server stopped); there is no API
 route for it.
 
 ## Invalid values and `catalog check`
 
 A value that does not fit its field's type is **invalid**, a third state beside "a value" and "empty". It is stored anyway
-(nothing is rejected unless the field is `checked`), and queries can find it: `WHERE ORDER_DATE IS INVALID`. `tfmd catalog check`
+(nothing is rejected unless the field is `checked`), and queries can find it: `WHERE ORDER_DATE IS INVALID`. `wmv catalog check`
 counts them. This sample file holds one bad record and one record pointing at a customer that does not exist:
 
 ```
-tfmd catalog check ORDERS --db main
+wmv catalog check ORDERS --db main
 ```
 
 ```
@@ -366,13 +366,13 @@ The exit status is 1 when anything is wrong, so a script can test it. The checks
 ## `checked`: turn enforcement on
 
 ```
-tfmd catalog checked ORDERS AMOUNT on|off --db main
+wmv catalog checked ORDERS AMOUNT on|off --db main
 ```
 
 A field can be `checked` only when it reports **zero** violations:
 
 ```
-tfmd catalog: ORDERS AMOUNT cannot be checked yet: 1 violation(s), e.g. ORDERS O5: AMOUNT holds 'twelve', which is not a valid number(2)
+wmv catalog: ORDERS AMOUNT cannot be checked yet: 1 violation(s), e.g. ORDERS O5: AMOUNT holds 'twelve', which is not a valid number(2)
 ```
 
 Once fixed, `checked` makes the commit refuse a bad write (HTTP 409, `integrity.violation`), saying which record and field. Seen
@@ -394,23 +394,23 @@ integrity.violation: cannot delete CUSTOMERS C1001: referred to by ORDERS O1 (fi
 
 ## Changing a definition
 
-- `tfmd catalog retype FILE FIELD TYPE --db DB` **reports first** and changes nothing until you add `--apply`:
+- `wmv catalog retype FILE FIELD TYPE --db DB` **reports first** and changes nothing until you add `--apply`:
 
   ```
-  tfmd catalog retype CUSTOMERS STATE integer --db main
+  wmv catalog retype CUSTOMERS STATE integer --db main
   ```
 
   ```
   {"file":"CUSTOMERS","field":"STATE","from":"text","to":"integer","values":3,"would_be_invalid":3,"examples":["C1001: 'CA'","C1002: 'NY'","C1003: 'CA'"],"applied":false}
   ```
 
-- `tfmd catalog rename-id FILE OLD NEW --db DB` renames a record's id and updates every checked ref to it in one transaction
+- `wmv catalog rename-id FILE OLD NEW --db DB` renames a record's id and updates every checked ref to it in one transaction
   (`{"file":"CUSTOMERS","old":"C1002","new":"C2000","refs_updated":1}`).
-- `tfmd catalog timezone ZONE --db DB` sets the database time zone, used for `TODAY` and `NOW` in queries and BASIC. `ZONE` is `UTC`, an
+- `wmv catalog timezone ZONE --db DB` sets the database time zone, used for `TODAY` and `NOW` in queries and BASIC. `ZONE` is `UTC`, an
   offset such as `+02:00`, or a **named zone** from the system's zone database, which follows summer time:
 
   ```
-  tfmd catalog timezone Europe/Paris --db main
+  wmv catalog timezone Europe/Paris --db main
   ```
 
   ```
@@ -420,22 +420,22 @@ integrity.violation: cannot delete CUSTOMERS C1001: referred to by ORDERS O1 (fi
   An unknown name is refused: `Mars/Base is not a time zone: use UTC, an offset such as +02:00 or -05:30, or a name from the system's
   zone database such as Europe/Paris`. Datetimes are stored in UTC. Administrators only; the API change is
   `{"op":"timezone","value":"Europe/Paris"}`.
-- `tfmd catalog index FILE FIELD [--off] --db DB` and `build-index` as above; `--no-build` on a command defers building a new index, and
+- `wmv catalog index FILE FIELD [--off] --db DB` and `build-index` as above; `--no-build` on a command defers building a new index, and
   queries scan until it is `ready`, so answers never depend on build state.
 - A field name, once defined, has a stable internal id (the `id` in the answers), so renaming one breaks no saved query.
-  (`alter_field` with `rename` is available through the API; there is no `tfmd catalog` subcommand for it.)
-- `tfmd catalog drop FILE FIELD --db DB` drops a field from the description (local administration, as root or the `tfmd` user; an audited
+  (`alter_field` with `rename` is available through the API; there is no `wmv catalog` subcommand for it.)
+- `wmv catalog drop FILE FIELD --db DB` drops a field from the description (local administration, as root or the `wmv` user; an audited
   catalog change like the others, and the API's `{"op":"drop_field"}` is the same change). The values stay in the records where they
   were; **the field's position is never given again**, so a field defined later does not pick the old values up. A field that a
   computed field, a column list or another file's ref key reads cannot be dropped until those are changed; the answer names them.
   A computed field that already failed to compile before the change does not stop it (so it can itself be dropped).
 - **A name is not a word of the query language.** Besides the keywords (`WHEN`, `TOTAL`, `BY` ...), a field, ref, reverse, group, column-list
-  or new file name is refused when it is a word the query parser refuses wherever it meets it (the words SD's query language had and tfmd
+  or new file name is refused when it is a word the query parser refuses wherever it meets it (the words SD's query language had and WebMV
   removed: `STYLE`, `MODE`, `RANGE`, `FROM`, `SHOW`, `CSV`, `JSON` and the like). A field of that name could never be queried; the
   refusal says so and asks for another name. A file that already holds data keeps the name it has.
 - **One id rule on every path** (length 1 to 4096 bytes, no control character, invisible mark or direction control, no leading or trailing
   space): a BASIC `WRITE`, the API's `PUT` and batch writes, `catalog rename-id` and the import of an SD file all check it the same way
-  (an imported record whose id breaks it is skipped and named, like any record that cannot be taken), and `tfmd db check-ids` reports
+  (an imported record whose id breaks it is skipped and named, like any record that cannot be taken), and `wmv db check-ids` reports
   every stored id that breaks it, whichever the breach. Reading, locking and deleting by id stay lenient so that an old id can still be
   reached and renamed.
 
@@ -445,11 +445,11 @@ A **computed field** is a **formula**: BASIC with the fields of the record writt
 (`amount * 2`); a body that ends in `return` is one (names of its own, `if`, `begin case`, `for each`, `return`):
 
 ```
-tfmd catalog computed orders amount_x2 --db shop --formula "amount * 2" --type "number(2)"
-tfmd catalog computed orders order_total --db shop --type "number(2)" --formula "subtotal = sum(lines.cost)
+wmv catalog computed orders amount_x2 --db shop --formula "amount * 2" --type "number(2)"
+wmv catalog computed orders order_total --db shop --type "number(2)" --formula "subtotal = sum(lines.cost)
 tax = round(subtotal * customer.vat_rate, 2)
 return subtotal + tax"
-tfmd catalog computed orders cost --db shop --type "number(2)" --group lines --formula "qty * price"
+wmv catalog computed orders cost --db shop --type "number(2)" --group lines --formula "qty * price"
 ```
 
 - **In a formula** a field is its name (`amount`, `id`); a ref followed is `customer.vat_rate` (at most `formula_ref_hops` refs,
@@ -477,13 +477,13 @@ tfmd catalog computed orders cost --db shop --type "number(2)" --group lines --f
   or the write, naming `sys.limit.memory` and the word `heavy` - the answer is never shortened to nothing. `heavy` is only what a person
   declared; `heavy_suggested` is what the formula's text suggests (it follows a ref or walks a group), shown and never acted on.
 - **Limits.** One run of a formula takes at most `formula_steps` steps and a path follows at most `formula_ref_hops` refs
-  (`tfmd limits`).
+  (`wmv limits`).
 - **Dropping.** A field a formula reads, in its own file or through a ref, cannot be dropped: the answer names the formula. A stored
   formula with an index is not dropped before its index is turned off.
 - **In a project.** `files/NAME.file.json` may hold `"computed": [{"name","type","stored","group","heavy","formula"}]`; the formulas
   are blocks `formula NAME as TYPE` ... `end formula` in `formulas/NAME.bas` (a row formula is `formula GROUP.NAME as TYPE`), with
-  `use MODULE` lines for the safe functions. `tfmd basic check formulas/NAME.bas --project DIR --catalog FILE` reads them,
-  `tfmd project check` and `project deploy` check them against the declared files, and promoting the version applies them.
+  `use MODULE` lines for the safe functions. `wmv basic check formulas/NAME.bas --project DIR --catalog FILE` reads them,
+  `wmv project check` and `project deploy` check them against the declared files, and promoting the version applies them.
 - **Read from BASIC** a computed member is read-only: `order.order_total`, `order.lines[2].cost`; assigning one is a compile error
   naming `computed`. In a query, `EVAL "formula"` after the file name is an ad-hoc column in the same language (`LIST orders status
   EVAL "amount * 2"`); its column is called `eval`.

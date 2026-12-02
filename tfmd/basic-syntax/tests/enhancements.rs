@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -176,7 +176,7 @@ fn for_each_pairs_and_named_loop_exits() {
 
 #[test]
 fn collection_and_list_literals() {
-    let p = ok("c = collection { name: 'tfmd', tags: ['a', 'b'], size: 3, 'Odd Key': collection {}, on: @true }\n");
+    let p = ok("c = collection { name: 'webmv', tags: ['a', 'b'], size: 3, 'Odd Key': collection {}, on: @true }\n");
     let StmtKind::Assign { value: Expr::CollLit(entries, _), .. } = &p.body[0].kind else { panic!("collection") };
     assert_eq!(entries.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), vec!["name", "tags", "size", "Odd Key", "on"]);
     assert!(matches!(entries[1].1, Expr::ListLit(..)));

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -80,7 +80,7 @@ use std::time::{Duration, Instant};
 use text::json::{self, Json};
 
 /// The cookie that carries a console session.
-pub const COOKIE: &str = "__Host-tfmd";
+pub const COOKIE: &str = "__Host-wmv";
 /// The header that carries the CSRF token of a cookie session.
 pub const CSRF_HEADER: &str = "x-csrf-token";
 
@@ -106,7 +106,7 @@ pub struct Config {
     pub max_record: usize,
     /// Where the JSON log lines go (None: nowhere).
     pub log: Option<Arc<dyn Fn(&str) + Send + Sync>>,
-    /// The executable that answers `os-helper` (the `tfmd` binary). None: no program reaches the
+    /// The executable that answers `os-helper` (the `wmv` binary). None: no program reaches the
     /// operating system, whatever was approved.
     pub os_helper: Option<std::path::PathBuf>,
     /// The longest a program run by the API may take, in milliseconds (a request may only lower it).

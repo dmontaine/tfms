@@ -1,5 +1,5 @@
 <!--
-tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 -->
@@ -8,7 +8,7 @@ Written in a clean room from a behavioural specification; contains no GPL or oth
 
 A **job** runs a deployed BASIC program inside the server - by hand, or on a schedule - as the person who defined it, with that
 person's grants as they stand when it runs. Every run is kept with its output and audited. No job exists until someone makes one.
-This page covers schedules and what happens when a run goes wrong. Examples were run on the built `tfmd` against a database whose
+This page covers schedules and what happens when a run goes wrong. Examples were run on the built `wmv` against a database whose
 time zone is `Europe/Paris`.
 
 ## Schedules
@@ -26,7 +26,7 @@ A schedule is one line of text, checked when it is saved. A bad one is refused w
 | `once YYYY-MM-DD HH:MM` | one time; a time already past is refused |
 | ... `between HH:MM and HH:MM` | **a window** on any repeating form: runs only inside it, both ends included |
 
-Times are the **database's time zone** (`tfmd catalog timezone`). Case and extra spaces do not matter; `tfmd job list` shows each
+Times are the **database's time zone** (`wmv catalog timezone`). Case and extra spaces do not matter; `wmv job list` shows each
 schedule in its plain form. Days 29-31 are not offered for `monthly` because they would skip months: use `last`.
 
 **Windows.** `every 15 minutes between 08:00 and 09:00` runs at 08:00, 08:15, 08:30, 08:45 and 09:00 each day: the runs are laid out
@@ -40,11 +40,11 @@ from the window's start. A window may cross midnight (`hourly at :15 between 22:
 - `every N minutes|hours` without a window counts elapsed time, so a clock change does not move it.
 
 ```
-$ tfmd job next --schedule "daily 02:30" --from "2026-03-28 12:00" --count 3 --db main
+$ wmv job next --schedule "daily 02:30" --from "2026-03-28 12:00" --count 3 --db main
 2026-03-29 03:00 +02:00          (02:30 did not exist on 29 March: the clock went 02:00 -> 03:00)
 2026-03-30 02:30 +02:00
 2026-03-31 02:30 +02:00
-$ tfmd job next --schedule "daily 02:30" --from "2026-10-24 12:00" --count 3 --db main
+$ wmv job next --schedule "daily 02:30" --from "2026-10-24 12:00" --count 3 --db main
 2026-10-25 02:30 +02:00          (02:30 happened twice on 25 October: once, the first)
 2026-10-26 02:30 +01:00
 2026-10-27 02:30 +01:00
@@ -53,9 +53,9 @@ $ tfmd job next --schedule "daily 02:30" --from "2026-10-24 12:00" --count 3 --d
 ## The command line
 
 ```
-tfmd job schedule ID PROGRAM --db DB --user USER [--schedule "TEXT" | --every SECONDS | --daily HH:MM]
+wmv job schedule ID PROGRAM --db DB --user USER [--schedule "TEXT" | --every SECONDS | --daily HH:MM]
         [--arg TEXT]... [--time-seconds N] [--output-bytes N] [--missed skip|run-once] [--retries N] [--retry-wait SECONDS]
-tfmd job next [ID] --db DB [--schedule "TEXT"] [--count N] [--from "YYYY-MM-DD HH:MM"]
+wmv job next [ID] --db DB [--schedule "TEXT"] [--count N] [--from "YYYY-MM-DD HH:MM"]
 ```
 
 `--every SECONDS` and `--daily HH:MM` still work. Give one of the three.
@@ -63,7 +63,7 @@ tfmd job next [ID] --db DB [--schedule "TEXT"] [--count N] [--from "YYYY-MM-DD H
 **`job schedule` shows the next five run times before it saves:**
 
 ```
-$ tfmd job schedule nightly report --db main --user alice --schedule "weekdays 06:30" --retries 2 --retry-wait 30 --missed run-once --time-seconds 60
+$ wmv job schedule nightly report --db main --user alice --schedule "weekdays 06:30" --retries 2 --retry-wait 30 --missed run-once --time-seconds 60
 schedule: weekdays 06:30  (time zone Europe/Paris)
 the next run times:
   2026-11-25 06:30 +01:00
@@ -77,16 +77,16 @@ job nightly defined: report as alice
 A refusal prints the reason and saves nothing (exit status 1):
 
 ```
-$ tfmd job schedule bad report --db main --user alice --schedule "daily 25:00"
-tfmd job: the schedule is refused: "25:00" is not a time: write HH:MM, 00:00 to 23:59
-$ tfmd job schedule backup report --db main --user alice --schedule "once 2020-01-01 00:00"
-tfmd job: the schedule is refused: that time has already passed, so it would never run
-$ tfmd job next --db main --schedule "monthly 31 09:00"
-tfmd job: the schedule is refused: "31" is not a day of the month: monthly takes 1 to 28, or `last` (29 to 31 would skip months)
-$ tfmd job next --db main --schedule "daily 09:00 between 10:00 and 18:00"
-tfmd job: the schedule is refused: 09:00 is outside the window 10:00 to 18:00: it would never run
-$ tfmd job next --db main --schedule "every 5 days"
-tfmd job: the schedule is refused: every 5 days: the unit is minutes or hours, not "days"
+$ wmv job schedule bad report --db main --user alice --schedule "daily 25:00"
+wmv job: the schedule is refused: "25:00" is not a time: write HH:MM, 00:00 to 23:59
+$ wmv job schedule backup report --db main --user alice --schedule "once 2020-01-01 00:00"
+wmv job: the schedule is refused: that time has already passed, so it would never run
+$ wmv job next --db main --schedule "monthly 31 09:00"
+wmv job: the schedule is refused: "31" is not a day of the month: monthly takes 1 to 28, or `last` (29 to 31 would skip months)
+$ wmv job next --db main --schedule "daily 09:00 between 10:00 and 18:00"
+wmv job: the schedule is refused: 09:00 is outside the window 10:00 to 18:00: it would never run
+$ wmv job next --db main --schedule "every 5 days"
+wmv job: the schedule is refused: every 5 days: the unit is minutes or hours, not "days"
 ```
 
 **`job next`** prints run times, one per line, as `YYYY-MM-DD HH:MM +HH:MM` in the database's time zone (the offset is the zone's
@@ -96,39 +96,39 @@ zone (default: now), which lets you check a schedule on a fixed date such as a c
 moment. A moment that happens twice is its first occurrence.
 
 ```
-$ tfmd job next --db main --schedule "monthly last 23:30" --from "2028-02-01 00:00" --count 3
+$ wmv job next --db main --schedule "monthly last 23:30" --from "2028-02-01 00:00" --count 3
 2028-02-29 23:30 +01:00
 2028-03-31 23:30 +02:00
 2028-04-30 23:30 +02:00
-$ tfmd job next --db main --schedule "every 15 minutes between 08:00 and 09:00" --from "2026-06-10 08:50" --count 4
+$ wmv job next --db main --schedule "every 15 minutes between 08:00 and 09:00" --from "2026-06-10 08:50" --count 4
 2026-06-10 09:00 +02:00
 2026-06-11 08:00 +02:00
 2026-06-11 08:15 +02:00
 2026-06-11 08:30 +02:00
-$ tfmd job next --db main --schedule "hourly at :15 between 22:00 and 02:00" --from "2026-06-10 21:00"
+$ wmv job next --db main --schedule "hourly at :15 between 22:00 and 02:00" --from "2026-06-10 21:00"
 2026-06-10 22:15 +02:00
 2026-06-10 23:15 +02:00
 2026-06-11 00:15 +02:00
 2026-06-11 01:15 +02:00
 2026-06-11 22:15 +02:00
-$ tfmd job next --db main --schedule "weekly mon,fri 09:30" --from "2026-06-12 10:00" --count 3
+$ wmv job next --db main --schedule "weekly mon,fri 09:30" --from "2026-06-12 10:00" --count 3
 2026-06-15 09:30 +02:00
 2026-06-19 09:30 +02:00
 2026-06-22 09:30 +02:00
-$ tfmd job next nightly --db main --count 3 --from "2026-03-27 07:00"
+$ wmv job next nightly --db main --count 3 --from "2026-03-27 07:00"
 2026-03-30 06:30 +02:00
 2026-03-31 06:30 +02:00
 2026-04-01 06:30 +02:00
 ```
 
-`tfmd job list` shows each job's schedule, next run time and failure rules:
+`wmv job list` shows each job's schedule, next run time and failure rules:
 
 ```
 hb	report	alice	every 90 s	next 2026-11-24 10:05 +01:00	missed skip, retries 0
 nightly	report	alice	weekdays 06:30	next 2026-11-25 06:30 +01:00	missed run once, retries 2
 ```
 
-`tfmd job runs ID` also lists skipped and retried runs (below). The job routes of the API accept a schedule as text too
+`wmv job runs ID` also lists skipped and retried runs (below). The job routes of the API accept a schedule as text too
 (`"schedule": "weekdays 06:30"`), as well as the older `{"every_seconds": N}` and `{"daily": "HH:MM"}` forms ([below](#through-the-api)).
 
 ## When things go wrong
@@ -139,14 +139,14 @@ Each is a stated rule, chosen per job, and each leaves a record: a run record in
 |---|---|
 | **Overlap** | A run still going when the next time comes is **not** started again. A `skipped` record (`job.skipped.overlap`) is made and the job moves on to its next time. |
 | **Missed runs** (the server was down) | `--missed skip` (the default): the run is skipped and recorded (`job.skipped.missed`). `--missed run-once`: **one** run on start. Never a burst of catch-up runs, however many times were missed. A time less than two minutes late is not "missed": it is a late tick and simply runs. |
-| **Retries** | None by default. `--retries N` (0-10) tries a failed or timed-out **scheduled** run again after `--retry-wait` seconds (default 60), doubling each time (never above a day): 60 s, 120 s, 240 s, ... If the next scheduled time comes first, that one takes over and the count starts again. A success clears the count. A run started by hand is never retried. Each retry is a run record with its try number (`retry 1`, `retry 2` in `tfmd job runs`) and the audit entry of the failing run names the retry coming and its time. |
+| **Retries** | None by default. `--retries N` (0-10) tries a failed or timed-out **scheduled** run again after `--retry-wait` seconds (default 60), doubling each time (never above a day): 60 s, 120 s, 240 s, ... If the next scheduled time comes first, that one takes over and the count starts again. A success clears the count. A run started by hand is never retried. Each retry is a run record with its try number (`retry 1`, `retry 2` in `wmv job runs`) and the audit entry of the failing run names the retry coming and its time. |
 | **Time limit** | `--time-seconds N` per run (fractions allowed; default 300, 5 minutes). A run over it is stopped and recorded with status `timeout` (error code `sys.limit.time`); a timeout counts as a failure for retries. |
 
 A run record's `status` is `ok`, `error`, `timeout` or `skipped`.
 
 **Where it runs.** The running server's scheduler looks at every database once a second and applies all four rules: an overlapping time or a
 missed one is recorded as a `skipped` run, a run started by the scheduler has the trigger `schedule` (`schedule (missed)` for the one run of
-`run once`), and only a run with that trigger is retried. The time limit holds in every run (the scheduler's, `tfmd job run`, the API's run route).
+`run once`), and only a run with that trigger is retried. The time limit holds in every run (the scheduler's, `wmv job run`, the API's run route).
 
 ## Through the API
 

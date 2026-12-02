@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -514,7 +514,7 @@ impl Vm {
             "caught" => Ok(Value::bool(self.caught(&s!(0).to_ascii_lowercase()))),
             "catalogued" => Ok(Value::bool(self.deployment.get(s!(0)).is_some())),
             "sumall" | "ischar" => Err(Raise::not_available(&name.to_uppercase())),
-            // ENV(name): a variable of the tfmd process, but ONLY from a fixed allow-list of settings that hold no secret
+            // ENV(name): a variable of the WebMV process, but ONLY from a fixed allow-list of settings that hold no secret
             // (the time zone and the locale); any other name is answered as an unset variable, so a program cannot probe
             // the environment (keys, tokens and paths are never reachable)
             "env" => {

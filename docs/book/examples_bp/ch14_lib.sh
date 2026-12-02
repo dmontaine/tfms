@@ -1,11 +1,11 @@
 # Chapters 14 and 16: small helpers for the examples. Run from a chapter's folder that holds data/ (and the one-time password
 # ShopPass-4711-xx for every person). The examples need `jq`.
 
-# start the server on the socket tfmd.sock and wait until it answers
+# start the server on the socket wmv.sock and wait until it answers
 start() {
-  tfmd serve --data-dir data --socket tfmd.sock 2>serve.out &
+  wmv serve --data-dir data --socket wmv.sock 2>serve.out &
   SERVER=$!
-  until curl -s --unix-socket tfmd.sock http://localhost/health >/dev/null; do sleep 0.2; done
+  until curl -s --unix-socket wmv.sock http://localhost/health >/dev/null; do sleep 0.2; done
 }
 
 # stop the server
@@ -13,20 +13,20 @@ stop() { kill -TERM $SERVER; wait $SERVER; }
 
 # sign a person in; the cookie goes to the file JAR:  signin NAME JAR
 signin() {
-  curl -s --unix-socket tfmd.sock -c "$2" -H 'Content-Type: application/json' \
+  curl -s --unix-socket wmv.sock -c "$2" -H 'Content-Type: application/json' \
     -d "{\"name\":\"$1\",\"password\":\"ShopPass-4711-xx\"}" http://localhost/api/v1/system/session >/dev/null
 }
 
 # a request as a signed-in person: it carries the session's CSRF token:  person JAR curl-arguments
 person() {
   jar=$1; shift
-  curl -s --unix-socket tfmd.sock -b "$jar" -H "X-CSRF-Token: $(curl -s --unix-socket tfmd.sock -b "$jar" http://localhost/api/v1/system/session | jq -r .csrf)" \
+  curl -s --unix-socket wmv.sock -b "$jar" -H "X-CSRF-Token: $(curl -s --unix-socket wmv.sock -b "$jar" http://localhost/api/v1/system/session | jq -r .csrf)" \
     -H 'Content-Type: application/json' "$@"
   echo
 }
 
 # a request with the token in the file "token":  api curl-arguments
-api() { curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' "$@"; echo; }
+api() { curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' "$@"; echo; }
 
 # keep the lines of an answer (made with -i) that are the same on every run: the status line, some headers and the body.
 # The request id and the ETag differ every time, so each is written as ...
@@ -57,7 +57,7 @@ admin_enter() {
 # an MCP request as an agent with the token in the file "agent-token":  mcp METHOD BODY [TOOL]
 META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"book-client","version":"1"}}'
 mcp() {
-  curl -s --unix-socket tfmd.sock -X POST -H "Authorization: Bearer $(cat agent-token)" -H 'Content-Type: application/json' \
+  curl -s --unix-socket wmv.sock -X POST -H "Authorization: Bearer $(cat agent-token)" -H 'Content-Type: application/json' \
     -H 'MCP-Protocol-Version: 2026-07-28' -H "Mcp-Method: $1" ${3:+-H "Mcp-Name: $3"} -d "$2" http://localhost/mcp | sed -E 's/req_[0-9a-f]{16}/req_.../g'   # the request id differs every time
   echo
 }

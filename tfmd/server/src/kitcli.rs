@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The recovery key and the recovery kit on the command line (backups stage 5; `cleanroom/shared/backup-stage5-names.md`):
-//! `tfmd backup kit [--out FILE | --verify [--mark-kept]]`, `tfmd key restore --recovery-key-stdin` and
-//! `tfmd install --restore DIR --recovery-key-stdin` (the development form).
+//! `wmv backup kit [--out FILE | --verify [--mark-kept]]`, `wmv key restore --recovery-key-stdin` and
+//! `wmv install --restore DIR --recovery-key-stdin` (the development form).
 //!
 //! THESE COMMANDS RUN IN THEIR OWN PROCESS, ALWAYS - never inside the running server, never over the administration socket (the
 //! key does not cross it).  The server is told only what the table allows: the key's id, its generation, where the kit went, and
@@ -26,16 +26,16 @@ use std::path::{Path, PathBuf};
 use text::json::Json;
 
 const KIT_USAGE: &str = "Usage:
-  tfmd backup kit                          show the recovery key on this terminal (a terminal is needed: the key is not data)
-  tfmd backup kit --out FILE [--format json|text]
+  wmv backup kit                          show the recovery key on this terminal (a terminal is needed: the key is not data)
+  wmv backup kit --out FILE [--format json|text]
                                            write the recovery kit to a NEW file (never over a file or a link, never inside the data
                                            directory or the backups; mode 0600, except at the kit level stick - the delivered one - where any
                                            storage off this machine is allowed: whoever can read that storage can read every backup)
-  tfmd backup kit --out FILE --passphrase [--format json|text]
+  wmv backup kit --out FILE --passphrase [--format json|text]
                                            the same kit as a SEALED file: Argon2id and XChaCha20-Poly1305 under a passphrase (at least 15
                                            characters; asked twice at a terminal, one line from a pipe; never an option). A passphrase
                                            lost is a kit lost
-  tfmd backup kit --verify [--kit-file FILE] [--mark-kept] [--format json|text]
+  wmv backup kit --verify [--kit-file FILE] [--mark-kept] [--format json|text]
                                            type the key back (one line on standard input, or group by group at a terminal), or with
                                            --kit-file open a sealed kit file (the passphrase is read once), and say whether it is this
                                            installation's master key; --mark-kept records the kit as kept (a typed key; a sealed file only at the kit level `passphrase`, typed at a terminal)
@@ -43,27 +43,27 @@ The recovery key opens the master key: with any backup it opens everything, encr
 5, shown as you type it. It is never an option, an argument or an environment variable. Every command takes [--data-dir DIR] [--key-file FILE].";
 
 const KEY_USAGE: &str = "Usage:
-  tfmd key status [--format json|text]
+  wmv key status [--format json|text]
                                            the master key's generation and id, the recovery kit, a rotation running, each database's
                                            generations and the kits no longer in use; read only, with or without the server running
-  tfmd key rotate [--format json|text]     a NEW master key for everything: every key file is sealed again under it, the server stops and
+  wmv key rotate [--format json|text]     a NEW master key for everything: every key file is sealed again under it, the server stops and
                                            starts once, the recovery kit you hold keeps opening every backup, old and new. Type ROTATE
                                            when asked (at a terminal, or as the first line of standard input)
-  tfmd key rotate --new-kit [--kit-out FILE [--passphrase]] [--format json|text]
+  wmv key rotate --new-kit [--kit-out FILE [--passphrase]] [--format json|text]
                                            the same, with a NEW recovery key as well (the stricter choice): it is made first, written to
                                            FILE (or shown on the terminal) and, at the kit levels passphrase and paper, typed back; the old
                                            paper is void and the backups made before need it until they age out
-  tfmd key rotate --after-theft [--pause] [--revoke-tokens] [--kit-out FILE [--passphrase]] [--format json|text]
+  wmv key rotate --after-theft [--pause] [--revoke-tokens] [--kit-out FILE [--passphrase]] [--format json|text]
                                            the remedy after a theft: a NEW master key, a NEW recovery key, a new database key and field root
                                            for every database, new system keys, every encrypted value sealed again; nothing written after
                                            it opens with what was stolen. Type ROTATE when asked. --pause waits at the first database
                                            boundary; --revoke-tokens also ends every token, refresh token, code and OAuth client secret
-  tfmd key rotate --pause                  asks a rotation after a theft that is running to wait at its next database boundary
-  tfmd key rotate --resume                 finishes a rotation that stopped part way, or goes on with one that waits
-  tfmd key rekey DB [--format json|text]   a NEW database key and a NEW field root for one database (its master key and the kit do not
+  wmv key rotate --pause                  asks a rotation after a theft that is running to wait at its next database boundary
+  wmv key rotate --resume                 finishes a rotation that stopped part way, or goes on with one that waits
+  wmv key rekey DB [--format json|text]   a NEW database key and a NEW field root for one database (its master key and the kit do not
                                            change): its files are rebuilt under them and every encrypted value is sealed again. Type REKEY
                                            when asked (at a terminal, or as the first line of standard input)
-  tfmd key restore (--recovery-key-stdin | --kit-file FILE) [--format json|text]
+  wmv key restore (--recovery-key-stdin | --kit-file FILE) [--format json|text]
                                            the same machine, its master key lost: type the recovery key (one line on standard input, or
                                            group by group at a terminal), or open a sealed kit file; the key is checked against this installation's system database
                                            before the key file is written (a key file that opens it is never replaced; one that does not
@@ -71,10 +71,10 @@ const KEY_USAGE: &str = "Usage:
 Takes [--data-dir DIR] [--key-file FILE]. Installed, as root, it seals the key again with systemd-creds.";
 
 const INSTALL_RESTORE_USAGE: &str = "Usage:
-  tfmd install --restore DIR (--recovery-key-stdin | --kit-file FILE) --data-dir D --key-file F [--format json|text]
+  wmv install --restore DIR (--recovery-key-stdin | --kit-file FILE) --data-dir D --key-file F [--format json|text]
                                            a whole installation back on a new machine from its backups (DIR holds NAME/STAMP/ folders)
                                            and the typed recovery key; D must hold no database and F must not exist
-  tfmd install DOMAIN | --local --restore DIR (--recovery-key-stdin | --kit-file FILE)
+  wmv install DOMAIN | --local --restore DIR (--recovery-key-stdin | --kit-file FILE)
                                            the real install, adopting the recovery key as the machine's master key";
 
 /// The warning the first printing carries: the owner's one sentence naming the tighter side.
@@ -91,11 +91,11 @@ pub(crate) fn scan_options(raw: &[Vec<u8>], tool: &str) -> Result<(), i32> {
         if let Some(rest) = s.strip_prefix("--") {
             let name = rest.split('=').next().unwrap_or("");
             if matches!(name, "passphrase" | "passphrase-file" | "passphrase-stdin" | "pass" | "password") && (name != "passphrase" || rest.contains('=')) {
-                oslayer::errln!("tfmd {}: unknown option --{}: the passphrase is never given as an option or an argument (it is read from standard input only, and `--passphrase` takes no value). If you typed it, it is now in your shell's history and in the process list: treat it as exposed.", tool, name);
+                oslayer::errln!("wmv {}:unknown option --{}: the passphrase is never given as an option or an argument (it is read from standard input only, and `--passphrase` takes no value). If you typed it, it is now in your shell's history and in the process list: treat it as exposed.", tool, name);
                 return Err(2);
             }
             if rest.contains('=') || matches!(name, "recovery-key" | "recovery_key" | "key" | "code" | "kit") {
-                oslayer::errln!("tfmd {}: unknown option --{}: the recovery key is never given as an option or an argument (it is read from standard input only). If you typed it, it is now in your shell's history and in the process list: treat it as exposed.", tool, name);
+                oslayer::errln!("wmv {}:unknown option --{}: the recovery key is never given as an option or an argument (it is read from standard input only). If you typed it, it is now in your shell's history and in the process list: treat it as exposed.", tool, name);
                 return Err(2);
             }
         }
@@ -106,9 +106,9 @@ pub(crate) fn scan_options(raw: &[Vec<u8>], tool: &str) -> Result<(), i32> {
 /// The words after the options: none are expected; a word that could be the key is not echoed.
 fn refuse_words(a: &Args, from: usize, tool: &str) -> Result<(), i32> {
     if a.pos.len() > from {
-        let looks_like_a_key = a.pos[from..].iter().any(|w| w.to_ascii_uppercase().starts_with("TFMD") || w.len() > 40);
+        let looks_like_a_key = a.pos[from..].iter().any(|w| { let u = w.to_ascii_uppercase(); u.starts_with("WMV") || u.starts_with("TFMD") } || w.len() > 40);
         oslayer::errln!(
-            "tfmd {}: unexpected words after the command{}",
+            "wmv {}: unexpected words after the command{}",
             tool,
             if looks_like_a_key { " (what you typed looks like a recovery key: it is never an argument, it is now in your shell's history and in the process list: treat it as exposed)" } else { "" }
         );
@@ -122,7 +122,7 @@ fn refuse_words(a: &Args, from: usize, tool: &str) -> Result<(), i32> {
 /// `systemd-creds`, through pipes only: its stdout and stderr are captured, and what a person sees is our sentence with its exit status.
 pub(crate) fn creds(args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>, String> {
     use std::process::{Command, Stdio};
-    let program = if SEAMS_HONOURED { std::env::var_os("TFMD_SYSTEMD_CREDS").filter(|v| !v.is_empty()) } else { None };
+    let program = if SEAMS_HONOURED { text::wmvenv::var_os("WMV_SYSTEMD_CREDS").filter(|v| !v.is_empty()) } else { None };
     let mut child = Command::new(program.unwrap_or_else(|| "systemd-creds".into()))
         .args(args)
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -140,25 +140,25 @@ pub(crate) fn creds(args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>, Stri
     Ok(out.stdout)
 }
 
-pub(crate) const CRED_NAME: &str = "tfmd.master";
+pub(crate) const CRED_NAME: &str = "wmv.master";
 
 /// Tests that set the process-wide seams take this first (one at a time).
 #[cfg(test)]
 pub(crate) static SEAM_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The test seams `TFMD_INSTALL_ROOT` and `TFMD_SYSTEMD_CREDS` are read in DEBUG builds only: in a release binary an inherited environment
+/// The test seams `WMV_INSTALL_ROOT` and `WMV_SYSTEMD_CREDS` are read in DEBUG builds only: in a release binary an inherited environment
 /// can neither choose the program the master key is piped into nor move what counts as the installation.
 pub const SEAMS_HONOURED: bool = cfg!(debug_assertions);
 #[cfg(not(debug_assertions))]
 const _: () = assert!(!SEAMS_HONOURED, "a release build never reads the test seams");
 
-/// Where an installation's files are looked for: `/`, or the folder `TFMD_INSTALL_ROOT` names (a test's scratch layout, as `install --root`
+/// Where an installation's files are looked for: `/`, or the folder `WMV_INSTALL_ROOT` names (a test's scratch layout, as `install --root`
 /// is a rehearsal: it is how the tests fake an installed machine; the real machine never sets it).
 fn install_root() -> Option<PathBuf> {
     if !SEAMS_HONOURED {
         return None;
     }
-    std::env::var_os("TFMD_INSTALL_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
+    text::wmvenv::var_os("WMV_INSTALL_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 pub(crate) fn under_root(p: &str) -> String {
@@ -168,15 +168,15 @@ pub(crate) fn under_root(p: &str) -> String {
     }
 }
 
-/// The sealed credential's path (`/etc/credstore.encrypted/tfmd.master`).
+/// The sealed credential's path (`/etc/credstore.encrypted/wmv.master`).
 pub(crate) fn cred_path() -> String {
-    under_root("/etc/credstore.encrypted/tfmd.master")
+    under_root("/etc/credstore.encrypted/wmv.master")
 }
 
-/// This machine has tfmd INSTALLED: the install's own service unit is there.  Never decided from the credential, which is the very thing
+/// This machine has WebMV INSTALLED: the install's own service unit is there.  Never decided from the credential, which is the very thing
 /// `key restore` exists to bring back.
 fn machine_is_installed() -> bool {
-    Path::new(&under_root("/etc/systemd/system/tfmd.service")).exists()
+    Path::new(&under_root("/etc/systemd/system/wmv.service")).exists()
 }
 
 /// Whether this process may seal and open the machine's credential: root (a test's scratch layout needs no root).
@@ -213,10 +213,10 @@ pub(crate) fn installed_form(a: &Args) -> bool {
 /// `installed_form` from the `--key-file` option alone (what `resolve_master` has): no key file named, none in the environment, no
 /// credentials directory (the service itself), and the install's unit is there.
 pub(crate) fn installed_form_for(key_file: Option<&str>) -> bool {
-    key_file.is_none() && std::env::var_os(db::master::ENV_KEY_FILE).is_none_or(|v| v.is_empty()) && std::env::var_os("CREDENTIALS_DIRECTORY").is_none_or(|v| v.is_empty()) && machine_is_installed()
+    key_file.is_none() && text::wmvenv::var_os(db::master::ENV_KEY_FILE).is_none_or(|v| v.is_empty()) && std::env::var_os("CREDENTIALS_DIRECTORY").is_none_or(|v| v.is_empty()) && machine_is_installed()
 }
 
-/// The master key this command holds: as every command (`--key-file`, `TFMD_MASTER_KEY_FILE`, the credential), and installed as root the
+/// The master key this command holds: as every command (`--key-file`, `WMV_MASTER_KEY_FILE`, the credential), and installed as root the
 /// sealed credential opened here.
 pub(crate) fn master_key(a: &Args) -> Result<SecretKey, String> {
     if installed_form(a) {
@@ -253,7 +253,7 @@ pub(crate) fn note_verb(a: &Args, cmd: &str, verb: &str, kv: &[(&str, &str)]) ->
             args.push(v.as_bytes().to_vec());
         }
     }
-    oslayer::capture::begin(Vec::new(), "tfmd (command line)");
+    oslayer::capture::begin(Vec::new(), "wmv (command line)");
     let code = crate::local::run_or_send("backup", crate::backupcli::run_backup, &args);
     let (out, err) = oslayer::capture::end();
     // what the opening of the data said on standard error (the guard's "kept because needed" line) reaches the person's terminal
@@ -261,7 +261,7 @@ pub(crate) fn note_verb(a: &Args, cmd: &str, verb: &str, kv: &[(&str, &str)]) ->
         oslayer::capture::write_err_bytes(&err);
     }
     if code != 0 {
-        let m = String::from_utf8_lossy(&err).trim().trim_start_matches("tfmd backup: ").to_string();
+        let m = String::from_utf8_lossy(&err).trim().trim_start_matches("wmv backup: ").to_string();
         return Err(if m.is_empty() { format!("the system database could not be told (exit status {})", code) } else { m });
     }
     text::json::parse(String::from_utf8_lossy(&out).trim()).map_err(|_| "the system database's answer was not understood".to_string())
@@ -277,7 +277,7 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
             // the SEALED record of the kit in use (never the secret in clear: the command opens it in its own process); `--make true`
             // makes the secret when there is none (K14) and leaves `DATA/recovery.lock` in place (K12)
             let make = a.opt("make") == Some("true");
-            let rec = if make { sys.recovery_ensure(who, client)? } else { sys.recovery_current().ok_or_else(|| uerr("this installation has no recovery key yet: `tfmd backup kit` makes it"))? };
+            let rec = if make { sys.recovery_ensure(who, client)? } else { sys.recovery_current().ok_or_else(|| uerr("this installation has no recovery key yet: `wmv backup kit` makes it"))? };
             if make {
                 sys.recovery_lock_current()?;
             }
@@ -307,35 +307,35 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
             sys.kit_key_restored_from(need("kit-id")?, need("key-file-written")?, source, who, client)?;
             oslayer::outln!("{}", jx::obj(vec![("recorded", jx::b(true))]).to_text());
         }
-        _ => return Err(uerr("the recovery kit is made, shown and checked by `tfmd backup kit` in its own process: the server never holds the key")),
+        _ => return Err(uerr("the recovery kit is made, shown and checked by `wmv backup kit` in its own process: the server never holds the key")),
     }
     Ok(0)
 }
 
 // ---- the kit's text -----------------------------------------------------------------------------------------------------------------------
 
-/// The kit as printed (`with_warning`) or written: the title, the server, the date, the version, the kit id and number, the key on ONE line (37
+/// The kit as printed (`with_warning`) or written: the title, the server, the date, the version, the kit id and number, the key on ONE line (36
 /// characters, 5 groups of 5), the three uses, and what holding it means.  ASCII, LF, lines of at most 100 characters.
 pub(crate) fn kit_text(p: &Printed, kit_id: &str, kit_no: u32, master_id: &str, made_ms: u64, with_warning: bool) -> String {
     let mut t = String::new();
     if with_warning {
         t.push_str("The recovery key opens the master key - the tighter alternative is no kit,\nand then losing the server loses the data. Anyone who holds this paper and any backup\nreads everything. sudo's I/O log, `script` and the logs of tmux or screen cannot be seen\nfrom here and would keep a copy of what is shown below.\n\n");
     }
-    t.push_str("tfmd recovery key\n");
+    t.push_str("WebMV recovery key\n");
     t.push_str(&format!("Server: {}\n", host_name()));
     t.push_str(&format!("Made: {} (UTC)\n", &db::backup::names::iso(made_ms)[..10]));
-    t.push_str(&format!("tfmd version: {}\n", env!("CARGO_PKG_VERSION")));
+    t.push_str(&format!("WebMV version: {}\n", env!("CARGO_PKG_VERSION")));
     t.push_str(&format!("Kit id: {}  kit {}\n", kit_id, kit_no));
     t.push_str(&format!("Master key id: {}\n\n", master_id));
     t.push_str(p.line());
     t.push_str("\n\nThis secret opens the master key, through the lock every backup carries.\n25 characters, 5 groups of 5: the last two characters check the rest, so a mistyped\ngroup is named when you type it back.\n");
     t.push_str("\nWhat it is for - three uses:\n");
-    t.push_str("  1. A new machine: install the same tfmd or a newer one, then\n     `tfmd install --restore DIR --recovery-key-stdin` with the backups folder DIR, and type this\n     key. Everything comes back, encrypted fields included.\n");
-    t.push_str("  2. The same machine, its master key lost:\n     `tfmd key restore --recovery-key-stdin` puts the master key back (it is sealed again with\n     systemd-creds when installed - a re-seal after a TPM reset).\n");
+    t.push_str("  1. A new machine: install the same WebMV or a newer one, then\n     `wmv install --restore DIR --recovery-key-stdin` with the backups folder DIR, and type this\n     key. Everything comes back, encrypted fields included.\n");
+    t.push_str("  2. The same machine, its master key lost:\n     `wmv key restore --recovery-key-stdin` puts the master key back (it is sealed again with\n     systemd-creds when installed - a re-seal after a TPM reset).\n");
     t.push_str("  3. An old backup: any backup made under this key opens with it, on any machine.\n\n");
     t.push_str("Anyone holding this and any backup reads everything, encrypted fields included.\n");
     t.push_str("If this paper is stolen, the data can be read by whoever also has a backup.\n");
-    t.push_str("Keep it away from this machine and from its backups.\nProve it is kept: `tfmd backup kit --verify --mark-kept`.\n");
+    t.push_str("Keep it away from this machine and from its backups.\nProve it is kept: `wmv backup kit --verify --mark-kept`.\n");
     t
 }
 
@@ -353,7 +353,7 @@ fn kit_material(a: &Args, master: &SecretKey, make: bool) -> Result<(auth::kit::
     Ok((rec, secret, k, gen, at))
 }
 
-// ---- tfmd backup kit ----------------------------------------------------------------------------------------------------------------
+// ---- wmv backup kit ----------------------------------------------------------------------------------------------------------------
 
 /// The kit's text holds the key: its memory is wiped when it is done with.
 pub(crate) fn wipe_string(s: String) {
@@ -391,7 +391,7 @@ pub(crate) fn key_for(a: &Args, tool: &str, what_missing: &str) -> Result<(Secre
             Ok(Sealed::Key(t)) => Ok((t, "sealed_file")),
             Ok(Sealed::Bad(_, m)) | Ok(Sealed::Passphrase(m)) => Err(fail(tool, &format!("{}. Nothing was made", m))),
             Err((2, m)) => {
-                oslayer::errln!("tfmd {}: {}", tool, m);
+                oslayer::errln!("wmv {}:{}", tool, m);
                 Err(2)
             }
             Err((_, m)) => Err(fail(tool, &format!("{}. Nothing was made", m))),
@@ -412,7 +412,7 @@ pub(crate) fn register_restore_kit(a: &Args) -> Result<(), i32> {
     let Some(stamp) = a.opt("backup") else {
         return Err(usage("backup", "a recovery key given to `backup restore` is for ONE named backup: add --backup STAMP (not --to, --before or --latest). Nothing was made"));
     };
-    let Some(name) = a.pos.get(1) else { return Err(usage("backup", "name the database: tfmd backup restore DB --backup STAMP (--recovery-key-stdin | --kit-file FILE)")) };
+    let Some(name) = a.pos.get(1) else { return Err(usage("backup", "name the database: wmv backup restore DB --backup STAMP (--recovery-key-stdin | --kit-file FILE)")) };
     if !db::backup::names::valid_db_name(name) || !db::backup::names::valid_stamp(stamp) {
         return Err(usage("backup", "name a database and a backup stamp (YYYYMMDD-HHMMSS)"));
     }
@@ -574,7 +574,7 @@ pub fn run_kit(raw: &[Vec<u8>]) -> i32 {
         return 0;
     }
     if a.flag("passphrase") && !a.pos.is_empty() {
-        oslayer::errln!("tfmd backup kit: `--passphrase` takes no value: the passphrase is read from standard input only. If you typed it, it is now in your shell's history and in the process list: treat it as exposed. Nothing was made");
+        oslayer::errln!("wmv backup kit: `--passphrase` takes no value: the passphrase is read from standard input only. If you typed it, it is now in your shell's history and in the process list: treat it as exposed. Nothing was made");
         return 2;
     }
     if let Err(c) = refuse_words(&a, 0, "backup kit") {
@@ -585,7 +585,7 @@ pub fn run_kit(raw: &[Vec<u8>]) -> i32 {
         Err(m) => return crate::admin::fail_or_usage("backup", &m),
     };
     if a.flag("mark-kept") && !a.flag("verify") {
-        return fail("backup", "--mark-kept needs --verify: the paper is proven kept only by typing the key back in the same run (tfmd backup kit --verify --mark-kept)");
+        return fail("backup", "--mark-kept needs --verify: the paper is proven kept only by typing the key back in the same run (wmv backup kit --verify --mark-kept)");
     }
     if a.flag("verify") && a.opt("out").is_some() {
         return usage("backup", "--verify reads a key and --out writes one: say one of them");
@@ -665,7 +665,7 @@ pub fn run_kit(raw: &[Vec<u8>]) -> i32 {
                     Err(db::sealedkit::Refused::Memory(m)) => {
                         kit.remove();
                         wipe_string(text);
-                        oslayer::errln!("tfmd backup: {}. Nothing was made", db::sealedkit::Refused::Memory(m).message());
+                        oslayer::errln!("wmv backup: {}. Nothing was made", db::sealedkit::Refused::Memory(m).message());
                         return 2;
                     }
                     Err(r) => {
@@ -703,9 +703,9 @@ pub fn run_kit(raw: &[Vec<u8>]) -> i32 {
                 }
                 oslayer::outln!("{}", jx::obj(members).to_text());
             } else if sealed {
-                oslayer::outln!("wrote the sealed recovery kit to {} (kit id {}, kit {}). It opens only with the passphrase: a passphrase lost is a kit lost. Check it with `tfmd backup kit --verify --kit-file {}`.", out, id, kit_no, out);
+                oslayer::outln!("wrote the sealed recovery kit to {} (kit id {}, kit {}). It opens only with the passphrase: a passphrase lost is a kit lost. Check it with `wmv backup kit --verify --kit-file {}`.", out, id, kit_no, out);
             } else {
-                oslayer::outln!("wrote the recovery kit to {} (kit id {}, kit {}). Keep it away from this machine, then prove it with `tfmd backup kit --verify --mark-kept`.", out, id, kit_no);
+                oslayer::outln!("wrote the recovery kit to {} (kit id {}, kit {}). Keep it away from this machine, then prove it with `wmv backup kit --verify --mark-kept`.", out, id, kit_no);
                 if let Some(r) = risk {
                     oslayer::outln!("Note: {}.", r);
                 }
@@ -739,7 +739,7 @@ pub fn run_kit(raw: &[Vec<u8>]) -> i32 {
             drop(p);
             print!("\x1b[2J\x1b[3J\x1b[H\x1b[?1049l");
             let _ = std::io::stdout().flush();
-            println!("The recovery key (kit id {}, kit {}) was shown once. Next: type it back from the paper with `tfmd backup kit --verify --mark-kept`.", id, kit_no);
+            println!("The recovery key (kit id {}, kit {}) was shown once. Next: type it back from the paper with `wmv backup kit --verify --mark-kept`.", id, kit_no);
             println!("Clear this terminal's scrollback now (and any log of this session).");
             0
         }
@@ -760,9 +760,9 @@ fn prove_secret(a: &Args, master: &SecretKey, secret: &Secret) -> Result<(Secret
     let other = |m: String| ("other_key", m);
     let rec = match note(a, "recovery", &[("make", "false")]).ok().and_then(|j| j.get("record").and_then(auth::kit::RecoveryRecord::from_json)) {
         Some(r) => r,
-        None => return Err(other("this installation has no recovery key yet: `tfmd backup kit` makes it".to_string())),
+        None => return Err(other("this installation has no recovery key yet: `wmv backup kit` makes it".to_string())),
     };
-    let k = recovery::derive(secret, &rec.params).map_err(|mib| other(format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had; stop the tfmd service or use a larger machine", mib)))?;
+    let k = recovery::derive(secret, &rec.params).map_err(|mib| other(format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had; stop the wmv service or use a larger machine", mib)))?;
     let id = recovery::kit_id_text(&k);
     if id != rec.kit_id {
         // a paper this installation made and a rotation voided (`--new-kit`): its public numbers are kept, so its id CAN be computed (rows 57 / K20)
@@ -815,7 +815,7 @@ fn run_verify(a: &Args, master: &SecretKey, json: bool) -> i32 {
                 Got::Bad(recovery::FormError::form(), m)
             }
             Err((2, m)) => {
-                oslayer::errln!("tfmd backup: {}", m);
+                oslayer::errln!("wmv backup: {}", m);
                 return 2;
             }
             Err((_, m)) => return fail("backup", &m),
@@ -875,7 +875,7 @@ fn run_verify(a: &Args, master: &SecretKey, json: bool) -> i32 {
                 kept_at = Some(at);
             }
             Err(m) => {
-                oslayer::errln!("tfmd backup: the key is right, but it could not be recorded as kept: {}", m);
+                oslayer::errln!("wmv backup: the key is right, but it could not be recorded as kept: {}", m);
                 let _ = note(a, "verified", &[("typed-id", typed_id.as_deref().unwrap_or("none")), ("ok", "true"), ("reason", "none"), ("marked", "false"), ("source", source)]);
                 return 1;
             }
@@ -885,7 +885,7 @@ fn run_verify(a: &Args, master: &SecretKey, json: bool) -> i32 {
     if (typed_id.is_some() || wrong_passphrase || reason == Some("other_key") || reason == Some("void")) && !(ok && marked) {
         let r = note(a, "verified", &[("typed-id", typed_id.as_deref().unwrap_or("none")), ("ok", if ok { "true" } else { "false" }), ("reason", reason.unwrap_or("none")), ("marked", "false"), ("source", source)]);
         if let Err(m) = r {
-            oslayer::errln!("tfmd backup: the check could not be written to the audit: {}", m);
+            oslayer::errln!("wmv backup: the check could not be written to the audit: {}", m);
         }
     } else if ok && marked {
         // the kept entry is the trace; the verification entry says it was marked
@@ -917,7 +917,7 @@ fn run_verify(a: &Args, master: &SecretKey, json: bool) -> i32 {
     } else if ok {
         oslayer::outln!("yes: this is the recovery key of this installation (kit id {}){}", installation, if marked { "; recorded as kept" } else { "" });
     } else {
-        oslayer::errln!("tfmd backup: no: {}", message);
+        oslayer::errln!("wmv backup: no: {}", message);
         oslayer::outln!("no: {}", message);
     }
     if ok {
@@ -927,7 +927,7 @@ fn run_verify(a: &Args, master: &SecretKey, json: bool) -> i32 {
     }
 }
 
-// ---- tfmd key restore ----------------------------------------------------------------------------------------------------------------
+// ---- wmv key restore ----------------------------------------------------------------------------------------------------------------
 
 fn stamp_now() -> String {
     db::backup::names::stamp_of(db::backup::names::ms_now())
@@ -969,7 +969,7 @@ pub(crate) fn opens_system(data_dir: &Path, key: &SecretKey) -> Result<bool, Str
     let paths = db::Paths::of(&data_dir.join(auth::SYSTEM_NAME));
     match db::keyfile::read_v2(&paths, key) {
         Ok(_) => Ok(true),
-        Err(db::Error::Missing(_)) => Err(format!("{} holds no system database to prove the key against: restore the databases first (`tfmd install --restore`)", data_dir.display())),
+        Err(db::Error::Missing(_)) => Err(format!("{} holds no system database to prove the key against: restore the databases first (`wmv install --restore`)", data_dir.display())),
         Err(_) => Ok(false),
     }
 }
@@ -982,7 +982,7 @@ fn master_from_lock(data: &Path, secret: &Secret) -> Result<(SecretKey, String, 
     match std::fs::read(&path) {
         Ok(lock) => {
             let h = recovery::read_lock(&lock).map_err(|e| format!("{}: {}", path.display(), e.message()))?;
-            let k = recovery::derive(secret, &h.params).map_err(|mib| format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had; stop the tfmd service or use a larger machine", mib))?;
+            let k = recovery::derive(secret, &h.params).map_err(|mib| format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had; stop the wmv service or use a larger machine", mib))?;
             match recovery::open_lock(&lock, &k) {
                 Ok(master) => Ok((master, h.kit_id_text(), h.kit_no)),
                 Err(recovery::LockError::Wrong) => Err(format!("that recovery key does not open this installation's lock: this installation's kit id is {}. Nothing was changed", h.kit_id_text())),
@@ -1015,7 +1015,7 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
         Some("status") => return crate::rotcli::run_status(&a),
         Some("rotate") => return crate::rotcli::run_rotate(&a),
         Some("rekey") => return crate::rotcli::run_rekey(&a),
-        Some(other) => return usage("key", &format!("{:?} is not a key command: there are `restore`, `status`, `rotate` and `rekey`\n{}", if other.to_ascii_uppercase().starts_with("TFMD") { "(that)" } else { other }, KEY_USAGE)),
+        Some(other) => return usage("key", &format!("{:?} is not a key command: there are `restore`, `status`, `rotate` and `rekey`\n{}", if { let u = other.to_ascii_uppercase(); u.starts_with("WMV") || u.starts_with("TFMD") } { "(that)" } else { other }, KEY_USAGE)),
         None => return usage("key", &format!("say what to do\n{}", KEY_USAGE)),
     }
     if let Err(c) = refuse_words(&a, 1, "key") {
@@ -1038,8 +1038,8 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
     drop(secret);
     // installed is the installation's own unit being there - never the credential's existence (a lost credential is what this is for)
     let installed = installed_form(&a);
-    if !installed && a.opt("key-file").is_none() && std::env::var_os(db::master::ENV_KEY_FILE).is_none_or(|v| v.is_empty()) && machine_is_installed() {
-        return fail("key", "this machine has tfmd installed, and the master key's place cannot be told from here (a credentials directory is set): name a key file with --key-file FILE, or run it without CREDENTIALS_DIRECTORY; no plain key file is written on an installed machine");
+    if !installed && a.opt("key-file").is_none() && text::wmvenv::var_os(db::master::ENV_KEY_FILE).is_none_or(|v| v.is_empty()) && machine_is_installed() {
+        return fail("key", "this machine has WebMV installed, and the master key's place cannot be told from here (a credentials directory is set): name a key file with --key-file FILE, or run it without CREDENTIALS_DIRECTORY; no plain key file is written on an installed machine");
     }
     // the typed key must open this installation's system key file before anything is written
     let master_id = recovery::id_of(&master);
@@ -1104,7 +1104,7 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
     } else {
         let f = match a.opt("key-file") {
             Some(f) => PathBuf::from(f),
-            None => match std::env::var_os(db::master::ENV_KEY_FILE).filter(|v| !v.is_empty()) {
+            None => match text::wmvenv::var_os(db::master::ENV_KEY_FILE).filter(|v| !v.is_empty()) {
                 Some(v) => PathBuf::from(v),
                 None => db::master::next_to(&data.join(auth::SYSTEM_NAME)),
             },
@@ -1136,7 +1136,7 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
     let mut unopened: Vec<String> = Vec::new();
     if let Ok(rd) = std::fs::read_dir(&data) {
         for e in rd.flatten() {
-            if let Some(n) = e.file_name().to_str().and_then(|n| n.strip_suffix(".tfmd")) {
+            if let Some(n) = e.file_name().to_str().and_then(|n| n.strip_suffix(".wmv").or_else(|| n.strip_suffix(db::OLD_DATA_EXT))) {
                 if db::keyfile::read_any(&db::Paths::of(&data.join(n)), &master).is_err() && data.join(format!("{}.key", n)).exists() {
                     unopened.push(n.to_string());
                 }
@@ -1170,7 +1170,7 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
     } else {
         oslayer::outln!("the master key (id {}) is back in {}{}", master_id, written, replaced.as_ref().map_or(String::new(), |r| format!("; the file it replaced is kept as {}", r)));
         if installed {
-            oslayer::outln!("restart the service so it reads the new credential: sudo systemctl restart tfmd");
+            oslayer::outln!("restart the service so it reads the new credential: sudo systemctl restart wmv");
         }
         if !unopened.is_empty() {
             oslayer::outln!("this key does not open the key files of: {}", unopened.join(", "));
@@ -1179,9 +1179,9 @@ pub fn run_key(raw: &[Vec<u8>]) -> i32 {
     0
 }
 
-// ---- tfmd install --restore -----------------------------------------------------------------------------------------------------------
+// ---- wmv install --restore -----------------------------------------------------------------------------------------------------------
 
-/// `tfmd install --restore DIR --recovery-key-stdin --data-dir D --key-file F`: the development form (no root, nothing of the machine
+/// `wmv install --restore DIR --recovery-key-stdin --data-dir D --key-file F`: the development form (no root, nothing of the machine
 /// changes).  The key becomes THIS installation's master key (the key file F) and every database found in DIR is restored into D.
 pub fn run_install_restore(raw: &[Vec<u8>]) -> i32 {
     secret::harden_for_derivation();
@@ -1225,7 +1225,7 @@ pub fn run_install_restore(raw: &[Vec<u8>]) -> i32 {
         Err(m) => return fail("install", &format!("{}. Nothing was made", m)),
     };
     let kit = auth::instrestore::Adopted { secret: &secret, unlocked: &unlocked };
-    let done = match auth::instrestore::restore_from(&data, &dir, &kit, auth::instrestore::KeyTarget::File(&f), &oslayer::capture::actor("tfmd install (command line)"), source, None) {
+    let done = match auth::instrestore::restore_from(&data, &dir, &kit, auth::instrestore::KeyTarget::File(&f), &oslayer::capture::actor("wmv install (command line)"), source, None) {
         Ok(d) => d,
         Err(m) => return fail("install", &format!("{}. Nothing was made", m)),
     };
@@ -1253,9 +1253,9 @@ pub fn run_install_restore(raw: &[Vec<u8>]) -> i32 {
             oslayer::outln!("  {}\tbackup {}\tposition {}\t{} records", d.db, if d.stamp.is_empty() { "(new)" } else { &d.stamp }, d.archive_position, d.records);
         }
         if done.system_new {
-            oslayer::outln!("the folder held no backup of the system database: a new one was made, with no people in it (`tfmd user add NAME --admin`)");
+            oslayer::outln!("the folder held no backup of the system database: a new one was made, with no people in it (`wmv user add NAME --admin`)");
         }
-        oslayer::outln!("the databases start quiet: jobs paused and the AI, API and helper switches off (`tfmd backup status` says what to turn on)");
+        oslayer::outln!("the databases start quiet: jobs paused and the AI, API and helper switches off (`wmv backup status` says what to turn on)");
     }
     0
 }
@@ -1269,7 +1269,7 @@ mod tests {
     }
 }
 
-/// The usage a person sees for `tfmd key` and the kit's text, for the tests.
+/// The usage a person sees for `wmv key` and the kit's text, for the tests.
 pub fn texts() -> (&'static str, &'static str, &'static str) {
     (KIT_USAGE, KEY_USAGE, INSTALL_RESTORE_USAGE)
 }

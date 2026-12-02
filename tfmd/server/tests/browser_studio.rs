@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -40,7 +40,7 @@ impl Browser {
     fn launch(chrome: &str) -> Browser {
         // Tests start browsers at the same moment: the millisecond alone is not a unique name.
         static LAUNCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let dir = PathBuf::from(format!("/tmp/tfmd-chrome-{}-{}-{}", std::process::id(), http::timefmt::now_ms(), LAUNCHES.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let dir = PathBuf::from(format!("/tmp/wmv-chrome-{}-{}-{}", std::process::id(), http::timefmt::now_ms(), LAUNCHES.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         std::fs::create_dir_all(&dir).unwrap();
         let (fin, fout) = (dir.join("in"), dir.join("out"));
         for f in [&fin, &fout] {
@@ -241,12 +241,12 @@ fn esc(s: &str) -> String {
     o
 }
 
-const ORDERS_FORM: &str = r#"{"tfmd":1,"title":"Orders","file":"ORDERS","allow":["read","create","update","delete"],
+const ORDERS_FORM: &str = r#"{"webmv":1,"title":"Orders","file":"ORDERS","allow":["read","create","update","delete"],
  "sections":[{"title":"Order","fields":["status","qty","note","customer","item","lqty","tags"]}],
  "list":{"columns":["status","qty","note"],"filters":["status"]},
  "rules":[{"when":"status = 'rush'","then":"require","fields":["note"]}]}"#;
-const OPEN_QUERY: &str = r#"{"tfmd":1,"title":"By status","sentence":"LIST ORDERS STATUS QTY WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true,"label":"Status"}]}"#;
-const SALES_APP: &str = r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"By status","query":"bystatus"}]}"#;
+const OPEN_QUERY: &str = r#"{"webmv":1,"title":"By status","sentence":"LIST ORDERS STATUS QTY WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true,"label":"Status"}]}"#;
+const SALES_APP: &str = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"By status","query":"bystatus"}]}"#;
 
 fn change(dev: &Client, body: &str) {
     let r = dev.post(&format!("{}/catalog/changes", DB), body);
@@ -552,7 +552,7 @@ fn a_user_opens_an_app_lists_edits_saves_and_meets_a_conflict() {
 /// The tests reach the sheet's state through a function THEY hand the page; the served page
 /// exposes nothing of its own.
 fn test_hook(b: &mut Browser) {
-    b.call("Page.addScriptToEvaluateOnNewDocument", &format!("{{\"source\":{}}}", Json::Str("window.__tfmd_test_hook = (s) => { window.sheetDebug = s; };".into()).to_text()), true);
+    b.call("Page.addScriptToEvaluateOnNewDocument", &format!("{{\"source\":{}}}", Json::Str("window.__webmv_test_hook = (s) => { window.sheetDebug = s; };".into()).to_text()), true);
 }
 
 /// Waits (up to 15 s) for something outside the page to become true.
@@ -1381,7 +1381,7 @@ const STRAY_TEXT: &str = r#"(() => {
 fn is_data(s: &str) -> bool {
     const DATA: &[&str] = &[
         "admin1", "admin2", "dev1", "dev2", "user1", "nobody", "main", "other", "ORDERS", "CUSTOMERS", "PAT", "O1", "O2", "O3", "C1", "Acme", "open", "closed", "n-1", "t1", "t2", "a", "b", "Sales", "Orders", "By status", "Status", "STATUS", "QTY",
-        "NOTE", "CUSTOMER", "ITEM", "LQTY", "TAGS", "LINES", "NAME", "ID", "DX", "tfmd",
+        "NOTE", "CUSTOMER", "ITEM", "LQTY", "TAGS", "LINES", "NAME", "ID", "DX", "WebMV",
         // a language is named in itself (the catalog's own meta.name)
         "English", "Test language",
     ];
@@ -1415,7 +1415,7 @@ fn stray(b: &mut Browser) -> Vec<String> {
 
 #[test]
 fn a_person_chooses_a_language_and_a_locale_on_my_access_and_the_studio_follows_everywhere() {
-    let dir = std::env::temp_dir().join(format!("tfmd-xp-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("wmv-xp-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("xx.json"), xx_catalog()).unwrap();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| chooses_a_language(&dir)));
@@ -1478,7 +1478,7 @@ fn chooses_a_language(dir: &PathBuf) {
 
 #[test]
 fn every_page_of_the_studio_shows_only_catalog_words_proved_with_a_test_language() {
-    let dir = std::env::temp_dir().join(format!("tfmd-xx-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("wmv-xx-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("xx.json"), xx_catalog()).unwrap();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| every_page_in_xx(&dir)));
@@ -1643,8 +1643,8 @@ fn big_list_world(count_cap: Option<u64>) -> Option<(Env, Browser, String)> {
         assert_eq!(res.status, 201, "{}", res.text());
     }
     let names: Vec<String> = (1..=30).map(|i| format!("\"col{:02}\"", i)).collect();
-    let form = format!(r#"{{"tfmd":1,"title":"Big","file":"BIG","list":{{"columns":[{}]}}}}"#, names.join(","));
-    let app = r#"{"tfmd":1,"title":"Shop","menu":[{"label":"Big","form":"big"}]}"#;
+    let form = format!(r#"{{"webmv":1,"title":"Big","file":"BIG","list":{{"columns":[{}]}}}}"#, names.join(","));
+    let app = r#"{"webmv":1,"title":"Shop","menu":[{"label":"Big","form":"big"}]}"#;
     let files = [("forms/big.form.json", form.as_str()), ("apps/shop.app.json", app)];
     let f: Vec<String> = files.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
     let r = dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{}},\"files\":{{{}}}}}", f.join(",")));

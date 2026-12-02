@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd install --restore DIR`: a whole installation brought back on a new machine from its backups and the typed recovery
+//! `wmv install --restore DIR`: a whole installation brought back on a new machine from its backups and the typed recovery
 //! key (backups stage 5, `cleanroom/shared/backup-stage5-names.md` rows 8, 31, 46, 52, 59, 84 and N16-N18).
 //!
 //! ALL OR NOTHING.  First everything is read and nothing is written: the newest verified backup on the highest line of every
@@ -148,7 +148,7 @@ fn clean_leftovers(data_dir: &Path, key_new: Option<&Path>) {
 
 fn holds_a_database(dir: &Path) -> bool {
     std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().any(|e| e.file_name().to_str().is_some_and(|n| n.ends_with(".tfmd") || n.ends_with(".key"))))
+        .map(|rd| rd.flatten().any(|e| e.file_name().to_str().is_some_and(|n| n.ends_with(".wmv") || n.ends_with(".tfmd") || n.ends_with(".key"))))
         .unwrap_or(false)
 }
 
@@ -242,7 +242,7 @@ pub fn restore_from(data_dir: &Path, backups: &Path, kit: &Adopted<'_>, key_targ
             if system_new {
                 sys.recovery_adopt(kit.secret, &kit.unlocked.k, &kit.unlocked.params, kit.unlocked.kit_no, actor, "local")?;
             }
-            // what came back is under keys from before a rotation (the folder holds newer ones that were not used): `tfmd key rotate
+            // what came back is under keys from before a rotation (the folder holds newer ones that were not used): `wmv key rotate
             // --after-theft` is owed, and the health page says so until it has been done
             if chosen.iter().any(|c| c.older_keys) {
                 sys.after_theft_mark_owed()?;
@@ -255,7 +255,7 @@ pub fn restore_from(data_dir: &Path, backups: &Path, kit: &Adopted<'_>, key_targ
         // what will be made in the data directory, written down before anything is renamed
         let mut files: Vec<String> = Vec::new();
         for d in &all {
-            for ext in ["audit", "wal-archive", "key", "tfmd"] {
+            for ext in ["audit", "wal-archive", "key", "wmv"] {
                 files.push(format!("{}.{}", d.db, ext));
             }
         }
@@ -279,7 +279,7 @@ pub fn restore_from(data_dir: &Path, backups: &Path, kit: &Adopted<'_>, key_targ
             h()?;
         }
         for d in &all {
-            for ext in ["audit", "wal-archive", "key", "tfmd"] {
+            for ext in ["audit", "wal-archive", "key", "wmv"] {
                 let from = staging.join(format!("{}.{}", d.db, ext));
                 if !from.exists() {
                     continue;
@@ -334,7 +334,7 @@ mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> PathBuf {
-        let d = PathBuf::from(format!("/tmp/tfmd-ir-{}-{}", std::process::id(), tag));
+        let d = PathBuf::from(format!("/tmp/wmv-ir-{}-{}", std::process::id(), tag));
         let _ = db::backup::make::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -358,7 +358,7 @@ mod tests {
         (base, key, carried, secret)
     }
 
-    /// What `tfmd install --restore` does first: the typed secret opens the locks of the carried backups.
+    /// What `wmv install --restore` does first: the typed secret opens the locks of the carried backups.
     fn unlock(carried: &Path, secret: &Secret) -> Result<Unlocked, String> {
         db::recovery::unlock_backups(carried, secret)
     }
@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(db::recovery::open_lock(&lock, &un.k).unwrap().as_bytes(), key.as_bytes());
         assert_eq!(std::fs::read_to_string(&kf).unwrap(), format!("{}\n", crypto::to_hex(key.as_bytes())));
         for n in ["system", "main"] {
-            assert!(data.join(format!("{}.tfmd", n)).exists() && data.join(format!("{}.key", n)).exists());
+            assert!(data.join(format!("{}.wmv", n)).exists() && data.join(format!("{}.key", n)).exists());
         }
         assert!(!data.join(STAGING).exists(), "the staging folder is gone");
         // the system database is the restored one (the person is back), and `main` starts quiet
@@ -477,9 +477,9 @@ mod tests {
         // what a kill between the first rename and the key file leaves: some files in the data directory, the plan, no key file
         let staging = data.join(STAGING);
         std::fs::create_dir_all(&staging).unwrap();
-        std::fs::write(staging.join(PLAN), "system.audit\nsystem.tfmd\nmain.tfmd\n").unwrap();
+        std::fs::write(staging.join(PLAN), "system.audit\nsystem.wmv\nmain.wmv\n").unwrap();
         std::fs::write(data.join("system.audit"), b"half").unwrap();
-        std::fs::write(data.join("system.tfmd"), b"half").unwrap();
+        std::fs::write(data.join("system.wmv"), b"half").unwrap();
         let done = go(&data, &carried, &secret, KeyTarget::File(&kf), None).unwrap();
         assert!(done.databases.len() >= 2 && kf.exists());
         let _ = db::backup::make::remove_tree(&base);
@@ -494,7 +494,7 @@ mod tests {
         let done = go(&data, &carried, &secret, KeyTarget::File(&kf), None).unwrap();
         assert!(done.system_new);
         assert_eq!(done.databases[0].db, "system");
-        assert!(data.join("system.tfmd").exists() && data.join("main.tfmd").exists());
+        assert!(data.join("system.wmv").exists() && data.join("main.wmv").exists());
         // the new system database holds the record rebuilt from the typed paper and the lock's header: it can print the kit and make locks
         let sys = System::open(&data, &key, Config { moderate_hash: false, ..Config::default() }).unwrap();
         let un = unlock(&carried, &secret).unwrap();

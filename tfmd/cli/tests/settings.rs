@@ -1,12 +1,12 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Settings and state (storage step S5), through the `tfmd` binary on COPIES of the format-1 fixture
+//! Settings and state (storage step S5), through the `wmv` binary on COPIES of the format-1 fixture
 //! (`cleanroom/fixtures/format1`, read and never written): the registry is the one table the page, the
 //! documentation and the catalog's words are made from; the move takes every old key to its record (a
 //! database's switches through the system database's holding record, in either order, and across a crash
-//! between the two moves); a setting that does not read refuses the move; `tfmd settings` refuses a
+//! between the two moves); a setting that does not read refuses the move; `wmv settings` refuses a
 //! misspelt name and a value out of range, audits each change once, and exports and applies a `settings/1`
 //! file; and the lock-out of the fixture is a lock after the move, kept off the user's record.
 
@@ -21,7 +21,7 @@ use store::{Access, RawFile};
 use text::json::{self, Json};
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 const FIELD_MARK: u8 = 0x1D;
 
 fn root() -> PathBuf {
@@ -57,7 +57,7 @@ fn the_table_in_the_documentation_is_the_one_the_registry_makes() {
     let page = std::fs::read_to_string(root().join("docs/api.md")).unwrap();
     let from = page.find("<!-- settings-table:begin -->\n").expect("the begin marker") + "<!-- settings-table:begin -->\n".len();
     let to = page.find("<!-- settings-table:end -->").expect("the end marker");
-    assert_eq!(&page[from..to], settings::docs_table(), "docs/api.md holds a table that is not the registry's: `tfmd settings table` prints it");
+    assert_eq!(&page[from..to], settings::docs_table(), "docs/api.md holds a table that is not the registry's: `wmv settings table` prints it");
     // and the binary prints the same
     let o = Command::new(BIN).args(["settings", "table"]).output().unwrap();
     assert_eq!(text(&o.stdout), settings::docs_table());
@@ -80,7 +80,13 @@ impl Copy {
         std::fs::create_dir_all(root.join("data")).unwrap();
         for e in std::fs::read_dir(src.join("data")).unwrap() {
             let e = e.unwrap();
-            std::fs::copy(e.path(), root.join("data").join(e.file_name())).unwrap();
+            // the fixture's databases are `NAME.tfmd`; a copy carries the current extension
+            let name = e.file_name().to_string_lossy().into_owned();
+            let target = match name.strip_suffix(".tfmd") {
+                Some(stem) => format!("{}.wmv", stem),
+                None => name,
+            };
+            std::fs::copy(e.path(), root.join("data").join(target)).unwrap();
         }
         std::fs::copy(src.join("master.hex"), root.join("master.hex")).unwrap();
         std::fs::set_permissions(root.join("master.hex"), std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -130,11 +136,11 @@ impl Copy {
     }
 
     fn format_of(&self, name: &str) -> u32 {
-        RawFile::open(&self.file(name, "tfmd"), &self.db_key(name), Access::ReadOnly).unwrap().format().unwrap()
+        RawFile::open(&self.file(name, "wmv"), &self.db_key(name), Access::ReadOnly).unwrap().format().unwrap()
     }
 
     fn get(&self, name: &str, ks: u32, key: &[u8]) -> Option<Vec<u8>> {
-        RawFile::open(&self.file(name, "tfmd"), &self.db_key(name), Access::ReadOnly).unwrap().get(ks, key).unwrap()
+        RawFile::open(&self.file(name, "wmv"), &self.db_key(name), Access::ReadOnly).unwrap().get(ks, key).unwrap()
     }
 
     /// Takes `main` and `blocker` out of the data directory: what is left is the system database alone.
@@ -159,7 +165,7 @@ impl Copy {
                 std::fs::remove_file(p).unwrap();
             }
         }
-        let (path, key) = (self.file("main", "tfmd"), self.db_key("main"));
+        let (path, key) = (self.file("main", "wmv"), self.db_key("main"));
         // ORDERS is keyspace 17 in format 1: id, then the record's fields from position 1
         let old = RawFile::open(&path, &key, Access::ReadOnly).unwrap().get(17, b"O2").unwrap().expect("the fixture's order O2");
         let mut cells: Vec<Vec<u8>> = old.split(|b| *b == FIELD_MARK).map(<[u8]>::to_vec).collect();
@@ -199,7 +205,7 @@ fn member<'a>(j: &'a Json, k: &str) -> &'a Json {
 
 /// What `settings export` must say of the fixture once `main` can move.
 fn assert_the_fixtures_settings(doc: &Json) {
-    assert_eq!(member(doc, "tfmd"), &Json::Str("settings/1".into()));
+    assert_eq!(member(doc, "webmv"), &Json::Str("settings/1".into()));
     assert_eq!(member(doc, "system").to_text(), r#"{"elevate_window_seconds":600}"#, "the fixture's one system setting, and no default");
     let main = member(member(doc, "databases"), "main");
     for (k, v) in [("users_read_raw", Json::Bool(true)), ("apps_enabled", Json::Bool(true)), ("time_zone", Json::Str("+02:00".into()))] {
@@ -266,7 +272,7 @@ fn the_fixtures_settings_are_in_their_records_after_the_move_whichever_database_
 
     // the old keys are gone from every database: no keyspace holds more than one kind
     for name in ["system", "main"] {
-        let f = RawFile::open(&c.file(name, "tfmd"), &c.db_key(name), Access::ReadOnly).unwrap();
+        let f = RawFile::open(&c.file(name, "wmv"), &c.db_key(name), Access::ReadOnly).unwrap();
         for k in f.keyspaces().unwrap() {
             assert!(k.ks != 4 || name == "system", "{} has rows in the system settings keyspace", name);
         }
@@ -282,7 +288,7 @@ fn a_crash_between_the_move_of_the_system_database_and_a_databases_leaves_both_w
     let steps = text(&Command::new(BIN).args(["db", "migrate", "--list-steps"]).output().unwrap().stdout);
     assert!(steps.lines().any(|l| l.contains("hold")), "the crash point is listed: {}", steps);
     let before = c.snapshot();
-    let o = c.run(&["db", "migrate", "main"], &[("TFMD_TEST_CRASH_AT", "hold-pull")]);
+    let o = c.run(&["db", "migrate", "main"], &[("WMV_TEST_CRASH_AT", "hold-pull")]);
     assert_eq!(o.status.signal(), Some(6), "the process was to abort at hold-pull: {:?} {}", o.status, text(&o.stderr));
     // system in format 2 holding main's switches; main exactly as it was, in format 1
     assert_eq!(c.format_of("system"), 3);
@@ -313,7 +319,7 @@ fn a_databases_switches_come_back_from_the_old_files_when_it_is_restored() {
     let o = c.run(&["settings", "export"], &[]);
     assert_eq!(o.status.code(), Some(0));
     assert!(c.get("system", store::ks::SETTINGS_HOLDING, b"main").is_none());
-    let o = c.run(&["db", "undo-migrate", "main", "--from", c.data().join("main.format1").to_str().unwrap(), "--out", c.root.join("main.restored.tfmd").to_str().unwrap()], &[]);
+    let o = c.run(&["db", "undo-migrate", "main", "--from", c.data().join("main.format1").to_str().unwrap(), "--out", c.root.join("main.restored.wmv").to_str().unwrap()], &[]);
     assert_eq!(o.status.code(), Some(0), "{}{}", text(&o.stdout), text(&o.stderr));
     assert!(text(&o.stdout).contains("equals the live data file"), "{}", text(&o.stdout));
 }
@@ -322,7 +328,7 @@ fn a_databases_switches_come_back_from_the_old_files_when_it_is_restored() {
 fn a_setting_that_does_not_read_refuses_the_move_and_a_key_nothing_reads_is_kept_not_lost() {
     let Some(c) = Copy::new() else { return };
     c.system_only();
-    let (path, key) = (c.file("system", "tfmd"), c.db_key("system"));
+    let (path, key) = (c.file("system", "wmv"), c.db_key("system"));
     let put = |rows: &[(&[u8], &[u8])]| {
         RawFile::open(&path, &key, Access::ReadWrite).unwrap().set_format(store::FORMAT).unwrap();
         {
@@ -357,7 +363,7 @@ fn a_setting_that_does_not_read_refuses_the_move_and_a_key_nothing_reads_is_kept
     // the same copy, the three corrected and others nothing reads: the move goes, and the rows are kept whole
     let c = Copy::new().unwrap();
     c.system_only();
-    let (path, key) = (c.file("system", "tfmd"), c.db_key("system"));
+    let (path, key) = (c.file("system", "wmv"), c.db_key("system"));
     RawFile::open(&path, &key, Access::ReadWrite).unwrap().set_format(store::FORMAT).unwrap();
     {
         let s = store::SqlStore::open(&path, Some(&key)).unwrap();
@@ -378,7 +384,7 @@ fn a_setting_that_does_not_read_refuses_the_move_and_a_key_nothing_reads_is_kept
         let row = c.get("system", store::ks::QUARANTINE, &k).unwrap_or_else(|| panic!("{} was not kept", want));
         kept.push(text(&row));
     }
-    assert!(kept[0].contains("no part of tfmd reads"), "{}", kept[0]);
+    assert!(kept[0].contains("no part of WebMV reads"), "{}", kept[0]);
     assert!(kept[1].contains("not a number"), "{}", kept[1]);
     let o = c.run(&["settings", "show", "session_idle_seconds"], &[]);
     assert_eq!(text(&o.stdout).trim(), "1800 (delivered 900)");
@@ -398,7 +404,7 @@ fn the_fixtures_lock_out_is_a_lock_after_the_move_kept_off_the_users_record_and_
     let user = text(&c.get("system", store::ks::USERS, b"lockme").unwrap());
     assert!(!user.contains("locked_until"), "the user's record does not carry the lock-out: {}", user);
     // the second-factor steps of the fixture are in their keyspace, one record each
-    let steps: Vec<String> = RawFile::open(&c.file("system", "tfmd"), &c.db_key("system"), Access::ReadOnly)
+    let steps: Vec<String> = RawFile::open(&c.file("system", "wmv"), &c.db_key("system"), Access::ReadOnly)
         .unwrap()
         .page(store::ks::TOTP_STEPS, None, 100, 1 << 20)
         .unwrap()
@@ -421,7 +427,7 @@ fn the_fixtures_lock_out_is_a_lock_after_the_move_kept_off_the_users_record_and_
     assert_eq!(sys.user("lockme").unwrap().unwrap().locked_until, 0);
 }
 
-// ---- `tfmd settings` ------------------------------------------------------------------------------------------
+// ---- `wmv settings` ------------------------------------------------------------------------------------------
 
 #[test]
 fn a_misspelt_name_and_a_value_out_of_range_are_refused_changing_nothing_and_a_change_is_one_audit_entry() {
@@ -495,7 +501,7 @@ fn an_export_applies_to_nothing_and_a_changed_file_shows_its_plan_and_applies_on
 
     // a changed file: the plan names each change and calls it tighter or looser
     let changed = c.root.join("changed.json");
-    std::fs::write(&changed, r#"{"tfmd":"settings/1","system":{"elevate_window_seconds":1200,"http_max_body":1048576},"databases":{"main":{"users_read_raw":true,"time_zone":"+02:00","apps_paused":true}}}"#).unwrap();
+    std::fs::write(&changed, r#"{"webmv":"settings/1","system":{"elevate_window_seconds":1200,"http_max_body":1048576},"databases":{"main":{"users_read_raw":true,"time_zone":"+02:00","apps_paused":true}}}"#).unwrap();
     let o = c.run(&["settings", "apply", changed.to_str().unwrap()], &[]);
     let plan = text(&o.stdout);
     assert_eq!(o.status.code(), Some(0), "{}{}", plan, text(&o.stderr));
@@ -532,7 +538,7 @@ fn an_export_applies_to_nothing_and_a_changed_file_shows_its_plan_and_applies_on
 
     // a file with problems changes nothing and lists every one
     let bad = c.root.join("bad.json");
-    std::fs::write(&bad, r#"{"tfmd":"settings/1","system":{"elevate_window_sec":5,"http_max_body":5},"databases":{"nope":{"users_read_raw":true},"main":{"users_read_raw":"yes"}}}"#).unwrap();
+    std::fs::write(&bad, r#"{"webmv":"settings/1","system":{"elevate_window_sec":5,"http_max_body":5},"databases":{"nope":{"users_read_raw":true},"main":{"users_read_raw":"yes"}}}"#).unwrap();
     let before = c.snapshot();
     let o = c.run(&["settings", "apply", bad.to_str().unwrap(), "--apply"], &[]);
     let said = text(&o.stdout);
@@ -543,6 +549,7 @@ fn an_export_applies_to_nothing_and_a_changed_file_shows_its_plan_and_applies_on
     assert_eq!(c.snapshot(), before, "a refused file changed something");
     // a database the file names that is not there refuses the whole file (this one is otherwise good)
     let nodb = c.root.join("nodb.json");
+    // (an export written before the rename, with the key "tfmd", is still read)
     std::fs::write(&nodb, r#"{"tfmd":"settings/1","system":{"elevate_window_seconds":60},"databases":{"nope":{"users_read_raw":true}}}"#).unwrap();
     let o = c.run(&["settings", "apply", nodb.to_str().unwrap(), "--apply"], &[]);
     assert_eq!(o.status.code(), Some(1));
@@ -550,7 +557,7 @@ fn an_export_applies_to_nothing_and_a_changed_file_shows_its_plan_and_applies_on
     assert_eq!(c.snapshot(), before, "the system's part was applied although the file was refused");
     // a file of another version is refused by name
     let v2 = c.root.join("v2.json");
-    std::fs::write(&v2, r#"{"tfmd":"settings/2"}"#).unwrap();
+    std::fs::write(&v2, r#"{"webmv":"settings/2"}"#).unwrap();
     let o = c.run(&["settings", "apply", v2.to_str().unwrap()], &[]);
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o.stdout).contains("this build reads settings/1"), "{}", text(&o.stdout));

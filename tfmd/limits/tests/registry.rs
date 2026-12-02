@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -52,7 +52,7 @@ fn every_row_is_whole_and_agrees_with_itself() {
             Value::Text(t) => assert!(!t.is_empty(), "{}", l.id),
             Value::Unbounded(by) => assert!(!by.is_empty(), "{} says what bounds it", l.id),
         }
-        // a limit that is no number of tfmd's own has nothing enforced here
+        // a limit that is no number of WebMV's own has nothing enforced here
         if matches!(l.value, Value::Unbounded(_)) {
             assert_eq!(l.proof, Proof::NotEnforced, "{}", l.id);
             assert!(!UNTESTED.iter().any(|(id, _)| *id == l.id), "{}: an unbounded row is not an untested limit", l.id);
@@ -65,7 +65,7 @@ fn every_row_is_whole_and_agrees_with_itself() {
         assert!(ALL.iter().any(|l| l.area == a), "{} has no limit", a.title());
         assert!(a.practice().ends_with('.') && a.practice().len() > 40, "{} says what it means in practice", a.title());
     }
-    // the untested list names rows that exist, that tfmd enforces and that nothing proves
+    // the untested list names rows that exist, that WebMV enforces and that nothing proves
     for (id, why) in UNTESTED {
         let l = find(id).unwrap_or_else(|| panic!("{} is in UNTESTED and not in the table", id));
         assert_eq!(l.proof, Proof::NotEnforced, "{} is listed as untested and has a proof", id);
@@ -100,7 +100,7 @@ fn the_page_holds_the_tables_the_registry_makes() {
     let begin = "<!-- limits-table:begin -->\n";
     let from = page.find(begin).expect("the begin marker") + begin.len();
     let to = page.find("<!-- limits-table:end -->").expect("the end marker");
-    assert_eq!(&page[from..to], docs_body(), "docs/limits.md holds tables that are not the registry's: `tfmd limits table` prints them");
+    assert_eq!(&page[from..to], docs_body(), "docs/limits.md holds tables that are not the registry's: `wmv limits table` prints them");
     // the index of the documentation names the page
     let readme = std::fs::read_to_string(workspace().join("../docs/README.md")).unwrap();
     assert!(readme.contains("[limits.md](limits.md)"), "docs/README.md lists the page");
@@ -130,7 +130,7 @@ fn the_json_is_the_registry() {
 
 #[test]
 fn the_new_limits_are_in_the_table_at_their_delivered_values() {
-    // the limits tfmd did not have before the registry; each is delivered at the value below and has its own refusal
+    // the limits WebMV did not have before the registry; each is delivered at the value below and has its own refusal
     assert_eq!(find("person.tokens").and_then(|l| l.number()), Some(100));
     assert_eq!(find("person.sessions").and_then(|l| l.number()), Some(200));
     assert!(find("person.tokens").unwrap().at_limit.contains("token.too_many"));

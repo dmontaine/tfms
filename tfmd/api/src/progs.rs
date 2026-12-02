@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -531,7 +531,7 @@ fn trust_json(a: &approve::Approval, deployed_digest: Option<&str>) -> Json {
 
 /// A trust as the trust list shows it: `trust_json`, and whether the program compiled in this deployment (`compiles`) and, when it
 /// did not, its first problem's code (`problem`, null when the program is not in the deployment at all).  A trust whose program
-/// can no longer compile stays in the list: it needs `tfmd basic convert NAME`.
+/// can no longer compile stays in the list: it needs `wmv basic convert NAME`.
 fn trust_in(a: &approve::Approval, l: &programs::deploy::Loaded) -> Json {
     let mut j = trust_json(a, l.infos.get(&a.name).map(|i| i.digest.as_str()));
     if let Json::Obj(m) = &mut j {
@@ -1000,8 +1000,8 @@ pub fn db_openapi(ctx: &mut Ctx) -> ApiResult<Response> {
             ("operationId", jx::s(&format!("call.{}", i.name))),
             ("summary", jx::s(&format!("Call the API subroutine {} (deployment version {}).", upper, l.version))),
             ("tags", jx::arr_s(["call"])),
-            ("x-tfmd-access", jx::s("the run right on the subroutine")),
-            ("x-tfmd-runs-as", i.runs_as.as_deref().map_or(Json::Null, jx::s)),
+            ("x-webmv-access", jx::s("the run right on the subroutine")),
+            ("x-webmv-runs-as", i.runs_as.as_deref().map_or(Json::Null, jx::s)),
             ("requestBody", jx::obj(vec![("required", jx::b(false)), ("content", jx::obj(vec![("application/json", jx::obj(vec![("schema", body)]))]))])),
             (
                 "responses",
@@ -1020,7 +1020,7 @@ pub fn db_openapi(ctx: &mut Ctx) -> ApiResult<Response> {
         if let Some((_, Json::Obj(paths))) = top.iter_mut().find(|(k, _)| k == "paths") {
             paths.extend(calls);
         }
-        top.push(("x-tfmd-deployment".into(), jx::obj(vec![("database", jx::s(&dbh.name)), ("version", jx::n(l.version))])));
+        top.push(("x-webmv-deployment".into(), jx::obj(vec![("database", jx::s(&dbh.name)), ("version", jx::n(l.version))])));
     }
     Ok(Response::new(200).json(doc.to_text()))
 }

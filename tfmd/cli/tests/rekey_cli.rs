@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rekey DB` on the real binary (rotation step R2a, fix round 1, item 1): `TFMD_BACKUP_FREE_BYTES` lowers the free space the
-//! space refusal sees (names table row 92) - run in the command's own process and sent to a serving `tfmd` (which does not hold the variable):
+//! `wmv key rekey DB` on the real binary (rotation step R2a, fix round 1, item 1): `WMV_BACKUP_FREE_BYTES` lowers the free space the
+//! space refusal sees (names table row 92) - run in the command's own process and sent to a serving `wmv` (which does not hold the variable):
 //! exit 1, the message names the bytes needed and free, and NOTHING is made (the key file is byte for byte as it was, no `next` slot, no
 //! `.next` file, no intent, no `rekey/` record).
 
@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
 struct Env {
     root: PathBuf,
@@ -40,12 +40,12 @@ impl Env {
         self.root.join("data")
     }
 
-    /// Runs `tfmd ARGS`; `stdin` is what it reads, `free` the value of `TFMD_BACKUP_FREE_BYTES`.
+    /// Runs `wmv ARGS`; `stdin` is what it reads, `free` the value of `WMV_BACKUP_FREE_BYTES`.
     fn run(&self, args: &[&str], stdin: Option<&str>, free: Option<&str>) -> (i32, String, String) {
         let mut c = Command::new(BIN);
         c.args(args).arg("--data-dir").arg(self.data()).arg("--key-file").arg(self.root.join("master.key"));
         if let Some(f) = free {
-            c.env("TFMD_BACKUP_FREE_BYTES", f);
+            c.env("WMV_BACKUP_FREE_BYTES", f);
         }
         c.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = c.spawn().unwrap();
@@ -88,9 +88,9 @@ impl Drop for Env {
     }
 }
 
-/// `tfmd query run` meets a value of a generation no key of the database reads: `key.generation_retired` (row 30), not a masked cell.
+/// `wmv query run` meets a value of a generation no key of the database reads: `key.generation_retired` (row 30), not a masked cell.
 #[test]
-fn tfmd_query_answers_key_generation_retired_for_a_value_of_a_retired_generation() {
+fn wmv_query_answers_key_generation_retired_for_a_value_of_a_retired_generation() {
     let e = Env::new();
     let master = crypto::SecretKey::from_bytes(&[0xcd; 32]);
     let (ks, rid, stored_old) = {
@@ -138,9 +138,9 @@ fn a_rekey_run_in_the_commands_own_process_is_refused_for_space_and_nothing_is_m
 }
 
 #[test]
-fn a_rekey_sent_to_a_serving_tfmd_is_refused_for_space_too_the_hook_travels_with_the_request() {
+fn a_rekey_sent_to_a_serving_wmv_is_refused_for_space_too_the_hook_travels_with_the_request() {
     let e = Env::new();
-    let sock = e.root.join("tfmd.sock");
+    let sock = e.root.join("wmv.sock");
     let mut child = Command::new(BIN)
         .args(["serve", "--port", "0", "--socket"])
         .arg(&sock)
@@ -158,7 +158,7 @@ fn a_rekey_sent_to_a_serving_tfmd_is_refused_for_space_too_the_hook_travels_with
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
             let _ = child.kill();
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;
@@ -174,12 +174,12 @@ fn a_rekey_sent_to_a_serving_tfmd_is_refused_for_space_too_the_hook_travels_with
     let _ = child.wait();
 }
 
-/// Starts `tfmd serve` on the environment's data (with `pause` as `TFMD_TEST_REKEY_PAUSE` when given) and waits until it listens.
+/// Starts `wmv serve` on the environment's data (with `pause` as `WMV_TEST_REKEY_PAUSE` when given) and waits until it listens.
 fn serve(e: &Env, pause: Option<&str>) -> std::process::Child {
     let mut c = Command::new(BIN);
-    c.args(["serve", "--port", "0", "--socket"]).arg(e.root.join("tfmd.sock")).arg("--data-dir").arg(e.data()).arg("--key-file").arg(e.root.join("master.key"));
+    c.args(["serve", "--port", "0", "--socket"]).arg(e.root.join("wmv.sock")).arg("--data-dir").arg(e.data()).arg("--key-file").arg(e.root.join("master.key"));
     if let Some(p) = pause {
-        c.env("TFMD_TEST_REKEY_PAUSE", p);
+        c.env("WMV_TEST_REKEY_PAUSE", p);
     }
     let mut child = c.stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut err = BufReader::new(child.stderr.take().unwrap());
@@ -188,7 +188,7 @@ fn serve(e: &Env, pause: Option<&str>) -> std::process::Child {
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(30) {
             let _ = child.kill();
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;
@@ -204,11 +204,11 @@ fn serve(e: &Env, pause: Option<&str>) -> std::process::Child {
     child
 }
 
-/// A real kill (SIGKILL) of the `tfmd serve` doing a rekey, while `NAME.rotate.intent` says `swapping`: the next start finishes the swap
+/// A real kill (SIGKILL) of the `wmv serve` doing a rekey, while `NAME.rotate.intent` says `swapping`: the next start finishes the swap
 /// forward, runs phase 2 to its end and finishes the record - one generation up, every value `e3` of the new generation and readable, the
 /// old roots kept (the defect the verifier found on candidate r2a2: phase 2 never ran and the values of generation 3 were unreadable).
 #[test]
-fn a_serving_tfmd_killed_at_swapping_is_finished_forward_by_the_next_start_and_every_value_stays_readable() {
+fn a_serving_wmv_killed_at_swapping_is_finished_forward_by_the_next_start_and_every_value_stays_readable() {
     let e = Env::new();
     let master = crypto::SecretKey::from_bytes(&[0xcd; 32]);
     let records = 8u32;
@@ -235,7 +235,7 @@ fn a_serving_tfmd_killed_at_swapping_is_finished_forward_by_the_next_start_and_e
         let (c, out, err) = e.run(&["key", "rekey", "other"], Some("REKEY\n"), None);
         assert_eq!(c, 0, "{}{}", out, err);
     }
-    // a serving tfmd that waits at `swapping`, and a command that asks it to rekey
+    // a serving wmv that waits at `swapping`, and a command that asks it to rekey
     let mut server = serve(&e, Some("swapping"));
     let mut cmd = Command::new(BIN);
     cmd.args(["key", "rekey", "other"]).arg("--data-dir").arg(e.data()).arg("--key-file").arg(e.root.join("master.key"));
@@ -324,13 +324,13 @@ fn sigterm(child: &std::process::Child) {
     }
 }
 
-/// Fix round 4 (candidate r2b4): a read during a recovered phase 2 answered `key.generation_retired`.  A real `tfmd serve` is killed
+/// Fix round 4 (candidate r2b4): a read during a recovered phase 2 answered `key.generation_retired`.  A real `wmv serve` is killed
 /// (SIGKILL) while a rekey runs - with the intent at `building`, at `swapping`, or after a pause that lands anywhere - and started again;
-/// readers (`tfmd query run`, which a serving tfmd carries out on its own open handle) never stop from the restart until the rekey is
+/// readers (`wmv query run`, which a serving wmv carries out on its own open handle) never stop from the restart until the rekey is
 /// finished.  Not one of them is refused with `key.generation_retired`, and on every other round a fresh `Database::open` in this process
 /// reads every value in the state the kill left, before phase 2 is resumed.  Twenty-one rounds.
 #[test]
-fn a_serving_tfmd_killed_again_and_again_during_a_rekey_never_answers_retired_to_a_reader_before_or_after_the_restart() {
+fn a_serving_wmv_killed_again_and_again_during_a_rekey_never_answers_retired_to_a_reader_before_or_after_the_restart() {
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
     let e = Env::new();

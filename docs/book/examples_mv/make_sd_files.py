@@ -10,7 +10,7 @@
 #     CUSTOMER  CUSTOMER.DIC  ORDERS  ORDERS.DIC
 #
 # The files are made with one group (modulus 1), so every record is in that group whatever its
-# id; that is a valid SD file and tfmd reads it as it reads any other. Usage:
+# id; that is a valid SD file and wmv reads it as it reads any other. Usage:
 #
 #     python3 make_sd_files.py FOLDER
 

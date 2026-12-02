@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -17,7 +17,7 @@ fn cfg() -> Config {
 }
 
 fn scratch(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("tfmd-guard-{}-{}", tag, std::process::id()));
+    let d = std::env::temp_dir().join(format!("wmv-guard-{}-{}", tag, std::process::id()));
     let _ = db::backup::make::remove_tree(&d);
     d
 }
@@ -177,8 +177,8 @@ fn a_damaged_incoming_key_is_never_removed_and_the_one_line_says_so() {
     let said = String::from_utf8_lossy(&err).to_string();
     assert!(x.next.exists());
     assert_eq!(said.lines().count(), 1, "one line, however often: {:?}", said);
-    assert!(said.contains("master.key.next") && said.contains("tfmd key status"), "{}", said);
-    x.gone();
+    assert!(said.contains("master.key.next") && said.contains("wmv key status"), "{}", said);
+x.gone();
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn the_line_a_kept_key_says_names_the_file_why_and_the_status_command() {
     let (_, err) = oslayer::capture::end();
     let said = String::from_utf8_lossy(&err).to_string();
     assert_eq!(said.lines().count(), 1, "{:?}", said);
-    assert!(said.contains("master.key.next") && said.contains("needed") && said.contains("tfmd key status"), "{}", said);
+    assert!(said.contains("master.key.next") && said.contains("needed") && said.contains("wmv key status"), "{}", said);
     x.gone();
 }
 

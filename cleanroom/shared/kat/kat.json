@@ -143,6 +143,8 @@
   "paper": "TFMD-K2-24Q4P-T45MA-ZXSY8-P6D86-V2NP0",
   "paper_len": 37,
   "canonical_bytes_hex": "32345134505434354d415a58535938503644383656324e",
+  "paper_wmv": "WMV-K2-24Q4P-T45MA-ZXSY8-P6D86-V2NP0",
+  "paper_wmv_len": 36,
   "check_rule": "s0 ^= v; s1 = xtime(s1) ^ v over the 25 values in order; valid when s0 == 2 and s1 == 2; e0 = s0 ^ 2, e1 = s1 ^ 2; both non-zero: position = 24 - log2(e1 / e0), group = position / 5 + 1 (outside 0..24: checksum); exactly one zero: checksum",
   "located_error": {
    "position": 12,

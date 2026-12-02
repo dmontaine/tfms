@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -153,11 +153,11 @@ impl Catalog {
             return;
         }
         let note = |m: String| {
-            eprintln!("tfmd: {}", m);
+            eprintln!("wmv: {}", m);
             self.notices.lock().unwrap_or_else(|e| e.into_inner()).push(m);
         };
         let op = jx::obj(vec![("op", jx::s("reindex_text"))]);
-        match self.apply("tfmd", "index-format-upgrade", &op) {
+        match self.apply("wmv", "index-format-upgrade", &op) {
             Ok(r) => {
                 let list = |k: &str| -> Vec<String> {
                     use crate::jx::Get;
@@ -174,7 +174,7 @@ impl Catalog {
                     note(format!("text indexes on encrypted fields need the field keys to be rebuilt in the Unicode collation order; they are switched off until a process that holds the keys opens the database: {}", deferred.join(", ")));
                 }
             }
-            Err(e) => note(format!("the text indexes are in the old key format (byte order) and could not be rebuilt on open: {}; `tfmd catalog verify-indexes` shows them and `tfmd catalog build-index` rebuilds one", e)),
+            Err(e) => note(format!("the text indexes are in the old key format (byte order) and could not be rebuilt on open: {}; `wmv catalog verify-indexes` shows them and `wmv catalog build-index` rebuilds one", e)),
         }
     }
 

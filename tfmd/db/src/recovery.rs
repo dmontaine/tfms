@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -6,7 +6,7 @@
 //! THE FORMS ARE FROZEN the moment the first kit is printed.
 //!
 //! The recovery SECRET is 115 random bits written as 23 Crockford characters and two check characters (25 typed characters, five
-//! groups of five; on paper `TFMD-K2-` and the 29 characters with their hyphens = 37).  It is not the master key: it UNLOCKS it
+//! groups of five; on paper `WMV-K2-` and the 29 characters with their hyphens = 36; a kit printed before the product was renamed has `TFMD-K2-`, 37, and is still read).  It is not the master key: it UNLOCKS it
 //! through a 134-byte LOCK carried in every backup's manifest and in `DATA/recovery.lock`:
 //!
 //! - K, the 32-byte Argon2id output of the 23 characters (their 23 upper-case ASCII bytes) and the lock's salt, ops and memory;
@@ -25,18 +25,21 @@ use crypto::SecretKey;
 /// Crockford's base 32 (no I, L, O, U).
 pub const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// The printed form begins with this.
-pub const PREFIX: &str = "TFMD-K2-";
+pub const PREFIX: &str = "WMV-K2-";
+/// What a kit printed before the product was renamed begins with: still read (paper lasts), never printed.
+pub const OLD_PREFIX: &str = "TFMD-K2-";
 /// The secret's random characters.
 pub const DATA_LEN: usize = 23;
 /// The typed secret: the data and two check characters.
 pub const TYPED_LEN: usize = 25;
 /// The printed line: the prefix and 25 characters in 5 groups of 5 with 4 hyphens.
-pub const PRINTED_LEN: usize = 37;
+pub const PRINTED_LEN: usize = 36;
 /// The lock, in bytes.
 pub const LOCK_LEN: usize = 134;
 /// The lock's header, which is the associated data.
 pub const HEADER_LEN: usize = 86;
 /// The lock's magic.
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 pub const LOCK_MAGIC: &[u8; 8] = b"TFMD-RL1";
 /// What the writer makes (Argon2id, passes and memory in BYTES): frozen as numbers, never by a library's name.
 pub const WRITE_OPS: u32 = 3;
@@ -45,8 +48,11 @@ pub const WRITE_MEMORY: u32 = 67_108_864;
 pub const READ_OPS: std::ops::RangeInclusive<u32> = 3..=10;
 pub const READ_MEMORY: std::ops::RangeInclusive<u32> = 67_108_864..=1_073_741_824;
 /// The label of the proof `--mark-kept` gives (with the kit's id and a nonce): a keyed hash under K.
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 pub const PROOF_LABEL: &[u8] = b"tfmd kit proof v2";
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const KIT_ID_LABEL: &[u8] = b"tfmd recovery kit id v1";
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const LOCK_KEY_LABEL: &[u8] = b"tfmd recovery lock key v1";
 
 /// What is wrong with a typed secret (`reason` of the `--verify` answer).
@@ -96,7 +102,7 @@ impl FormError {
             (Reason::Group, Some(g)) => format!("the recovery key is mistyped: group {} of 5 does not check", g),
             (Reason::Checksum, _) => "the recovery key is mistyped: it does not check as a whole (two mistakes, or two characters swapped): type all five groups again".to_string(),
             (Reason::OtherKey, _) => "that is a recovery key, but not the one of this installation".to_string(),
-            _ => "that is not a recovery key: it is TFMD-K2- and 25 characters (0-9 and A-Z but I, L, O, U) in 5 groups of 5, on one line".to_string(),
+            _ => "that is not a recovery key: it is WMV-K2- and 25 characters (0-9 and A-Z but I, L, O, U) in 5 groups of 5, on one line".to_string(),
         }
     }
 }
@@ -171,7 +177,7 @@ impl Secret {
         out
     }
 
-    /// The paper: `TFMD-K2-` and 5 groups of 5.  Its memory is wiped when it is dropped.
+    /// The paper: `WMV-K2-` and 5 groups of 5.  Its memory is wiped when it is dropped.
     pub fn paper(&self) -> Printed {
         let mut t = self.typed25();
         let mut line = PREFIX.as_bytes().to_vec();
@@ -284,7 +290,7 @@ fn value_of(b: u8) -> Option<u8> {
     ALPHABET.iter().position(|a| *a == c).map(|p| p as u8)
 }
 
-/// Reads a typed recovery secret.  Case-blind; spaces and `-` are dropped; then exactly 25 characters, or 31 beginning `TFMDK2`; `I`
+/// Reads a typed recovery secret.  Case-blind; spaces and `-` are dropped; then exactly 25 characters, or 30 beginning `WMVK2` (31 beginning `TFMDK2`, a kit printed before the rename); `I`
 /// `L` read as 1, `O` as 0, `U` is refused.  The arithmetic check names the group of one wrong character.
 pub fn decode(input: &[u8]) -> Result<Secret, FormError> {
     let mut flat: Vec<u8> = Vec::with_capacity(input.len().min(64));
@@ -301,6 +307,8 @@ pub fn decode(input: &[u8]) -> Result<Secret, FormError> {
     let r = (|| {
         let body: &[u8] = match flat.len() {
             TYPED_LEN => &flat,
+            30 if flat.starts_with(b"WMVK2") => &flat[5..],
+            // historical identifier (the project was "tfmd"); kept: a recovery kit printed on paper under the old name must still be read
             31 if flat.starts_with(b"TFMDK2") => &flat[6..],
             _ => return Err(FormError::form()),
         };
@@ -390,7 +398,7 @@ pub fn id_of(key: &SecretKey) -> String {
 /// Why a lock is not opened.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LockError {
-    /// Not a lock this tfmd reads: the field that differs (nothing was derived).
+    /// Not a lock this WebMV reads: the field that differs (nothing was derived).
     Field(&'static str),
     /// The secret does not open it (or it was changed).
     Wrong,
@@ -399,7 +407,7 @@ pub enum LockError {
 impl LockError {
     pub fn message(&self) -> String {
         match self {
-            LockError::Field(f) => format!("not a recovery lock this tfmd can read ({} differs)", f),
+            LockError::Field(f) => format!("not a recovery lock this WebMV can read ({} differs)", f),
             LockError::Wrong => "the recovery key does not open this lock (another installation's key, or the lock was changed)".to_string(),
         }
     }
@@ -512,6 +520,7 @@ pub fn proof(k: &SecretKey, kit_id: &str, nonce: &[u8]) -> [u8; 32] {
 
 // ---- the secret and K kept sealed in the system database (K13) -------------------------------------------------------------------------
 
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const WRAP_AD: &[u8] = b"tfmd kit wrap v1";
 
 /// The secret's 23 characters and its K sealed under `purpose` (the system database's `kit-wrap` purpose key), bound to the kit id.
@@ -597,7 +606,7 @@ pub fn unlock_backups(backups: &std::path::Path, secret: &Secret) -> Result<Unlo
         let k = match derived.iter().find(|(p, _)| *p == h.params) {
             Some((_, k)) => k.clone(),
             None => {
-                let k = derive(secret, &h.params).map_err(|mib| format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had; stop the tfmd service or use a larger machine", mib))?;
+                let k = derive(secret, &h.params).map_err(|mib| format!("the recovery key cannot be derived here: {} MiB of memory are needed and could not be had; stop the wmv service or use a larger machine", mib))?;
                 derived.push((h.params, k.clone()));
                 k
             }
@@ -663,9 +672,12 @@ mod tests {
         assert_eq!(typed, s(&k, "typed25"));
         assert_eq!(&typed[23..], s(&k, "check2"));
         let paper = secret.paper();
-        assert_eq!(paper.line(), s(&k, "paper"));
+        assert_eq!(paper.line(), s(&k, "paper_wmv"));
         assert_eq!(paper.line().len(), PRINTED_LEN);
-        assert_eq!(n(&k, "paper_len") as usize, PRINTED_LEN);
+        assert_eq!(n(&k, "paper_wmv_len") as usize, PRINTED_LEN);
+        // the kit printed before the rename is still the same secret (its line is `paper`, 37 characters)
+        assert_eq!(n(&k, "paper_len") as usize, OLD_PREFIX.len() + 29);
+        assert_eq!(s(&k, "paper"), format!("{}{}", OLD_PREFIX, s(&k, "typed29")));
         match k.iter().find(|(x, _)| x == "groups") {
             Some((_, Json::Arr(g))) => {
                 for (i, x) in g.iter().enumerate() {
@@ -683,7 +695,10 @@ mod tests {
         let paper = s(&k, "paper");
         let want = s(&k, "data23");
         let same = |t: &str| decode(t.as_bytes()).map(|x| x.data() == want.as_bytes()).unwrap_or(false);
-        assert!(same(&paper));
+        assert!(same(&paper), "a kit printed under the old name (TFMD-K2-) is still read");
+        let wmv = s(&k, "paper_wmv");
+        assert!(same(&wmv) && same(&wmv.to_ascii_lowercase()) && same(&wmv.replace('-', "")) && same(&wmv.replace('-', " ")), "the printed form and its typed shapes");
+        assert!(same(&wmv[7..]), "the new prefix is optional too");
         assert!(same(&paper.to_ascii_lowercase()), "case-blind");
         assert!(same(&format!("  {}\n", paper)), "white space and a newline around");
         assert!(same(&paper[8..]), "the prefix is optional");
@@ -702,6 +717,7 @@ mod tests {
         assert_eq!(decode(bare[..24].as_bytes()).err().map(|e| e.reason), Some(Reason::Form));
         assert_eq!(decode(format!("{}A", bare).as_bytes()).err().map(|e| e.reason), Some(Reason::Form));
         assert_eq!(decode(format!("XXXXXX{}", bare).as_bytes()).err().map(|e| e.reason), Some(Reason::Form), "31 characters that do not begin TFMDK2");
+        assert_eq!(decode(format!("XXXXX{}", bare).as_bytes()).err().map(|e| e.reason), Some(Reason::Form), "30 characters that do not begin WMVK2");
     }
 
     #[test]
@@ -758,10 +774,10 @@ mod tests {
             let line = p.line();
             assert_eq!(line.len(), PRINTED_LEN);
             assert!(line.starts_with(PREFIX));
-            assert!(line[8..].bytes().all(|b| b == b'-' || ALPHABET.contains(&b)));
-            assert!(!line.contains(['I', 'L', 'O', 'U']) || line.starts_with("TFMD"), "no I, L, O or U in the characters");
-            assert!(!line[8..].contains(['I', 'L', 'O', 'U']));
-            assert_eq!(line[8..].split('-').count(), 5);
+            assert!(line[7..].bytes().all(|b| b == b'-' || ALPHABET.contains(&b)));
+            assert!(!line.contains(['I', 'L', 'O', 'U']) || line.starts_with("WMV"), "no I, L, O or U in the characters");
+            assert!(!line[7..].contains(['I', 'L', 'O', 'U']));
+            assert_eq!(line[7..].split('-').count(), 5);
             let back = decode(line.as_bytes()).map_err(|e| e.message()).unwrap();
             assert_eq!(back.data(), secret.data());
             // 115 bits: the top five bits of the last symbol are all that is there (no symbol is wider than 5 bits)

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -57,7 +57,7 @@ impl Default for Server {
     }
 }
 
-const SOURCE: &str = "tfmd-basic";
+const SOURCE: &str = "wmv-basic";
 const MAX_PROGRAMS: usize = 5000;
 
 fn program_ext(p: &Path) -> bool {
@@ -330,7 +330,7 @@ impl Server {
             "textDocument/documentSymbol" => self.document_symbol(p),
             "textDocument/formatting" => self.formatting(p),
             "textDocument/codeAction" => self.code_action(p),
-            "tfmd/explain" => {
+            "wmv/explain" => {
                 let code = get(p, "code").and_then(as_str).ok_or((INVALID_PARAMS, "params.code is required".to_string()))?;
                 match basic_check::describe::explain(code).or_else(|| basic_check::describe::explain_removed(code)) {
                     Some(t) => Ok(obj(vec![("text", s(&t))])),
@@ -377,7 +377,7 @@ impl Server {
                     ("documentFormattingProvider", Json::Bool(true)),
                 ]),
             ),
-            ("serverInfo", obj(vec![("name", s("tfmd-basic-lsp")), ("version", s(env!("CARGO_PKG_VERSION")))])),
+            ("serverInfo", obj(vec![("name", s("wmv-basic-lsp")), ("version", s(env!("CARGO_PKG_VERSION")))])),
         ]))
     }
 
@@ -612,15 +612,15 @@ impl Server {
         // routines, constants and enum members the file or the project declares come first
         if let Some((_, parsed, a, project)) = self.analysed(uri) {
             if let Some(sig) = a.routines.get(lower) {
-                return Some(format!("```tfmd-basic\n{}\n```\n\nA routine of this file.", sig_text(lower, sig)));
+                return Some(format!("```wmv-basic\n{}\n```\n\nA routine of this file.", sig_text(lower, sig)));
             }
             if let Some((_, detail, _)) = constants(&parsed).into_iter().find(|(n, _, _)| n == lower) {
-                return Some(format!("```tfmd-basic\n{}\n```", detail));
+                return Some(format!("```wmv-basic\n{}\n```", detail));
             }
             if prev == "call" || (call_paren && !tables::FUNCTIONS.contains(&lower)) {
                 let dir = self.docs.get(uri).and_then(|d| d.path.clone()).and_then(|p| p.parent().map(|x| x.to_path_buf()));
                 if let Some(sig) = program_sig(&project, dir.as_deref(), lower) {
-                    return Some(format!("```tfmd-basic\n{}\n```\n\nA program of the project.", sig_text(lower, &Sig { local: false, ..sig })));
+                    return Some(format!("```wmv-basic\n{}\n```\n\nA program of the project.", sig_text(lower, &Sig { local: false, ..sig })));
                 }
             }
         }
@@ -827,7 +827,7 @@ impl Server {
                 if r.applied > 0 && r.text != text {
                     let whole = obj(vec![("range", lines.range(&text, 0, text.len())), ("newText", s(&r.text))]);
                     actions.push(obj(vec![
-                        ("title", s(&format!("Apply the mechanical tfmd BASIC fixes in this file ({})", r.applied))),
+                        ("title", s(&format!("Apply the mechanical WebMV BASIC fixes in this file ({})", r.applied))),
                         ("kind", s("source.fixAll")),
                         ("edit", obj(vec![("changes", obj(vec![(uri.as_str(), Json::Arr(vec![whole]))]))])),
                     ]));
@@ -853,7 +853,7 @@ pub fn diag_json(d: &Diagnostic, text: &str, lines: &Lines) -> Json {
         ("range", lines.range(text, d.start, d.end)),
         ("severity", n(severity_number(d.severity))),
         ("code", s(d.code)),
-        ("codeDescription", obj(vec![("href", s(&format!("tfmd-explain:{}", d.code)))])),
+        ("codeDescription", obj(vec![("href", s(&format!("wmv-explain:{}", d.code)))])),
         ("source", s(SOURCE)),
         ("message", s(&message)),
         ("data", obj(vec![("explain", s(&reference::explain_command(d.code))), ("fix", Json::Bool(d.fix.is_some()))])),

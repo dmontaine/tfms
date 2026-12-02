@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -433,10 +433,10 @@ fn printers_of(ctx: &Ctx, db: &str) -> Vec<report::printers::Printer> {
     report::printers::parse(v.as_text())
 }
 
-/// Where CUPS is: the loopback only, `localhost:631` unless `TFMD_CUPS` names another loopback address and port
+/// Where CUPS is: the loopback only, `localhost:631` unless `WMV_CUPS` names another loopback address and port
 /// (how a test reaches its fake CUPS; the address is checked the same way, so nothing but the loopback is ever used).
 fn cups() -> ApiResult<report::ipp::Endpoint> {
-    let spec = std::env::var("TFMD_CUPS").unwrap_or_else(|_| "localhost".to_string());
+    let spec = text::wmvenv::var("WMV_CUPS").ok_or(()).unwrap_or_else(|_| "localhost".to_string());
     report::ipp::Endpoint::parse(&spec).map_err(|m| ApiError::internal(format!("The CUPS address is not usable: {}", m)))
 }
 

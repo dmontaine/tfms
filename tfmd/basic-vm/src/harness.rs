@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd test` and `tfmd basic run`.
+//! `wmv test` and `wmv basic run`.
 //!
 //! A TEST program (`test 'name'` as its header, with `ASSERT`) runs deterministically: a frozen clock,
 //! a seeded `RND`, scripted `INPUT`, captured output, fixtures loaded into an in-memory store, and
@@ -40,7 +40,7 @@ fn jstr(j: &Json) -> Option<String> {
     }
 }
 
-/// The catalog a compiler is given for a database: its `describe` JSON read by `basic_check::Catalog::from_text` (what `tfmd basic
+/// The catalog a compiler is given for a database: its `describe` JSON read by `basic_check::Catalog::from_text` (what `wmv basic
 /// run --db`, `project check --db` and a deploy all compile against).
 pub fn compile_catalog(st: &catalog::State) -> Option<basic_check::Catalog> {
     let doc = catalog::schema::describe(st, &|_| true).to_text();
@@ -422,7 +422,7 @@ fn parse_common(args: &[Vec<u8>]) -> Result<(Vec<PathBuf>, Option<PathBuf>, bool
     let (mut paths, mut project, mut json) = (Vec::new(), None, false);
     let mut input = Vec::new();
     let (mut db, mut key) = (None::<PathBuf>, None);
-    let mut data_dir = PathBuf::from("/var/lib/tfmd");
+    let mut data_dir = PathBuf::from("/var/lib/wmv");
     let s: Vec<String> = args.iter().map(|a| String::from_utf8_lossy(a).into_owned()).collect();
     let mut i = 0;
     while i < s.len() {
@@ -467,7 +467,7 @@ fn parse_common(args: &[Vec<u8>]) -> Result<(Vec<PathBuf>, Option<PathBuf>, bool
     // a database is a name in the data directory (a path to a database file is still taken as it is)
     let db = db.map(|d| {
         let t = d.to_string_lossy().to_string();
-        if t.contains('/') || t.ends_with(".tfmd") { d } else { data_dir.join(d) }
+        if t.contains('/') || t.ends_with(".wmv") || t.ends_with(".tfmd") { d } else { data_dir.join(d) }
     });
     Ok((paths, project, json, input, db, key))
 }
@@ -489,23 +489,23 @@ pub fn callee_failure(err_message: &str, project_errors: &[basic_check::Diagnost
     Some(format!("the CALLed program {} does not compile (the error is in {}, not in the program that was run):\n{}", name.to_uppercase(), own[0].file, terminal_form(&own)))
 }
 
-/// `tfmd basic test [--project DIR] [--format json] PATH...`
+/// `wmv basic test [--project DIR] [--format json] PATH...`
 pub fn run_test_cmd(args: &[Vec<u8>]) -> i32 {
     let (paths, project, json, _, _, _) = match parse_common(args) {
         Ok(x) => x,
         Err(e) => {
-            eprintln!("tfmd basic test: {}", e);
+            eprintln!("wmv basic test: {}", e);
             return 2;
         }
     };
     if paths.is_empty() {
-        eprintln!("usage: tfmd basic test [--project DIR] [--format json|text] PATH...\n  Runs every TEST program under the paths; each may have a sidecar NAME.json (clock, seed, input, files, fixtures, stubs).");
+        eprintln!("usage: wmv basic test [--project DIR] [--format json|text] PATH...\n  Runs every TEST program under the paths; each may have a sidecar NAME.json (clock, seed, input, files, fixtures, stubs).");
         return 2;
     }
     // a path that is not there would run no test and still end "0 passed" with success: refuse it, naming the path
     for p in &paths {
         if !p.exists() {
-            eprintln!("tfmd basic test: {} does not exist: nothing was run", p.display());
+            eprintln!("wmv basic test: {} does not exist: nothing was run", p.display());
             return 2;
         }
     }
@@ -583,7 +583,7 @@ pub fn run_test_cmd(args: &[Vec<u8>]) -> i32 {
     i32::from(failed + errors + bad > 0)
 }
 
-/// `tfmd basic convert PATH... [--write] [--json]`: the converter of batch 2a, with the compiler's own opinion of each
+/// `wmv basic convert PATH... [--write] [--json]`: the converter of batch 2a, with the compiler's own opinion of each
 /// rewrite (a rewrite after which the compiler finds an error the program did not have is not written).
 pub fn run_convert_cmd(args: &[String]) -> i32 {
     let compiler = |file: &str, src: &str, o: &basic_check::Options| -> Vec<basic_check::Diagnostic> {
@@ -593,41 +593,41 @@ pub fn run_convert_cmd(args: &[String]) -> i32 {
             Err(ds) => ds,
         }
     };
-    basic_check::cli::run_with("tfmd basic", args, Some(&compiler))
+    basic_check::cli::run_with("wmv basic", args, Some(&compiler))
 }
 
-/// `tfmd basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--input LINE]... [--format json|text]`
+/// `wmv basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--input LINE]... [--format json|text]`
 pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
     let Some((first, rest)) = args.split_first() else {
-        eprintln!("usage: tfmd basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--input LINE]... [--format json|text]");
+        eprintln!("usage: wmv basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--input LINE]... [--format json|text]");
         return 2;
     };
     if first.as_slice() == b"test" {
         return run_test_cmd(rest);
     }
     if first.as_slice() != b"run" {
-        eprintln!("tfmd basic: unknown command {:?}; the commands are run, check, lint, fmt, convert, test, describe and explain", String::from_utf8_lossy(first));
+        eprintln!("wmv basic: unknown command {:?}; the commands are run, check, lint, fmt, convert, test, describe and explain", String::from_utf8_lossy(first));
         return 2;
     }
     let (paths, project, json, input, db_path, key) = match parse_common(rest) {
         Ok(x) => x,
         Err(e) => {
-            eprintln!("tfmd basic run: {}", e);
+            eprintln!("wmv basic run: {}", e);
             return 2;
         }
     };
     let Some(file) = paths.first() else {
-        eprintln!("tfmd basic run: a program file is needed");
+        eprintln!("wmv basic run: a program file is needed");
         return 2;
     };
     if let Ok(m) = std::fs::metadata(file) {
         if !m.is_file() {
-            eprintln!("tfmd basic run: {} is not a regular file: a program is a file of source text", file.display());
+            eprintln!("wmv basic run: {} is not a regular file: a program is a file of source text", file.display());
             return 2;
         }
     }
     let Some(src) = read_source(file) else {
-        eprintln!("tfmd basic run: cannot read {}", file.display());
+        eprintln!("wmv basic run: cannot read {}", file.display());
         return 2;
     };
     let root = project.or_else(|| file.parent().map(|p| p.to_path_buf()));
@@ -644,14 +644,14 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
         let mk = match db::master::resolve(key.as_deref(), &paths.base, false) {
             Ok((k, _)) => k,
             Err(u) => {
-                eprintln!("tfmd basic run: cannot read the master key file {}: {}", u.path.display(), u.reason);
+                eprintln!("wmv basic run: cannot read the master key file {}: {}", u.path.display(), u.reason);
                 return 2;
             }
         };
         let d = match db::Database::open(&paths.base, &mk) {
             Ok(d) => Arc::new(d),
             Err(e) => {
-                eprintln!("tfmd basic run: cannot open the database: {}", e);
+                eprintln!("wmv basic run: cannot open the database: {}", e);
                 return 2;
             }
         };
@@ -662,7 +662,7 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
     let compiled = match compile(&fname, &src, &main_opts) {
         Ok(c) => c,
         Err(ds) => {
-            // the terminal form, as `tfmd basic check` shows; `--format json` keeps the data form
+            // the terminal form, as `wmv basic check` shows; `--format json` keeps the data form
             if json {
                 for d in &ds {
                     eprintln!("{}", d.text());

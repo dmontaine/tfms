@@ -1,13 +1,13 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd mcp --stdio`: the MCP tools over standard input and output, for a developer's local
+//! `wmv mcp --stdio`: the MCP tools over standard input and output, for a developer's local
 //! agent (agents design section 2). It is a thin pipe: each line on standard input is one
 //! JSON-RPC message, which it sends to the RUNNING server as the same `POST /mcp` (the headers
 //! mirror the body as the transport requires), and each answer is written as one line on
 //! standard output. It never opens a database file and holds no credential but the API token in
-//! the environment variable `TFMD_TOKEN` (never an argument, so it is not in the process list).
+//! the environment variable `WMV_TOKEN` (never an argument, so it is not in the process list).
 //! Every rule (the person's `ai` flag, `ai_enabled`, the developer role, scopes, masking, audit,
 //! limits) is the server's; this process adds none and can bypass none. The server's audit entry
 //! says "via mcp stdio".
@@ -17,14 +17,14 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use text::json::{self, Json};
 
-/// The server's default socket (as `tfmd serve` makes it).
-pub const DEFAULT_SOCKET: &str = "/run/tfmd/tfmd.sock";
+/// The server's default socket (as `wmv serve` makes it).
+pub const DEFAULT_SOCKET: &str = "/run/wmv/wmv.sock";
 
 const USAGE: &str = "Usage:
-  TFMD_TOKEN=tfmd_... tfmd mcp --stdio [--socket PATH | --port N]
+  WMV_TOKEN=wmv_... wmv mcp --stdio [--socket PATH | --port N]
 Serves the MCP tools (those the token's scopes open; writes only ask a person) on standard input and output for an AI agent: one JSON-RPC message per line.
-The API token comes from the environment (TFMD_TOKEN). The server is reached over its Unix socket (--socket,
-else $TFMD_SOCKET, else /run/tfmd/tfmd.sock) or on 127.0.0.1:N (--port). The server must be running and the
+The API token comes from the environment (WMV_TOKEN). The server is reached over its Unix socket (--socket,
+else $WMV_SOCKET, else /run/wmv/wmv.sock) or on 127.0.0.1:N (--port). The server must be running and the
 token's person needs the ai flag, in a database with ai_enabled (see the agents guide).";
 
 /// Where the server is.
@@ -97,7 +97,7 @@ fn error_line(id: Option<&Json>, code: i64, message: &str, data: Option<Json>) -
 
 /// Sends one POST to the server; returns the status and the body.
 fn post(target: &Target, token: &str, headers: &[(String, String)], body: &str) -> Result<(u16, Vec<u8>), String> {
-    let mut req = String::from("POST /mcp HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\nAccept: application/json, text/event-stream\r\nContent-Type: application/json\r\nX-Tfmd-Transport: stdio\r\n");
+    let mut req = String::from("POST /mcp HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\nAccept: application/json, text/event-stream\r\nContent-Type: application/json\r\nX-WebMV-Transport: stdio\r\n");
     req.push_str(&format!("Authorization: Bearer {}\r\n", token));
     for (k, v) in headers {
         req.push_str(&format!("{}: {}\r\n", k, v));
@@ -150,8 +150,8 @@ pub fn handle_line(target: &Target, token: &str, line: &str) -> Option<String> {
     let (status, body) = match post(target, token, &headers, line) {
         Ok(x) => x,
         Err(e) => {
-            eprintln!("tfmd mcp: cannot reach the server at {}: {}", target.describe(), e);
-            return id.as_ref().map(|i| error_line(Some(i), -32000, "The tfmd server could not be reached: is it running, and may this user connect to its socket?", None));
+            eprintln!("wmv mcp:cannot reach the server at {}: {}", target.describe(), e);
+            return id.as_ref().map(|i| error_line(Some(i), -32000, "The WebMV server could not be reached: is it running, and may this user connect to its socket?", None));
         }
     };
     if status == 202 {
@@ -167,11 +167,11 @@ pub fn handle_line(target: &Target, token: &str, line: &str) -> Option<String> {
         // server's problem document (type, title, status, code, detail, instance, reason, gate ...).
         let code = get_str(&j, "code").unwrap_or("refused");
         let detail = get_str(&j, "detail").unwrap_or("The server refused the request.");
-        let message = format!("The tfmd server refused the request (HTTP {}, {}): {}", status, code, detail);
+        let message = format!("The WebMV server refused the request (HTTP {}, {}): {}", status, code, detail);
         let data = if get_str(&j, "code").is_some() { Some(j.clone()) } else { None };
         return Some(error_line(id.as_ref(), -32000, &message, data));
     }
-    Some(error_line(id.as_ref(), -32000, &format!("The tfmd server answered HTTP {} without a JSON-RPC message.", status), None))
+    Some(error_line(id.as_ref(), -32000, &format!("The WebMV server answered HTTP {} without a JSON-RPC message.", status), None))
 }
 
 /// Reads lines from `input`, writes answers to `output`, until the input ends.
@@ -202,7 +202,7 @@ pub fn run(raw: &[Vec<u8>]) -> i32 {
                 match args.get(i) {
                     Some(p) => socket = Some(PathBuf::from(p)),
                     None => {
-                        eprintln!("tfmd mcp: --socket needs a path\n{}", USAGE);
+                        eprintln!("wmv mcp:--socket needs a path\n{}", USAGE);
                         return 2;
                     }
                 }
@@ -212,7 +212,7 @@ pub fn run(raw: &[Vec<u8>]) -> i32 {
                 match args.get(i).and_then(|p| p.parse::<u16>().ok()) {
                     Some(p) => port = Some(p),
                     None => {
-                        eprintln!("tfmd mcp: --port needs a port number\n{}", USAGE);
+                        eprintln!("wmv mcp:--port needs a port number\n{}", USAGE);
                         return 2;
                     }
                 }
@@ -222,33 +222,33 @@ pub fn run(raw: &[Vec<u8>]) -> i32 {
                 return 0;
             }
             other => {
-                eprintln!("tfmd mcp: unknown argument {} (the token is read from TFMD_TOKEN, never from an argument)\n{}", other, USAGE);
+                eprintln!("wmv mcp:unknown argument {} (the token is read from WMV_TOKEN, never from an argument)\n{}", other, USAGE);
                 return 2;
             }
         }
         i += 1;
     }
     if !stdio {
-        eprintln!("tfmd mcp: say --stdio\n{}", USAGE);
+        eprintln!("wmv mcp:say --stdio\n{}", USAGE);
         return 2;
     }
-    let token = match std::env::var("TFMD_TOKEN") {
-        Ok(t) if !t.trim().is_empty() => t.trim().to_string(),
+    let token = match text::wmvenv::var("WMV_TOKEN") {
+        Some(t) if !t.trim().is_empty() => t.trim().to_string(),
         _ => {
-            eprintln!("tfmd mcp: the API token must be in the environment variable TFMD_TOKEN");
+            eprintln!("wmv mcp: the API token must be in the environment variable WMV_TOKEN");
             return 1;
         }
     };
     let target = match (port, socket) {
         (Some(p), _) => Target::Tcp(p),
         (None, Some(s)) => Target::Unix(s),
-        (None, None) => Target::Unix(PathBuf::from(std::env::var("TFMD_SOCKET").unwrap_or_else(|_| DEFAULT_SOCKET.to_string()))),
+        (None, None) => Target::Unix(PathBuf::from(text::wmvenv::var("WMV_SOCKET").unwrap_or_else(|| DEFAULT_SOCKET.to_string()))),
     };
     let stdin = std::io::stdin();
     match proxy(stdin.lock(), std::io::stdout().lock(), &target, &token) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("tfmd mcp: {}", e);
+            eprintln!("wmv mcp:{}", e);
             1
         }
     }

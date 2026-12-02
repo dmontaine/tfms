@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -80,6 +80,7 @@ fn the_fingerprint_of_each_known_master_is_the_vector() {
         let fp = keyfile::fingerprint(&m);
         assert_eq!(crypto::to_hex(&fp), text(v, "key_file_hex"), "{}: the 16 bytes a key file holds", which);
         assert_eq!(keyfile::fingerprint_text(&fp), text(v, "text_lower"), "{}: the text", which);
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         assert_eq!(crypto::to_hex(&crypto::keyed_hash(&m, b"tfmd master key fingerprint v1")), text(v, "digest32_hex"), "{}: the whole digest", which);
     }
 }

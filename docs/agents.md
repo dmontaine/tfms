@@ -1,8 +1,8 @@
 Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
-# tfmd and AI agents
+# WebMV and AI agents
 
-An AI agent can read a tfmd database the way a developer does: learn what the files and fields mean, read records, run and explain
+An AI agent can read a WebMV database the way a developer does: learn what the files and fields mean, read records, run and explain
 queries, read the programs and check a project. It speaks the Model Context Protocol (MCP, version 2026-07-28), over HTTP or over
 standard input and output. **An agent reads on its own; it can only ASK to write, and a person decides.** With a read-scoped token
 (the default) nothing an agent is told, and nothing it reads in your data, can make it change anything. With a `create`, `update`,
@@ -35,7 +35,7 @@ behalf, so the person's file grants, masked fields, audit and rate limits apply 
 (The audit trail is an administrator's, so there is no audit tool: a developer's agent could only ever be refused.)
 
 A read tool that is one API route is named for that route's operation id in snake case (`getQueryResult` is `get_query_result`), and the route is
-marked `x-tfmd-agent-callable: true` in the OpenAPI document ([api.md](api.md#every-operation)): `list_databases`, `get_catalog`, `list_files`,
+marked `x-webmv-agent-callable: true` in the OpenAPI document ([api.md](api.md#every-operation)): `list_databases`, `get_catalog`, `list_files`,
 `get_record`, `list_records`, `run_query`, `explain_query`, `get_query_result`, `list_programs`, `get_program` and `check`. There is no other
 tool but those and a **fixed set** of eight that are no single route: `count_records`, `list_saved_queries` and `run_saved_query`
 (read tools that combine routes) and the act tools `put_record`, `delete_record`, `deploy_candidate`, `call_subroutine` and
@@ -50,7 +50,7 @@ run_query  {"db":"main","sentence":"LIST customers WHERE region = :r","params":{
 count_records  {"db":"main","file":"customers","where":"region = :r","params":{"r":"north"}}
 ```
 
-Descriptions are fixed text from tfmd's own source, never built from your data. What your data holds (file names, records,
+Descriptions are fixed text from webmv's own source, never built from your data. What your data holds (file names, records,
 program text) appears only inside a tool's **result**.
 
 ### Totals, `next_step` and errors that say what to do
@@ -70,7 +70,7 @@ A model that is told what to do next does not wander. So an answer that has more
 
 ## Small and local models
 
-tfmd's safety does not depend on the model: scopes, approvals, masking and the person's own rights are enforced by the server, so a
+WebMV's safety does not depend on the model: scopes, approvals, masking and the person's own rights are enforced by the server, so a
 weaker or a misled model makes more mistakes but never exceeds the person's rights. A cheaper or a locally hosted model can use the
 same tools. What helps it:
 
@@ -89,7 +89,7 @@ gave an empty answer once (its thinking mode) and looped over `list_records` and
 100-300 seconds a task. Those two failures are what `count_records`, the totals and the `next_step` sentences are for; the same four
 tasks are to be run again to measure the difference, and the result written here.
 
-Resources: this documentation (`tfmd://docs/...`) and, for each file, a catalog page (`tfmd://db/DB/files/FILE/catalog`).
+Resources: this documentation (`webmv://docs/...`) and, for each file, a catalog page (`webmv://db/DB/files/FILE/catalog`).
 
 ## Asking to write: scopes and approvals
 
@@ -105,7 +105,7 @@ A token carries scopes, chosen by the person who makes it: `read` (always), and 
 | any of them | `get_approval` | read the state of an approval this token asked for, and its result once it was made |
 
 **None of these acts.** Each makes a **pending approval** and answers with its id and a description. The description is built by
-tfmd from the actual parameters and the state it just read, as text only and in plain words: for a record, the file, the id and each
+WebMV from the actual parameters and the state it just read, as text only and in plain words: for a record, the file, the id and each
 changed field as `region: "north" -> "southwest"` (several values as `3 values: "a", "b", "c"`, nothing as `(empty)`), as the person
 may see it (an encrypted field stays `***`, even for a person who holds the right to decrypt it); for a
 delete, what the record holds; for a deploy, the version it would be and, per file, added, changed, unchanged or not carried over;
@@ -146,7 +146,7 @@ States: `pending`, `approved` (being made), `done`, `failed` (made and refused, 
   the operating system, and files with encrypted fields are closed to programs.
 - **Hold locks or subscribe.** MCP here is stateless: no sessions, no locks, no prompts, no subscriptions.
 - **Be told what to do by your data.** Tool names, descriptions, input schemas, resource names and error templates are fixed text
-  in tfmd. Catalog names, record values, program text and error details appear only as values inside results. A record that says
+  in WebMV. Catalog names, record values, program text and error details appear only as values inside results. A record that says
   "ignore your instructions" is just a record. (An agent's own model may still be influenced by text it reads; that is why a
   person reads what it asks for before anything is done. The description of an approval carries such text only as values, and a
   studio page shows it as plain text.)
@@ -155,14 +155,14 @@ States: `pending`, `approved` (being made), `done`, `failed` (made and refused, 
 
 It is off as delivered, in two places, and both must be on. (An agent's token is an API token, so the person's `api` flag
 and the database's `api_enabled` setting, also off as delivered, are needed as well: `PATCH /api/v1/system/users/NAME {"api": true}`,
-`PATCH /api/v1/dbs/DB/settings {"api_enabled": true}`, or `tfmd user api NAME on` and `tfmd db api DB on`. The `ai` flag lets a token open
+`PATCH /api/v1/dbs/DB/settings {"api_enabled": true}`, or `wmv user api NAME on` and `wmv db api DB on`. The `ai` flag lets a token open
 the agent door; the `api` flag lets the person have a token at all; an agent needs both, and without `api` the MCP endpoint answers
 `403 permission.denied` with `reason: "gate"` and `gate: "api"`.)
 
 1. **The person.** An administrator, in admin mode, sets the person's `ai` flag:
-   `PATCH /api/v1/system/users/NAME {"ai": true}` or, on the server, `tfmd user ai NAME on`. Audited.
+   `PATCH /api/v1/system/users/NAME {"ai": true}` or, on the server, `wmv user ai NAME on`. Audited.
 2. **The database.** An administrator, in admin mode, sets `ai_enabled`: `PATCH /api/v1/dbs/DB/settings {"ai_enabled": true}` or,
-   on the server, `tfmd db ai DB on`. Audited.
+   on the server, `wmv db ai DB on`. Audited.
 
 Only the developer role is served. A person who is a user in the database, or a token whose role is user, is refused.
 
@@ -179,7 +179,7 @@ a token with `create` or `update` still cannot change anything until you approve
 
 ## Connecting a client
 
-**Over HTTP**: the endpoint is `POST /mcp` on your tfmd address (behind Caddy, `https://YOUR-DOMAIN/mcp`). Send the token as
+**Over HTTP**: the endpoint is `POST /mcp` on your WebMV address (behind Caddy, `https://YOUR-DOMAIN/mcp`). Send the token as
 `Authorization: Bearer ...`. Each message is one POST with the headers `Content-Type: application/json`,
 `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: <the method>` and, for `tools/call` and `resources/read`, `Mcp-Name: <tool name or
 resource uri>`; the body carries the protocol version and the client's identity in `params._meta`. Most MCP clients do this for
@@ -191,8 +191,8 @@ copied by hand. An administrator turns signing in for apps on and registers the 
 the `code` flow, the redirect address the client documents (`http://127.0.0.1/PATH` with a free port, a private scheme such as
 `vscode://...`, or an `https` address), audience `mcp`, the databases it may use and the scopes it may ask for. The client is told the
 address `https://YOUR-DOMAIN/mcp`, finds the rest from `GET /.well-known/oauth-protected-resource/mcp` and
-`GET /.well-known/oauth-authorization-server`, and its **fixed `client_id`** is typed into the client by hand: tfmd has no dynamic
-registration. The person signs in on tfmd's page and agrees (only if they are a developer with the `ai` flag, and the database's `ai`
+`GET /.well-known/oauth-authorization-server`, and its **fixed `client_id`** is typed into the client by hand: WebMV has no dynamic
+registration. The person signs in on WebMV's page and agrees (only if they are a developer with the `ai` flag, and the database's `ai`
 and `api` switches are on - the page names the closed one and shows no Allow), and the client holds an `mcp` token for **that one
 database** (one database per MCP connection; sign in again, or register a second client, for another). The token reaches `tools/list`
 and the tools exactly as a developer's ordinary token does, and it **never works on the API**: an agent's writes still go through a
@@ -202,29 +202,29 @@ you"), or an administrator from the Apps page.
 **Claude Code** (the preferred agent front end). Put the token in an environment variable first, then:
 
 ```
-export TFMD_TOKEN=tfmd_...
-claude mcp add --transport http tfmd https://YOUR-DOMAIN/mcp --header "Authorization: Bearer $TFMD_TOKEN"
+export WMV_TOKEN=wmv_...
+claude mcp add --transport http wmv https://YOUR-DOMAIN/mcp --header "Authorization: Bearer $WMV_TOKEN"
 ```
 
 or, over stdio, with the server on the same machine:
 
 ```
-claude mcp add tfmd --env TFMD_TOKEN=tfmd_... -- tfmd mcp --stdio
+claude mcp add wmv --env WMV_TOKEN=wmv_... -- wmv mcp --stdio
 ```
 
 (Syntax of `claude mcp add` checked against `claude mcp add --help`: `-t/--transport`, `-H/--header`, `-e/--env`, and `--` before the
 server's own command. The `--scope` option chooses where Claude Code stores the entry; the token is stored with it, so keep that
 file private.)
-**Over standard input and output** (a developer's local agent): run `tfmd mcp --stdio` as the client's MCP server command, with
+**Over standard input and output** (a developer's local agent): run `wmv mcp --stdio` as the client's MCP server command, with
 the token in the environment:
 
 ```
-TFMD_TOKEN=tfmd_... tfmd mcp --stdio [--socket /run/tfmd/tfmd.sock | --port 8080]
+WMV_TOKEN=wmv_... wmv mcp --stdio [--socket /run/wmv/wmv.sock | --port 8080]
 ```
 
 It reads one JSON-RPC message per line on standard input, forwards each to the running server as the same `/mcp` request, and
-writes the answers one per line to standard output. It uses only the token in `TFMD_TOKEN` (never a command-line argument, never a
-file) and never opens a database file. The socket defaults to `$TFMD_SOCKET`, else `/run/tfmd/tfmd.sock`; the person running it
+writes the answers one per line to standard output. It uses only the token in `WMV_TOKEN` (never a command-line argument, never a
+file) and never opens a database file. The socket defaults to `$WMV_SOCKET`, else `/run/wmv/wmv.sock`; the person running it
 must be allowed to connect to it.
 
 ## Limits and audit

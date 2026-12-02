@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -19,9 +19,9 @@ fn env_answers_only_the_allow_listed_settings_and_an_empty_text_for_everything_e
     std::env::set_var("TZ", "Test/Zone");
     std::env::set_var("LANG", "xx_XX");
     std::env::remove_var("LC_ALL");
-    std::env::set_var("TFMD_FIXUP_SECRET", "hunter2");
+    std::env::set_var("WMV_FIXUP_SECRET", "hunter2");
     let r = run_with(
-        "print 'tz=':env('TZ')\nprint 'tz=':env('tz')\nprint 'lang=':env('LANG')\nprint 'lc=':env('LC_ALL')\nprint 'secret=':env('TFMD_FIXUP_SECRET')\nprint 'home=':env('HOME')\nprint 'path=':env('PATH')\nprint 'none=':env('NO_SUCH_NAME')\n",
+        "print 'tz=':env('TZ')\nprint 'tz=':env('tz')\nprint 'lang=':env('LANG')\nprint 'lc=':env('LC_ALL')\nprint 'secret=':env('WMV_FIXUP_SECRET')\nprint 'home=':env('HOME')\nprint 'path=':env('PATH')\nprint 'none=':env('NO_SUCH_NAME')\n",
         Config::default(),
         &[],
         &[],

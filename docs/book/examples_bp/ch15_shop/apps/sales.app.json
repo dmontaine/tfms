@@ -1,5 +1,5 @@
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Sales",
   "menu": [ { "label": "Orders", "form": "orders" }, { "label": "Open orders", "query": "open_orders" } ]
 }

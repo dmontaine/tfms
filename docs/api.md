@@ -2,7 +2,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # The HTTP API
 
-The API is the way into tfmd for programs, for the web console and for AI assistants. It is plain HTTP and JSON (UTF-8). Base path:
+The API is the way into WebMV for programs, for the web console and for AI assistants. It is plain HTTP and JSON (UTF-8). Base path:
 `/api/v1`. The program publishes its own description as an **OpenAPI 3.1** document, generated from the table that routes the
 requests, so it cannot drift from the server:
 
@@ -11,9 +11,9 @@ curl -s http://127.0.0.1:8080/api/v1/openapi.json
 ```
 
 That document (no sign-in needed, like `GET /health`) lists every route, its inputs, its answers, which role it needs and the problem
-codes it can answer (`x-tfmd-codes`). Generate a client from it in any language. The examples below use `$T` for a token and
-`B=http://127.0.0.1:8080/api/v1`; they were run against a scratch server (`tfmd serve --no-socket --port ...`). **While the server
-runs, the API is the only way in:** the server owns every database it serves, and the `tfmd` command-line tools that open one are
+codes it can answer (`x-webmv-codes`). Generate a client from it in any language. The examples below use `$T` for a token and
+`B=http://127.0.0.1:8080/api/v1`; they were run against a scratch server (`wmv serve --no-socket --port ...`). **While the server
+runs, the API is the only way in:** the server owns every database it serves, and the `wmv` command-line tools that open one are
 refused ([getting-started.md](getting-started.md)). Behind Caddy the same paths are served over HTTPS; the server itself speaks only
 plain HTTP on `127.0.0.1` or a Unix socket. The routes outside `/api/v1` are `GET /health` (liveness) and `GET /health/ready`. A request
 to a path of the first release (the version segment `v0`) answers `404 route.retired`, naming the new path; what changed is in
@@ -25,7 +25,7 @@ to a path of the first release (the version segment `v0`) answers `404 route.ret
 from one address:
 
 ```
-{"name":"tfmd","version":"0.1.0","api":"v1","links":{"self":"/api/v1/","whoami":"/api/v1/whoami","version":"/api/v1/version","problems":"/api/v1/problems","openapi":"/api/v1/openapi.json","dbs":"/api/v1/dbs","files":"/api/v1/dbs/{db}/files","mcp":"/mcp","llms":"/llms.txt","health":"/health","ready":"/health/ready"}}
+{"name":"WebMV","version":"0.1.0","api":"v1","links":{"self":"/api/v1/","whoami":"/api/v1/whoami","version":"/api/v1/version","problems":"/api/v1/problems","openapi":"/api/v1/openapi.json","dbs":"/api/v1/dbs","files":"/api/v1/dbs/{db}/files","mcp":"/mcp","llms":"/llms.txt","health":"/health","ready":"/health/ready"}}
 ```
 
 A link with `{...}` in it is a template; every other link is an address that answers. `GET /api/v1/version` (`{"name","version","api"}`)
@@ -103,7 +103,7 @@ curl -s -H "Authorization: Bearer $T" $B/dbs
 No token (or a wrong one) gives `401`:
 
 ```
-{"type":"urn:tfmd:problem:auth.required","title":"Unauthorized","status":401,"code":"auth.required","detail":"Sign in with POST /api/v1/system/session, or send a bearer token.","instance":"req_9b1b1a1e0e4d6007"}
+{"type":"urn:webmv:problem:auth.required","title":"Unauthorized","status":401,"code":"auth.required","detail":"Sign in with POST /api/v1/system/session, or send a bearer token.","instance":"req_9b1b1a1e0e4d6007"}
 ```
 
 Token administration over the API: `POST /system/tokens` (`{"db","role","name","days","scopes"}`, with `"role"` `developer` or `user` and
@@ -115,12 +115,12 @@ service user (below) it is 1 to 730. A token is shown as `{"id","name","user","d
 
 **Token access is closed as delivered.** Making a token, and every request that carries one, needs the person's **`api` flag** and the
 database's **`api_enabled` setting**, both **off as delivered** (an admin in admin mode sets them: `PATCH /system/users/{name}` with
-`{"api":true}`, `PATCH /dbs/{db}/settings` with `{"api_enabled":true}`; on the server `tfmd user api NAME on`, `tfmd db api DB on`).
+`{"api":true}`, `PATCH /dbs/{db}/settings` with `{"api_enabled":true}`; on the server `wmv user api NAME on`, `wmv db api DB on`).
 Without them `POST /system/tokens` answers `403`, and so does a token already made, **at once**. It is the one 403 of the API, and its
 `reason` is `gate` and the member `gate` names the switch:
 
 ```
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This user's api flag is off. An administrator turns it on first; the database's api_enabled switch is also needed.","instance":"req_...","reason":"gate","gate":"api"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This user's api flag is off. An administrator turns it on first; the database's api_enabled switch is also needed.","instance":"req_...","reason":"gate","gate":"api"}
 ```
 
 `gate: "api"` is the person's flag (and a service user that was disabled with its owner), `gate: "api_enabled"` the database's setting.
@@ -146,7 +146,7 @@ that is not named is closed to a read token until someone says otherwise. A batc
 token record made before scopes existed is read-only; one stored with the scope names of the first release is read as the new scopes
 ([changelog.md](changelog.md)), and a new token that names a retired scope is refused (`422 scope.retired`, the message names the
 replacements).
-`tfmd token create --scopes read,create,update`.
+`wmv token create --scopes read,create,update`.
 
 **AI agents** reach the API through the [MCP endpoint](agents.md) (`POST /mcp`, not part of this table or the OpenAPI document), and
 `GET /llms.txt` (no sign-in) says where it is. The settings `ai` (a person; `PATCH /system/users/{name}`) and `ai_enabled` (a database;
@@ -155,7 +155,7 @@ token needs as well (above). The OpenAPI document gives every operation a curate
 and a description of every parameter; a test fails on one that has none.
 
 **Apps sign people in** ([oauth.md](oauth.md); off as delivered). An app that a person signed in with OAuth holds an **access token**
-(`tfmda_...`): a token like the others, with an **audience** added. `api` works on `/api/v1/dbs/{db}/...` of its one database and on
+(`wmva_...`): a token like the others, with an **audience** added. `api` works on `/api/v1/dbs/{db}/...` of its one database and on
 `GET /whoami` and `GET /dbs` (which lists its one database) - and nowhere else under `/api/v1`; `mcp` works on `/mcp` and on `GET /whoami` (with `audience: "mcp"` and its `db`). Used outside its
 audience or database it is `401 auth.token_invalid` with `WWW-Authenticate: Bearer resource_metadata="..."`. A closed switch is the one
 403, `reason: "gate"`, with `gate` naming `oauth_enabled`, `client`, `person_locked`, `api`, `api_enabled`, `ai` or `ai_enabled`.
@@ -165,7 +165,7 @@ a session only). `GET /system/session` carries `notices`: what the person is owe
 refresh token was used). The OAuth endpoints themselves (`/oauth/...`, `/device`, `/.well-known/...`) are outside `/api/v1` and
 answer RFC 6749's JSON errors, listed in `GET /problems` with `kind: "oauth"`.
 
-**People use a session** (the console does). `POST /system/session` with `{"name","password"}` sets a cookie `__Host-tfmd` (HttpOnly,
+**People use a session** (the console does). `POST /system/session` with `{"name","password"}` sets a cookie `__Host-wmv` (HttpOnly,
 Secure, SameSite=Strict, 12 hours at most) and answers with a `state`:
 
 | `state` | Means | Next |
@@ -211,7 +211,7 @@ every route.
 
 | Member | Means |
 |---|---|
-| `type` | `urn:tfmd:problem:<code>` |
+| `type` | `urn:webmv:problem:<code>` |
 | `title` | the HTTP status's own words (`Not Found`) |
 | `status` | the HTTP status, again |
 | `code` | the stable code: program on this, never on the text |
@@ -223,7 +223,7 @@ Where the problem is goes in its own members, never in `detail`: `file`, `line`,
 record as it is now, with a `412`), `gate`, `limit`, `why`. A query's own problem carries `position` and `suggestions`:
 
 ```
-{"type":"urn:tfmd:problem:query.unknown_word","title":"Bad Request","status":400,"code":"query.unknown_word","detail":"STATUZ is not a field or relationship of ORDERS","instance":"req_19adafb1a1383e0c","position":{"offset":17,"length":6},"suggestions":["STATUS"]}
+{"type":"urn:webmv:problem:query.unknown_word","title":"Bad Request","status":400,"code":"query.unknown_word","detail":"STATUZ is not a field or relationship of ORDERS","instance":"req_19adafb1a1383e0c","position":{"offset":17,"length":6},"suggestions":["STATUS"]}
 ```
 
 **The one 403.** Every refusal for permission is `403 permission.denied`, and a `reason` member says why:
@@ -246,7 +246,7 @@ A lock is `423`.
 
 **The codes.** Program on `code`, not on the text. The table is made from the registry in the program (`GET /api/v1/problems`
 answers it, with no sign-in), so it cannot drift from the server; each route's own codes are in the OpenAPI document as
-`x-tfmd-codes`. The `Message` is the English text; the console shows the same text in the person's language.
+`x-webmv-codes`. The `Message` is the English text; the console shows the same text in the person's language.
 
 <!-- problems:begin -->
 | Status | `code` | Message |
@@ -292,7 +292,7 @@ answers it, with no sign-in), so it cannot drift from the server; each route's o
 | 401 | `auth.password_change_required` | The password must be changed first. Send the new one to POST /api/v1/system/session/password. |
 | 401 | `auth.required` | Sign in first: POST /api/v1/system/session, or send a bearer token. |
 | 401 | `auth.token_invalid` | The token is not valid, was revoked or has expired. Make a new token. |
-| 403 | `admin.denied` | The connecting user may not administer this server. Connect as root or the tfmd user. |
+| 403 | `admin.denied` | The connecting user may not administer this server. Connect as root or the wmv user. |
 | 403 | `auth.csrf` | A state-changing request in a session needs the X-CSRF-Token header of the session. Send the session's token. |
 | 403 | `permission.denied` | You may not do this. The reason member says why: the role, the grant, the token's scope, admin mode, the row scope, an encrypted field, a closed gate or a sensitive database. |
 | 404 | `admin.unknown_command` | That command cannot be sent to a running server. Run it with the server stopped, or use the API. |
@@ -498,7 +498,7 @@ of memory with its bound, `[{name, bound, unit, source}]`, for `request_bodies` 
 (`query_held_cells`, cells), `event_streams` (`http.streams`), `sessions` (no server-wide bound: `bound` is null, `source` says "no
 server-wide bound; 200 a person") and `heavy_runs` (`heavy_slots` times the cost of a run, bytes); and its `derived` gains
 `http_body_allowance` and `query_held_cells`, each with the `value`, `formula`, `inputs` (`memory_bytes`, `baseline_bytes`,
-`residents_share_bytes`, and `cell_bytes` for the cells) and `source` the others have (`tfmd capacity --explain` prints both, and a line
+`residents_share_bytes`, and `cell_bytes` for the cells) and `source` the others have (`wmv capacity --explain` prints both, and a line
 for each resident). `GET /system/usage` has, besides `heavy` (which gains `large_queries`) and `sessions`: `bodies` (`in_use_bytes`,
 `allowance_bytes`, `counted`, `waiting`, `refused`, `peak_in_use_bytes`), `held` (`cells`, `cap`, `results`, `tables`, `refused`,
 `table_fallbacks`) and `streams` (`open`, `max`, `refused`, `peak_open`).
@@ -625,14 +625,14 @@ curl -s -X PATCH -H "Authorization: Bearer $T" -H 'Content-Type: application/jso
 The same `PATCH` with the old ETag answers:
 
 ```
-{"type":"urn:tfmd:problem:record.conflict","title":"Precondition Failed","status":412,"code":"record.conflict","detail":"The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.","instance":"req_...","current":{"id":"C1001","etag":"\"193d30114e861d678815948b0ad8e737\"","fields":{"NAME":"Zürich Bikes","STATE":"NY","SINCE":"2026-01-15"},"masked":[],"invalid":{}},"etag":"\"193d30114e861d678815948b0ad8e737\""}
+{"type":"urn:webmv:problem:record.conflict","title":"Precondition Failed","status":412,"code":"record.conflict","detail":"The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.","instance":"req_...","current":{"id":"C1001","etag":"\"193d30114e861d678815948b0ad8e737\"","fields":{"NAME":"Zürich Bikes","STATE":"NY","SINCE":"2026-01-15"},"masked":[],"invalid":{}},"etag":"\"193d30114e861d678815948b0ad8e737\""}
 ```
 
 Repeating the create answers `412 record.duplicate` with the member `id`; a field name the catalog does not have answers
 `422 field.unknown`:
 
 ```
-{"type":"urn:tfmd:problem:field.invalid","title":"Unprocessable Content","status":422,"code":"field.invalid","detail":"The value does not fit the type of the field. Send a value of that type.","instance":"req_...","field":"SINCE","expected":"date"}
+{"type":"urn:webmv:problem:field.invalid","title":"Unprocessable Content","status":422,"code":"field.invalid","detail":"The value does not fit the type of the field. Send a value of that type.","instance":"req_...","field":"SINCE","expected":"date"}
 ```
 
 ### Batches: many writes in one request
@@ -655,7 +655,7 @@ Pointer to it:
 
 ```
 HTTP/1.1 412 Precondition Failed
-{"type":"urn:tfmd:problem:record.conflict", ... "current":{"id":"O2",...},"etag":"\"73fb...\"","pointer":"/items/1","index":1}
+{"type":"urn:webmv:problem:record.conflict", ... "current":{"id":"O2",...},"etag":"\"73fb...\"","pointer":"/items/1","index":1}
 ```
 
 With good preconditions the answer is `200` with a result for each item - the status it would have answered alone (`201` created, `200`
@@ -815,7 +815,7 @@ and builds none of its own.
   otherwise, with the member `op`), as is `PATCH /dbs/{db}/files/{file}`, which makes the same changes. Creating or configuring a file
   through the API is committed **at once**, as its own audited change; it is not part of an API transaction. `create_file` on a file
   that already holds records (written through the API, or imported) **adopts** it and answers `"adopted":true`; on a file that is
-  already described it answers `409 catalog.exists`. **Use this, not `tfmd catalog`, while the server runs:** the server owns the
+  already described it answers `409 catalog.exists`. **Use this, not `wmv catalog`, while the server runs:** the server owns the
   database, and the command-line tool is refused ([getting-started.md](getting-started.md)). There is no API route for
   `catalog verify-indexes`; run it with the server stopped.
 - `GET /dbs/{db}/catalog/suggest` - suggestions for describing a file from its data: `{"items":[...],"next","notes","applied"}`.
@@ -827,14 +827,14 @@ A **project** is a directory of files; the files are the source of truth (put th
 
 ```
 programs/*.bas          BASIC programs (a .bas file anywhere in the directory is taken, named by its file name)
-forms/*.form.json       forms:   "tfmd": 1
-apps/*.app.json         apps:    "tfmd": 1
-queries/*.query.json    saved queries: "tfmd": 1
+forms/*.form.json       forms:   "webmv": 1
+apps/*.app.json         apps:    "webmv": 1
+queries/*.query.json    saved queries: "webmv": 1
 ```
 
 The **file name is the name** (lower-case letters, digits, `_` and `-`); a `"name"` inside a file is an error
-(`format.name_in_file`). Every JSON file starts with `"tfmd": "<kind>/1"`; an unknown version is refused naming the versions this
-tfmd reads (`query/1`, `form/1`, `app/1`).
+(`format.name_in_file`). Every JSON file starts with `"webmv": "<kind>/1"`; a file with the key of before the rename, `"tfmd": 1`, is refused naming the fix (`"tfmd": 1` becomes `"webmv": 1`); an unknown version is refused naming the versions this
+WebMV reads (`query/1`, `form/1`, `app/1`).
 
 ### Deploy makes a candidate; promote makes it live
 
@@ -863,7 +863,7 @@ version has `version`, `state`, `live`, `created_at`, `by`, `programs`, `files`,
 | `superseded` | older than live, never promoted |
 
 `GET /dbs/{db}/deployments/{version}` shows one version (its programs, files, the forms as frozen) and, with `?source=true`, every
-source and file text - what `tfmd project pull` writes. `POST /dbs/{db}/deployments/{version}/promote` makes that version live **atomically**:
+source and file text - what `wmv project pull` writes. `POST /dbs/{db}/deployments/{version}/promote` makes that version live **atomically**:
 a run that began earlier finishes on the version it began with, every run that begins afterwards uses the new one, and programs, jobs,
 computed fields and apps switch together. It is an **admin's act** (admin mode, audited); a database setting `developers_promote`,
 **off as delivered** and changeable only by an admin in admin mode, lets developers promote from a signed-in session. **An API token
@@ -885,7 +885,7 @@ with a `breaks` list.
 
 - `GET /dbs/{db}/programs` lists the programs of the live version in `items`, each with `name`, `kind`, `api`, `runs_as`, `digest`,
   `bytes`, `params`, `signature` (for example `subroutine add(in A as number, in B as number, out TOTAL as number)`), `trusted` and
-  `trust`. The source is not in the list unless `?source=true` (what `tfmd project pull` asks for).
+  `trust`. The source is not in the list unless `?source=true` (what `wmv project pull` asks for).
 - `GET /dbs/{db}/programs/{name}` is one program: `{"name","kind","signature","digest","trusted","runs_as","source","version"}`, and with
   `Accept: text/plain` the bare source.
 - `POST /dbs/{db}/call/{name}` runs an API subroutine: `{"args":{"a":"2","b":"3.5"}}`, scope `run` and the run right. The answer is
@@ -894,7 +894,7 @@ with a `breaks` list.
 - **Trust.** A program that runs with **definer rights** (`RUNS AS`) or with **operating-system access** (`os`) runs only when an admin
   in admin mode has **trusted** that exact source, by its digest: `GET /dbs/{db}/trust` lists the trusts, `PUT /dbs/{db}/programs/{name}/trust`
   with `{"digest","definer":true,"os":["/srv/exports"]}` makes one (an `os` entry is a path, read only, or `{"path","change":true}` to
-  allow changing it), `DELETE` withdraws it (`204`). A trust is shown as `{"name","digest","definer","os","os_change","trusted_by","trusted_at","current","compiles","problem"}`: the list holds every stored trust, and one whose program the live deployment could not compile (an old form the language now refuses) has `"compiles": false` and `problem` the first problem's code (`B0240`, ...; null when the program is not deployed at all), with its trust kept - it cannot run until `tfmd basic convert` and a new deploy.
+  allow changing it), `DELETE` withdraws it (`204`). A trust is shown as `{"name","digest","definer","os","os_change","trusted_by","trusted_at","current","compiles","problem"}`: the list holds every stored trust, and one whose program the live deployment could not compile (an old form the language now refuses) has `"compiles": false` and `problem` the first problem's code (`B0240`, ...; null when the program is not deployed at all), with its trust kept - it cannot run until `wmv basic convert` and a new deploy.
   **A withdrawn trust** takes effect at the next call whatever version is live: trusts are of a source digest, not of a version.
   (Trust is about programs. The word **approval** means only a person approving an AI agent's act, below.)
 
@@ -934,7 +934,7 @@ version that no longer uses the field, then make the change.
 ### The file formats
 
 Their JSON Schemas (draft 2020-12) need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`, and
-`tfmd schema DIR` writes the same three files for your editor. They are generated from the same description the validator uses, so
+`wmv schema DIR` writes the same three files for your editor. They are generated from the same description the validator uses, so
 they cannot differ from it.
 
 - **`query/1`**: `title`, a `sentence` or a `tree` (not both), `params` (`name`, `type`, `required`, `label`), `where_fixed`.
@@ -965,15 +965,15 @@ value equals only an empty value. When rules conflict, **`require` beats `hide`*
 | `catalog` | `{"file":"ORDERS"}` | the catalog check above |
 | `report` | `{"report": {...} or "<json text>", "queries": {...}?}` - see [Reports](#reports) | `{"kind":"report","ok":..., "problems":[...]}` |
 
-`tfmd project check DIR [--db DB] --format json` does the project check from the command line (exit status 1 on an error; without `--db` the catalog
+`wmv project check DIR [--db DB] --format json` does the project check from the command line (exit status 1 on an error; without `--db` the catalog
 checks are skipped, and a warning says so).
 
 `GET /api/v1/basic/reference.json` (no sign-in) is the compiler's machine-readable reference: statements, functions, operators,
 reserved words and every diagnostic code, for a tokenizer and completion.
 
-On the command line: `tfmd project deploy DIR --db DB` stores a candidate and prints how to promote it; `tfmd deployment promote V --db DB` makes a version
-live (local administration, root or the `tfmd` user, no admin mode); `tfmd project deploy DIR --db DB --promote` does both at once
-(local administration only); `tfmd project pull DIR` --db DB writes the **live** version back as `programs/`, `forms/`, `apps/`, `queries/`.
+On the command line: `wmv project deploy DIR --db DB` stores a candidate and prints how to promote it; `wmv deployment promote V --db DB` makes a version
+live (local administration, root or the `wmv` user, no admin mode); `wmv project deploy DIR --db DB --promote` does both at once
+(local administration only); `wmv project pull DIR` --db DB writes the **live** version back as `programs/`, `forms/`, `apps/`, `queries/`.
 
 ## Publishing and the app routes
 
@@ -1128,7 +1128,7 @@ caller may not read is `403 permission.denied` with `reason: "grant"`, a field t
 | `GET /dbs/{db}/printers` | any role | the printers reports may be printed on in this database, by the name people use: `{"enabled": bool, "items": [{"name"}]}` (`enabled: false`, no printer: printing is off, as delivered) |
 | `GET .../printers/{printer}/jobs/{job}` | any role | what a print job is doing: `{"printer","job","state","detail","finished"}`; `state` is `queued`, `printing`, `done` or `failed`, `detail` adds the printer's own reason |
 | `GET /dbs/{db}/admin/printers` | admin, in admin mode | the list an elevated admin keeps, with the CUPS queue of each: `{"enabled", "items": [{"queue","name"}]}` |
-| `PUT /dbs/{db}/admin/printers` | admin, in admin mode | replaces the list: `{"printers": [{"queue": "Office_Laser", "name": "office"}]}`; an empty list turns printing off. It is the database setting `report_printers` (the same as `tfmd report printers` and `PATCH .../settings`) and an audited change with the old and the new value |
+| `PUT /dbs/{db}/admin/printers` | admin, in admin mode | replaces the list: `{"printers": [{"queue": "Office_Laser", "name": "office"}]}`; an empty list turns printing off. It is the database setting `report_printers` (the same as `wmv report printers` and `PATCH .../settings`) and an audited change with the old and the new value |
 
 **A user reaches a report only through an app.** The app's menu lists it: `{"label": "My orders", "report": "orders", "scope_form": "mine"}` (an entry
 has exactly one of `form`, `query` or `report`; `scope_form` goes with `report`). The app routes' rules apply first: the app is published to the caller
@@ -1168,7 +1168,7 @@ it is `404 report.no_printer`. The request is checked against what the queue off
 no PDF, too many copies, no two-sided mode); CUPS or the printer failing is `502 report.print_failed`. The answer is the job:
 `{"printer","job","pages","copies","two_sided","state","detail","notes"}`, and `GET /dbs/{db}/printers/{printer}/jobs/{job}` asks again later. **Every print is
 audited**, whatever its outcome: an entry of the database's audit trail (action `read`, record id `print REPORT on PRINTER`) with the report, the printer, its
-queue, the pages, the copies and the job number - never the content - and, for a refused one, outcome `failed` with the reason. (`TFMD_CUPS=127.0.0.1:PORT`
+queue, the pages, the copies and the job number - never the content - and, for a refused one, outcome `failed` with the reason. (`WMV_CUPS=127.0.0.1:PORT`
 in the server's environment points it at another loopback port, as a test with a pretend CUPS does; any other address is refused.)
 
 ## Bulk update
@@ -1267,12 +1267,12 @@ name, encrypted fields masked); `GET /system/audit` holds sign-ins, failures, lo
 check the audit chain and commit archive now and answer
 `{"ok":true,"entries":60,"head":"6b7e...","archive_frames":21,"verified_at":"2026-11-23T18:20:00.000Z"}` (note the head and keep it elsewhere). A broken chain
 answers `409 audit.broken` with the members `database` and `why`. A database whose chain is
-already broken is refused when the server starts (`tfmd serve: database main: ... the transaction archive ends at frame 47 but the
+already broken is refused when the server starts (`wmv serve: database main: ... the transaction archive ends at frame 47 but the
 audit journal anchored frame 48`) ([security.md](security.md)).
 `GET`/`PATCH /system/settings` and `GET`/`PATCH /dbs/{db}/settings` are the settings an admin may change - see **Settings** below.
 `GET /system/limits` (any signed-in person or token; values only) answers `{"items":[{"id","area","name","bounds","value","unit","bounded_by","source",
 "changeable","at_limit","note","proof"}],"next":null}`: every limit of the system, from the registry that the code enforces (the whole table unless
-`page_size` or `cursor` is sent); `tfmd limits --format json` prints the same
+`page_size` or `cursor` is sent); `wmv limits --format json` prints the same
 and [limits.md](limits.md) is the page made from it.
 `POST /dbs/{db}/breakglass` (`{"file","field","reason","minutes"}`, `field` the encrypted field's name) takes temporary `decrypt` on one field, always
 audited, and only while the session stays in admin mode; the answer is `{"expires_at"}`. See [security.md](security.md). Anyone else, and every token, is refused
@@ -1288,8 +1288,8 @@ database's switch, or `"ai"`, the person's) or `reason: "sensitive"` (a sensitiv
 `409 ai.not_available` (the member `why` says `ai.no_provider` or `ai.no_key`), `429 ai.limit` with `Retry-After` and the member `limit` naming
 `tokens_per_day`, `request_bytes`, `reply_bytes`, `timeout_seconds` or `max_answer_tokens`, `502 ai.provider_*`.
 
-Local administration on the server (root, or the `tfmd` user, over the administration socket) stays outside all this and needs no admin
-mode: `tfmd user role NAME admin|none`, `tfmd user admin-password-reset NAME`, `tfmd user role NAME developer --db DB|user`, `tfmd user role NAME developer --db DB|user`.
+Local administration on the server (root, or the `wmv` user, over the administration socket) stays outside all this and needs no admin
+mode: `wmv user role NAME admin|none`, `wmv user admin-password-reset NAME`, `wmv user role NAME developer --db DB|user`, `wmv user role NAME developer --db DB|user`.
 
 ## Language, codes and params
 
@@ -1309,7 +1309,7 @@ Texts the server writes for people also come as data, so the studio can word the
   `problem.<code>`.
 
 The interface catalogs are served at `/console/i18n/en.json` (built in), `/console/i18n/index.json` (the languages on offer) and
-`/console/i18n/<lang>.json`; an operator adds a language by naming a directory of `<lang>.json` files with `tfmd serve --i18n-dir DIR`
+`/console/i18n/<lang>.json`; an operator adds a language by naming a directory of `<lang>.json` files with `wmv serve --i18n-dir DIR`
 (a file that is not a catalog - valid JSON with `meta.lang` and `messages` - is ignored).
 
 ## Limits and headers
@@ -1321,9 +1321,9 @@ to 64 MB and slow clients time out (the project's own server tests cover this; t
 
 ## Settings
 
-Every setting of tfmd is one row of **one table in code, the registry** (the `settings` crate): its name, its scope, its type, the value it
+Every setting of WebMV is one row of **one table in code, the registry** (the `settings` crate): its name, its scope, its type, the value it
 is delivered with, the values it may take, which direction is **tighter**, whether an audit entry may show its value, and what it means.
-The studio's Settings page (`GET /system/settings/registry`), the API below (and its OpenAPI schemas), `tfmd settings` and this table are all made
+The studio's Settings page (`GET /system/settings/registry`), the API below (and its OpenAPI schemas), `wmv settings` and this table are all made
 from it, so they cannot disagree. A setting is of the **system** (kept in the system database) or of a **database** (kept IN that
 database, so the switches travel with it in a backup and vanish with it); both keep only the values that differ from the delivered
 ones, and **setting the delivered value removes the override**. A duration is always in **seconds** and its name ends in `_seconds`.
@@ -1347,8 +1347,8 @@ ones, and **setting the delivered value removes the override**. A duration is al
 | `ai_max_answer_tokens` | system | count (tokens) | `1024` | 16 to 32768 | lower | The longest answer the AI helper asks a provider for. |
 | `ai_check_rounds` | system | count (calls) | `3` | 1 to 6 | lower | The most model calls one BASIC draft or query makes while it is being checked. |
 | `ai_egress_base` | system | text | `http://127.0.0.1:8180` | a plain http address on this machine, such as http://127.0.0.1:8180 | neither | The loopback listener an https AI provider is reached through. |
-| `public_url` | system | text | (none) | https://HOST or https://HOST:PORT with no path (plain http only to 127.0.0.1, [::1] or localhost), or empty for none | neither | The address people reach tfmd at (https://HOST[:PORT], no path): the issuer of signing in for apps, and the base of every address tfmd puts in its metadata, redirects and pages. |
-| `oauth_enabled` | system | boolean | `false` | true or false | off | Signing in for apps (OAuth) is on. Opening it: Apps, add-ins and AI agents registered by an administrator may send a person to tfmd's own sign-in page and receive a token for the database and the rights the person agrees to. |
+| `public_url` | system | text | (none) | https://HOST or https://HOST:PORT with no path (plain http only to 127.0.0.1, [::1] or localhost), or empty for none | neither | The address people reach WebMV at (https://HOST[:PORT], no path): the issuer of signing in for apps, and the base of every address WebMV puts in its metadata, redirects and pages. |
+| `oauth_enabled` | system | boolean | `false` | true or false | off | Signing in for apps (OAuth) is on. Opening it: Apps, add-ins and AI agents registered by an administrator may send a person to WebMV's own sign-in page and receive a token for the database and the rights the person agrees to. |
 | `oauth_access_seconds` | system | seconds | `3600` | 300 to 86400 | lower | How long an app's access token lasts (its refresh token gets a new one). |
 | `oauth_refresh_idle_seconds` | system | seconds | `604800` | 1 to 604800 | lower | How long an app may go without refreshing before it must ask the person again (it may only be lowered). |
 | `oauth_authorization_max_seconds` | system | seconds | `2592000` | 1 to 7776000 | lower | The longest an app's sign-in lasts from the person's consent (90 days at most; a device sign-in lasts 7 days at most). |
@@ -1363,8 +1363,8 @@ ones, and **setting the delivered value removes the override**. A duration is al
 | `backup_scope` | system | text | `all` | all, or database names separated by commas (the system database is always included) | neither | Which databases the nightly backup covers: all, or a list of names (the system database is always covered, last). |
 | `backup_security` | system | choice | `sealed` | sealed, open | neither | How backups are protected: sealed (they restore only with the machine's key or its recovery kit) or open (for learning and hobbies: they restore anywhere). Opening it: Each backup also holds its database's key in the clear, so anyone who gets a copy of a backup can read everything in it, encrypted fields included. It can be set only at the machine's terminal. |
 | `backup_kit_proof` | system | choice | `stick` | open, stick, passphrase, paper | later | How the recovery kit must be proven kept, loosest to tightest: open (the backups are open: no kit is needed), stick (delivered: the kit may be kept with the backups), passphrase (a key typed from paper, or a sealed kit file opened with its passphrase at a terminal) or paper (only the key typed from the paper). Opening it: A lower level asks less to prove the recovery kit kept. stick: the kit may be kept on the same stick as the backups, so whoever holds the stick reads every backup, and nothing reminds you to make a kit (backups are sealed, so a lost machine with no kit leaves backups that can never be read). open: the backups carry their own keys, so whoever has a backup reads its database. The tighter alternative is the next level up; paper is the tightest: only the key typed back from the paper counts. Open can be set only at the machine's terminal. |
-| `backup_offsite_folder` | system | text | (none) | the full path of a folder made ready by `tfmd backup offsite init`, or empty for off | empty | The folder off-site copies of the backups are made in (empty = off as delivered): the full path of a folder made ready by `tfmd backup offsite init`. Opening it: Every verified backup is copied into the folder as it is made; sealed copies cannot be read without the master key, open ones can be read by anyone who reaches the folder. Database names, sizes and times are readable by whoever reaches the folder, and with open backups everything is (the key travels with them, to a cloud provider too). |
-| `cors_origins` | system | text | `[]` | a JSON list of exact origins such as ["https://shop.example.com"] (no wildcard, no null), or [] for none | empty | The exact origins whose browser pages may call tfmd (a JSON list); none as delivered. Opening it: Web pages of the origins listed may call the API, the MCP door and the sign-in endpoints from a browser (never with cookies). |
+| `backup_offsite_folder` | system | text | (none) | the full path of a folder made ready by `wmv backup offsite init`, or empty for off | empty | The folder off-site copies of the backups are made in (empty = off as delivered): the full path of a folder made ready by `wmv backup offsite init`. Opening it: Every verified backup is copied into the folder as it is made; sealed copies cannot be read without the master key, open ones can be read by anyone who reaches the folder. Database names, sizes and times are readable by whoever reaches the folder, and with open backups everything is (the key travels with them, to a cloud provider too). |
+| `cors_origins` | system | text | `[]` | a JSON list of exact origins such as ["https://shop.example.com"] (no wildcard, no null), or [] for none | empty | The exact origins whose browser pages may call WebMV (a JSON list); none as delivered. Opening it: Web pages of the origins listed may call the API, the MCP door and the sign-in endpoints from a browser (never with cookies). |
 | `heavy_slots` | system | count or auto (requests) | `auto` | auto, or 1 to 256 | neither | How many heavy requests (program runs, and handlers and computed fields marked heavy) run at once; the rest wait their turn. auto works it out from the machine's CPUs and memory. |
 | `http_workers` | system | count or auto (threads) | `auto` | auto, or 4 to 1024 | neither | How many worker threads serve requests; takes effect at the next start. auto works it out from the machine's CPUs. |
 | `http_wait_queue` | system | count or auto (connections) | `auto` | auto, or 16 to 65536 | neither | How many connections may wait for a worker before the server answers busy; takes effect at the next start. auto is four times the workers. |
@@ -1385,7 +1385,7 @@ ones, and **setting the delivered value removes the override**. A duration is al
 | `time_zone` | database | time zone | `UTC` | UTC, an offset such as +02:00, or a zone name such as Europe/Paris | neither | The database's time zone: how its dates, times and schedules are read. |
 <!-- settings-table:end -->
 
-(`tfmd settings table` prints exactly this table.) **Tighter** says which way narrows what tfmd allows: `lower` (a smaller number), `higher`, `off`
+(`wmv settings table` prints exactly this table.) **Tighter** says which way narrows what WebMV allows: `lower` (a smaller number), `higher`, `off`
 (a switch turned off), `on`, `empty` (naming nothing: a provider or printer named opens something), `neither` (a matter of taste, not of security). A change
 the other way is a **loosening**: every switch that opens something is delivered closed, and turning it on is a deliberate, audited act of an admin in
 admin mode. The text a studio page or an audit entry shows for a value comes from the registry; nothing guesses from a key's name.
@@ -1395,7 +1395,7 @@ read-only `version`; `GET /dbs/{db}/settings` the same for a database's. `PATCH`
 
 ```
 PATCH /system/settings   {"elevate_window_secnds":600}
-422  {"type":"urn:tfmd:problem:settings.invalid","title":"Unprocessable Content","status":422,"code":"settings.invalid","detail":"Elevate_window_secnds is not a system setting: did you mean elevate_window_seconds?","setting":"elevate_window_secnds"}
+422  {"type":"urn:webmv:problem:settings.invalid","title":"Unprocessable Content","status":422,"code":"settings.invalid","detail":"Elevate_window_secnds is not a system setting: did you mean elevate_window_seconds?","setting":"elevate_window_secnds"}
 PATCH /system/settings   {"elevate_window_seconds":0}
 422  ... "detail":"Elevate_window_seconds is a whole number of seconds, 1 to 86400.","setting":"elevate_window_seconds"
 PATCH /dbs/main/settings {"users_read_raw":"yes"}
@@ -1414,21 +1414,21 @@ written). Each change is **one audit entry** with the old and the new value (`el
 **On the command line** (through the running server when there is one; otherwise on the files):
 
 ```
-tfmd settings show                              every setting, its value, and the value it is delivered with
-tfmd settings show NAME [--db DATABASE]
-tfmd settings set NAME VALUE [--db DATABASE]    refused, changing nothing, for a misspelt name or a value out of range
-tfmd settings reset NAME [--db DATABASE]        back to the delivered value
-tfmd settings table                             the table above
-tfmd settings export [--out FILE]               the overrides of the system and of each database, as a settings/1 file
-tfmd settings apply FILE [--apply]              the plan, each change called tighter or looser; with --apply it is applied
+wmv settings show                              every setting, its value, and the value it is delivered with
+wmv settings show NAME [--db DATABASE]
+wmv settings set NAME VALUE [--db DATABASE]    refused, changing nothing, for a misspelt name or a value out of range
+wmv settings reset NAME [--db DATABASE]        back to the delivered value
+wmv settings table                             the table above
+wmv settings export [--out FILE]               the overrides of the system and of each database, as a settings/1 file
+wmv settings apply FILE [--apply]              the plan, each change called tighter or looser; with --apply it is applied
 ```
 
 **Export and apply** keep a configuration in git and reproduce it on another server. The file is `settings/1` JSON of the values that differ from the
-delivered ones, the system's and each database's by name; it holds no default:
+delivered ones, the system's and each database's by name; it holds no default (an export made before the rename, whose first key is `"tfmd"`, is still imported):
 
 ```
 {
-  "tfmd": "settings/1",
+  "webmv": "settings/1",
   "system": {
     "elevate_window_seconds": 600
   },
@@ -1442,7 +1442,7 @@ delivered ones, the system's and each database's by name; it holds no default:
 }
 ```
 
-`tfmd settings apply FILE` reads it, checks every name and value (every problem is listed, nothing is changed), prints the plan and stops;
+`wmv settings apply FILE` reads it, checks every name and value (every problem is listed, nothing is changed), prints the plan and stops;
 `--apply` makes the changes, each one an audit entry. **A scope the file names is made exactly as it lists** (what it leaves out becomes the delivered
 value); a scope it does not name is left alone, so applying a fresh export of the same server plans no change. A database the file names that is
 not there refuses the whole file. An existing file is never overwritten by `export --out`.
@@ -1506,7 +1506,7 @@ The table below is generated from the routing table that also serves the API and
 | `elevate` | `POST /api/v1/system/session/elevate` | create | any signed-in user or token | Enter admin mode: give the admin password and a current second-factor code. The session then has the person's admin rights for a window (elevate_window_seconds, 15 minutes as delivered). Five failures in a row lock elevation for 15 minutes. A token cannot be elevated. |
 | `leaveElevation` | `DELETE /api/v1/system/session/elevate` | read | any signed-in user or token | Leave admin mode; the session goes on with the person's developer / user rights only. |
 | `setAdminPassword` | `POST /api/v1/system/session/admin-password` | create | a session, even before its second factor | Set the admin password of a person who holds the admin role (it must differ from the sign-in password). Required at the first sign-in, after the password change and the second-factor enrolment; the sign-in password is asked again. Changing an existing admin password needs admin mode. |
-| `systemCapacity` | `GET /api/v1/system/capacity` | read | the admin role, in admin mode (elevated) | What the machine is as the server sees it, the values tfmd works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. The residents of memory are listed with their bounds. Admin mode. |
+| `systemCapacity` | `GET /api/v1/system/capacity` | read | the admin role, in admin mode (elevated) | What the machine is as the server sees it, the values WebMV works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. The residents of memory are listed with their bounds. Admin mode. |
 | `systemUsage` | `GET /api/v1/system/usage` | read | the admin role, in admin mode (elevated) | What is in use now: the heavy slots, the live sessions, the request bodies in memory, the held results and tables, and the open streams. Live figures, never stored; polling it does not renew the session's idle time. Admin mode. |
 | `systemHealth` | `GET /api/v1/system/health` | read | the admin role, in admin mode (elevated) | What needs an administrator's attention about the machine and its sizing: each item has a code, the setting it concerns, a severity, plain words and a remedy. Admin mode. |
 | `getSystemSettings` | `GET /api/v1/system/settings` | read | the admin role, in admin mode (elevated) | The system settings an admin may change, each with its value now (the registry says which there are: GET /system/settings/registry; the docs table is made from it). |
@@ -1542,12 +1542,12 @@ The table below is generated from the routing table that also serves the API and
 | `verifyAudit` | `GET /api/v1/dbs/{db}/audit/verify` | read | the admin role, in admin mode (elevated); the database must exist | Recompute the audit chain of the database and report its head (entry count and hash), the transaction archive's last frame; 409 naming the first broken entry when the chain does not verify. |
 | `createDeployment` | `POST /api/v1/dbs/{db}/deployments` | deploy | role developer or higher in the database | Deploy a project: BASIC programs, and forms, apps and saved queries as JSON files. The whole bundle is checked; if anything fails nothing is stored and every diagnostic is returned. Otherwise it is stored as the next version, a CANDIDATE: nothing changes until it is promoted. |
 | `listDeployments` | `GET /api/v1/dbs/{db}/deployments` | read | role developer or higher in the database | The kept versions of the database's deployments, newest first: who, when, the digest, and the state of each - live (what every run uses), candidate (stored, not live), previous (was live) or superseded. |
-| `getDeployment` | `GET /api/v1/dbs/{db}/deployments/{version}` | read | role developer or higher in the database | One kept version: its programs and files with digests; with source=true also every source and file text (what `tfmd project pull` writes). The forms as frozen at deploy time are included. |
+| `getDeployment` | `GET /api/v1/dbs/{db}/deployments/{version}` | read | role developer or higher in the database | One kept version: its programs and files with digests; with source=true also every source and file text (what `wmv project pull` writes). The forms as frozen at deploy time are included. |
 | `promoteDeployment` | `POST /api/v1/dbs/{db}/deployments/{version}/promote` | deploy | the admin role in admin mode (elevated); or a developer in a signed-in session when the database's developers_promote is on (off as delivered; a token never promotes) | Make version v the LIVE one, atomically: programs, jobs, computed fields and every app switch together. An admin in admin mode, audited (a developer when developers_promote is on; a token never). Promoting an older version is the rollback. A version whose forms no longer fit the catalog is refused. |
 | `check` | `POST /api/v1/dbs/{db}/check` | read | role developer or higher in the database | Check without storing anything; the body's `kind` says what. project: a bundle or one project file, as a deploy would; basic: one program's text (seq comes back as sent); catalog: the values of a file that do not fit its definition; report: a report file. |
-| `getSchema` | `GET /api/v1/schemas/{schema}` | read | no sign-in | The JSON Schema (draft 2020-12) of a project file: query-1.json, form-1.json or app-1.json. Generated from the description the validator uses, so they cannot differ. `tfmd schema DIR` writes the same files. |
+| `getSchema` | `GET /api/v1/schemas/{schema}` | read | no sign-in | The JSON Schema (draft 2020-12) of a project file: query-1.json, form-1.json or app-1.json. Generated from the description the validator uses, so they cannot differ. `wmv schema DIR` writes the same files. |
 | `basicReference` | `GET /api/v1/basic/reference.json` | read | no sign-in | The compiler's machine-readable language reference (statements, functions, operators, reserved words, diagnostic codes), for an editor's tokenizer and completion. |
-| `listPrograms` | `GET /api/v1/dbs/{db}/programs` | read | role developer or higher in the database | The programs of the live deployment: kind, API signature, RUNS AS, source digest and trust state; with source=true also the source (what `tfmd project pull` writes). ?version=v lists a kept version instead. |
+| `listPrograms` | `GET /api/v1/dbs/{db}/programs` | read | role developer or higher in the database | The programs of the live deployment: kind, API signature, RUNS AS, source digest and trust state; with source=true also the source (what `wmv project pull` writes). ?version=v lists a kept version instead. |
 | `getProgram` | `GET /api/v1/dbs/{db}/programs/{name}` | read | role developer or higher in the database | One program of the live deployment (or of the kept version in ?version=): its kind, signature, digest, trust state and its source. Accept text/plain answers the bare source. |
 | `listTrust` | `GET /api/v1/dbs/{db}/trust` | read | the admin role, in admin mode (elevated); the database must exist | The trust given to programs (definer rights and operating-system access), each naming the source digest trusted and whether the deployed program still has it. |
 | `putTrust` | `PUT /api/v1/dbs/{db}/programs/{name}/trust` | update | the admin role, in admin mode (elevated); the database must exist | Trust a deployed program by the digest of its source: definer rights (RUNS AS) and / or operating-system access in the listed paths. A changed program has another digest and needs trusting again. |
@@ -1616,9 +1616,9 @@ The table below is generated from the routing table that also serves the API and
 | `deleteAiProvider` | `DELETE /api/v1/system/ai/providers/{provider}` | delete | the admin role, in admin mode (elevated) | Remove an AI provider and its sealed key. Refused while a database names it. |
 | `getAiLimits` | `GET /api/v1/system/ai/limits` | read | the admin role, in admin mode (elevated) | The helper's limits: tokens per person per day, request and reply size, time out, longest answer, check rounds, and the loopback egress base through which https providers are reached. |
 | `patchAiLimits` | `PATCH /api/v1/system/ai/limits` | update | the admin role, in admin mode (elevated) | Change the helper's limits; every value is checked first and the change is one audit entry with old and new values. |
-| `getAiStanding` | `GET /api/v1/system/ai/standing` | read | the admin role, in admin mode (elevated) | The system's standing text, sent first with every helper request and never shown to anyone but an elevated admin here; says whether it is tfmd's default or the admin's own. |
+| `getAiStanding` | `GET /api/v1/system/ai/standing` | read | the admin role, in admin mode (elevated) | The system's standing text, sent first with every helper request and never shown to anyone but an elevated admin here; says whether it is WebMV's default or the admin's own. |
 | `putAiStanding` | `PUT /api/v1/system/ai/standing` | update | the admin role, in admin mode (elevated) | Replace the system's standing text (at most 4000 characters, any language). Refused when it holds anything shaped like a key, token or password assignment; the refusal is audited without the text. |
-| `deleteAiStanding` | `DELETE /api/v1/system/ai/standing` | delete | the admin role, in admin mode (elevated) | Back to tfmd's shipped standing text. |
+| `deleteAiStanding` | `DELETE /api/v1/system/ai/standing` | delete | the admin role, in admin mode (elevated) | Back to WebMV's shipped standing text. |
 | `getAiDbSettings` | `GET /api/v1/dbs/{db}/ai/settings` | read | the admin role, in admin mode (elevated); the database must exist | A database's helper settings: on or off (off as delivered), the provider it names, whether it holds sensitive data, and whether an admin allowed an outside provider for it. |
 | `patchAiDbSettings` | `PATCH /api/v1/dbs/{db}/ai/settings` | update | the admin role, in admin mode (elevated); the database must exist | Turn the helper on for a database and name its provider (enabled, provider), and allow a provider that processes data outside this machine for a sensitive database (allow_outside: a documented loosening, audited). |
 | `getAiDbStanding` | `GET /api/v1/dbs/{db}/ai/standing` | read | the admin role, in admin mode (elevated); the database must exist | The database's own standing text, sent after the system's with every helper request in this database; never shown to the people who ask. |
@@ -1628,7 +1628,7 @@ The table below is generated from the routing table that also serves the API and
 | `aiAsk` | `POST /api/v1/dbs/{db}/ai/ask` | read | a developer, or a user when the database's users_read_raw is on | Ask the data in plain words: the answer is a query tree and its sentence, shown and never run; run it with POST /dbs/{db}/query as yourself. With preview: true nothing is sent and the request is shown (the standing text only counted). |
 | `aiExplain` | `POST /api/v1/dbs/{db}/ai/explain` | read | a developer, or a user when the database's users_read_raw is on | Explain an error, a refusal, a query plan or a field in plain words, from the catalog's descriptions of what the caller may read. The answer is text only. |
 | `aiBasic` | `POST /api/v1/dbs/{db}/ai/basic` | read | role developer or higher in the database | Draft or fix BASIC: the model's program is checked by the compiler's checker and sent back for correction a bounded number of rounds. The answer holds the code, the findings and the diff; the helper saves nothing. |
-| `llmsTxt` | `GET /llms.txt` | read | no sign-in | What tfmd is and where the agent door is, as plain text for AI agents. It names no database and holds no data. |
+| `llmsTxt` | `GET /llms.txt` | read | no sign-in | What WebMV is and where the agent door is, as plain text for AI agents. It names no database and holds no data. |
 | `mcp` | `POST /mcp` | read | an API token of a developer whose ai and api flags are on, in a database whose ai_enabled and api_enabled settings are on; never a cookie session | The Model Context Protocol endpoint (version 2026-07-28, stateless Streamable HTTP): one JSON-RPC request per POST, read tools for a developer's AI agent and, for a token with a create, update, delete, run or deploy scope, tools that ask a person to approve a change. Not part of the JSON API. |
 <!-- routes:end -->
 

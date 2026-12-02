@@ -2,7 +2,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Security: what is on by default, and how it works
 
-tfmd is delivered **tight**: nothing is switched on that exposes data, and the protections below need no setup. Where this page says
+WebMV is delivered **tight**: nothing is switched on that exposes data, and the protections below need no setup. Where this page says
 "observed", the behaviour was seen in a run on 23 November 2026; "by design" means it is specified and built but was not exercised in
 those runs; "not yet" means not built. This page describes the program; it is not legal advice, and a security review of your own
 installation is still needed.
@@ -12,21 +12,21 @@ installation is still needed.
 Every database file is an encrypted SQLite file (SQLCipher, AES-256 with a check on every page). Ids, indexes and the catalog are
 inside the encryption, not only the record values. There is no unencrypted mode.
 
-- **Observed:** the first bytes of `main.tfmd` are random (not the SQLite header), and the text of the records, the ids and the
-  audit entries appear in none of the files (`main.tfmd`, its write-ahead file, `main.audit`, `main.wal-archive`).
-- **Observed:** damage is detected and the database is refused, never read as best it can. A byte changed inside `main.tfmd`
+- **Observed:** the first bytes of `main.wmv` are random (not the SQLite header), and the text of the records, the ids and the
+  audit entries appear in none of the files (`main.wmv`, its write-ahead file, `main.audit`, `main.wal-archive`).
+- **Observed:** damage is detected and the database is refused, never read as best it can. A byte changed inside `main.wmv`
   gives `corrupt: database disk image is malformed`, and inside `main.audit` gives `main.audit: the database key does not open this file`; a missing `main.key` gives `... main.key is missing`; the wrong
   master key gives `key file: the master key does not open the key file`. Every refusal exits with status 2.
 
 ### Keys
 
 - A **master key** (256 bits) opens a small file per database (`main.key`), which holds that database's own random data key, wrapped by
-  the master key. Rotating the master key therefore means re-wrapping a few small files (`tfmd key rotate`, [backups.md](backups.md)).
-- In a development run the master key is the file `system.master` in the data folder, created with mode 0600 by `tfmd db create`
+  the master key. Rotating the master key therefore means re-wrapping a few small files (`wmv key rotate`, [backups.md](backups.md)).
+- In a development run the master key is the file `system.master` in the data folder, created with mode 0600 by `wmv db create`
   ("a development convenience: keep it apart from the data"). A key file that other users can read is refused. Anyone who can read
   both the data folder and that file can read the database, so on a real machine keep them apart.
-- **By design, `tfmd install`:** generates the key, seals it with `systemd-creds` (bound to the machine's TPM where there is one),
-  and hands it to the service through `ImportCredential=` (two names: `tfmd.master`, and `tfmd.master.next` only while a master key rotation runs); it is never in a configuration file or the log. The installer was
+- **By design, `wmv install`:** generates the key, seals it with `systemd-creds` (bound to the machine's TPM where there is one),
+  and hands it to the service through `ImportCredential=` (two names: `wmv.master`, and `wmv.master.next` only while a master key rotation runs); it is never in a configuration file or the log. The installer was
   rehearsed into a scratch folder only and is **not yet tested on a real machine**; this sealing is therefore **not yet verified**.
 - **Backups are built** ([backups.md](backups.md)): nightly, verified, sealed as delivered (a backup restores only with the machine's
   master key); `backup_security open` is the plain, warned loosening for learning and hobbies, set only at the machine's terminal.
@@ -38,31 +38,31 @@ inside the encryption, not only the record values. There is no unencrypted mode.
   scratch folder and compared with the live database, and the sums of every backup kept are checked again; a drill only reads, it has
   no API route and no agent tool, and while a failed drill stands prune removes none of that database's backups.
 - **The recovery key is built** ([backups.md](backups.md)): a short random secret - 115 bits, 25 characters in 5 groups of 5 with two
-  check characters, `TFMD-K2-` on paper - that **opens** the master key through a 134-byte lock every backup carries (Argon2id at 64 MiB
+  check characters, `WMV-K2-` on paper - that **opens** the master key through a 134-byte lock every backup carries (Argon2id at 64 MiB
   and 3 passes, then XChaCha20-Poly1305: a stolen backup offers no cheaper way in than guessing 115 bits); it is shown, written to a new
   owner-only file or proven by typing it back, group by group and visible as it is typed on the terminal's own second screen (cleared when
-  you finish or press Ctrl-C), with `tfmd backup kit`; the secret is kept sealed in the system database, never in clear, and the command
+  you finish or press Ctrl-C), with `wmv backup kit`; the secret is kept sealed in the system database, never in clear, and the command
   line opens it in its own process: it never crosses the administration socket, an argument, an environment variable, a log or the audit
   (only the kit's id); the commands that hold it are
   hardened (no core dump, no ptrace of the process, a fixed panic message). The kit is the stricter choice you make by printing it - and
   holding it is the one way to lose everything to a thief who also gets a backup; the tighter alternative is no kit, and then losing the
-  server loses the data. `tfmd install --restore` and `tfmd key restore` bring a machine or its key back, all or nothing.
+  server loses the data. `wmv install --restore` and `wmv key restore` bring a machine or its key back, all or nothing.
 - **The recovery kit has four levels of proof** (`backup_kit_proof`): `open` (open backups, no kit needed), `stick` (delivered, for
   convenience: the kit may be kept on any storage off this machine, whoever can read it can read every backup; no reminder, and a lost
   machine with no kit leaves sealed backups unreadable), `passphrase` and `paper` (the tightest) - see [backups.md](backups.md).
-- **The routine master key rotation is built** (`tfmd key rotate`, `tfmd key status`; [backups.md](backups.md)): a new master key, every key
+- **The routine master key rotation is built** (`wmv key rotate`, `wmv key status`; [backups.md](backups.md)): a new master key, every key
   file sealed again under it, the recovery kit kept, or replaced with `--new-kit`. A routine rotation does not help after a theft: the
-  database keys and field roots stay the same. For a theft use `tfmd key rotate --after-theft` (next section).
-- **One database can be given new keys** (`tfmd key rekey DB`, type `REKEY`): a new database key and a new field root, its data file, audit
+  database keys and field roots stay the same. For a theft use `wmv key rotate --after-theft` (next section).
+- **One database can be given new keys** (`wmv key rekey DB`, type `REKEY`): a new database key and a new field root, its data file, audit
   journal and transaction archive rebuilt under them and every encrypted value sealed again (stored `e3:2:`, the number being the field root's
   generation, bound into the value; a value of generation 1 stays `e2:`). The master key and the recovery kit do not change. While the files
   are rebuilt (seconds; longer for a big database) writes to that database are refused with `backup.busy` and a `Retry-After`; reads go on.
   Every record's ETag changes with the new root, and bulk undo records and pending bulk plans of that database lapse. The old archive is kept
   as `NAME.wal-archive.G` (it is under the old key) and the backups made before stay `verified` - a current kit opens them - until
-  `tfmd backup prune --retired` removes them with it. The data file then declares storage format 4: an older build refuses it rather than
+  `wmv backup prune --retired` removes them with it. The data file then declares storage format 4: an older build refuses it rather than
   read an `e3:` value as plain text.
 
-### After a theft: `tfmd key rotate --after-theft`
+### After a theft: `wmv key rotate --after-theft`
 
 Use this when the machine, its disk, a backup or the recovery kit has been stolen or copied by someone you do not trust. A routine
 rotation is not enough: the thief's copy also holds the database keys. The after-theft rotation changes **everything**: a new master
@@ -73,11 +73,11 @@ value, audit entry or archive frame made afterwards.
 
 Steps:
 
-1. Run it at the machine's terminal, as root when tfmd is installed. It tells you in plain words what will happen, then asks for the
+1. Run it at the machine's terminal, as root when WebMV is installed. It tells you in plain words what will happen, then asks for the
    word `ROTATE` (or take it as the first line of standard input; `--format json` answers a script):
 
    ```
-   tfmd key rotate --after-theft --revoke-tokens --kit-out FILE
+   wmv key rotate --after-theft --revoke-tokens --kit-out FILE
    ```
 
    The new recovery key is made first. It is shown on the terminal, or written to `--kit-out FILE` (add `--passphrase` to seal the file
@@ -85,7 +85,7 @@ Steps:
    and destroy the old one**: the old paper is void from the finish.
 2. The server stops and starts **once**, in seconds. In that one restart every key file is sealed under the new master key and the
    system database gets its new keys; nothing listens before that is done. The old master key leaves the machine at once after it
-   (installed: `tfmd.master` is replaced by the new key). Every **session ends** at that restart - people sign in again - but
+   (installed: `wmv.master` is replaced by the new key). Every **session ends** at that restart - people sign in again - but
    **API tokens live on**, unless you gave `--revoke-tokens`.
 3. Then each database is given its new database key and field root, **one at a time**: its data file, audit journal and transaction
    archive are rebuilt, and every encrypted value is sealed again. While one database's files are rebuilt (seconds; longer for a big
@@ -95,22 +95,22 @@ Steps:
    rotation needs free space for the largest database's data and audit and the archive's growth, and says how many bytes if it has too
    little.
 4. A verified backup of every database is made under the new keys, the old kit is made void, and the rotation is finished. A second
-   after-theft (or `key rekey`) is refused until this one is finished: `tfmd key rotate --resume` first.
+   after-theft (or `key rekey`) is refused until this one is finished: `wmv key rotate --resume` first.
 
 Other switches:
 
 - `--pause` starts the rotation and waits at the first database boundary after the system database (the answer says `started`), so
-  you can choose a quiet hour for the long rebuilds. `tfmd key rotate --pause` alone asks a running after-theft to wait at its next database boundary
-  (never inside a database); `tfmd key rotate --resume` goes on. A rotation that stopped part way (a kill, a power cut) is finished by
+  you can choose a quiet hour for the long rebuilds. `wmv key rotate --pause` alone asks a running after-theft to wait at its next database boundary
+  (never inside a database); `wmv key rotate --resume` goes on. A rotation that stopped part way (a kill, a power cut) is finished by
   the next start or by `--resume`. `--pause` is refused (exit 2) on a routine rotation, `--new-kit` and `key rekey`; with nothing
   running, `--pause` exits 1.
 - `--revoke-tokens` ends every API token, refresh token, authorization code, device code **and OAuth client secret** at the start; an
   app then needs a new secret. Without it, tokens live on: they are stored only as keyed hashes under a token key, the old token key is
   kept only for them, and it goes when no token names it any more. The tighter choice after a theft is `--revoke-tokens`.
-- `tfmd key status` shows the rotation as it goes (phase and counts per database) and `tfmd backup status` lists the checklist.
+- `wmv key status` shows the rotation as it goes (phase and counts per database) and `wmv backup status` lists the checklist.
 
-**The checklist.** Some things only a person can do, because the secrets themselves were exposed with the old keys. Until tfmd sees
-each one done, `tfmd backup status` shows an entry in its health (the studio reminds; nothing is cleared by pressing a button, and none
+**The checklist.** Some things only a person can do, because the secrets themselves were exposed with the old keys. Until WebMV sees
+each one done, `wmv backup status` shows an entry in its health (the studio reminds; nothing is cleared by pressing a button, and none
 can be dismissed):
 
 | Entry | What to do | It clears when |
@@ -118,16 +118,16 @@ can be dismissed):
 | `after_theft_second_factors` | Every person with a second factor made one before the theft: they make a new one | each such person has enrolled again |
 | `after_theft_provider_keys` | Every AI provider key that was stored: replace it at the provider and set the new key here | each is replaced |
 | `after_theft_passwords` | Every person signs in and changes the password | each has signed in and changed it since the start |
-| `after_theft_old_backups` | The backups and closed archives of before the theft are under the stolen keys: `tfmd backup prune --retired` once the new verified backups exist | none is left, local or in the off-site folder |
+| `after_theft_old_backups` | The backups and closed archives of before the theft are under the stolen keys: `wmv backup prune --retired` once the new verified backups exist | none is left, local or in the off-site folder |
 
 (A fifth entry, `after_theft_peer_identity`, stays absent until peers exist.) If you restore a folder of old backups onto a new machine
-with `tfmd install --restore`, the health entry `after_theft_owed` stands until you run `tfmd key rotate --after-theft` there.
+with `wmv install --restore`, the health entry `after_theft_owed` stands until you run `wmv key rotate --after-theft` there.
 
 **What an old paper or an old backup can still read.** The thief's copy still reads everything that existed before the finish: it was
 under the old keys. It reads **nothing** written after the finish. An old backup (kept in `backups`, in the off-site folder or in a
 `main.before-restore-*` folder) is **readable only with the old paper** - the old kit is void, and the backup is `needs kit N` (see
 [backups.md](backups.md)); a backup of a database that was rekeyed stays `verified` but is retired. So keep the old paper only as
-long as you need an old backup, and remove those backups with `tfmd backup prune --retired` - that is the way the last checklist entry
+long as you need an old backup, and remove those backups with `wmv backup prune --retired` - that is the way the last checklist entry
 is done, and with it the old paper is no longer needed for anything.
 - **Not yet built:** key rotation from the console and key escrow. The passphrase-sealed kit file and off-site copies are built
   ([backups.md](backups.md)): the passphrase is never an option, argument, variable or log; the sealed file's cost is bounded before any
@@ -135,7 +135,7 @@ is done, and with it the old paper is no longer needed for anything.
 
 ## 2. Encryption per field (a field marked encrypted)
 
-A field marked `encrypted` ([catalog.md](catalog.md): `tfmd catalog field ... --encrypted`) is encrypted **again**, with its own key
+A field marked `encrypted` ([catalog.md](catalog.md): `wmv catalog field ... --encrypted`) is encrypted **again**, with its own key
 (XChaCha20-Poly1305), stored `e2:` and bound to the file's id, the field's id and the record id, so a stored value cannot be moved to
 another record, field or file. The key is derived (nothing is stored) from the master key, the database's id, the file's id and the
 field's id - 128-bit random ids made with the database and the file - so renaming a file, a field or the database changes no key
@@ -152,9 +152,9 @@ with `PATIENTS` field 2 (`SSN`):
 - a query condition on it by someone without the right: `query.encrypted` (SSN is encrypted and you may not decrypt it: it cannot
   select records)
 
-Grant the right with `tfmd user role NAME developer --db DB && tfmd user grant NAME --db DB --decrypt FILE=FIELD` (the command line names the field, as the API does) or
+Grant the right with `wmv user role NAME developer --db DB && wmv user grant NAME --db DB --decrypt FILE=FIELD` (the command line names the field, as the API does) or
 `PUT /system/users/NAME/grants/DB` with `{"role":"developer","decrypt":{"PATIENTS":["SSN"]}}` (the API names the field). An encrypted field cannot be sorted or searched by range. Searching it by equality
-needs the decrypt right, and an index on the field (`tfmd catalog index`) makes it fast: a **blind index** holds a keyed hash of each value
+needs the decrypt right, and an index on the field (`wmv catalog index`) makes it fast: a **blind index** holds a keyed hash of each value
 (the key derives from the field's key), so equality is found without the index holding anything readable. (The storage move seals the
 values it carries with a nonce derived from the value and its slot, so a restore from the move's backup gives the same bytes; every
 ordinary write uses a random nonce.)
@@ -191,7 +191,7 @@ and whether it succeeded.
   role, times, revoked and scopes); any other field is shown as `(withheld)`, so a field added later is hidden until it is listed.
   The redaction is made when the entry is written. Entries written by an older version, which held whole records, are redacted
   **when read**: the routes and the studio's Activity page redact before and after of every system user and token record. The
-  stored entries are not rewritten (the hash chain is over them), so `tfmd audit verify` still passes; the older stored bytes stay
+  stored entries are not rewritten (the hash chain is over them), so `wmv audit verify` still passes; the older stored bytes stay
   in `system.audit`, which is encrypted under the installation's key - protect that file and its backups like the key itself.
 - A write to an encrypted field of a database file is audited with the field masked (`***`), as every viewer sees it.
 
@@ -207,14 +207,14 @@ writes the chain's **head** (entry count and hash) to its log at every start and
 Send that log (systemd's journal, when installed) somewhere the database administrator cannot rewrite; cutting entries off the end of the
 audit file is then visible against a head already published.
 
-**Verify it on demand: `tfmd audit verify`.** It recomputes the whole chain, authenticates every frame of the transaction archive,
+**Verify it on demand: `wmv audit verify`.** It recomputes the whole chain, authenticates every frame of the transaction archive,
 and checks that the audit journal and the archive agree with each other. It prints the head, which you can note down elsewhere.
 It works with the server stopped and with it running (with it running, the command goes to the server through its administration
-socket, as root or the `tfmd` user, and answers the same lines), and for the system database too, which holds users and sign-ins:
+socket, as root or the `wmv` user, and answers the same lines), and for the system database too, which holds users and sign-ins:
 
 ```
-tfmd audit verify --db main --data-dir /srv/mydata
-tfmd audit verify --db system --data-dir /srv/mydata
+wmv audit verify --db main --data-dir /srv/mydata
+wmv audit verify --db system --data-dir /srv/mydata
 ```
 
 ```
@@ -225,14 +225,14 @@ system: 5 transaction archive frame(s) authenticate, and the anchors between the
 ```
 
 Exit status 0 when intact, 1 on any break (naming the first broken entry), 2 when it cannot run. On a scratch copy, one changed byte
-in `main.audit` gave `tfmd audit verify: BROKEN: d3/main.audit: the database key does not open this file`, and a commit archive
+in `main.audit` gave `wmv audit verify: BROKEN: d3/main.audit: the database key does not open this file`, and a commit archive
 cut short gave `BROKEN: the transaction archive ends at frame 47 but the audit journal anchored frame 48`; both exit 1.
 
 The same check is an API route, for a person who is not at the machine: ask the server from a console session that is in admin
 mode (a token never carries admin rights, so a token is refused):
 
 ```
-curl -s -b "__Host-tfmd=$SESSION" http://127.0.0.1:8080/api/v1/dbs/main/audit/verify
+curl -s -b "__Host-wmv=$SESSION" http://127.0.0.1:8080/api/v1/dbs/main/audit/verify
 ```
 
 ```
@@ -266,7 +266,7 @@ only, and nothing else: ORDERS, and every file made later, answers `403` exactly
 A grant that names no file keeps the role's rights on every file. Decrypt grants are separate and unchanged. This is one rule
 everywhere a grant is read - the API (records, queries, bulk, tables, reports, apps), a program run by hand, a **job** (it runs as the
 person who last defined it, with that person's grants as they stand when it runs), MCP and the AI helper's queries - because they all
-ask the same function. `GET /system/session/access` shows the narrowing in words (`"narrowing":"only CUSTOMERS (read)"`) and `tfmd user list`
+ask the same function. `GET /system/session/access` shows the narrowing in words (`"narrowing":"only CUSTOMERS (read)"`) and `wmv user list`
 prints it beside the role (`main=user (only CUSTOMERS (read))`). Every refusal for a grant is `403 permission.denied` with `reason: "grant"`.
 
 **Administering from the studio.** The studio's administration pages (People, Activity, System; [studio.md](studio.md)) are the API's
@@ -282,7 +282,7 @@ flag, whether admin mode is on - read only, with no control that could change an
 its type, its allowed range, the value it is **delivered** with and the direction that is **tighter**. Everything that opens something is
 delivered closed. A name that is not in the registry (it is refused with the nearest) and a value that does not read or lies out of range
 (it is refused, never made a default) change nothing; every change is **one audit entry with the old and the new value**; setting the
-delivered value removes the override. `tfmd settings apply FILE` shows each change of a configuration file called **tighter** or **looser**
+delivered value removes the override. `wmv settings apply FILE` shows each change of a configuration file called **tighter** or **looser**
 before it is applied (`--apply`). A database's settings are kept in that database, so a backup of the database holds its switches and a
 copy of it does not borrow another's.
 
@@ -303,11 +303,11 @@ narrows and never widens the caller's grants; every app read and write is audite
 app routes are keyed (an HMAC with a key of the database's own) so they reveal nothing of a field the form does not show.
 `apps_paused` withdraws every app (503) for a maintenance window; `apps_enabled` off closes them (`403 permission.denied`, `reason: "gate"`).
 
-`tfmd user ai NAME on|off` sets a per-user flag for AI assistants; it is **off by default** (see section 7). A token is for one person,
+`wmv user ai NAME on|off` sets a per-user flag for AI assistants; it is **off by default** (see section 7). A token is for one person,
 one database and a role no higher than the person's there, so **never admin**; it expires (90 days unless chosen; at most 365, a
 service user's at most 730), is shown once and stored only as a keyed hash, and **cannot create tokens**, be elevated, or administer.
 Its **scopes** (`read` always; `create`, `update`, `delete`, `run`, `deploy` when its maker names them) narrow it further, whatever the
-person may do. An admin can make a token for someone else only in admin mode, and never above that person's own role. `tfmd user remove NAME`
+person may do. An admin can make a token for someone else only in admin mode, and never above that person's own role. `wmv user remove NAME`
 deactivates a user and deletes the password, second factor, grants and tokens; the record stays so that old audit entries still show
 a name.
 
@@ -315,8 +315,8 @@ a name.
 
 A token is made and used only when **both** switches are on, and **both are off as delivered**:
 
-- the person's **`api` flag** (`tfmd user api NAME on|off`, or `PATCH /system/users/{name}` with `{"api":true}`), and
-- the database's **`api_enabled` setting** (`tfmd db api DB on|off`, or `PATCH /dbs/{db}/settings` with `{"api_enabled":true}`).
+- the person's **`api` flag** (`wmv user api NAME on|off`, or `PATCH /system/users/{name}` with `{"api":true}`), and
+- the database's **`api_enabled` setting** (`wmv db api DB on|off`, or `PATCH /dbs/{db}/settings` with `{"api_enabled":true}`).
 
 Only an admin in admin mode, or local administration, sets either; each change is an audit entry (`api access on` / `api access off`,
 `api_enabled on` / `api_enabled off`). They are checked **when a token is made and at every request that carries one**, so turning
@@ -338,12 +338,12 @@ staying: no password, **never signs in** (a sign-in with any password is refused
 only. It has its own grants and its tokens are audited as `token <id> (<service user>)`, the same scopes, expiry and refusals as a
 person's token, except that a token may last up to **730 days** (a person's: 365). It needs the `api` flag like anyone and never holds the admin role or a
 second factor. It is made by an admin in admin mode (`POST /system/users` with `{"name","service":true,"owner":"PERSON"}`) or by local
-administration (`tfmd user add NAME --service --owner PERSON`) and is listed with its kind (`service`) and owner on the people page,
-in `GET /system/users` and in `tfmd user list`.
+administration (`wmv user add NAME --service --owner PERSON`) and is listed with its kind (`service`) and owner on the people page,
+in `GET /system/users` and in `wmv user list`.
 
 Each service user has an **owning person** (an ordinary user, not another service user) who answers for it. **When the owner is
 locked or removed, the service user is disabled with them** (its tokens are kept and answer `403 permission.denied`, `reason: "gate"`, `gate: "api"`) **unless an
-admin handed it to another person first** (`tfmd user owner NAME PERSON`, or `PATCH /system/users/NAME` with `{"owner":"PERSON"}`). After
+admin handed it to another person first** (`wmv user owner NAME PERSON`, or `PATCH /system/users/NAME` with `{"owner":"PERSON"}`). After
 the owner comes back, the service user stays disabled until an admin unlocks it; unlocking it is refused while its owner is locked or
 removed, so the order is: reassign, then unlock (one request may do both).
 
@@ -359,7 +359,7 @@ routing table, so none is missed) and each answer was the one this table gives; 
 - **Sign-in lock-out survives a restart.** The count of wrong passwords and the 15-minute lock are stored per person in the system
   database - in the keyspace `SIGNIN_STATE` (the failures in a row and when the lock ends), **not on the user's record**, so that a
   failed sign-in does not churn the user's audit history - so restarting the server does not give an attacker fresh guesses;
-  `tfmd user unlock NAME` clears them. The same holds for admin mode (`ELEVATE_STATE`) and for the last second-factor step accepted
+  `wmv user unlock NAME` clears them. The same holds for admin mode (`ELEVATE_STATE`) and for the last second-factor step accepted
   for each person and purpose (`TOTP_STEPS`). The rate limits per address and per token are kept in memory only, and a restart
   resets them.
 - **Admin by elevation, not by account.** There is no shared admin account: everyone signs in as themself, and what they hold shows in
@@ -376,32 +376,32 @@ routing table, so none is missed) and each answer was the one this table gives; 
   password or a wrong code is the same, and a code works once. The failure count, the lock and the last accepted code step (for
   sign-in, for admin mode and for confirming enrolment) are kept in the system database (`SIGNIN_STATE`, `ELEVATE_STATE`, `TOTP_STEPS`), so **a restart of the server forgets
   none of them**: a lock set before a restart still refuses after it, and a code accepted before it is refused after it.
-  `tfmd user unlock NAME` (local administration) clears an admin-mode lock as well as a sign-in lock-out.
-- **The first admin.** `tfmd install` makes the first admin from the person who ran it (`$SUDO_USER`, or `--user NAME`; never `root`):
+  `wmv user unlock NAME` (local administration) clears an admin-mode lock as well as a sign-in lock-out.
+- **The first admin.** `wmv install` makes the first admin from the person who ran it (`$SUDO_USER`, or `--user NAME`; never `root`):
   the admin role and developer of `main`, with a one-time sign-in password shown once. At the first sign-in the console walks them
   through three steps, in this order and each required before anything else works: change the password, set up the authenticator,
   choose the admin password (each unfinished step answers `401` with its own code: `auth.password_change_required`,
   `auth.mfa_enrol_required`, `auth.admin_password_required`).
-- **Local administration** on the server (root, or the `tfmd` user, over the administration socket) is the machine-level way in and
-  needs no admin mode: it creates the first admin and recovers a lost admin password. `tfmd user admin-password-reset NAME` forgets
+- **Local administration** on the server (root, or the `wmv` user, over the administration socket) is the machine-level way in and
+  needs no admin mode: it creates the first admin and recovers a lost admin password. `wmv user admin-password-reset NAME` forgets
   the admin password (the person sets a new one at their next sign-in, after the password and the second factor);
-  `tfmd user role NAME admin|none` gives or takes the admin role (taking it also forgets the admin password);
-  `tfmd user role NAME developer --db DB|user` sets a role in a database.
+  `wmv user role NAME admin|none` gives or takes the admin role (taking it also forgets the admin password);
+  `wmv user role NAME developer --db DB|user` sets a role in a database.
 - **Tokens never carry admin rights** and cannot be elevated: the admin routes answer a token `403 permission.denied` with `reason: "role"`
   even when the person behind it holds the admin role. Programs get admin powers only through definer-rights subroutines an admin **trusted**
-  (`tfmd trust`, by the digest of the source).
+  (`wmv trust`, by the digest of the source).
 - **The two refusals of an admin route** differ in their `reason`: `role` for someone who does not hold the admin role (or a token),
   `admin_mode` for an admin who has not entered admin mode (both are `403 permission.denied`).
 - **Lock-out:** five wrong passwords lock the user for 15 minutes. Observed: five `auth.invalid_credentials`, then `auth.locked`
   (`429`, with `Retry-After`), and the entries in the audit trail. The same answer is given for an unknown name, a wrong password and
-  a user an administrator locked, so names cannot be probed. `tfmd user lock` and `unlock` do it by hand.
-- **Sessions:** a random 256-bit id in a cookie `__Host-tfmd` with `HttpOnly; Secure; SameSite=Strict; Path=/` (observed), stored
+  a user an administrator locked, so names cannot be probed. `wmv user lock` and `unlock` do it by hand.
+- **Sessions:** a random 256-bit id in a cookie `__Host-wmv` with `HttpOnly; Secure; SameSite=Strict; Path=/` (observed), stored
   hashed; idle timeout 15 minutes and an absolute 12 hours by design (the cookie's `Max-Age` was 43200); every state-changing request
   needs the session's CSRF token (`X-CSRF-Token`; observed: `403 auth.csrf` without it). Restarting the server ends every session.
-- **Web hardening:** the console is served by tfmd with a strict `Content-Security-Policy` (`script-src 'self'`, no inline script,
+- **Web hardening:** the console is served by WebMV with a strict `Content-Security-Policy` (`script-src 'self'`, no inline script,
   `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff` and no-store caching (observed). The console's script uses no
   `innerHTML` or `eval` (the project's check).
-- **Apps that sign people in (OAuth), off as delivered:** an app never sees a password. The person signs in on tfmd's own page and
+- **Apps that sign people in (OAuth), off as delivered:** an app never sees a password. The person signs in on WebMV's own page and
   agrees, every time, to what the app gets; the token is opaque, hashed at rest, scoped to one database and one audience (`api` or
   `mcp`: an agent's token never works on the raw API, so it cannot skip the approval of its writes), and never more than the person
   has right now. PKCE `S256` only, redirect addresses matched byte for byte (only a loopback port is free), a code lives 60 seconds
@@ -415,12 +415,12 @@ routing table, so none is missed) and each answer was the one this table gives; 
 
 The design targets the technical safeguards of 45 CFR 164.312. Where each stands today:
 
-| Safeguard | In tfmd | State |
+| Safeguard | In WebMV | State |
 |---|---|---|
 | Access control: unique user ids | each person has a named user; no shared sign-in is needed | built |
 | Access control: automatic logoff | idle and absolute session timeouts | built (by design values; not timed here) |
 | Access control: encryption and decryption | whole-file encryption, per-field encryption with `decrypt` grants | built |
-| Audit controls | audit journal of who, what, when, from where; sensitive reads logged; `tfmd audit verify` | built; no export to a monitoring system or configurable retention yet |
+| Audit controls | audit journal of who, what, when, from where; sensitive reads logged; `wmv audit verify` | built; no export to a monitoring system or configurable retention yet |
 | Integrity | authenticated encryption on every page, hash-chained audit, commit archive checked at open | built |
 | Person or entity authentication | passwords + TOTP | built; passkeys not yet |
 | Transmission security | TLS at Caddy | designed; installer **not yet tested on a real machine** |
@@ -431,18 +431,18 @@ Also: back up the **whole** data folder and the master key separately and keep b
 design); the commit archive and audit files are meant to be kept with the data. Retain audit files for the period your policy
 requires (HIPAA documentation is often six years) - configurable retention is **not yet built**.
 
-**One owner per database.** A database file has exactly one program holding it at a time: `tfmd serve` takes an exclusive lock on
-every database (and the system database) it serves. Every other `tfmd` command that would open one - `catalog`, `user`, `token`,
+**One owner per database.** A database file has exactly one program holding it at a time: `wmv serve` takes an exclusive lock on
+every database (and the system database) it serves. Every other `wmv` command that would open one - `catalog`, `user`, `token`,
 `query`, `dump`, `audit`, `conv --into`, `basic run --db` - is refused with a message naming the server and its process number, and
 changes nothing. This matters for security as much as for tidiness: in earlier test runs a command-line write beside a running
 server left the commit archive inconsistent and the database was then (correctly) refused as damaged; a lock the program insists on
 removes that whole class of mistake, and the audit trail has a single writer. It is not an access control (anyone who can run
-`tfmd` on the machine and read the key can still use it with the server stopped); use the operating system's permissions on the
+`wmv` on the machine and read the key can still use it with the server stopped); use the operating system's permissions on the
 data folder and the master key for that ([getting-started.md](getting-started.md)).
 
 ## 7. AI agents (MCP): closed as delivered, read by default, writes only through a person, never above the person
 
-An AI agent reaches tfmd only through an API token and the MCP endpoint ([agents.md](agents.md)). By design and by test:
+An AI agent reaches WebMV only through an API token and the MCP endpoint ([agents.md](agents.md)). By design and by test:
 
 | Rule | How it is held |
 |---|---|
@@ -453,7 +453,7 @@ An AI agent reaches tfmd only through an API token and the MCP endpoint ([agents
 | Never admin, never promote, bulk or definer rights | there is no tool for them (a call it asks for is refused when the subroutine has definer rights), and the routes refuse a token anyway |
 | Never decrypt | an agent reads encrypted fields masked even when its person may decrypt them, may not ask to change one, and an approved request runs without the right to decrypt and without admin mode |
 | Read by default | a token's scopes are `read` unless its maker adds more; a read token cannot change anything through any route (the API checks the scope before anything else), is offered no write tool, and a call for one is refused as for a tool that does not exist |
-| Writes need a person | `put_record`, `delete_record`, `deploy_candidate` and `call_subroutine` (scopes `create` or `update`, `delete`, `deploy`, `run`) never act: each makes a pending approval with a description tfmd builds from the actual parameters (text only, masked as the person sees it). The person approves in a signed-in session, never a token and never another person (an admin in admin mode may reject, not approve). The stored request is MAC'd to its route, headers, body and description, kept in the encrypted system database, expires in 15 minutes, runs once as the person with the ETag it had when asked, and is refused if it was changed, if the agent's token or the `ai` switches are gone, or (a deploy) if the live version moved. There is no setting that turns the approval off. Every step is audited |
+| Writes need a person | `put_record`, `delete_record`, `deploy_candidate` and `call_subroutine` (scopes `create` or `update`, `delete`, `deploy`, `run`) never act: each makes a pending approval with a description WebMV builds from the actual parameters (text only, masked as the person sees it). The person approves in a signed-in session, never a token and never another person (an admin in admin mode may reject, not approve). The stored request is MAC'd to its route, headers, body and description, kept in the encrypted system database, expires in 15 minutes, runs once as the person with the ETag it had when asked, and is refused if it was changed, if the agent's token or the `ai` switches are gone, or (a deploy) if the live version moved. There is no setting that turns the approval off. Every step is audited |
 | A person is not flooded | at most 100 approvals wait for one person; a no-op or a bundle that does not check is never put to them |
 | Text from data is data | tool names, descriptions, schemas, resource names and error templates are fixed text in the program; catalog names, record values, program text and error details are returned only as values inside results (a test plants hostile text in each and looks for it elsewhere) |
 | Results belong to the token | a held query answer can be paged only by the token that ran the query, not by the person's other tokens or sessions |

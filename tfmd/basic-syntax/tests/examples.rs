@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -341,7 +341,7 @@ fn s9_objects_collections_python() {
 }
 
 #[test]
-fn tfmd_additions() {
+fn webmv_additions() {
     ok("x = rec<orders::order.date>\ny = @record<customers::name>\n");
     ok("x = a andalso b\ny = a orelse b andalso c\n");
     ok("on n goto a, b else crt 'none'\n");

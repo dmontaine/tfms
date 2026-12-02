@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -21,8 +21,8 @@ const RELEASE_BOUND_SECS: f64 = 60.0;
 fn a_report_over_a_million_records_within_a_time_bound() {
     let release = !cfg!(debug_assertions);
     let (mut n_orders, mut n_cust) = if release { (1_000_000usize, 10_000usize) } else { (30_000, 300) };
-    // A smaller run for measuring: TFMD_ORDERS=100000 (customers are 1 per 100 orders).
-    if let Some(n) = std::env::var("TFMD_ORDERS").ok().and_then(|v| v.parse::<usize>().ok()) {
+    // A smaller run for measuring: WMV_ORDERS=100000 (customers are 1 per 100 orders).
+    if let Some(n) = std::env::var("WMV_ORDERS").ok().and_then(|v| v.parse::<usize>().ok()) {
         n_orders = n;
         n_cust = (n / 100).max(8);
     }

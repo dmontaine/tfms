@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The rules of forms (studio API section 2): the `when` of a rule.
 //!
-//! A rule's `when` is a **query condition** - the one condition language of tfmd (`query::parse::parse_condition`): a tree of
+//! A rule's `when` is a **query condition** - the one condition language of WebMV (`query::parse::parse_condition`): a tree of
 //! `AND` / `OR` / `NOT`, `=` `<>` `<` `>` `<=` `>=`, `BETWEEN`, `IN [..]`, `IS [NOT] EMPTY`, a bare boolean field, a ref followed
 //! with the dot (`holder.region`).  This module has **no parser of its own**: it reads the query crate's tree and keeps the part
 //! a form can decide on the values it holds (the evaluator below).  A rule reads single-valued fields of the form only; a list

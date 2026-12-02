@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -814,7 +814,7 @@ pub static ROUTES: &[Route] = &[
         path: "/system/capacity",
         root: false,
         access: Access::Admin,
-        summary: "What the machine is as the server sees it, the values tfmd works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. The residents of memory are listed with their bounds. Admin mode.",
+        summary: "What the machine is as the server sees it, the values WebMV works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. The residents of memory are listed with their bounds. Admin mode.",
         query: &[],
         headers: &[],
         request: None,
@@ -1319,7 +1319,7 @@ pub static ROUTES: &[Route] = &[
         path: "/dbs/{db}/deployments/{version}",
         root: false,
         access: Access::Db(Level::Developer),
-        summary: "One kept version: its programs and files with digests; with source=true also every source and file text (what `tfmd project pull` writes). The forms as frozen at deploy time are included.",
+        summary: "One kept version: its programs and files with digests; with source=true also every source and file text (what `wmv project pull` writes). The forms as frozen at deploy time are included.",
         query: &[("source", "true to include the text of every program and file (false by default).")],
         headers: &[],
         request: None,
@@ -1364,7 +1364,7 @@ pub static ROUTES: &[Route] = &[
         path: "/schemas/{schema}",
         root: false,
         access: Access::Public,
-        summary: "The JSON Schema (draft 2020-12) of a project file: query-1.json, form-1.json or app-1.json. Generated from the description the validator uses, so they cannot differ. `tfmd schema DIR` writes the same files.",
+        summary: "The JSON Schema (draft 2020-12) of a project file: query-1.json, form-1.json or app-1.json. Generated from the description the validator uses, so they cannot differ. `wmv schema DIR` writes the same files.",
         query: &[],
         headers: &[],
         request: None,
@@ -1390,7 +1390,7 @@ pub static ROUTES: &[Route] = &[
         path: "/dbs/{db}/programs",
         root: false,
         access: Access::Db(Level::Developer),
-        summary: "The programs of the live deployment: kind, API signature, RUNS AS, source digest and trust state; with source=true also the source (what `tfmd project pull` writes). ?version=v lists a kept version instead.",
+        summary: "The programs of the live deployment: kind, API signature, RUNS AS, source digest and trust state; with source=true also the source (what `wmv project pull` writes). ?version=v lists a kept version instead.",
         query: &[("source", "true to include each program's source (false by default)."), ("version", "A kept version instead of the live one.")],
         headers: &[],
         request: None,
@@ -1606,9 +1606,9 @@ pub static ROUTES: &[Route] = &[
     route!("deleteAiProvider", "DELETE", "/system/ai/providers/{provider}", Access::Admin, "Remove an AI provider and its sealed key. Refused while a database names it.", &[], None, &[(204, "Removed.", None), (404, "No such provider.", Some("Problem")), (422, "A database names it.", Some("Problem"))], ai::delete_provider),
     route!("getAiLimits", "GET", "/system/ai/limits", Access::Admin, "The helper's limits: tokens per person per day, request and reply size, time out, longest answer, check rounds, and the loopback egress base through which https providers are reached.", &[], None, &[(200, "The limits, each with its default and range.", Some("AiLimits"))], ai::get_limits),
     route!("patchAiLimits", "PATCH", "/system/ai/limits", Access::Admin, "Change the helper's limits; every value is checked first and the change is one audit entry with old and new values.", &[], Some("AiLimitsPatch"), &[(200, "The limits.", Some("AiLimits")), (422, "Out of range.", Some("Problem"))], ai::patch_limits),
-    route!("getAiStanding", "GET", "/system/ai/standing", Access::Admin, "The system's standing text, sent first with every helper request and never shown to anyone but an elevated admin here; says whether it is tfmd's default or the admin's own.", &[], None, &[(200, "The text.", Some("AiStanding"))], ai::get_standing),
+    route!("getAiStanding", "GET", "/system/ai/standing", Access::Admin, "The system's standing text, sent first with every helper request and never shown to anyone but an elevated admin here; says whether it is WebMV's default or the admin's own.", &[], None, &[(200, "The text.", Some("AiStanding"))], ai::get_standing),
     route!("putAiStanding", "PUT", "/system/ai/standing", Access::Admin, "Replace the system's standing text (at most 4000 characters, any language). Refused when it holds anything shaped like a key, token or password assignment; the refusal is audited without the text.", &[], Some("AiStandingRequest"), &[(200, "The text now in use.", Some("AiStanding")), (422, "Too long, or it holds a secret.", Some("Problem"))], ai::put_standing),
-    route!("deleteAiStanding", "DELETE", "/system/ai/standing", Access::Admin, "Back to tfmd's shipped standing text.", &[], None, &[(200, "The default text.", Some("AiStanding"))], ai::delete_standing),
+    route!("deleteAiStanding", "DELETE", "/system/ai/standing", Access::Admin, "Back to WebMV's shipped standing text.", &[], None, &[(200, "The default text.", Some("AiStanding"))], ai::delete_standing),
     route!("getAiDbSettings", "GET", "/dbs/{db}/ai/settings", Access::AdminDb, "A database's helper settings: on or off (off as delivered), the provider it names, whether it holds sensitive data, and whether an admin allowed an outside provider for it.", &[], None, &[(200, "The settings.", Some("AiDbSettings"))], ai::get_db),
     route!("patchAiDbSettings", "PATCH", "/dbs/{db}/ai/settings", Access::AdminDb, "Turn the helper on for a database and name its provider (enabled, provider), and allow a provider that processes data outside this machine for a sensitive database (allow_outside: a documented loosening, audited).", &[], Some("AiDbSettingsPatch"), &[(200, "The settings.", Some("AiDbSettings")), (422, "Not acceptable.", Some("Problem"))], ai::patch_db),
     route!("getAiDbStanding", "GET", "/dbs/{db}/ai/standing", Access::AdminDb, "The database's own standing text, sent after the system's with every helper request in this database; never shown to the people who ask.", &[], None, &[(200, "The text (empty when there is none).", Some("AiStanding"))], ai::get_db_standing),
@@ -1622,7 +1622,7 @@ pub static ROUTES: &[Route] = &[
 
 /// The routes that are not part of the JSON API but are served beside it: the agent door and
 /// `llms.txt`. They are routed by the server before the JSON routes (they speak their own
-/// protocols), and the OpenAPI document lists them marked `x-tfmd-json-api: false`. The
+/// protocols), and the OpenAPI document lists them marked `x-webmv-json-api: false`. The
 /// permission matrix and the curation check read this table too.
 pub static AGENT_ROUTES: &[Route] = &[
     Route {
@@ -1631,7 +1631,7 @@ pub static AGENT_ROUTES: &[Route] = &[
         path: "/llms.txt",
         root: true,
         access: Access::Public,
-        summary: "What tfmd is and where the agent door is, as plain text for AI agents. It names no database and holds no data.",
+        summary: "What WebMV is and where the agent door is, as plain text for AI agents. It names no database and holds no data.",
         query: &[],
         headers: &[],
         request: None,

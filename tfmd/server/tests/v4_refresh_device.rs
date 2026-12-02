@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -158,12 +158,12 @@ fn a_refresh_keeps_the_audience_the_database_and_the_scopes() {
     let r = refresh(&env, &cid, &r0, &[("scope", "read create update")]);
     assert_eq!((r.status, r.json().str("error")), (400, Some("invalid_scope")), "{}", r.text());
     assert_eq!(refresh(&env, &cid, &r0, &[("scope", "read nonsense")]).json().str("error"), Some("invalid_scope"));
-    for res in ["https://tfmd.example.com/api/v1/dbs/other", "https://tfmd.example.com/mcp", "https://evil.example/api/v1/dbs/main"] {
+    for res in ["https://wmv.example.com/api/v1/dbs/other", "https://wmv.example.com/mcp", "https://evil.example/api/v1/dbs/main"] {
         let r = refresh(&env, &cid, &r0, &[("resource", res)]);
         assert_eq!((r.status, r.json().str("error")), (400, Some("invalid_target")), "{}: {}", res, r.text());
     }
     // the same resource, and a narrower scope, are honoured
-    let r = refresh(&env, &cid, &r0, &[("resource", "https://tfmd.example.com/api/v1/dbs/main/"), ("scope", "read")]);
+    let r = refresh(&env, &cid, &r0, &[("resource", "https://wmv.example.com/api/v1/dbs/main/"), ("scope", "read")]);
     assert_eq!(r.status, 200, "{}", r.text());
     assert_eq!(r.json().str("scope"), Some("read"));
     let tok = bearer(&env, r.json().str("access_token").unwrap());
@@ -203,7 +203,7 @@ fn revoking_a_refresh_token_ends_the_authorization_and_an_access_token_only_itse
     let (env, cid) = setup();
     let (a0, r0) = login(&env, &cid, &["read"]);
     // it always answers 200
-    for v in ["tfmdr_nosuch", "garbage", ""] {
+    for v in ["wmvr_nosuch", "tfmdr_nosuch", "garbage", ""] {
         let r = token_revoke(&env, &cid, v);
         assert_eq!(r.status, if v.is_empty() { 400 } else { 200 }, "{:?}", v);
     }
@@ -276,14 +276,14 @@ fn person(env: &Env, user_code: &str, decision: &str, scopes: &[&str]) -> Resp {
 fn a_device_asks_the_person_confirms_and_the_device_gets_a_read_only_token() {
     let (env, _) = setup();
     let cid = device_client(&env, "Terminal", &[]);
-    let r = start(&env, &cid, &[("scope", "read create deploy"), ("resource", "https://tfmd.example.com/api/v1/dbs/main")]);
+    let r = start(&env, &cid, &[("scope", "read create deploy"), ("resource", "https://wmv.example.com/api/v1/dbs/main")]);
     assert_eq!(r.status, 200, "{}", r.text());
     let j = r.json();
     let (dc, uc) = (j.str("device_code").unwrap().to_string(), j.str("user_code").unwrap().to_string());
-    assert!(dc.starts_with("tfmdv_") && uc.len() == 9 && uc.as_bytes()[4] == b'-', "{}", uc);
+    assert!(dc.starts_with("wmvv_") && uc.len() == 9 && uc.as_bytes()[4] == b'-', "{}", uc);
     assert!(uc.chars().filter(|c| *c != '-').all(|c| "BCDFGHJKLMNPQRSTVWXZ".contains(c)), "{}", uc);
-    assert_eq!((j.str("verification_uri"), j.num("expires_in"), j.num("interval")), (Some("https://tfmd.example.com/device"), Some(600), Some(5)));
-    assert_eq!(j.str("verification_uri_complete"), Some(format!("https://tfmd.example.com/device?user_code={}", uc).as_str()));
+    assert_eq!((j.str("verification_uri"), j.num("expires_in"), j.num("interval")), (Some("https://wmv.example.com/device"), Some(600), Some(5)));
+    assert_eq!(j.str("verification_uri_complete"), Some(format!("https://wmv.example.com/device?user_code={}", uc).as_str()));
     // pending, then told to slow down when it polls faster
     let p = poll(&env, &cid, &dc);
     assert_eq!((p.status, p.json().str("error")), (400, Some("authorization_pending")), "{}", p.text());
@@ -317,7 +317,7 @@ fn a_device_asks_the_person_confirms_and_the_device_gets_a_read_only_token() {
 fn a_denied_code_is_access_denied_and_dead_and_wrong_codes_lock_the_person_across_a_restart() {
     let (mut env, _) = setup();
     let cid = device_client(&env, "Terminal", &["read", "create"]);
-    let j = start(&env, &cid, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]).json();
+    let j = start(&env, &cid, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]).json();
     let (dc, uc) = (j.str("device_code").unwrap().to_string(), j.str("user_code").unwrap().to_string());
     let r = person(&env, &uc, "cancel", &[]);
     assert_eq!(r.status, 200, "{}", r.text());
@@ -358,7 +358,7 @@ fn a_device_code_expires_and_the_rate_limits_hold() {
     let (env, _) = setup();
     let cid = device_client(&env, "Terminal", &[]);
     env.sys().set_system_setting("oauth_device_code_seconds", "1", "test", "local").unwrap();
-    let j = start(&env, &cid, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]).json();
+    let j = start(&env, &cid, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]).json();
     assert_eq!(j.num("expires_in"), Some(1));
     std::thread::sleep(Duration::from_millis(1500));
     let p = poll(&env, &cid, j.str("device_code").unwrap());
@@ -368,15 +368,15 @@ fn a_device_code_expires_and_the_rate_limits_hold() {
     env.sys().set_system_setting("oauth_device_pending_max", "2", "test", "local").unwrap();
     let cid2 = device_client(&env, "Terminal2", &[]);
     for _ in 0..2 {
-        assert_eq!(start(&env, &cid2, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]).status, 200);
+        assert_eq!(start(&env, &cid2, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]).status, 200);
     }
-    let r = start(&env, &cid2, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]);
+    let r = start(&env, &cid2, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]);
     assert_eq!((r.status, r.json().str("error")), (429, Some("slow_down")), "{}", r.text());
     // ten a minute per address
     env.sys().set_system_setting("oauth_device_pending_max", "1000", "test", "local").unwrap();
     let mut seen_429 = false;
     for _ in 0..12 {
-        let r = start(&env, &cid2, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]);
+        let r = start(&env, &cid2, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]);
         if r.status == 429 {
             seen_429 = true;
             assert!(r.header("retry-after").is_some());
@@ -400,13 +400,13 @@ fn a_device_flow_needs_the_flow_a_known_resource_and_never_deploy() {
     assert!(env.sys().oauth_client_add(&s, "test", "local").is_err());
     let d = device_client(&env, "Terminal", &["read", "create"]);
     assert_eq!(start(&env, &d, &[("resource", "https://evil.example/mcp")]).json().str("error"), Some("invalid_target"));
-    assert_eq!(start(&env, &d, &[("scope", "read nonsense"), ("resource", "https://tfmd.example.com/api/v1/dbs/main")]).json().str("error"), Some("invalid_scope"));
-    assert_eq!(poll(&env, &d, "tfmdv_nosuch").json().str("error"), Some("invalid_grant"));
+    assert_eq!(start(&env, &d, &[("scope", "read nonsense"), ("resource", "https://wmv.example.com/api/v1/dbs/main")]).json().str("error"), Some("invalid_scope"));
+    assert_eq!(poll(&env, &d, "wmvv_nosuch").json().str("error"), Some("invalid_grant"));
     let other = device_client(&env, "Terminal3", &[]);
-    let j = start(&env, &d, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]).json();
+    let j = start(&env, &d, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]).json();
     assert_eq!(poll(&env, &other, j.str("device_code").unwrap()).json().str("error"), Some("invalid_grant"), "another client's id");
     // the confirmation page of a device offers only the device ceiling
-    let j = start(&env, &d, &[("scope", "read create update deploy"), ("resource", "https://tfmd.example.com/api/v1/dbs/main")]).json();
+    let j = start(&env, &d, &[("scope", "read create update deploy"), ("resource", "https://wmv.example.com/api/v1/dbs/main")]).json();
     let mut web = Web::new(&env);
     let page = web.get("/device");
     web.sign_in_page(&page, "dev1", PW);

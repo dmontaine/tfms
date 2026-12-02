@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -28,7 +28,7 @@ impl Drop for Shop {
 
 fn shop() -> Shop {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let dir = PathBuf::from(format!("/tmp/tfmd-studio-rep-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    let dir = PathBuf::from(format!("/tmp/wmv-studio-rep-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = db::Database::create(&dir.join("t"), &SecretKey::generate()).unwrap();
@@ -51,13 +51,13 @@ fn shop() -> Shop {
     Shop { dir, _db: db, cat }
 }
 
-const QUERY: &str = r#"{"tfmd":1,"title":"Orders","params":[{"name":"min","type":"number"}],
+const QUERY: &str = r#"{"webmv":1,"title":"Orders","params":[{"name":"min","type":"number"}],
 "tree":{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["CUSTOMER","NAME"]},"as":"CUSTOMER"},{"expr":{"path":["ORDER_DATE"]},"as":"DATE"},{"expr":{"path":["STATUS"]}},{"expr":{"path":["AMOUNT"]}},{"expr":{"path":["LINES","ITEM"]},"as":"ITEM"},{"expr":{"path":["LINES","QTY"]},"as":"QTY"},{"expr":{"path":["LINES","PRICE"]},"as":"PRICE"},{"expr":{"path":["NOTES","TAG"]},"as":"TAG"},{"expr":{"path":["NOTES","NQTY"]},"as":"NQTY"}],
 "where":{"test":{"quant":"any","expr":{"path":["AMOUNT"]},"op":">=","value":{"param":"min"}}}}}"#;
 
 /// A good report, one key to a line so a diagnostic's line says where.
 const BASE: &str = r##"{
-"tfmd":1,
+"webmv":1,
 "title":"Orders",
 "data":{"query":"orders"},
 "params":[{"name":"min","type":"number","default":0}],

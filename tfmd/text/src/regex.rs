@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Regular expressions with a linear-time engine (design section 7), written for tfmd.
+//! Regular expressions with a linear-time engine (design section 7), written for WebMV.
 //!
 //! **Design.**  The pattern is parsed to a tree, compiled to a small program (literal, any,
 //! class, split, jump, save, assertion, match) and run by a Pike VM: a list of threads is

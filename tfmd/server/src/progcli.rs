@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The command-line side of programs (E5c): `tfmd deploy`, `tfmd pull`, `tfmd trust`,
-//! `tfmd job` and the helper `tfmd os-helper`.  These open the database themselves, so they take
-//! its one-owner lock: while `tfmd serve` has the database they are refused and the API
+//! The command-line side of programs (E5c): `wmv deploy`, `wmv pull`, `wmv trust`,
+//! `wmv job` and the helper `wmv os-helper`.  These open the database themselves, so they take
+//! its one-owner lock: while `wmv serve` has the database they are refused and the API
 //! (`POST /dbs/{db}/deployments`, ...) is the way in.
 
 use crate::admin::{open_system, Args};
@@ -49,53 +49,53 @@ fn usage(tool: &str, msg: &str) -> i32 {
 }
 
 const DEPLOY_USAGE: &str = "Usage:
-  tfmd project deploy DIR --db DB [--promote] [--format json|text] [--data-dir DIR] [--key-file FILE]
+  wmv project deploy DIR --db DB [--promote] [--format json|text] [--data-dir DIR] [--key-file FILE]
 Checks the project - every programs/NAME.bas compiled, and the forms/*.form.json, apps/*.app.json,
 queries/*.query.json, reports/*.report.json and files/*.file.json files validated and cross-checked against the catalog and the programs. If
 everything checks, it is stored as the next version, a CANDIDATE: nothing changes for anyone else,
-and the answer says how to make it live (`tfmd deployment promote VERSION --db DB`). If anything does not check,
+and the answer says how to make it live (`wmv deployment promote VERSION --db DB`). If anything does not check,
 every diagnostic is shown and nothing changes. `--promote` also makes it live at once (its files/NAME.file.json declarations are applied then): local
-administration only (root or the tfmd user), audited. `tfmd project pull` brings the live files back.";
+administration only (root or the wmv user), audited. `wmv project pull` brings the live files back.";
 
 const PROMOTE_USAGE: &str = "Usage:
-  tfmd deployment promote VERSION --db DB [--data-dir DIR] [--key-file FILE]
+  wmv deployment promote VERSION --db DB [--data-dir DIR] [--key-file FILE]
 Makes a kept version the live one, atomically; promoting an older kept version is the rollback.
-Local administration (root or the tfmd user): no admin mode is needed, and it is audited.
-`tfmd project deploy DIR --db DB` makes the candidates; the versions are listed by GET /api/v1/dbs/DB/deployments.";
+Local administration (root or the wmv user): no admin mode is needed, and it is audited.
+`wmv project deploy DIR --db DB` makes the candidates; the versions are listed by GET /api/v1/dbs/DB/deployments.";
 
 const CHECK_USAGE: &str = "Usage:
-  tfmd project check DIR [--db DB] [--format json|text] [--data-dir DIR] [--key-file FILE]
-Checks a project exactly as `tfmd project deploy` would, and stores nothing. With --db the files are
+  wmv project check DIR [--db DB] [--format json|text] [--data-dir DIR] [--key-file FILE]
+Checks a project exactly as `wmv project deploy` would, and stores nothing. With --db the files are
 checked against that database's catalog; without it only the shape of each file and the programs
 are checked (and a warning says so). --format json prints the diagnostics (file, line, column, code,
 severity, message, fix) as JSON. Exit status 1 when there is an error.";
 
 const SCHEMA_USAGE: &str = "Usage:
-  tfmd schema DIR
+  wmv schema DIR
 Writes the JSON Schemas (draft 2020-12) of the project files - query-1.json, form-1.json and
 app-1.json - into DIR, for an editor or an AI agent. They are the ones the server serves at
 /api/v1/schemas/{kind}-1.json.";
 
 const PULL_USAGE: &str = "Usage:
-  tfmd project pull DIR --db DB [--data-dir DIR] [--key-file FILE]
+  wmv project pull DIR --db DB [--data-dir DIR] [--key-file FILE]
 Writes the LIVE version of the database to DIR: programs/<name>.bas and the forms, apps, queries and
 reports under forms/, apps/, queries/ and reports/, and the catalog as files/<name>.file.json, replacing files of those names.";
 
 const TRUST_USAGE: &str = "Usage:
-  tfmd trust NAME --db DB --digest DIGEST [--definer] [--os PATH[:rw]...] [--data-dir DIR] [--key-file FILE]
-  tfmd trust --list [--format json] --db DB | --withdraw NAME --db DB
-Trusts a deployed program by the digest of its source (see `tfmd trust --list`): definer
+  wmv trust NAME --db DB --digest DIGEST [--definer] [--os PATH[:rw]...] [--data-dir DIR] [--key-file FILE]
+  wmv trust --list [--format json] --db DB | --withdraw NAME --db DB
+Trusts a deployed program by the digest of its source (see `wmv trust --list`): definer
 rights for a RUNS AS subroutine, and / or access to the operating system in the given paths
 (read only unless :rw). A program whose source changes needs trusting again.
-(`tfmd approve` is now `tfmd trust`; approval is only a person approving what an agent proposes.)";
+(`wmv approve` is now `wmv trust`; approval is only a person approving what an agent proposes.)";
 
 const JOB_USAGE: &str = "Usage:
-  tfmd job schedule ID PROGRAM --db DB --user USER [--schedule \"TEXT\" | --every SECONDS | --daily HH:MM] [--arg TEXT]...
+  wmv job schedule ID PROGRAM --db DB --user USER [--schedule \"TEXT\" | --every SECONDS | --daily HH:MM] [--arg TEXT]...
         [--time-seconds N] [--output-bytes N] [--missed skip|run-once] [--retries N] [--retry-wait SECONDS]
-  tfmd job next [ID] --db DB [--schedule \"TEXT\"] [--count N] [--from \"YYYY-MM-DD HH:MM\"]
-  tfmd job run ID --db DB [--user USER]            run a defined job now; or a deployed PROGRAM once, as USER
-  tfmd job list --db DB | runs ID --db DB          the jobs; the recorded runs of one
-  tfmd job cancel ID --db DB
+  wmv job next [ID] --db DB [--schedule \"TEXT\"] [--count N] [--from \"YYYY-MM-DD HH:MM\"]
+  wmv job run ID --db DB [--user USER]            run a defined job now; or a deployed PROGRAM once, as USER
+  wmv job list --db DB | runs ID --db DB          the jobs; the recorded runs of one
+  wmv job cancel ID --db DB
 A schedule is: every N minutes|hours, hourly at :MM, daily HH:MM, weekdays HH:MM, weekly mon[,wed,...] HH:MM,
 monthly D|last HH:MM, once YYYY-MM-DD HH:MM; a repeating one may end `between HH:MM and HH:MM`. Times are the
 database's time zone. `job schedule` shows the next five run times before it saves; `job next` shows more, for a
@@ -152,11 +152,11 @@ fn shown(ds: Vec<studio::diag::Diag>, project: &programs::deploy::Project) -> Ve
 }
 
 const PROJECT_USAGE: &str = "Usage:
-  tfmd project check DIR [--db DB] [--format json|text]
-  tfmd project deploy DIR --db DB [--promote] [--format json|text]
-  tfmd project pull DIR --db DB";
+  wmv project check DIR [--db DB] [--format json|text]
+  wmv project deploy DIR --db DB [--promote] [--format json|text]
+  wmv project pull DIR --db DB";
 
-/// `tfmd project check | deploy | pull`.
+/// `wmv project check | deploy | pull`.
 pub fn run_project(raw: &[Vec<u8>]) -> i32 {
     match raw.first().map(|w| w.as_slice()) {
         Some(b"check") => run_check(&raw[1..]),
@@ -166,7 +166,7 @@ pub fn run_project(raw: &[Vec<u8>]) -> i32 {
     }
 }
 
-/// `tfmd deployment promote VERSION --db DB`.
+/// `wmv deployment promote VERSION --db DB`.
 pub fn run_deployment(raw: &[Vec<u8>]) -> i32 {
     match raw.first().map(|w| w.as_slice()) {
         Some(b"promote") => run_promote(&raw[1..]),
@@ -176,7 +176,7 @@ pub fn run_deployment(raw: &[Vec<u8>]) -> i32 {
 
 /// The retired top-level commands, each refused (exit 2) naming the new form.
 pub fn run_retired(old: &'static str, new: &'static str, _raw: &[Vec<u8>]) -> i32 {
-    usage(old, &format!("`tfmd {}` is retired: it is `tfmd {}`", old, new))
+    usage(old, &format!("`wmv {}` is retired: it is `wmv {}`", old, new))
 }
 
 pub fn run_deploy(raw: &[Vec<u8>]) -> i32 {
@@ -233,7 +233,7 @@ pub fn run_deploy(raw: &[Vec<u8>]) -> i32 {
             let v = dep.loaded.version;
             let db_name = a.opt("db").unwrap_or("");
             if a.flag("promote") {
-                // Local administration (root or the tfmd user): no admin mode, and audited.
+                // Local administration (root or the wmv user): no admin mode, and audited.
                 if let Err(m) = declare(&d, &reg, v) {
                     oslayer::errln!("deploy: version {} was stored as a candidate but not promoted: {}", v, m);
                     return 1;
@@ -268,7 +268,7 @@ pub fn run_deploy(raw: &[Vec<u8>]) -> i32 {
                 return 0;
             }
             oslayer::outln!(
-                "deployed version {} as a CANDIDATE: {} programs, {} files. It is not live: nothing changed for anyone else.\nTo make it live: tfmd deployment promote {} --db {}",
+                "deployed version {} as a CANDIDATE: {} programs, {} files. It is not live: nothing changed for anyone else.\nTo make it live: wmv deployment promote {} --db {}",
                 v,
                 dep.loaded.infos.len(),
                 files_n,
@@ -486,7 +486,7 @@ pub fn run_pull(raw: &[Vec<u8>]) -> i32 {
             .iter()
             .map(|g| auth::jx::obj(vec![("name", auth::jx::s(&g.name)), ("fields", text::json::Json::Arr(def.group_members(&g.name).into_iter().filter(|f| !f.is_ref() && f.computed.is_none()).map(field_json).collect()))]))
             .collect();
-        let mut doc = vec![("tfmd", auth::jx::n(1))];
+        let mut doc = vec![("webmv", auth::jx::n(1))];
         if !def.description.is_empty() {
             doc.push(("description", auth::jx::s(&def.description)));
         }
@@ -504,13 +504,13 @@ pub fn run_pull(raw: &[Vec<u8>]) -> i32 {
     0
 }
 
-/// `tfmd approve` is retired: it answers a refusal that names `tfmd trust` (a program's definer rights and os access are
+/// `wmv approve` is retired: it answers a refusal that names `wmv trust` (a program's definer rights and os access are
 /// TRUSTED by the digest of its source; approval is a person approving an agent's act).
 pub fn run_approve(_raw: &[Vec<u8>]) -> i32 {
-    usage("approve", "This command is now `tfmd trust`. Use `tfmd trust NAME --db DB --digest DIGEST [--definer] [--os PATH...]`; `tfmd trust --list --db DB` lists, `--withdraw NAME` takes the trust away.")
+    usage("approve", "This command is now `wmv trust`. Use `wmv trust NAME --db DB --digest DIGEST [--definer] [--os PATH...]`; `wmv trust --list --db DB` lists, `--withdraw NAME` takes the trust away.")
 }
 
-/// `tfmd trust NAME --db DB --digest D [--definer] [--os PATH[:rw]...]`: a program's definer rights and os access, by the
+/// `wmv trust NAME --db DB --digest D [--definer] [--os PATH[:rw]...]`: a program's definer rights and os access, by the
 /// digest of its source.
 pub fn run_trust(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(raw, &["data-dir", "key-file", "db", "digest", "os", "withdraw", "hash", "path", "format"], &["definer", "list"]) {
@@ -840,7 +840,7 @@ fn encrypted_files(d: &db::Database) -> Vec<String> {
     files.into_iter().filter(|(row, _)| !row.encrypted.is_empty()).map(|(row, _)| row.name).collect()
 }
 
-/// `tfmd os-helper`: the confined helper process of a program run (not for people to run).
+/// `wmv os-helper`: the confined helper process of a program run (not for people to run).
 pub fn run_os_helper(raw: &[Vec<u8>]) -> i32 {
     programs::oshelper::run_helper(raw)
 }
@@ -848,12 +848,12 @@ pub fn run_os_helper(raw: &[Vec<u8>]) -> i32 {
 // ---------------------------------------------------------------------------------------- reports
 
 const REPORT_USAGE: &str = "Usage:
-  tfmd report run --db DB NAME [--param NAME=VALUE]... [--user USER] [--as html|text|csv|pdf] [--out FILE] [--width N] [--lines N] [--font FAMILY] [--font-dir DIR]...
-  tfmd report run --db DB --default FILE [...the same]
-  tfmd report print --db DB NAME --printer PRINTER [--copies N] [--duplex] [--param NAME=VALUE]... [--user USER] [--wait SECONDS] [--font FAMILY] [--font-dir DIR]... [--cups ADDR]
-  tfmd report print --db DB --default FILE --printer PRINTER [...the same]
-  tfmd report status --db DB --printer PRINTER JOB [--cups ADDR]
-  tfmd report printers --db DB [--add QUEUE --name TEXT | --remove QUEUE | --options PRINTER] [--cups ADDR]
+  wmv report run --db DB NAME [--param NAME=VALUE]... [--user USER] [--as html|text|csv|pdf] [--out FILE] [--width N] [--lines N] [--font FAMILY] [--font-dir DIR]...
+  wmv report run --db DB --default FILE [...the same]
+  wmv report print --db DB NAME --printer PRINTER [--copies N] [--duplex] [--param NAME=VALUE]... [--user USER] [--wait SECONDS] [--font FAMILY] [--font-dir DIR]... [--cups ADDR]
+  wmv report print --db DB --default FILE --printer PRINTER [...the same]
+  wmv report status --db DB --printer PRINTER JOB [--cups ADDR]
+  wmv report printers --db DB [--add QUEUE --name TEXT | --remove QUEUE | --options PRINTER] [--cups ADDR]
 `run` works a report out and prints it (or writes it to --out): NAME is a report of the LIVE deployment;
 --default FILE runs the generated list report of a file instead. It runs as USER, with that user's rights on
 the files (without --user it is local administration and sees every file); an encrypted field is always
@@ -871,8 +871,8 @@ once, or follows it for up to --wait seconds; `status` shows a job's state later
 (who, report, printer, pages - never the content).
 `printers` lists the printers of DB; --add QUEUE --name TEXT names one (a CUPS queue and what people call it),
 --remove QUEUE takes one away, --options PRINTER asks CUPS what the queue offers. Changing the list is local
-administration (root or the tfmd user) and audited.
-`check` checks the reports/*.report.json files of a project exactly as `tfmd project deploy` would, against the
+administration (root or the wmv user) and audited.
+`check` checks the reports/*.report.json files of a project exactly as `wmv project deploy` would, against the
 database's catalog with --db, and shows only their diagnostics. Exit status 1 when there is an error.";
 
 /// What the query layer asks of the person a report runs as: their file rights only.  The command line holds
@@ -922,7 +922,7 @@ impl query::Host for ReportHost<'_> {
     }
 }
 
-/// `tfmd report run | check`.
+/// `wmv report run | check`.
 pub fn run_report(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(raw, &["data-dir", "key-file", "db", "default", "param", "user", "format", "as", "out", "width", "lines", "font", "font-dir", "printer", "copies", "wait", "cups", "add", "name", "remove", "options"], &["json", "duplex"]) {
         Ok(a) => a,
@@ -930,7 +930,7 @@ pub fn run_report(raw: &[Vec<u8>]) -> i32 {
     };
     match a.pos.first().map(String::as_str) {
         Some("run") => report_run(&a),
-        Some("check") => usage("report", "`report check` is retired: reports are checked with the rest of the project, `tfmd project check DIR [--db DB]`"),
+        Some("check") => usage("report", "`report check` is retired: reports are checked with the rest of the project, `wmv project check DIR [--db DB]`"),
         Some("print") => report_print(&a),
         Some("status") => report_status(&a),
         Some("printers") => report_printers(&a),
@@ -1041,7 +1041,7 @@ fn report_work(a: &Args, pre: &dyn Fn(&auth::System, &str) -> Result<(), String>
             _ => return fail("report", &format!("there is no user {}", u)),
         },
     };
-    let host = ReportHost { principal: principal.as_ref(), db: &d, client: "tfmd report".to_string() };
+    let host = ReportHost { principal: principal.as_ref(), db: &d, client: "wmv report".to_string() };
     // the report, and the saved query it reads
     let (rep, saved) = match (name, default_file) {
         (_, Some(file)) => match report::default::default_report(&st, &host, file) {
@@ -1140,7 +1140,7 @@ fn audit_print(d: &db::Database, actor: &str, label: &str, p: &report::printers:
         time_ms: audit::now_ms(),
         session: 0,
         actor: actor.to_string(),
-        client: "tfmd report print".to_string(),
+        client: "wmv report print".to_string(),
         database: d.name().to_string(),
         file: 0,
         record_id: format!("print {} on {}", label, p.name).into_bytes(),
@@ -1157,7 +1157,7 @@ fn audit_print(d: &db::Database, actor: &str, label: &str, p: &report::printers:
 
 fn report_print(a: &Args) -> i32 {
     let Some(wanted) = a.opt("printer").map(str::to_string) else {
-        return fail("report", "print needs --printer PRINTER (the database's printers are listed by `tfmd report printers --db DB`)");
+        return fail("report", "print needs --printer PRINTER (the database's printers are listed by `wmv report printers --db DB`)");
     };
     let ep = match cups_endpoint(a) {
         Ok(e) => e,
@@ -1182,7 +1182,7 @@ fn report_print(a: &Args) -> i32 {
     let pre = |sys: &auth::System, db: &str| -> Result<(), String> {
         let list = printers_of(sys, db);
         if list.is_empty() {
-            return Err(format!("printing is off for {}: no printer is named for it (an administrator names one with `tfmd report printers --db {} --add QUEUE --name TEXT`)", db, db));
+            return Err(format!("printing is off for {}: no printer is named for it (an administrator names one with `wmv report printers --db {} --add QUEUE --name TEXT`)", db, db));
         }
         match report::printers::find(&list, &wanted) {
             Some(p) => {

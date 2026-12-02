@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -6,6 +6,7 @@
 //! name).  It replaces the positional catalog row and the separate definition of storage format 1.
 //!
 //! ```text
+//! (the `"tfmd"` marker is a historical identifier - the project was "tfmd"; kept: changing it would make existing data unreadable)
 //! {"tfmd":"file/1","name":"ORDERS","id":"0f3a...32 hex digits","keyspace":33,"defined":true,"sensitive":false,
 //!  "description":"...","id_type":"text","next_field_id":10,"next_pos":10,
 //!  "fields":[{"fid":1,"name":"CUSTOMER","pos":1,"type":"ref","shape":"single","target":"CUSTOMERS",
@@ -105,6 +106,7 @@ fn field_items(f: &FieldDef, encrypted: bool, key_fid: Option<u32>, index: Optio
 /// as `encrypted_positions`.
 pub fn encode(row: &FileRow, def: Option<&FileDef>) -> String {
     let mut items: Vec<(&str, Json)> = vec![
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         ("tfmd", jx::s(KIND)),
         ("name", jx::s(&row.name)),
         ("id", jx::s(&row.id)),
@@ -234,6 +236,7 @@ fn field_of(j: &Json, computed: bool) -> Option<(FieldDef, bool, Option<IndexSta
 /// Reads a `file/1` record; None when it is not one, is damaged, or is not the record of `name`.
 pub fn decode(name: &[u8], bytes: &[u8]) -> Option<(FileRow, Option<FileDef>)> {
     let j = text::json::parse(std::str::from_utf8(bytes).ok()?).ok()?;
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     if j.str("tfmd") != Some(KIND) || j.str("name")?.as_bytes() != name {
         return None;
     }
@@ -334,7 +337,7 @@ pub fn decode(name: &[u8], bytes: &[u8]) -> Option<(FileRow, Option<FileDef>)> {
     Some((row, Some(def)))
 }
 
-/// The record of a file that holds data and has no description yet (the one `tfmd conv` writes
+/// The record of a file that holds data and has no description yet (the one `wmv conv` writes
 /// for an import, and a test's file): its name, keyspace and flags.
 pub fn bare(name: &str, ks: Keyspace) -> Vec<u8> {
     encode(&FileRow::new(name, ks), None).into_bytes()
@@ -357,7 +360,7 @@ pub fn data_keyspaces(range: &dyn Fn(Keyspace) -> store::Result<Vec<store::Pair>
     Ok(range(ks::FILES)?.iter().filter_map(|(k, v)| decode(k, v)).map(|(row, _)| row.ks).collect())
 }
 
-/// The `file/1` records as stored, by file name (`tfmd dump --catalog` prints them).
+/// The `file/1` records as stored, by file name (`wmv dump --catalog` prints them).
 pub fn rows(r: &dyn store::Rd) -> store::Result<Vec<store::Pair>> {
     r.range(ks::FILES, None, None, store::Direction::Forward, None)
 }

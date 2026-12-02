@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "tfmd": {
+    "webmv": {
       "type": "http",
-      "url": "${TFMD_URL:-http://127.0.0.1:8080}/mcp",
+      "url": "${WMV_URL:-http://127.0.0.1:8080}/mcp",
       "headers": {
-        "Authorization": "Bearer ${TFMD_TOKEN}"
+        "Authorization": "Bearer ${WMV_TOKEN}"
       }
     }
   }

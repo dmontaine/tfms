@@ -1,5 +1,5 @@
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Open orders over a minimum",
   "sentence": "LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT WHERE STATUS = \"OPEN\" AND AMOUNT >= :min BY AMOUNT DESC",
   "params": [ { "name": "min", "type": "number", "required": true, "label": "Smallest amount" } ]

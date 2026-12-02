@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -98,9 +98,9 @@ const SAVE: &str = "subroutine order_save(record as json, result as json out) ap
 const LOAD: &str = "subroutine order_load(record as json, result as json out) api\n   result = record\n   return\nend\n";
 const ONE_PARAM: &str = "subroutine bad_save(record as json) api\n   return\nend\n";
 
-const OPEN_QUERY: &str = r#"{"tfmd":1,"title":"Open orders","sentence":"LIST ORDERS STATUS QTY WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true}]}"#;
+const OPEN_QUERY: &str = r#"{"webmv":1,"title":"Open orders","sentence":"LIST ORDERS STATUS QTY WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true}]}"#;
 const ORDERS_FORM: &str = r#"{
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Orders",
   "file": "ORDERS",
   "allow": ["read", "update"],
@@ -122,9 +122,9 @@ const ORDERS_FORM: &str = r#"{
   "rules": [{"when": "paid = TRUE", "then": "readonly", "fields": ["qty", "status"]}, {"when": "status = 'rush' AND qty > 10", "then": "require", "fields": ["notes"]}],
   "handlers": {"load": "order_load", "save": "order_save"}
 }"#;
-const LINES_FORM: &str = r#"{"tfmd":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","item","lqty"]}]}"#;
-const ALL_FORM: &str = r#"{"tfmd":1,"file":"ORDERS"}"#;
-const SALES_APP: &str = r#"{"tfmd":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"Open","query":"open"}]}"#;
+const LINES_FORM: &str = r#"{"webmv":1,"file":"ORDERS","allow":["read","update"],"sections":[{"fields":["status","item","lqty"]}]}"#;
+const ALL_FORM: &str = r#"{"webmv":1,"file":"ORDERS"}"#;
+const SALES_APP: &str = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"Open","query":"open"}]}"#;
 
 fn good_files() -> Vec<(&'static str, &'static str)> {
     vec![("forms/orders.form.json", ORDERS_FORM), ("forms/lines.form.json", LINES_FORM), ("forms/all.form.json", ALL_FORM), ("queries/open.query.json", OPEN_QUERY), ("apps/sales.app.json", SALES_APP)]
@@ -504,7 +504,7 @@ fn a_rules_when_is_the_query_condition_a_ref_by_the_dot_between_and_a_tree() {
     let dev = env.token_client("dev1", Level::Developer);
     make_catalog(&dev);
     // `customer.name` is itself one of the form's fields (read only): a rule may read it
-    let form = r#"{"tfmd":1,"file":"ORDERS","sections":[{"fields":["status","qty","customer","customer.name"]}],"rules":[
+    let form = r#"{"webmv":1,"file":"ORDERS","sections":[{"fields":["status","qty","customer","customer.name"]}],"rules":[
         {"when":"customer.name = 'x' OR qty BETWEEN 1 AND 5","then":"hide","fields":["status"]},
         {"when":{"not":{"test":{"quant":"any","expr":{"path":["qty"]},"op":"is_empty"}}},"then":"require","fields":["status"]}]}"#;
     let v = deploy_ok(&dev, &good_programs(), &[("forms/f.form.json", form)]);
@@ -513,7 +513,7 @@ fn a_rules_when_is_the_query_condition_a_ref_by_the_dot_between_and_a_tree() {
     assert!(text.contains("\"key\":\"customer.name\""), "{}", text);
     // a field the form does not show is refused, naming it; so is a ref path when only the ref is on the form
     for (what, sections, when) in [("a field not on the form", r#""status""#, "qty > 1"), ("a ref path when only the ref is on the form", r#""status","customer""#, "customer.name = 'x'")] {
-        let f = format!(r#"{{"tfmd":1,"file":"ORDERS","sections":[{{"fields":[{}]}}],"rules":[{{"when":"{}","then":"hide","fields":["status"]}}]}}"#, sections, when);
+        let f = format!(r#"{{"webmv":1,"file":"ORDERS","sections":[{{"fields":[{}]}}],"rules":[{{"when":"{}","then":"hide","fields":["status"]}}]}}"#, sections, when);
         let r = deploy(&dev, &good_programs(), &[("forms/g.form.json", f.as_str())]);
         assert_eq!(r.status, 422, "{}: {}", what, r.text());
         assert!(codes(&r).iter().any(|c| c == "rule.unknown_field"), "{}: {}", what, r.text());
@@ -528,8 +528,8 @@ fn a_file_declaration_is_checked_applied_on_promote_and_refused_when_it_would_ma
     let dev = env.token_client("dev1", Level::Developer);
     // a bad type and a dotted name are refused at the deploy, naming the file
     for (what, text, code) in [
-        ("an unknown type", r#"{"tfmd":1,"fields":[{"name":"qty","type":"frobnicate"}]}"#, "file.unknown_type"),
-        ("a dotted field name", r#"{"tfmd":1,"fields":[{"name":"a.b","type":"text"}]}"#, "file.field_name"),
+        ("an unknown type", r#"{"webmv":1,"fields":[{"name":"qty","type":"frobnicate"}]}"#, "file.unknown_type"),
+        ("a dotted field name", r#"{"webmv":1,"fields":[{"name":"a.b","type":"text"}]}"#, "file.field_name"),
     ] {
         let r = deploy(&dev, &[], &[("files/ship.file.json", text)]);
         assert_eq!(r.status, 422, "{}: {}", what, r.text());
@@ -537,7 +537,7 @@ fn a_file_declaration_is_checked_applied_on_promote_and_refused_when_it_would_ma
         assert!(r.text().contains("files/ship.file.json"), "the diagnostic names the file: {}", r.text());
     }
     // a candidate changes no catalog; promoting applies the declaration
-    let v1 = deploy_ok(&dev, &[], &[("files/ship.file.json", r#"{"tfmd":1,"description":"Shipments","fields":[{"name":"name","type":"text"},{"name":"qty","type":"integer"},{"name":"sent","type":"date"}]}"#)]);
+    let v1 = deploy_ok(&dev, &[], &[("files/ship.file.json", r#"{"webmv":1,"description":"Shipments","fields":[{"name":"name","type":"text"},{"name":"qty","type":"integer"},{"name":"sent","type":"date"}]}"#)]);
     assert!(!dev.get(&format!("{}/catalog", DB)).text().contains("ship"), "a candidate changes no catalog");
     let p = dev.promote_as_dev1("main", v1);
     assert_eq!(p.status, 200, "{}", p.text());
@@ -548,7 +548,7 @@ fn a_file_declaration_is_checked_applied_on_promote_and_refused_when_it_would_ma
     assert_eq!(r.status, 201, "{}", r.text());
     // retyping a text field that holds "Ada" to integer is refused at the DEPLOY, naming the field and the count: no candidate
     let before = deployments(&dev).num("latest");
-    let r = deploy(&dev, &[], &[("files/ship.file.json", r#"{"tfmd":1,"fields":[{"name":"name","type":"integer"},{"name":"qty","type":"integer"}]}"#)]);
+    let r = deploy(&dev, &[], &[("files/ship.file.json", r#"{"webmv":1,"fields":[{"name":"name","type":"integer"},{"name":"qty","type":"integer"}]}"#)]);
     assert_eq!(r.status, 422, "{}", r.text());
     let t = r.text();
     assert!(t.contains("name") && t.contains("\"count\":1"), "names the field and the count: {}", t);
@@ -591,10 +591,10 @@ fn deploy_refuses_every_bad_cross_reference_and_stores_nothing() {
     make_catalog(&dev);
     deploy_and_promote(&dev, &good_programs(), &good_files());
     let before = deployments(&dev);
-    let form = |sections: &str, extra: &str| format!(r#"{{"tfmd":1,"file":"ORDERS"{}{}}}"#, if sections.is_empty() { String::new() } else { format!(r#","sections":[{{"fields":[{}]}}]"#, sections) }, extra);
+    let form = |sections: &str, extra: &str| format!(r#"{{"webmv":1,"file":"ORDERS"{}{}}}"#, if sections.is_empty() { String::new() } else { format!(r#","sections":[{{"fields":[{}]}}]"#, sections) }, extra);
     type Case = (&'static str, Vec<(&'static str, String)>, Vec<(&'static str, &'static str)>, &'static str);
     let cases: Vec<Case> = vec![
-        ("unknown file", vec![("forms/f.form.json", r#"{"tfmd":1,"file":"NOSUCH"}"#.into())], vec![], "form.unknown_file"),
+        ("unknown file", vec![("forms/f.form.json", r#"{"webmv":1,"file":"NOSUCH"}"#.into())], vec![], "form.unknown_file"),
         ("unknown field", vec![("forms/f.form.json", form(r#""status","nosuch""#, ""))], vec![], "form.unknown_field"),
         ("a path through a field that is not a ref", vec![("forms/f.form.json", form(r#""status.name""#, ""))], vec![], "form.bad_path"),
         ("a path to a field the target lacks", vec![("forms/f.form.json", form(r#""customer.nosuch""#, ""))], vec![], "form.bad_path"),
@@ -621,15 +621,15 @@ fn deploy_refuses_every_bad_cross_reference_and_stores_nothing() {
         ("a row scope that does not resolve", vec![("forms/f.form.json", form("", r#","where":"NOSUCH = :me""#))], vec![], "form.where"),
         ("a list column that is not on the form", vec![("forms/f.form.json", form(r#""status""#, r#","list":{"columns":["qty"]}"#))], vec![], "form.list_unknown"),
         ("a natural sort of a number field", vec![("forms/f.form.json", form(r#""status","qty""#, r#","list":{"sort":[{"field":"qty","natural":true}]}"#))], vec![], "form.list_natural"),
-        ("SELECT ... TO in a saved query", vec![("queries/q.query.json", r#"{"tfmd":1,"title":"t","sentence":"SELECT ORDERS WHERE STATUS = 'open' TO keep"}"#.into())], vec![], "query.select_to"),
-        ("a saved query naming a missing field", vec![("queries/q.query.json", r#"{"tfmd":1,"title":"t","sentence":"LIST ORDERS NOSUCH"}"#.into())], vec![], "query.invalid"),
-        ("a saved query with an undeclared parameter", vec![("queries/q.query.json", r#"{"tfmd":1,"title":"t","sentence":"LIST ORDERS WHERE STATUS = :nobody"}"#.into())], vec![], "query.invalid"),
-        ("an app naming a form that is not there", vec![("apps/a.app.json", r#"{"tfmd":1,"title":"t","menu":[{"label":"x","form":"nosuch"}]}"#.into())], vec![], "app.unknown_form"),
-        ("an app naming a query that is not there", vec![("apps/a.app.json", r#"{"tfmd":1,"title":"t","menu":[{"label":"x","query":"nosuch"}]}"#.into())], vec![], "app.unknown_query"),
-        ("an unknown version", vec![("forms/f.form.json", r#"{"tfmd":"form/2","file":"ORDERS"}"#.into())], vec![], "format.unknown_version"),
-        ("a name inside the file", vec![("forms/f.form.json", r#"{"tfmd":1,"name":"f","file":"ORDERS"}"#.into())], vec![], "format.name_in_file"),
-        ("a file in the wrong directory", vec![("apps/f.form.json", r#"{"tfmd":1,"file":"ORDERS"}"#.into())], vec![], "project.misplaced"),
-        ("a file with a bad name", vec![("forms/Orders.form.json", r#"{"tfmd":1,"file":"ORDERS"}"#.into())], vec![], "project.bad_name"),
+        ("SELECT ... TO in a saved query", vec![("queries/q.query.json", r#"{"webmv":1,"title":"t","sentence":"SELECT ORDERS WHERE STATUS = 'open' TO keep"}"#.into())], vec![], "query.select_to"),
+        ("a saved query naming a missing field", vec![("queries/q.query.json", r#"{"webmv":1,"title":"t","sentence":"LIST ORDERS NOSUCH"}"#.into())], vec![], "query.invalid"),
+        ("a saved query with an undeclared parameter", vec![("queries/q.query.json", r#"{"webmv":1,"title":"t","sentence":"LIST ORDERS WHERE STATUS = :nobody"}"#.into())], vec![], "query.invalid"),
+        ("an app naming a form that is not there", vec![("apps/a.app.json", r#"{"webmv":1,"title":"t","menu":[{"label":"x","form":"nosuch"}]}"#.into())], vec![], "app.unknown_form"),
+        ("an app naming a query that is not there", vec![("apps/a.app.json", r#"{"webmv":1,"title":"t","menu":[{"label":"x","query":"nosuch"}]}"#.into())], vec![], "app.unknown_query"),
+        ("an unknown version", vec![("forms/f.form.json", r#"{"webmv":"form/2","file":"ORDERS"}"#.into())], vec![], "format.unknown_version"),
+        ("a name inside the file", vec![("forms/f.form.json", r#"{"webmv":1,"name":"f","file":"ORDERS"}"#.into())], vec![], "format.name_in_file"),
+        ("a file in the wrong directory", vec![("apps/f.form.json", r#"{"webmv":1,"file":"ORDERS"}"#.into())], vec![], "project.misplaced"),
+        ("a file with a bad name", vec![("forms/Orders.form.json", r#"{"webmv":1,"file":"ORDERS"}"#.into())], vec![], "project.bad_name"),
         ("a program that does not compile", vec![], vec![("broken", "print nothing.assigned\n")], "B"),
     ];
     assert!(cases.len() >= 30);
@@ -658,11 +658,11 @@ fn deploy_refuses_every_bad_cross_reference_and_stores_nothing() {
     let r = dev.post(&format!("{}/check", DB), &format!(r#"{{"kind":"project","file":"forms/f.form.json","text":{}}}"#, esc(&natural_form)));
     assert_eq!((r.status, r.json().boolean("ok")), (200, Some(true)), "natural on a text field: {}", r.text());
     // a code "F.123"-less check of the one-file form
-    let r = dev.post(&format!("{}/check", DB), &format!(r#"{{"kind":"project","file":"forms/f.form.json","text":{}}}"#, esc(r#"{"tfmd":1,"file":"NOSUCH"}"#)));
+    let r = dev.post(&format!("{}/check", DB), &format!(r#"{{"kind":"project","file":"forms/f.form.json","text":{}}}"#, esc(r#"{"webmv":1,"file":"NOSUCH"}"#)));
     assert!(codes(&r).contains(&"form.unknown_file".to_string()), "{}", r.text());
     let r = dev.post(&format!("{}/check", DB), &format!(r#"{{"kind":"project","file":"programs/x.bas","text":{}}}"#, esc("print nothing_assigned\n")));
     assert_eq!(r.json().boolean("ok"), Some(false), "{}", r.text());
-    let r = dev.post(&format!("{}/check", DB), &format!(r#"{{"kind":"project","file":"forms/F.form.json","text":{}}}"#, esc(r#"{"tfmd":1,"file":"ORDERS"}"#)));
+    let r = dev.post(&format!("{}/check", DB), &format!(r#"{{"kind":"project","file":"forms/F.form.json","text":{}}}"#, esc(r#"{"webmv":1,"file":"ORDERS"}"#)));
     assert!(codes(&r).contains(&"project.bad_name".to_string()), "{}", r.text());
     // and a user cannot check
     assert_eq!(env.token_client("user1", Level::User).post(&format!("{}/check", DB), "{\"kind\":\"project\"}").status, 403);
@@ -711,7 +711,7 @@ fn a_catalog_change_that_would_break_the_live_version_is_refused_with_the_list()
     // the way out: deploy and promote a version that does not use the field; then it may go
     let no_qty = ORDERS_FORM.replace(r#"{"field": "qty", "widget": "number"},"#, "").replace(r#""list": {"columns": ["status", "qty"], "sort": [{"field": "due"}], "filters": ["status"]},"#, "").replace(r#""defaults": {"status": "open", "qty": 1},"#, "").replace(r#"{"when": "paid = TRUE", "then": "readonly", "fields": ["qty", "status"]}, {"when": "status = 'rush' AND qty > 10", "then": "require", "fields": ["notes"]}"#, "");
     assert!(!no_qty.contains("qty"), "{}", no_qty);
-    let open_no_qty = r#"{"tfmd":1,"title":"Open orders","sentence":"LIST ORDERS STATUS WHERE STATUS = :status","params":[{"name":"status","type":"text"}]}"#;
+    let open_no_qty = r#"{"webmv":1,"title":"Open orders","sentence":"LIST ORDERS STATUS WHERE STATUS = :status","params":[{"name":"status","type":"text"}]}"#;
     let v2 = deploy_ok(&dev, &good_programs(), &[("forms/orders.form.json", &no_qty), ("forms/lines.form.json", LINES_FORM), ("queries/open.query.json", open_no_qty)]);
     // still refused while the candidate is only a candidate
     refused(r#"{"op":"drop_field","file":"ORDERS","name":"QTY"}"#, "QTY");
@@ -763,7 +763,7 @@ fn a_promotion_names_what_it_changes_and_every_app_whose_reach_changes() {
     assert_eq!(apps(&j), vec![("sales".to_string(), "changed".to_string())]);
     // a file nothing menus changes no app
     let mut files3 = files2.clone();
-    files3.push(("queries/other.query.json", r#"{"tfmd":1,"title":"Other","sentence":"LIST ORDERS STATUS"}"#));
+    files3.push(("queries/other.query.json", r#"{"webmv":1,"title":"Other","sentence":"LIST ORDERS STATUS"}"#));
     let j = go(&good_programs(), &files3);
     assert_eq!((names(&j, "added"), apps(&j)), (vec!["query/other".to_string()], vec![]), "{}", j.to_text());
     // a handler a form calls changed: the program changed, and the app that reaches it
@@ -893,7 +893,7 @@ fn the_schemas_and_the_language_reference_are_served_without_signing_in() {
     let r = anon.get("/api/v1/basic/reference.json");
     assert_eq!(r.status, 200);
     let j = r.json();
-    assert_eq!(j.str("language"), Some("tfmd BASIC"));
+    assert_eq!(j.str("language"), Some("WebMV BASIC"));
     for k in ["statements", "functions", "reserved_words", "diagnostics", "operators", "api_types"] {
         assert!(j.arr(k).is_some(), "{} is missing: {}", k, &r.text()[..200]);
     }
@@ -904,7 +904,7 @@ fn the_openapi_document_has_the_new_routes_and_their_access() {
     let env = Env::new();
     let doc = env.client().get("/api/v1/openapi.json").json();
     let paths = doc.object("paths").unwrap();
-    let access = |p: &str, m: &str| paths.iter().find(|(x, _)| x == p).and_then(|(_, v)| v.get(m)).and_then(|o| o.str("x-tfmd-access")).unwrap_or_else(|| panic!("{} {}", m, p)).to_string();
+    let access = |p: &str, m: &str| paths.iter().find(|(x, _)| x == p).and_then(|(_, v)| v.get(m)).and_then(|o| o.str("x-webmv-access")).unwrap_or_else(|| panic!("{} {}", m, p)).to_string();
     assert!(access("/dbs/{db}/call/{name}", "post").contains("developer"));
     assert!(access("/dbs/{db}/openapi.json", "get").contains("developer"));
     assert!(access("/dbs/{db}/lists", "get").contains("developer"));

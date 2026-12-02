@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! SHA-1 (RFC 3174), HMAC (RFC 2104 / RFC 2202), HOTP (RFC 4226), TOTP (RFC 6238) and the
 //! base32 text of a TOTP secret (RFC 4648), in safe Rust. SHA-1 is here only because
-//! authenticator apps compute their codes with it; nothing else in tfmd uses it.
+//! authenticator apps compute their codes with it; nothing else in WebMV uses it.
 
 /// SHA-1 of `data`.
 pub fn sha1(data: &[u8]) -> [u8; 20] {

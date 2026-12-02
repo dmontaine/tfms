@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.93"
 
 # A leaf crate (no dependency): every crate that enforces a limit takes its number from here, and the
-# documentation page, `tfmd limits` and `GET /api/v1/system/limits` are made from the same table.
+# documentation page, `wmv limits` and `GET /api/v1/system/limits` are made from the same table.
 
 [dev-dependencies]
 oslayer = { path = "../oslayer" }

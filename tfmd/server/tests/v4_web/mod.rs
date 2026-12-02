@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -11,7 +11,7 @@ use auth::jx::Get;
 use auth::oauth::{Client as OClient, ClientSpec};
 use text::json::Json;
 
-pub const ISSUER: &str = "https://tfmd.example.com";
+pub const ISSUER: &str = "https://wmv.example.com";
 pub const VERIFIER: &str = "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeee";
 
 pub fn challenge_of(verifier: &str) -> String {
@@ -111,9 +111,9 @@ impl Web {
     }
 
     pub fn request(&self, method: &str, path: &str, headers: &[(&str, &str)], body: Option<&str>) -> Resp {
-        let mut req = format!("{} {} HTTP/1.1\r\nHost: tfmd.example.com\r\nConnection: close\r\n", method, path);
+        let mut req = format!("{} {} HTTP/1.1\r\nHost: wmv.example.com\r\nConnection: close\r\n", method, path);
         if let Some(c) = &self.cookie {
-            req.push_str(&format!("Cookie: __Host-tfmd={}\r\n", c));
+            req.push_str(&format!("Cookie: __Host-wmv={}\r\n", c));
         }
         for (k, v) in headers {
             req.push_str(&format!("{}: {}\r\n", k, v));
@@ -130,7 +130,7 @@ impl Web {
         self.request("GET", path.strip_prefix(ISSUER).unwrap_or(path), &[], None)
     }
 
-    /// A form post from tfmd's own page (it carries the site's Origin).
+    /// A form post from WebMV's own page (it carries the site's Origin).
     pub fn post(&self, path: &str, pairs: &[(&str, &str)]) -> Resp {
         self.request("POST", path, &[("Origin", ISSUER)], Some(&form(pairs)))
     }

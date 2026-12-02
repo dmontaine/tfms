@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Importing an SD dictionary into the catalog (query design section 9, as changed by the catalog
-//! rework and the owner's decision of 24 Nov 2026): `tfmd conv DATA --dict DICT ...`. The
+//! rework and the owner's decision of 24 Nov 2026): `wmv conv DATA --dict DICT ...`. The
 //! dictionary's items become the catalog definition of the imported data file, and the data is
 //! converted to match (scaled integers to decimals, day numbers to dates stored as `YYYYMMDD`,
 //! seconds to times stored as `HHMMSSCC`). Import never rejects data and never guesses: every imported field is described and not
@@ -56,7 +56,7 @@ impl Item {
 enum Conv {
     None,
     /// Stored as integers scaled by 10^`div`; shown with `places` decimals. `flagged`: it has
-    /// display options tfmd has no equivalent for.
+    /// display options WebMV has no equivalent for.
     Scaled { div: u8, places: u8, flagged: bool },
     Date { flagged: bool },
     Time { flagged: bool },
@@ -551,7 +551,7 @@ pub fn plan(file: &str, data: &crate::import::Imported, dict: &crate::import::Im
         let nm = &main_name[pos];
         if !declared_m && !multi.is_empty() {
             review.push(format!(
-                "{} is single valued (S) in the dictionary but {} record(s) hold several values (e.g. {}): it stays single; change it with `tfmd catalog field` if the data is right",
+                "{} is single valued (S) in the dictionary but {} record(s) hold several values (e.g. {}): it stays single; change it with `wmv catalog field` if the data is right",
                 nm,
                 multi.len(),
                 multi.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
@@ -763,7 +763,7 @@ pub fn plan(file: &str, data: &crate::import::Imported, dict: &crate::import::Im
             not_created.push(NotCreated { item: it.id.clone(), kind: "PH".into(), why: format!("a phrase (a sentence fragment, not a saved query) is listed, not created; its text: {}", text.trim()) });
         } else if !(it.kind.starts_with('D') || it.kind.starts_with('I') || it.kind.starts_with('L')) {
             let k = if it.kind.is_empty() { "?".to_string() } else { it.kind.clone() };
-            not_created.push(NotCreated { item: it.id.clone(), kind: k, why: "X holds free data; A, S and C are not used by tfmd; nothing is created for it".into() });
+            not_created.push(NotCreated { item: it.id.clone(), kind: k, why: "X holds free data; A, S and C are not used by WebMV; nothing is created for it".into() });
         }
     }
     // The data, converted.
@@ -859,7 +859,7 @@ fn suggest_ref(out: &mut Vec<Suggestion>, review: &mut Vec<String>, what: &str, 
                 text: format!("{} reads file {} by the value of {} (position {}): it may be a ref", what, target, field, pos),
                 // The position already holds a text field: the ref replaces it (the `drop_field`
                 // change first), so this is a suggestion to read, not a command to paste.
-                command: format!("tfmd catalog ref DB {} {} {} --reverse {} --pos {}", file, if positional_name { "NAME" } else { field.as_str() }, target, reverse, pos),
+                command: format!("wmv catalog ref DB {} {} {} --reverse {} --pos {}", file, if positional_name { "NAME" } else { field.as_str() }, target, reverse, pos),
             });
         }
         _ => review.push(format!("{} reads file {} by {:?}, which is not a field name or @RECORD<n>: no ref was suggested", what, target, t)),

@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The problem codes each route can answer, besides the generic ones every route of its kind has (the sign-in codes of a route
 //! that needs one, `permission.denied`, `request.invalid` when it takes input, `db.not_found` when the path names a database,
-//! `rate.limited`, `server.internal`).  The OpenAPI's `x-tfmd-codes` of a route is exactly the generic codes of its kind plus
+//! `rate.limited`, `server.internal`).  The OpenAPI's `x-webmv-codes` of a route is exactly the generic codes of its kind plus
 //! the codes listed here for its id; `tests/registry.rs` holds the table: every route has an entry, every code is the registry's,
 //! and every error status a route declares has at least one code of that status.
 

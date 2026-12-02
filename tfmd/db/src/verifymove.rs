@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -11,7 +11,7 @@
 //!   here (`iso_digits`, not `catalog::value::from_iso`); a ref by id is the NFC of the old text; the number
 //!   of records of each file is the number the old keyspace held.
 //! * `verify_indexes` - every ready index of every file, blind ones included, is compared with what a scan of
-//!   the NEW file's records gives (the logic `tfmd catalog verify-indexes` uses).
+//!   the NEW file's records gives (the logic `wmv catalog verify-indexes` uses).
 //!
 //! (The encrypted fields are checked by `migrate::verify_encrypted`, which opens the old and the new values.)
 

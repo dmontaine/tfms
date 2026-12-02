@@ -9,19 +9,19 @@ that, once this half is familiar.
 **Goal.** By the end of this chapter you can write and run a small program of your own, read the message when it goes wrong, and
 split a long program into procedures that have names.
 
-**What you need.** A built `tfmd` on your path. No database: every program in this half runs on its own. The programs are in the
+**What you need.** A built `wmv` on your path. No database: every program in this half runs on its own. The programs are in the
 folder `docs/book/examples_bp/` ([its README](examples_bp/README.md)); each listing below names its file. Run one from that folder:
 
 ```
-tfmd basic run programs/ch06_hello.bas
+wmv basic run programs/ch06_hello.bas
 ```
 
 ## 6.1 Your first program
 
-A BASIC program is a plain text file whose name ends in `.bas`. You write it in any editor and run it with `tfmd basic run`. The
-program below keeps a shop's name in a variable and prints two lines. A line that starts with `//` is a comment: tfmd ignores it, and so it ignores the rest of a line after `//`. (A line that starts with `*` is the older form: tfmd still reads it, and `tfmd basic convert` rewrites it to `//`.)
+A BASIC program is a plain text file whose name ends in `.bas`. You write it in any editor and run it with `wmv basic run`. The
+program below keeps a shop's name in a variable and prints two lines. A line that starts with `//` is a comment: WebMV ignores it, and so it ignores the rest of a line after `//`. (A line that starts with `*` is the older form: WebMV still reads it, and `wmv basic convert` rewrites it to `//`.)
 
-```tfmd-basic file=ch06_hello.bas
+```wmv-basic file=ch06_hello.bas
 // Chapter 6, section 6.1: Your first program
 name = 'Zürich Bikes'
 print 'Hello, ':name
@@ -43,7 +43,7 @@ Four things to notice.
 - `len` counts **characters**, not bytes. `Zürich Bikes` has 12 characters, although the `ü` takes two bytes on disk. Text is UTF-8
   throughout, so an accent, a Greek letter or a Chinese character is one character.
 
-`end` on the last line closes the program. It is optional for running, but the checker (`tfmd basic check`) warns when it is
+`end` on the last line closes the program. It is optional for running, but the checker (`wmv basic check`) warns when it is
 missing, so the book's programs all have it.
 
 **Try it.** Change the name to your own shop, run the program again, and add a third line that prints `upcase(name)`.
@@ -53,7 +53,7 @@ missing, so the book's programs all have it.
 A variable holds one value. The value can be text, a whole number, a number with decimals, or one of the other kinds you meet later.
 You do not say which: the variable takes what it is given.
 
-```tfmd-basic file=ch06_values.bas
+```wmv-basic file=ch06_values.bas
 // Chapter 6, section 6.2: Values and variables
 model = 'Roadster'
 frame_size = 56
@@ -76,9 +76,9 @@ A name may hold letters, digits and underscores (`frame_size`); a full stop mean
 text values may hold any character. A name is not case sensitive: `Price` and `price` are one variable.
 
 **There are no declarations, and still a typo is caught.** Assigning a variable is what makes it. If you read a name that nothing ever
-assigns, tfmd refuses to run the program, and where it can it says which name you probably meant:
+assigns, WebMV refuses to run the program, and where it can it says which name you probably meant:
 
-```tfmd-basic file=ch06_typo.bas
+```wmv-basic file=ch06_typo.bas
 // Chapter 6, section 6.2: Values and variables - a misspelt name
 price = 449.99
 print 'The price is ':prise
@@ -94,7 +94,7 @@ help: replace PRISE by PRICE
 ```
 
 The message gives the code (`B0111`), the file, line and column, the line itself with a mark under the problem, and a suggestion.
-`tfmd basic explain B0111` says more about any code.
+`wmv basic explain B0111` says more about any code.
 
 **Try it.** Make the same typo in your own copy of `ch06_values.bas`, and read the message before you fix it.
 
@@ -102,7 +102,7 @@ The message gives the code (`B0111`), the file, line and column, the line itself
 
 Text is a sequence of characters. These functions are the ones you will use most; each takes the text first.
 
-```tfmd-basic file=ch06_text.bas
+```wmv-basic file=ch06_text.bas
 // Chapter 6, section 6.3: Text
 shop = 'Zürich Bikes'
 print len(shop)
@@ -138,7 +138,7 @@ chain + tyre + saddle
 
 - `left(s, n)` and `right(s, n)` take the first and last `n` characters. `mid(s, start, n)` takes `n` characters from position `start`
   (the first character is position 1).
-- `starts_with` answers `1` for true and `0` for false. tfmd writes true and false as `1` and `0`.
+- `starts_with` answers `1` for true and `0` for false. WebMV writes true and false as `1` and `0`.
 - `split` makes a **list** of the pieces and `join` is its opposite. A list prints as JSON, with square brackets. Lists are described
   in section 6.10.
 - `str('-', 10)` repeats a text ten times: a quick way to draw a line.
@@ -149,7 +149,7 @@ chain + tyre + saddle
 
 Numbers are **exact decimals**. There is no binary rounding error to explain to an accountant:
 
-```tfmd-basic file=ch06_numbers.bas
+```wmv-basic file=ch06_numbers.bas
 // Chapter 6, section 6.4: Numbers
 print 0.1 + 0.2
 print 19.99 * 3
@@ -205,7 +205,7 @@ Read the output line by line.
 A value is **kept** in one form and **shown** in another. `format(value, name, options)` makes the text to show. The name is
 optional; the options are written as `name = value` and may come in any order. This program shows the ones you will use first:
 
-```tfmd-basic file=ch06_format.bas
+```wmv-basic file=ch06_format.bas
 // Chapter 6, section 6.4: Numbers - format
 price = 1349.97
 print format(price, 'money')
@@ -255,7 +255,7 @@ Monday 23 November 2026
 When the text does not fit the kind, the program does **not** stop. `parse` gives an **Invalid value**, which remembers the text it
 came from:
 
-```tfmd-basic file=ch06_parse.bas
+```wmv-basic file=ch06_parse.bas
 // Chapter 6, section 6.4: Numbers - parse and Invalid values
 typed = '12.50'
 qty = parse(typed, 'number')
@@ -284,16 +284,16 @@ invalid values: 0 read, 2 made, 0 written
 - `x is invalid` is `1` when `x` is Invalid, and `original(x)` is the text it was made from.
 - Arithmetic on an Invalid value gives Invalid (`oops + 1`), so a total that includes one is never a wrong number.
 - Every comparison with an Invalid value is **false**, `oops = 0` included. That is why a program asks `is invalid` first.
-- The last line of the output is tfmd telling you that two Invalid values were made: `parse('twelve', 'number')`, and `oops + 1`
+- The last line of the output is WebMV telling you that two Invalid values were made: `parse('twelve', 'number')`, and `oops + 1`
   (arithmetic on an Invalid makes another).
 
 This is the rule of the whole language: **bad data gives Invalid; bad code stops the program.** What a person typed may be wrong, and
 you want to tell them. A program that adds text to a number is wrong, and you want to know at once:
 
-**Text where a number is needed is an error, not a zero.** Older multivalue systems treated `'three' + 1` as `1` and went on. tfmd
+**Text where a number is needed is an error, not a zero.** Older multivalue systems treated `'three' + 1` as `1` and went on. WebMV
 stops, says which value and which line, and changes nothing:
 
-```tfmd-basic file=ch06_bad_number.bas
+```wmv-basic file=ch06_bad_number.bas
 // Chapter 6, section 6.4: Numbers - text where a number is needed
 qty = 'three'
 print 'before'
@@ -310,7 +310,7 @@ value.not_number: Non-numeric where numeric required: "three" at line 4 of ch06_
 The line before the error was printed; the line after was never reached. The program ends with exit status 1, so a script that ran it
 knows it failed. Dividing by zero stops the same way:
 
-```tfmd-basic file=ch06_divide.bas
+```wmv-basic file=ch06_divide.bas
 // Chapter 6, section 6.4: Numbers - division by zero
 orders = 0
 print 'start'
@@ -340,7 +340,7 @@ sys.program.div_zero: Divide by zero error at line 4 of ch06_divide
 value may be: a single value, a list, a range with `to` (both ends included), or a comparison with `is`. With **nothing** after it,
 each `case` is a condition. The first branch that matches runs, and `case else` runs when none does.
 
-```tfmd-basic file=ch06_decisions.bas
+```wmv-basic file=ch06_decisions.bas
 // Chapter 6, section 6.5: Deciding - if and begin case
 stock = 7
 if stock = 0 then
@@ -390,7 +390,7 @@ The loop (`for n = 1 to 12 step 5`, section 6.6) gives `n` the values 1, 6 and 1
 Two words save a long chain of comparisons. `a between low and high` is true when `a` equals either end or lies between them. `a in
 (x, y, z)` is true when `a` equals one of the listed values. Both have a `not` form.
 
-```tfmd-basic file=ch06_between_in.bas
+```wmv-basic file=ch06_between_in.bas
 // Chapter 6, section 6.5: Deciding - between, in, and, or
 price = 450
 print price between 100 and 500
@@ -417,10 +417,10 @@ worked out when `a` is already false.
 
 ### and with or: use parentheses
 
-Mixing `and` with `or` in one condition without parentheses is an **error**. Languages disagree about which binds tighter, and tfmd
+Mixing `and` with `or` in one condition without parentheses is an **error**. Languages disagree about which binds tighter, and WebMV
 will not guess for you:
 
-```tfmd-basic file=ch06_mixed.bas
+```wmv-basic file=ch06_mixed.bas
 // Chapter 6, section 6.5: Deciding - and and or mixed
 a = 1
 b = 0
@@ -444,7 +444,7 @@ Write the parentheses you mean, as the last line of `ch06_between_in.bas` does.
 
 `for` counts, `loop` repeats until you say stop. In both, `exit` leaves the loop and `continue` skips to the next round.
 
-```tfmd-basic file=ch06_loops.bas
+```wmv-basic file=ch06_loops.bas
 // Chapter 6, section 6.6: Repeating
 total = 0
 for i = 1 to 5
@@ -517,7 +517,7 @@ k=2
 Joining pieces with `:` works, and gets hard to read. A text that starts with `$` may hold an expression between braces; each is
 worked out and joined in place.
 
-```tfmd-basic file=ch06_interpolation.bas
+```wmv-basic file=ch06_interpolation.bas
 // Chapter 6, section 6.7: Text with expressions inside
 model = 'Roadster'
 qty = 3
@@ -547,7 +547,7 @@ returns it, on every path. Both are written in the same file (the examples put t
 subroutine is run with `call`. A routine's names are its own: what it assigns does not reach the program (a routine that wants the
 program's variable says `shared name` at its top). A **constant** is a name for a value that never changes (section 6.9).
 
-```tfmd-basic file=ch06_procedures.bas
+```wmv-basic file=ch06_procedures.bas
 // Chapter 6, section 6.8: Procedures and functions
 const vat = 0.2
 
@@ -585,7 +585,7 @@ A parameter may have a **default**, which must be a constant expression (a liter
 an argument by its **name**, after the positional ones, in any order. A name that is not a parameter is an error that suggests the
 closest one.
 
-```tfmd-basic file=ch06_arguments.bas
+```wmv-basic file=ch06_arguments.bas
 // Chapter 6, section 6.8: Arguments - byref, defaults, names
 subroutine bump(n, byref total)
    n = n + 1
@@ -634,7 +634,7 @@ A3 AIR 1
 `const name = value` gives a value a name. `enum` gives a group of whole numbers names: members count up from 0 unless you give a
 value, and you write them as `enumname.member`. Both are fixed when the program is compiled; assigning one is an error.
 
-```tfmd-basic file=ch06_constants.bas
+```wmv-basic file=ch06_constants.bas
 // Chapter 6, section 6.9: Constants and enumerations
 const rate = 0.2
 
@@ -663,7 +663,7 @@ number: `if s = status.paid` reads as what it means.
 A **collection** holds named values; a **list** holds values by position (the first is 1). Both can hold each other, and both are
 the JSON of the web. You read an element with braces, `bike{'name'}`, and a position in a list with square brackets, `bike{'tags'}[2]`.
 
-```tfmd-basic file=ch06_collections.bas
+```wmv-basic file=ch06_collections.bas
 // Chapter 6, section 6.10: Collections and lists
 bike = { name: 'Roadster', price: 449.99, tags: ['road', 'steel'], in_stock: true }
 print bike{'name'}
@@ -724,7 +724,7 @@ Asking for an element that is not there is an error, never an empty answer: `pri
 > **Coming from MV: what changed in this half, and why.** Everything in this box was checked against the program.
 >
 > - **No `GOSUB`, no `GOTO`, no labels.** A block you entered with `GOSUB` and left with `RETURN` is a `subroutine` that you
->   `call`; a `GOTO` is a loop with `exit` and `continue`, or a routine. `tfmd basic convert` rewrites the first kind and lists the
+>   `call`; a `GOTO` is a loop with `exit` and `continue`, or a routine. `wmv basic convert` rewrites the first kind and lists the
 >   second for a person.
 > - **`print`, not `crt` or `display`.** One output statement.
 > - **One spelling for each operator.** `<>` not `#` or `NE`; `and`, `or`, `matches`; `:` not `cat`; `**` not `^`; `//` begins a
@@ -746,7 +746,7 @@ Asking for an element that is not there is an error, never an empty answer: `pri
 
 The old forms do not run. A program that uses several of them is refused with one message for each, each naming what to write instead:
 
-```tfmd-basic file=ch06_old_forms.bas
+```wmv-basic file=ch06_old_forms.bas
 // Chapter 6, coming from MV: the old forms
 crt 'old way'
 x = 1
@@ -758,24 +758,24 @@ return
 done:
 ```
 
-```tfmd-run
-tfmd basic run programs/ch06_old_forms.bas 2>&1 | grep '^error'
+```wmv-run
+wmv basic run programs/ch06_old_forms.bas 2>&1 | grep '^error'
 ```
 
 ```output
-error[B0183]: CRT is removed: write print (one output statement); `tfmd basic convert` rewrites it
-error[B0177]: # is removed: write `<>` (one spelling for each comparison); `tfmd basic convert` rewrites it
-error[B0175]: GOSUB is removed: make the labelled block a LOCAL SUBROUTINE and CALL it; `tfmd basic convert` rewrites a block that is only entered by GOSUB and left by RETURN
-error[B0174]: GOTO (and ON ... GOTO, RETURN TO, an input trap that names a label) is removed: put the code in a LOCAL SUBROUTINE and CALL it, or use LOOP ... REPEAT with EXIT and CONTINUE for a loop; `tfmd basic convert` lists it for a person to change
-error[B0176]: a label is removed: labels existed only for GOTO and GOSUB; a block entered by GOSUB becomes a LOCAL SUBROUTINE, and `tfmd basic convert` rewrites it
-error[B0176]: a label is removed: labels existed only for GOTO and GOSUB; a block entered by GOSUB becomes a LOCAL SUBROUTINE, and `tfmd basic convert` rewrites it
+error[B0183]: CRT is removed: write print (one output statement); `wmv basic convert` rewrites it
+error[B0177]: # is removed: write `<>` (one spelling for each comparison); `wmv basic convert` rewrites it
+error[B0175]: GOSUB is removed: make the labelled block a LOCAL SUBROUTINE and CALL it; `wmv basic convert` rewrites a block that is only entered by GOSUB and left by RETURN
+error[B0174]: GOTO (and ON ... GOTO, RETURN TO, an input trap that names a label) is removed: put the code in a LOCAL SUBROUTINE and CALL it, or use LOOP ... REPEAT with EXIT and CONTINUE for a loop; `wmv basic convert` lists it for a person to change
+error[B0176]: a label is removed: labels existed only for GOTO and GOSUB; a block entered by GOSUB becomes a LOCAL SUBROUTINE, and `wmv basic convert` rewrites it
+error[B0176]: a label is removed: labels existed only for GOTO and GOSUB; a block entered by GOSUB becomes a LOCAL SUBROUTINE, and `wmv basic convert` rewrites it
 ```
 
 (Only the first line of each message is shown here; the real output also shows the line, a mark and a `help:` line.)
 
 ## Summary
 
-- A program is a text file ending `.bas`; run it with `tfmd basic run FILE`. The first assignment makes a variable.
+- A program is a text file ending `.bas`; run it with `wmv basic run FILE`. The first assignment makes a variable.
 - Text is UTF-8 and `len` counts characters. `:` joins; `$'...{expression}...'` fills in values.
 - Numbers are exact decimals. A division that does not come out even keeps its full decimal and is shown to six places; use `round` and `format` for money.
 - `format(value, name, options)` shows a value; `parse(text, kind)` reads one. Bad text gives an Invalid value that you test with

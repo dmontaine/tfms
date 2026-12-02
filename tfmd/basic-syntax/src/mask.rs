@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The old FMT mask strings (`R2#10`, `20L`, `R%6`) written as the keyword options of `format`
-//! (`decimals = 2, width = 10`): what `tfmd basic convert` puts where a mask was.  The language has no mask
+//! (`decimals = 2, width = 10`): what `wmv basic convert` puts where a mask was.  The language has no mask
 //! strings any more.
 
 /// The options of `format` that say what `mask` said, as source text (`decimals = 2, width = 10`), or why there

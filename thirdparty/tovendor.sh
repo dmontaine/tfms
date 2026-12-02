@@ -1,5 +1,5 @@
 #!/bin/bash
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 #
@@ -21,7 +21,7 @@ for n in $names; do
 done
 for n in $names; do grep -- "  $n\$" "$dist/SHA256SUMS"; done > "$con/vendor/SHA256SUMS"
 {
-    echo "// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine."
+    echo "// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine."
     echo "// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE."
     echo "// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code."
     echo "//"

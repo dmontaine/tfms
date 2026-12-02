@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 /// The root every field key of the installation derives from (from the master key).
 pub fn field_root(master: &SecretKey) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     SecretKey::from_bytes(&crypto::keyed_hash(master, b"tfmd field key root v1"))
 }
 
@@ -34,6 +35,7 @@ pub fn field_root(master: &SecretKey) -> SecretKey {
 /// field's position.  Read-only use: the move opens the values it re-seals, and the audit's old
 /// bodies are opened, with it.
 pub fn field_key_v1(root: &SecretKey, db_name: &str, file_ks: u32, field: u32) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let label = format!("tfmd field key v1\0{}\0{}\0{}", db_name, file_ks, field);
     SecretKey::from_bytes(&crypto::keyed_hash(root, label.as_bytes()))
 }
@@ -41,6 +43,7 @@ pub fn field_key_v1(root: &SecretKey, db_name: &str, file_ks: u32, field: u32) -
 /// The key of one encrypted field (format 2): from the database's id, the file's id and the
 /// field's key id.
 pub fn field_key_v2(root: &SecretKey, db_id: &str, file_id: &str, fid: u32) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let label = format!("tfmd field key v2\0{}\0{}\0{}", db_id, file_id, fid);
     SecretKey::from_bytes(&crypto::keyed_hash(root, label.as_bytes()))
 }
@@ -53,6 +56,7 @@ pub const PURPOSE_LABELS: &[&str] = &["apps-etag", "bulk-plan", "kit-wrap", "app
 /// Panics for a label that is not in the table: a purpose is added to the table, in code.
 pub fn purpose_key(root: &SecretKey, db_id: &str, label: &str) -> SecretKey {
     assert!(PURPOSE_LABELS.contains(&label), "{:?} is not a purpose key label (db::keys::PURPOSE_LABELS)", label);
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let data = format!("tfmd purpose key v1\0{}\0{}", db_id, label);
     SecretKey::from_bytes(&crypto::keyed_hash(root, data.as_bytes()))
 }
@@ -62,6 +66,7 @@ pub fn purpose_key(root: &SecretKey, db_id: &str, label: &str) -> SecretKey {
 /// file, the header of every archive file) and is never derived again: this is reachable only by the move, which
 /// writes the id it gives a format-1 database, and for a format-2 data file that has no record of its id.
 pub(crate) fn db_id_of(db_key: &SecretKey) -> String {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     crypto::to_hex(&crypto::keyed_hash(db_key, b"tfmd database id v1")[..16])
 }
 
@@ -120,6 +125,7 @@ impl Crypt {
     /// CURRENT root: nothing made under an older root is verified after the switch (section 15 D3).
     pub fn bound_key(&self, label: &str) -> SecretKey {
         let base = purpose_key(&self.roots().current.1, &self.db_id, label);
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         SecretKey::from_bytes(&crypto::keyed_hash(&base, format!("tfmd name-bound key v1\0{}", self.name).as_bytes()))
     }
 

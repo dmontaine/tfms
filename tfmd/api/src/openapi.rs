@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -13,7 +13,7 @@
 //!
 //! A member is required unless its name ends in `?`; `[T]` is a list, `map<T>` an object of T by name, `(a|b)` an enum of
 //! texts, `A|B` either, `decimal` and `date-time` are texts with that `format`, a capitalised word is another schema.
-//! Each operation carries `x-tfmd-codes` (the registry's codes it can answer), every answer carries `X-Request-Id`, and a
+//! Each operation carries `x-webmv-codes` (the registry's codes it can answer), every answer carries `X-Request-Id`, and a
 //! list route takes `page_size` and `cursor` and answers a `Link` header while more follows.
 
 use crate::err::ApiResult;
@@ -740,7 +740,7 @@ pub fn snake_case(id: &str) -> String {
     out
 }
 
-/// The scope a route's operation needs, as `x-tfmd-scope` says it (a batch needs the scope of each item; `update` is the commonest).
+/// The scope a route's operation needs, as `x-webmv-scope` says it (a batch needs the scope of each item; `update` is the commonest).
 fn scope_mark(route: &Route) -> &'static str {
     if route.id == "batch" {
         "update"
@@ -877,7 +877,7 @@ pub fn tag_of(route: &Route) -> &'static str {
 /// An example problem document.
 fn problem_example() -> Json {
     jx::obj(vec![
-        ("type", jx::s("urn:tfmd:problem:request.invalid")),
+        ("type", jx::s("urn:webmv:problem:request.invalid")),
         ("title", jx::s("Bad Request")),
         ("status", jx::n(400)),
         ("code", jx::s("request.invalid")),
@@ -891,7 +891,7 @@ fn example_of(name: &str, all: &Json) -> Json {
     match name {
         "Health" => jx::obj(vec![("status", jx::s("ok"))]),
         "Ready" => jx::obj(vec![("status", jx::s("ready"))]),
-        "Version" => jx::obj(vec![("name", jx::s("tfmd")), ("version", jx::s(crate::doorway::VERSION)), ("api", jx::s("v1"))]),
+        "Version" => jx::obj(vec![("name", jx::s("WebMV")), ("version", jx::s(crate::doorway::VERSION)), ("api", jx::s("v1"))]),
         _ => match all.get(name) {
             Some(s) => sample(s, all, 0),
             None => Json::Null,
@@ -970,7 +970,7 @@ fn sample(s: &Json, all: &Json, depth: u32) -> Json {
     }
 }
 
-/// The document, built from `ROUTES` and `AGENT_ROUTES` (the latter marked `x-tfmd-json-api: false`).
+/// The document, built from `ROUTES` and `AGENT_ROUTES` (the latter marked `x-webmv-json-api: false`).
 pub fn document() -> Json {
     let all_schemas = schemas();
     let mut paths: Vec<(String, Vec<(String, Json)>)> = Vec::new();
@@ -1075,17 +1075,17 @@ pub fn document() -> Json {
             ("operationId", jx::s(route.id)),
             ("summary", jx::s(route.summary)),
             ("tags", jx::arr_s([tag_of(route)])),
-            ("x-tfmd-access", jx::s(&route.access.describe())),
-            ("x-tfmd-scope", jx::s(scope_mark(route))),
-            ("x-tfmd-long-running", jx::b(crate::operations::is_kind(route.id))),
-            ("x-tfmd-agent-callable", jx::b(AGENT_CALLABLE.contains(&route.id))),
+            ("x-webmv-access", jx::s(&route.access.describe())),
+            ("x-webmv-scope", jx::s(scope_mark(route))),
+            ("x-webmv-long-running", jx::b(crate::operations::is_kind(route.id))),
+            ("x-webmv-agent-callable", jx::b(AGENT_CALLABLE.contains(&route.id))),
             ("parameters", Json::Arr(params)),
         ];
         let agent = route.access == Access::Agent || AGENT_ROUTES.iter().any(|a| a.id == route.id);
         if agent {
-            op.push(("x-tfmd-json-api", jx::b(false)));
+            op.push(("x-webmv-json-api", jx::b(false)));
         }
-        op.push(("x-tfmd-codes", jx::arr_s(route_codes(route))));
+        op.push(("x-webmv-codes", jx::arr_s(route_codes(route))));
         if let Some(rq) = route.request {
             op.push(("requestBody", jx::obj(vec![("required", jx::b(true)), ("content", content(rq, &all_schemas))])));
         }
@@ -1124,9 +1124,9 @@ pub fn document() -> Json {
         (
             "info",
             jx::obj(vec![
-                ("title", jx::s("tfmd API")),
+                ("title", jx::s("WebMV API")),
                 ("version", jx::s(crate::doorway::VERSION)),
-                ("description", jx::s("The tfmd HTTP / JSON API, version 1. Errors are RFC 9457 problem documents with a stable `code` (GET /problems lists them). Lists are `{items, next}` and page with `page_size` and `cursor`. Every answer carries `X-Request-Id`; every signed-in answer carries `RateLimit-Policy` and `RateLimit`. Generated from the routing table. This description is documentation, licensed CC-BY-SA-4.0; the client libraries generated from it are BSD-2-Clause by their own licence.")),
+                ("description", jx::s("The WebMV HTTP / JSON API, version 1. Errors are RFC 9457 problem documents with a stable `code` (GET /problems lists them). Lists are `{items, next}` and page with `page_size` and `cursor`. Every answer carries `X-Request-Id`; every signed-in answer carries `RateLimit-Policy` and `RateLimit`. Generated from the routing table. This description is documentation, licensed CC-BY-SA-4.0; the client libraries generated from it are BSD-2-Clause by their own licence.")),
                 ("license", jx::obj(vec![("name", jx::s("CC-BY-SA-4.0")), ("identifier", jx::s("CC-BY-SA-4.0")), ("url", jx::s("https://creativecommons.org/licenses/by-sa/4.0/"))])),
             ]),
         ),
@@ -1141,7 +1141,7 @@ pub fn document() -> Json {
                 (
                     "securitySchemes",
                     jx::obj(vec![
-                        ("bearerAuth", jx::obj(vec![("type", jx::s("http")), ("scheme", jx::s("bearer")), ("description", jx::s("An API token (tfmd_...), created by POST /system/tokens or `tfmd token create`."))])),
+                        ("bearerAuth", jx::obj(vec![("type", jx::s("http")), ("scheme", jx::s("bearer")), ("description", jx::s("An API token (wmv_...), created by POST /system/tokens or `wmv token create`."))])),
                         ("cookieAuth", jx::obj(vec![("type", jx::s("apiKey")), ("in", jx::s("cookie")), ("name", jx::s(crate::COOKIE)), ("description", jx::s("The console session cookie; state-changing requests also send X-CSRF-Token."))])),
                     ]),
                 ),
@@ -1413,13 +1413,13 @@ mod tests {
         let doc = document();
         let paths = doc.get("paths").unwrap();
         let op = |path: &str, m: &str| paths.get(path).unwrap().get(m).unwrap().clone();
-        assert_eq!(op("/dbs/{db}/files/{file}/records", "get").str("x-tfmd-scope"), Some("read"));
-        assert_eq!(op("/dbs/{db}/files/{file}/records", "post").str("x-tfmd-scope"), Some("create"));
-        assert_eq!(op("/dbs/{db}/deployments/{version}/promote", "post").str("x-tfmd-scope"), Some("deploy"));
-        assert_eq!(op("/dbs/{db}/jobs/{id}/run", "post").get("x-tfmd-long-running"), Some(&Json::Bool(true)));
-        assert_eq!(op("/dbs/{db}/files", "get").get("x-tfmd-long-running"), Some(&Json::Bool(false)));
-        assert_eq!(op("/dbs/{db}/files/{file}/records", "get").get("x-tfmd-agent-callable"), Some(&Json::Bool(true)));
-        assert_eq!(op("/dbs/{db}/files/{file}/records", "post").get("x-tfmd-agent-callable"), Some(&Json::Bool(false)));
+        assert_eq!(op("/dbs/{db}/files/{file}/records", "get").str("x-webmv-scope"), Some("read"));
+        assert_eq!(op("/dbs/{db}/files/{file}/records", "post").str("x-webmv-scope"), Some("create"));
+        assert_eq!(op("/dbs/{db}/deployments/{version}/promote", "post").str("x-webmv-scope"), Some("deploy"));
+        assert_eq!(op("/dbs/{db}/jobs/{id}/run", "post").get("x-webmv-long-running"), Some(&Json::Bool(true)));
+        assert_eq!(op("/dbs/{db}/files", "get").get("x-webmv-long-running"), Some(&Json::Bool(false)));
+        assert_eq!(op("/dbs/{db}/files/{file}/records", "get").get("x-webmv-agent-callable"), Some(&Json::Bool(true)));
+        assert_eq!(op("/dbs/{db}/files/{file}/records", "post").get("x-webmv-agent-callable"), Some(&Json::Bool(false)));
         // security per route: public none, a session only, a session or a token
         assert_eq!(op("/problems", "get").get("security"), Some(&Json::Arr(vec![])));
         assert_eq!(op("/dbs/{db}/approvals/{id}/approve", "post").get("security").unwrap().to_text(), "[{\"cookieAuth\":[]}]");

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -459,7 +459,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, opts: &Options)
                     p.out.last_mut().map(|d| d.fix = num_fixes.get(&s.span.start).cloned());
                 }
                 "getlist" if num_after("to") => p.push(s.span, "B0238", "getlist ... to N is refused: a saved list is a saved query; run it by name (`execute query 'name'`)".into()),
-                "savelist" if num_after("from") => p.push(s.span, "B0238", "savelist ... from N is refused: a saved list is a saved query; save the sentence as a query (`tfmd query save`)".into()),
+                "savelist" if num_after("from") => p.push(s.span, "B0238", "savelist ... from N is refused: a saved list is a saved query; save the sentence as a query (`wmv query save`)".into()),
                 _ => {}
             }
         }

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -9,7 +9,7 @@ use crate::text::*;
 use crypto::SecretKey;
 use std::io::{BufRead, Write};
 
-const ACTOR: &str = "tfmd install";
+const ACTOR: &str = "wmv install";
 
 /// What a finished installation tells the person.
 #[derive(Debug)]
@@ -30,7 +30,7 @@ pub struct Report {
 pub fn preflight(host: &dyn Host, target: &Target) -> Vec<String> {
     let mut p = Vec::new();
     if !host.is_root() {
-        p.push("tfmd install must be run as root (for example with sudo); it is the only time tfmd runs as root".to_string());
+        p.push("wmv install must be run as root (for example with sudo); it is the only time WebMV runs as root".to_string());
     }
     match host.read("/etc/os-release") {
         Ok(b) => {
@@ -45,16 +45,29 @@ pub fn preflight(host: &dyn Host, target: &Target) -> Vec<String> {
     }
     for (tool, hint) in [
         ("gpg", "it checks and converts Caddy's signing key (apt install gpg)"),
-        ("apt-get", "tfmd installs Caddy with apt"),
-        ("apt-cache", "tfmd checks where Caddy came from with apt"),
+        ("apt-get", "WebMV installs Caddy with apt"),
+        ("apt-cache", "WebMV checks where Caddy came from with apt"),
         ("systemd-creds", "it comes with systemd 250 or later"),
-        ("systemctl", "tfmd runs as a systemd service"),
+        ("systemctl", "WebMV runs as a systemd service"),
         ("useradd", "it comes with the passwd package"),
         ("id", "it comes with coreutils"),
     ] {
         if !host.have_tool(tool) {
             p.push(format!("{} was not found: {}", tool, hint));
         }
+    }
+    // An installation made under the product's first name ("tfmd") is not migrated: it is refused, naming what was found.
+    let mut old = Vec::new();
+    for (path, what) in [(OLD_UNIT_PATH, "the service unit"), (OLD_DATA_DIR, "the data directory")] {
+        if host.exists(path) {
+            old.push(format!("{} ({})", what, path));
+        }
+    }
+    if !old.is_empty() {
+        p.push(format!(
+            "an installation made under the product's first name (tfmd) is here: found {}. WebMV does not migrate it and changed nothing; remove it (`tfmd uninstall --purge` with the old program) or install on another machine",
+            old.join(", ")
+        ));
     }
     // An existing installation (or what a failed one left) is never touched.
     let mut found = Vec::new();
@@ -72,13 +85,13 @@ pub fn preflight(host: &dyn Host, target: &Target) -> Vec<String> {
     }
     if !found.is_empty() {
         p.push(format!(
-            "tfmd is installed already: found {}. Nothing was changed. To start over, run `tfmd uninstall --purge` (it deletes the data and the key)",
+            "WebMV is installed already: found {}. Nothing was changed. To start over, run `wmv uninstall --purge` (it deletes the data and the key)",
             found.join(", ")
         ));
     }
     if let Ok(c) = host.read(CADDYFILE) {
         if defines_site(&String::from_utf8_lossy(&c), target.address()) {
-            p.push(format!("{} already has a site for {}; tfmd never overwrites a site. Use another name or edit the Caddyfile", CADDYFILE, target.address()));
+            p.push(format!("{} already has a site for {}; WebMV never overwrites a site. Use another name or edit the Caddyfile", CADDYFILE, target.address()));
         }
     }
     p
@@ -102,8 +115,8 @@ fn cmd(host: &mut dyn Host, c: &str, args: &[&str]) -> Result<(), String> {
 fn check_caddy_first(host: &mut dyn Host, target: &Target) -> Result<(), String> {
     let root = Owner::root();
     let tag = std::process::id();
-    let tmp_main = format!("/etc/caddy/.tfmd-check-{}.Caddyfile", tag);
-    let tmp_snip = format!("/etc/caddy/.tfmd-check-{}.caddy", tag);
+    let tmp_main = format!("/etc/caddy/.wmv-check-{}.Caddyfile", tag);
+    let tmp_snip = format!("/etc/caddy/.wmv-check-{}.caddy", tag);
     let original = host.read(CADDYFILE).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
     let with_import = add_import(original.as_deref()).unwrap_or_else(|| original.clone().unwrap_or_default());
     // The copy imports the temporary snippet, not the real (not yet existing) one.
@@ -115,7 +128,7 @@ fn check_caddy_first(host: &mut dyn Host, target: &Target) -> Result<(), String>
     })();
     let _ = host.remove_file(&tmp_main);
     let _ = host.remove_file(&tmp_snip);
-    r.map_err(|m| format!("Caddy would refuse the configuration tfmd adds (nothing was changed): {}", m))
+    r.map_err(|m| format!("Caddy would refuse the configuration WebMV adds (nothing was changed): {}", m))
 }
 
 /// What the repository step has to do, found out before anything is created.
@@ -124,7 +137,7 @@ pub struct RepoPlan {
     keyring: Vec<u8>,
     write_source: bool,
     write_keyring: bool,
-    /// Which of the two files tfmd wrote, now or in an earlier run of the installer.
+    /// Which of the two files WebMV wrote, now or in an earlier run of the installer.
     source_ours: bool,
     keyring_ours: bool,
 }
@@ -133,13 +146,13 @@ pub struct RepoPlan {
 /// fingerprint against the pinned one, converts it, and compares what is on disk already with what
 /// would be written. Creates nothing that stays; any problem is an Err naming it.
 pub fn plan_repository(host: &mut dyn Host) -> Result<RepoPlan, String> {
-    let tmp = format!("/run/tfmd-caddy-key-{}.asc", std::process::id());
+    let tmp = format!("/run/wmv-caddy-key-{}.asc", std::process::id());
     let fetched = fetch_key(host, &tmp);
     let key = fetched.and_then(|_| host.read(&tmp).map_err(|e| io(&tmp, e)));
     let _ = host.remove_file(&tmp);
     let key = key?;
     // gpg gets a throw-away home directory, so it never makes /root/.gnupg; it is removed on every path.
-    let home = format!("/run/tfmd-gpg-{}", std::process::id());
+    let home = format!("/run/wmv-gpg-{}", std::process::id());
     let made = host.make_dir(&home, 0o700, &Owner::root()).map_err(|e| io(&home, e));
     let keyring = made.and_then(|_| checked_keyring(host, &key, &home));
     let _ = host.remove_tree(&home);
@@ -173,7 +186,7 @@ pub fn plan_repository(host: &mut dyn Host) -> Result<RepoPlan, String> {
     };
     if !clashes.is_empty() {
         return Err(format!(
-            "found {} and it differs from what tfmd needs (Caddy's repository with the key {}). tfmd never overwrites a file it did not write. Nothing was changed; move the file(s) aside or remove them, and run the install again",
+            "found {} and it differs from what WebMV needs (Caddy's repository with the key {}). WebMV never overwrites a file it did not write. Nothing was changed; move the file(s) aside or remove them, and run the install again",
             clashes.join(" and "),
             CADDY_KEY_FINGERPRINT
         ));
@@ -244,7 +257,7 @@ fn install_repository_and_caddy(host: &mut dyn Host, plan: &RepoPlan, out: &mut 
     let policy = host.run("apt-cache", &["policy", "caddy"], None).map_err(|e| io("apt-cache", e))?;
     if policy.code != 0 || !caddy_installed_from_repository(&String::from_utf8_lossy(&policy.stdout)) {
         return Err(format!(
-            "the caddy package installed is not the one from {} (see `apt-cache policy caddy`); tfmd needs Caddy's own build. Look at what else defines a caddy package, then run the install again",
+            "the caddy package installed is not the one from {} (see `apt-cache policy caddy`); WebMV needs Caddy's own build. Look at what else defines a caddy package, then run the install again",
             CADDY_REPO_HOST
         ));
     }
@@ -263,7 +276,7 @@ pub fn install(host: &mut dyn Host, target: &Target, admin_user: &str, out: &mut
     install_with(host, target, admin_user, None, out)
 }
 
-/// What `tfmd install --restore DIR --recovery-key-stdin` adopts: the typed recovery key (it becomes the machine's master key, sealed by
+/// What `wmv install --restore DIR --recovery-key-stdin` adopts: the typed recovery key (it becomes the machine's master key, sealed by
 /// `systemd-creds`) and the carried folder of backups every database is restored from (instead of a new system database, a first database
 /// and a first admin).
 pub struct Adopt<'a> {
@@ -302,11 +315,11 @@ pub fn install_with(host: &mut dyn Host, target: &Target, admin_user: &str, adop
     }
     install_repository_and_caddy(host, &plan, out)?;
     if !caddy_there {
-        // Caddy came with the package just installed; nothing of tfmd's was made yet but the repository.
+        // Caddy came with the package just installed; nothing of WebMV's was made yet but the repository.
         check_caddy_first(host, target)?;
     }
     let r = install_steps(host, target, admin_user, adopt.as_ref(), out);
-    r.map_err(|m| format!("{}\nThe installation stopped. What was done stays; run `tfmd uninstall --purge` to remove it before trying again.", m))
+    r.map_err(|m| format!("{}\nThe installation stopped. What was done stays; run `wmv uninstall --purge` to remove it before trying again.", m))
 }
 
 /// The person the installer makes the first admin: `--user NAME` when given, else the user who ran
@@ -326,7 +339,7 @@ fn check_admin_name(name: &str) -> Result<(), String> {
         return Err("the first admin cannot be root: run the install with sudo as yourself, or name a person with --user NAME".into());
     }
     if !auth::valid_name(name) {
-        return Err(format!("`{}` cannot be a tfmd user name (1 to 64 characters: lower-case letters, digits, '_', '-' and '.'); name the first admin with --user NAME", name));
+        return Err(format!("`{}` cannot be a WebMV user name (1 to 64 characters: lower-case letters, digits, '_', '-' and '.'); name the first admin with --user NAME", name));
     }
     Ok(())
 }
@@ -364,11 +377,11 @@ fn install_steps(host: &mut dyn Host, target: &Target, admin_user: &str, adopt: 
         let _ = writeln!(out, "{}", s);
     };
 
-    say(out, "1/6 the tfmd system user, the data directory and the program");
+    say(out, "1/6 the wmv system user, the data directory and the program");
     if host.create_user(SERVICE_USER)? {
-        say(out, "    made the system user tfmd (no shell, no home)");
+        say(out, "    made the system user wmv (no shell, no home)");
     } else {
-        say(out, "    the system user tfmd exists already");
+        say(out, "    the system user wmv exists already");
     }
     host.make_dir(DATA_DIR, 0o700, &svc).map_err(|e| io(DATA_DIR, e))?;
     host.install_self(BINARY).map_err(|e| io(BINARY, e))?;
@@ -406,7 +419,7 @@ fn install_steps(host: &mut dyn Host, target: &Target, admin_user: &str, adopt: 
     }
     drop(key);
     host.chown_tree(DATA_DIR, &svc).map_err(|e| io(DATA_DIR, e))?;
-    say(out, &format!("    made system.tfmd and the database {}, and the first admin {} (developer of {}; the sign-in password is shown at the end)", FIRST_DATABASE, admin_user, FIRST_DATABASE));
+    say(out, &format!("    made system.wmv and the database {}, and the first admin {} (developer of {}; the sign-in password is shown at the end)", FIRST_DATABASE, admin_user, FIRST_DATABASE));
 
     finish_steps(host, target, admin_user.to_string(), password, tpm, out)
 }
@@ -446,16 +459,16 @@ fn finish_steps(host: &mut dyn Host, target: &Target, admin: String, password: S
     say(out, &format!("    {} for {}, imported by {}", SNIPPET, target.address(), CADDYFILE));
 
     say(out, "6/6 starting");
-    cmd(host, "systemctl", &["enable", "--now", "tfmd.service"])?;
+    cmd(host, "systemctl", &["enable", "--now", "wmv.service"])?;
     cmd(host, "systemctl", &["enable", "caddy.service"])?;
     cmd(host, "systemctl", &["reload-or-restart", "caddy.service"])?;
     let healthy = host.wait_health(SOCKET);
     if !healthy {
         // A service that does not come up is a failed install, with the journal's last lines as the reason.
-        let log = host.run("journalctl", &["-u", "tfmd.service", "-n", "20", "--no-pager"], None).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-        return Err(format!("tfmd did not answer /health in time. The last lines of its journal:\n{}", log.trim_end()));
+        let log = host.run("journalctl", &["-u", "wmv.service", "-n", "20", "--no-pager"], None).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        return Err(format!("WebMV did not answer /health in time. The last lines of its journal:\n{}", log.trim_end()));
     }
-    say(out, "    tfmd answers /health");
+    say(out, "    WebMV answers /health");
 
     Ok(Report { address: target.url(), admin, password, healthy, tpm })
 }
@@ -463,17 +476,17 @@ fn finish_steps(host: &mut dyn Host, target: &Target, admin: String, password: S
 /// The text printed after a good install (the password is here and only here).
 pub fn final_message(r: &Report) -> String {
     let mut s = String::new();
-    s.push_str(&format!("\ntfmd is installed. Open {} in a browser.\n", r.address));
+    s.push_str(&format!("\nWebMV is installed. Open {} in a browser.\n", r.address));
     if r.password.is_empty() {
         // brought back from backups: the people of the restored system database sign in as before
-        s.push_str("This installation was brought back from its backups: the people in its system database sign in as they did before. Its databases started quiet - jobs paused, the AI, API and helper switches off (`sudo tfmd backup status` says what to turn on).\n");
+        s.push_str("This installation was brought back from its backups: the people in its system database sign in as they did before. Its databases started quiet - jobs paused, the AI, API and helper switches off (`sudo wmv backup status` says what to turn on).\n");
     } else {
         s.push_str(&format!("Sign in as {} (you, the first admin) with this one-time password (shown only now; write it down):\n\n    {}\n\n", r.admin, r.password));
         s.push_str("At the first sign-in you will change this password, set up a second factor (an authenticator app) and choose a separate admin password.\n");
         s.push_str("You work with your own rights; to administer, enter admin mode in the console (admin password and an authenticator code).\n");
     }
-    s.push_str("From a shell, as root, with the running server (a lost admin password is reset this way):\n  sudo tfmd user list\n  sudo tfmd user admin-password-reset NAME\n");
-    s.push_str("If this machine is lost, its backups cannot be read without the recovery key: print it now with `sudo tfmd backup kit` (the install shows no key).\n");
+    s.push_str("From a shell, as root, with the running server (a lost admin password is reset this way):\n  sudo wmv user list\n  sudo wmv user admin-password-reset NAME\n");
+    s.push_str("If this machine is lost, its backups cannot be read without the recovery key: print it now with `sudo wmv backup kit` (the install shows no key).\n");
     s
 }
 
@@ -482,8 +495,8 @@ pub fn purge_phrase() -> String {
     format!("delete everything in {} and the master key", DATA_DIR)
 }
 
-/// Removes Caddy's repository files, but only those the install state says tfmd wrote (the source
-/// file only while it still has the text tfmd wrote). The caddy package is left installed.
+/// Removes Caddy's repository files, but only those the install state says WebMV wrote (the source
+/// file only while it still has the text WebMV wrote). The caddy package is left installed.
 fn purge_repository(host: &mut dyn Host, out: &mut dyn Write) -> Result<(), String> {
     let Ok(state) = host.read(REPO_STATE) else { return Ok(()) };
     let (source_ours, keyring_ours) = parse_repo_state(&String::from_utf8_lossy(&state));
@@ -492,7 +505,7 @@ fn purge_repository(host: &mut dyn Host, out: &mut dyn Write) -> Result<(), Stri
             host.remove_file(CADDY_SOURCE).map_err(|e| io(CADDY_SOURCE, e))?;
             let _ = writeln!(out, "removed Caddy's repository source {}", CADDY_SOURCE);
         } else {
-            let _ = writeln!(out, "{} was changed after tfmd wrote it; left alone", CADDY_SOURCE);
+            let _ = writeln!(out, "{} was changed after WebMV wrote it; left alone", CADDY_SOURCE);
         }
     }
     if keyring_ours {
@@ -506,7 +519,7 @@ fn purge_repository(host: &mut dyn Host, out: &mut dyn Write) -> Result<(), Stri
 /// the first line of `stdin` and asks nothing else. A wrong phrase changes nothing.
 pub fn uninstall(host: &mut dyn Host, purge: bool, stdin: &mut dyn BufRead, out: &mut dyn Write) -> Result<(), String> {
     if !host.is_root() {
-        return Err("tfmd uninstall must be run as root (for example with sudo)".into());
+        return Err("wmv uninstall must be run as root (for example with sudo)".into());
     }
     if purge {
         let phrase = purge_phrase();
@@ -514,7 +527,7 @@ pub fn uninstall(host: &mut dyn Host, purge: bool, stdin: &mut dyn BufRead, out:
         let _ = writeln!(out, "  - every database in {} (the records, the audit trails, the users and tokens)", DATA_DIR);
         let _ = writeln!(out, "  - the sealed master key {} (without it no backup of the data can be opened)", CRED_PATH);
         let _ = writeln!(out, "  - the program {} and the system user {}", BINARY, SERVICE_USER);
-        let _ = writeln!(out, "  - Caddy's apt source and key, if tfmd wrote them (the caddy package itself stays installed)");
+        let _ = writeln!(out, "  - Caddy's apt source and key, if WebMV wrote them (the caddy package itself stays installed)");
         let _ = writeln!(out, "To go on, type exactly this sentence and press Enter:\n\n  {}\n", phrase);
         let _ = out.flush();
         let mut line = String::new();
@@ -528,13 +541,13 @@ pub fn uninstall(host: &mut dyn Host, purge: bool, stdin: &mut dyn BufRead, out:
     };
     let present = [UNIT_PATH, SNIPPET, DATA_DIR, CRED_PATH, REPO_STATE].iter().any(|p| host.exists(p));
     if !present {
-        say(out, "tfmd is not installed; nothing to do");
+        say(out, "WebMV is not installed; nothing to do");
         return Ok(());
     }
     say(out, "stopping and disabling the service");
     if host.exists(UNIT_PATH) {
         // The service may be stopped or half-installed: a failure here must not stop the removal.
-        let _ = host.run("systemctl", &["disable", "--now", "tfmd.service"], None);
+        let _ = host.run("systemctl", &["disable", "--now", "wmv.service"], None);
     }
     host.remove_file(UNIT_PATH).map_err(|e| io(UNIT_PATH, e))?;
     let _ = host.run("systemctl", &["daemon-reload"], None);
@@ -561,10 +574,10 @@ pub fn uninstall(host: &mut dyn Host, purge: bool, stdin: &mut dyn BufRead, out:
         host.remove_file(BINARY).map_err(|e| io(BINARY, e))?;
         let _ = host.run("userdel", &[SERVICE_USER], None);
         purge_repository(host, out)?;
-        say(out, "tfmd is removed, with its data");
+        say(out, "WebMV is removed, with its data");
         say(out, "The caddy package stays installed (other sites may use it); remove it yourself with `apt remove caddy` if nothing else needs it.");
     } else {
-        say(out, &format!("tfmd is removed. The data in {} and the sealed key {} are kept; `tfmd uninstall --purge` deletes them.", DATA_DIR, CRED_PATH));
+        say(out, &format!("WebMV is removed. The data in {} and the sealed key {} are kept; `wmv uninstall --purge` deletes them.", DATA_DIR, CRED_PATH));
         say(out, "Caddy and its apt repository stay installed (other sites may use them).");
     }
     Ok(())

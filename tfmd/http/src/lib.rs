@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The HTTP/1.1 server of tfmd, on the standard library only (server design section 1): a fixed
+//! The HTTP/1.1 server of WebMV, on the standard library only (server design section 1): a fixed
 //! pool of worker threads, keep-alive, request limits, read / write / idle timeouts, streamed
 //! responses (Server-Sent Events) on their own threads, and a graceful stop.
 
@@ -236,7 +236,7 @@ impl Response {
     /// carries one, whatever made it (a refused request line, a body too large, a timeout, an unknown path).
     pub fn problem(status: u16, code: &str, detail: &str) -> Response {
         let id = new_request_id();
-        let mut b = String::from("{\"type\":\"urn:tfmd:problem:");
+        let mut b = String::from("{\"type\":\"urn:webmv:problem:");
         b.push_str(code);
         b.push_str("\",\"title\":");
         text_json_string(&mut b, reason(status));

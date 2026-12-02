@@ -1,13 +1,13 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd conv`: import an SD hashed file into a new tfmd database.
+//! `wmv conv`: import an SD hashed file into a new WebMV database.
 //!
-//! The target argument names a database: `<target>.tfmd` (data), `<target>.key`,
+//! The target argument names a database: `<target>.wmv` (data), `<target>.key`,
 //! `<target>.audit`, `<target>.wal-archive`. The imported file becomes one keyspace
 //! (`IMPORT_KS`); its name (the last part of the source path) is the key of its `file/1` record
-//! in the `FILES` keyspace (see `file_record`).  What an SD header holds that tfmd does not keep
+//! in the `FILES` keyspace (see `file_record`).  What an SD header holds that WebMV does not keep
 //! (the number of records at import, the case-insensitive and no-resize flags, a trigger name) is
 //! said on the report and not stored; the next sequential id goes to the file's counter.
 //!
@@ -32,7 +32,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use store::ks;
 
-const BANNER: &str = "TFMD CONV 0.1.0   Copyright (c) Donald Montaine";
+const BANNER: &str = "WebMV CONV 0.1.0   Copyright (c) Donald Montaine";
 
 /// The keyspace an imported file is written to (the first one a user file can have).
 pub const IMPORT_KS: u32 = ks::FIRST_USER;
@@ -53,7 +53,7 @@ fn id_list(ids: &[Vec<u8>]) -> String {
     }
 }
 
-/// The lines that report ids tfmd would turn into one record (the LOUD rule): one per group, then
+/// The lines that report ids WebMV would turn into one record (the LOUD rule): one per group, then
 /// the verdict. `merge` is `--merge-nfc-equal`: the groups are merged and each merge is said; without
 /// it the import is refused. `what` names the file ("the dictionary" or "the data").
 pub fn nfc_lines(what: &str, groups: &[Vec<Vec<u8>>], merge: bool) -> Vec<String> {
@@ -61,9 +61,9 @@ pub fn nfc_lines(what: &str, groups: &[Vec<Vec<u8>>], merge: bool) -> Vec<String
     for g in groups {
         let (last, others) = g.split_last().expect("a group has ids");
         if merge {
-            lines.push(format!("merged: in {} the ids {} are one id in tfmd (ids are kept in NFC form): the record of {} was kept, the data of {} was not", what, id_list(g), import::spelled(last), id_list(others)));
+            lines.push(format!("merged: in {} the ids {} are one id in WebMV (ids are kept in NFC form): the record of {} was kept, the data of {} was not", what, id_list(g), import::spelled(last), id_list(others)));
         } else {
-            lines.push(format!("refused: in {} the ids {} are one id in tfmd (ids are kept in NFC form), so their records would become one", what, id_list(g)));
+            lines.push(format!("refused: in {} the ids {} are one id in WebMV (ids are kept in NFC form), so their records would become one", what, id_list(g)));
         }
     }
     if !merge && !groups.is_empty() {
@@ -138,7 +138,7 @@ pub fn write_database(db: &Database, name: &[u8], imp: &Imported) -> Result<(), 
 /// As `write_database`, into keyspace `file_ks`.
 pub fn write_file(db: &Database, name: &[u8], imp: &Imported, file_ks: u32) -> Result<(), txn::TxnError> {
     let mut s = db.session();
-    s.set_identity("tfmd conv", "local");
+    s.set_identity("wmv conv", "local");
     s.begin();
     let r = (|| {
         for (id, data) in &imp.records {
@@ -158,7 +158,7 @@ pub fn write_file(db: &Database, name: &[u8], imp: &Imported, file_ks: u32) -> R
     }
 }
 
-/// Entry point of `tfmd conv`: `args` is the command line after the subcommand name.
+/// Entry point of `wmv conv`: `args` is the command line after the subcommand name.
 pub fn run(raw: &[Vec<u8>]) -> i32 {
     match args::parse(Tool::Conv, raw) {
         Cli::Help => {
@@ -213,7 +213,7 @@ struct Prepared {
 fn prepare(from: Encoding, source: &[u8], dict: Option<&[u8]>, merge_nfc: bool, quiet: bool) -> Result<Prepared, i32> {
     let source_os = OsStr::from_bytes(source);
     if is_database(Path::new(source_os)) {
-        term::err(&cat(&[source, b" is already a tfmd database"]));
+        term::err(&cat(&[source, b" is already a WebMV database"]));
         return Err(2);
     }
     let mut imp = match import::import(source_os, from) {
@@ -281,7 +281,7 @@ fn dry_run_report(from: Encoding, source: &[u8], name: Option<&[u8]>, dict_path:
     let fname_s = String::from_utf8_lossy(&fname).into_owned();
     let label = String::from_utf8_lossy(dict_path).into_owned();
     let plan = dict::plan(&fname_s, &p.imp, p.dict.as_ref().expect("a dictionary"), &label);
-    let dir = std::env::temp_dir().join(format!("tfmd-conv-dry-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let dir = std::env::temp_dir().join(format!("wmv-conv-dry-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
     let outcome = match scratch_apply(&dir, &fname_s, &plan) {
         Ok(o) => o,
         Err(e) => {
@@ -411,27 +411,32 @@ fn print_notes(imp: &Imported, quiet: bool) {
     let say: fn(&[u8]) = if quiet { term::err } else { term::out };
     let src = &imp.source;
     if src.index_map != 0 {
-        say(format!("{} index subfile(s) not converted: build the indices again in tfmd", src.index_map.count_ones()).as_bytes());
+        say(format!("{} index subfile(s) not converted: build the indices again in WebMV", src.index_map.count_ones()).as_bytes());
     }
     if !src.trigger_name().is_empty() {
         say(&cat(&[b"trigger ", shown(src.trigger_name()).as_bytes(), b" is not kept: the catalog does not store a trigger name (it is named here only)"]));
     }
     if imp.dropped_code > 0 {
-        say(format!("compiled code dropped from {} I-type record(s): tfmd compiles them again", imp.dropped_code).as_bytes());
+        say(format!("compiled code dropped from {} I-type record(s): WebMV compiles them again", imp.dropped_code).as_bytes());
     }
 }
 
-/// `tfmd conv SOURCE --into DB [--file NAME]`: the SD file becomes a new file of an existing
+/// `wmv conv SOURCE --into DB [--file NAME]`: the SD file becomes a new file of an existing
 /// database (refused when the name is taken), in one transaction.
 #[allow(clippy::too_many_arguments)]
 fn convert_into(from: Encoding, source: Vec<u8>, into: Vec<u8>, name: Option<Vec<u8>>, key_file: Option<Vec<u8>>, dict_path: Option<Vec<u8>>, data_dir: Option<Vec<u8>>, merge_nfc: bool, json: bool) -> i32 {
     // A database is named by its path, or by its name in the data directory (as every tool).
-    let is_path = into.contains(&b'/') || into.ends_with(b".tfmd");
-    let dir = data_dir.as_ref().map(|d| PathBuf::from(OsStr::from_bytes(d))).unwrap_or_else(|| PathBuf::from("/var/lib/tfmd"));
+    let is_path = into.contains(&b'/') || into.ends_with(b".wmv") || into.ends_with(db::OLD_DATA_EXT.as_bytes());
+    let dir = data_dir.as_ref().map(|d| PathBuf::from(OsStr::from_bytes(d))).unwrap_or_else(|| PathBuf::from("/var/lib/wmv"));
     let in_cwd = Paths::from_arg(Path::new(OsStr::from_bytes(&into)));
-    let paths = if is_path || (data_dir.is_none() && in_cwd.data.is_file()) { in_cwd } else { Paths::of(&dir.join(OsStr::from_bytes(&into))) };
+    let paths = if is_path || (data_dir.is_none() && (in_cwd.data.is_file() || in_cwd.old_data().is_file())) { in_cwd } else { Paths::of(&dir.join(OsStr::from_bytes(&into))) };
+    // (a database made under the project's first name is renamed once, here as in every command that opens one)
+    if let Err(why) = paths.adopt_old_name() {
+        term::err(&cat(&[&into, b": ", why.as_bytes()]));
+        return 2;
+    }
     if !paths.data.is_file() {
-        term::err(&cat(&[&into, b" is not a tfmd database"]));
+        term::err(&cat(&[&into, b" is not a WebMV database"]));
         return 2;
     }
     let mut prep = match prepare(from, &source, dict_path.as_deref(), merge_nfc, json) {
@@ -501,10 +506,11 @@ fn convert_into(from: Encoding, source: Vec<u8>, into: Vec<u8>, name: Option<Vec
     }
 }
 
-/// True when `source` is a tfmd database: its data file, or the name of one without `.tfmd`
-/// (and no SD hashed file there).
+/// True when `source` is a WebMV database: its data file, or the name of one without `.wmv`
+/// (and no SD hashed file there).  A data file under the old name (`.tfmd`) is one too.
 fn is_database(source: &Path) -> bool {
     let p = Paths::from_arg(source);
-    let named_data_file = source.as_os_str().as_bytes().ends_with(b".tfmd") && source.is_file();
-    named_data_file || (p.data.is_file() && !source.is_dir())
+    let bytes = source.as_os_str().as_bytes();
+    let named_data_file = (bytes.ends_with(b".wmv") || bytes.ends_with(db::OLD_DATA_EXT.as_bytes())) && source.is_file();
+    named_data_file || ((p.data.is_file() || p.old_data().is_file()) && !source.is_dir())
 }

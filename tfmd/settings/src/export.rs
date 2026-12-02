@@ -1,14 +1,14 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The `settings/1` document: the overrides of the system and of each database, by name, in one JSON
-//! file that can be read, kept in git and applied to another server (`tfmd settings export`,
-//! `tfmd settings apply`).
+//! file that can be read, kept in git and applied to another server (`wmv settings export`,
+//! `wmv settings apply`).
 //!
 //! ```json
 //! {
-//!   "tfmd": "settings/1",
+//!   "webmv": "settings/1",
 //!   "system": { "elevate_window_seconds": 600 },
 //!   "databases": { "main": { "apps_enabled": true, "time_zone": "+02:00" } }
 //! }
@@ -55,7 +55,7 @@ fn pretty_map(out: &mut String, indent: &str, items: &Overrides) {
 /// The document as text: indented, one setting a line, names in order, so a change is one line of a diff.
 pub fn to_text(e: &Export) -> String {
     let mut s = String::new();
-    s.push_str("{\n  \"tfmd\": \"settings/1\"");
+    s.push_str("{\n  \"webmv\": \"settings/1\"");
     if let Some(sys) = &e.system {
         s.push_str(",\n  \"system\": ");
         pretty_map(&mut s, "  ", sys);
@@ -116,10 +116,11 @@ pub fn parse(text: &str) -> Result<Export, Vec<String>> {
     let mut tagged = false;
     for (k, v) in top {
         match k.as_str() {
-            "tfmd" => match v {
+            // "tfmd" is the key the project's exports were written with before the rename to WebMV: a file a person kept is still read
+            "webmv" | "tfmd" => match v {
                 Json::Str(s) if s == TAG => tagged = true,
                 Json::Str(s) => return Err(vec![format!("the file says {:?}: this build reads {}", s, TAG)]),
-                _ => return Err(vec![format!("\"tfmd\" must be {:?}", TAG)]),
+                _ => return Err(vec![format!("\"webmv\" must be {:?}", TAG)]),
             },
             "system" => out.system = Some(read_map(Scope::System, "system", v, &mut problems)),
             "databases" => match v {
@@ -134,11 +135,11 @@ pub fn parse(text: &str) -> Result<Export, Vec<String>> {
                 }
                 _ => problems.push("\"databases\" is an object of databases".to_string()),
             },
-            other => problems.push(format!("the file holds {:?}, which a settings/1 document does not (it holds \"tfmd\", \"system\" and \"databases\")", other)),
+            other => problems.push(format!("the file holds {:?}, which a settings/1 document does not (it holds \"webmv\", \"system\" and \"databases\")", other)),
         }
     }
     if !tagged {
-        problems.insert(0, format!("the file is not a settings/1 document: it has no \"tfmd\": {:?}", TAG));
+        problems.insert(0, format!("the file is not a settings/1 document: it has no \"webmv\": {:?}", TAG));
     }
     if problems.is_empty() {
         Ok(out)

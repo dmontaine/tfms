@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -132,7 +132,7 @@ fn the_served_copies_match_the_vendored_directory_when_it_is_there() {
 fn every_console_file_has_the_header_and_builds_no_markup() {
     for a in console::ASSETS {
         let src = String::from_utf8(a.bytes.to_vec()).unwrap();
-        assert!(src.contains("tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine."), "{} has no licence header", a.path);
+        assert!(src.contains("WebMV - Web Multi-value Database. Copyright (c) Donald Montaine."), "{} has no licence header", a.path);
         if a.path.ends_with(".js") {
             for bad in ["innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "new Function", "document.write", "javascript:", "setAttribute('style'", "localStorage", "sessionStorage", "document.cookie"] {
                 assert!(!src.contains(bad), "{} uses {}", a.path, bad);

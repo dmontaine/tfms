@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -29,9 +29,9 @@ fn change(dev: &Client, body: &str) {
     assert_eq!(r.status, 200, "{} -> {}", body, r.text());
 }
 
-const ITEMS_FORM: &str = r#"{"tfmd":1,"title":"Items","file":"ITEMS","allow":["read"],"sections":[{"fields":["name","qty","due",{"field":"owner","hidden":true},"secret","tags","paid"]}]}"#;
-const MINE_FORM: &str = r#"{"tfmd":1,"title":"Mine","file":"ITEMS","allow":["read"],"where":"OWNER = :me","sections":[{"fields":["name","qty"]}]}"#;
-const SHOP_APP: &str = r#"{"tfmd":1,"title":"Shop","menu":[{"label":"Items","form":"items"},{"label":"Mine","form":"mine"}]}"#;
+const ITEMS_FORM: &str = r#"{"webmv":1,"title":"Items","file":"ITEMS","allow":["read"],"sections":[{"fields":["name","qty","due",{"field":"owner","hidden":true},"secret","tags","paid"]}]}"#;
+const MINE_FORM: &str = r#"{"webmv":1,"title":"Mine","file":"ITEMS","allow":["read"],"where":"OWNER = :me","sections":[{"fields":["name","qty"]}]}"#;
+const SHOP_APP: &str = r#"{"webmv":1,"title":"Shop","menu":[{"label":"Items","form":"items"},{"label":"Mine","form":"mine"}]}"#;
 
 const NAMES: [&str; 4] = ["delta", "alpha", "charlie", "bravo"];
 

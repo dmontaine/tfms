@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -15,7 +15,7 @@ use journal::audit::{Action, Outcome};
 use text::json::Json;
 
 fn catalog_dir(tag: &str) -> std::path::PathBuf {
-    let d = std::path::PathBuf::from(format!("/tmp/tfmd-i18n-{}-{}", std::process::id(), tag));
+    let d = std::path::PathBuf::from(format!("/tmp/wmv-i18n-{}-{}", std::process::id(), tag));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

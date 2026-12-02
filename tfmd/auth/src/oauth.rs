@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -517,15 +517,15 @@ impl System {
         Ok(v)
     }
 
-    /// A client by its `client_id` (the exact text, `tfmdc_...`).
+    /// A client by its `client_id` (the exact text, `wmvc_...`; an id issued before the rename starts `tfmdc_` and is still found).
     pub fn oauth_client_by_id(&self, id: &str) -> Result<Option<Client>, String> {
-        if !id.starts_with("tfmdc_") || id.len() > 64 {
+        if !(id.starts_with("wmvc_") || id.starts_with("tfmdc_")) || id.len() > 64 {
             return Ok(None);
         }
         Ok(self.oauth_get(&format!("{}{}", CLIENTS, id))?.and_then(|j| Client::from_json(&j)))
     }
 
-    /// A client by its name (as `tfmd oauth client show NAME` says it) or, failing that, by its id.
+    /// A client by its name (as `wmv oauth client show NAME` says it) or, failing that, by its id.
     pub fn oauth_client(&self, name_or_id: &str) -> Result<Option<Client>, String> {
         if let Some(c) = self.oauth_client_by_id(name_or_id)? {
             return Ok(Some(c));
@@ -537,8 +537,8 @@ impl System {
         self.oauth_put(&format!("{}{}", CLIENTS, c.id), &c.to_json())
     }
 
-    /// `tfmd key rotate --after-theft --revoke-tokens` (s15 item 7): every refresh token, code, device code and user code ends (is deleted)
-    /// and every client's secret ends (an app sets a new one: `tfmd oauth client rotate-secret`).  Returns `(refresh tokens, codes and
+    /// `wmv key rotate --after-theft --revoke-tokens` (s15 item 7): every refresh token, code, device code and user code ends (is deleted)
+    /// and every client's secret ends (an app sets a new one: `wmv oauth client rotate-secret`).  Returns `(refresh tokens, codes and
     /// device codes, client secrets)` ended.  Access tokens are token rows: the caller revokes those.
     pub fn oauth_end_secret_values(&self) -> Result<(usize, usize, usize), String> {
         let _g = self.oauth_guard();
@@ -684,8 +684,8 @@ impl System {
         if self.oauth_clients()?.iter().any(|c| c.name.eq_ignore_ascii_case(&spec.name)) {
             return Err(format!("There is a client called {} already. Choose another name.", spec.name));
         }
-        let id = format!("tfmdc_{}", crate::totp::b64_encode(&crypto::random_bytes(16)));
-        let secret = spec.secret.then(|| format!("tfmds_{}", crate::totp::b64_encode(&crypto::random_bytes(32))));
+        let id = format!("wmvc_{}", crate::totp::b64_encode(&crypto::random_bytes(16)));
+        let secret = spec.secret.then(|| format!("wmvs_{}", crate::totp::b64_encode(&crypto::random_bytes(32))));
         let c = Client {
             id: id.clone(),
             name: spec.name.clone(),
@@ -717,7 +717,7 @@ impl System {
     /// next request (the intersection of the token); a raised one never widens an existing authorization.
     pub fn oauth_client_update(&self, name: &str, p: &ClientPatch, actor: &str, client_addr: &str) -> Result<Client, String> {
         let _g = self.oauth_guard();
-        let mut c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `tfmd oauth client list` shows them.", name))?;
+        let mut c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `wmv oauth client list` shows them.", name))?;
         let allow_localhost = p.allow_localhost.unwrap_or(c.allow_localhost);
         let flows = p.flows.clone().unwrap_or_else(|| c.flows.clone());
         let redirects = p.redirects.clone().unwrap_or_else(|| c.redirects.clone());
@@ -746,7 +746,7 @@ impl System {
 
     pub fn oauth_client_set_disabled(&self, name: &str, disabled: bool, actor: &str, client_addr: &str) -> Result<Client, String> {
         let _g = self.oauth_guard();
-        let mut c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `tfmd oauth client list` shows them.", name))?;
+        let mut c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `wmv oauth client list` shows them.", name))?;
         if c.disabled == disabled {
             return Ok(c);
         }
@@ -764,11 +764,11 @@ impl System {
             return Err("--overlap is at most 72 hours: a retiring secret is a second secret that works.".to_string());
         }
         let _g = self.oauth_guard();
-        let mut c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `tfmd oauth client list` shows them.", name))?;
+        let mut c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `wmv oauth client list` shows them.", name))?;
         if !c.has_secret {
             return Err(format!("{} is a public client: it has no secret to rotate.", c.name));
         }
-        let secret = format!("tfmds_{}", crate::totp::b64_encode(&crypto::random_bytes(32)));
+        let secret = format!("wmvs_{}", crate::totp::b64_encode(&crypto::random_bytes(32)));
         let now = audit::now_ms();
         c.old_secret = match (overlap_hours, c.secret_hash.take()) {
             (0, _) | (_, None) => None,
@@ -823,7 +823,7 @@ impl System {
     /// Removes a client: every authorization, token, code and refresh token of it is deleted.
     pub fn oauth_client_remove(&self, name: &str, actor: &str, client_addr: &str) -> Result<usize, String> {
         let _g = self.oauth_guard();
-        let c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `tfmd oauth client list` shows them.", name))?;
+        let c = self.oauth_client(name)?.ok_or_else(|| format!("There is no client {}. `wmv oauth client list` shows them.", name))?;
         let mut deletes: Vec<String> = vec![format!("{}{}", CLIENTS, c.id)];
         let mut n = 0;
         let mut token_ids: Vec<String> = Vec::new();
@@ -927,7 +927,7 @@ impl System {
         Ok(self.tokens()?.into_iter().filter(|t| t.oauth.as_ref().is_some_and(|o| o.authorization == authz)).map(|t| t.id).collect())
     }
 
-    /// Makes the one live access token of an authorization (`tfmda_...`), and ends the one before it: at once (`grace_ms` 0), or
+    /// Makes the one live access token of an authorization (`wmva_...`), and ends the one before it: at once (`grace_ms` 0), or
     /// after `grace_ms` (the retiring token keeps working for the grace of a refresh).  `role` is the person's role in the database now.
     pub fn oauth_issue_access(&self, a: &Authorization, c: &Client, role: Level, scopes: &[String], seconds: u64, grace_ms: u64) -> Result<(Token, String), String> {
         let _g = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -976,7 +976,7 @@ impl System {
         a2.access = id.clone();
         b.put(KS, format!("{}{}", AUTHZ, a2.id).as_bytes(), a2.to_json().to_text().as_bytes());
         self.db.commit(b, &[]).map_err(|e| e.to_string())?;
-        Ok((t, format!("tfmda_{}_{}", id, secret)))
+        Ok((t, format!("wmva_{}_{}", id, secret)))
     }
 
     /// Ends one access token (revocation of an access token ends that token only).

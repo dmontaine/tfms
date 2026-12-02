@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The helper's outbound call: one plain HTTP/1.1 POST over a TCP stream (the standard library only; tfmd
+//! The helper's outbound call: one plain HTTP/1.1 POST over a TCP stream (the standard library only; WebMV
 //! has no TLS of its own, so an https provider is reached through the loopback Caddy listener, see
 //! `ai.rs`).  A deadline covers connecting, writing and reading; the reply is read only up to the
 //! reply-size limit.
@@ -64,7 +64,7 @@ pub fn post(t: &Target, headers: &[(String, String)], body: &[u8], timeout: Dura
     }
     let mut s = stream.ok_or_else(|| ClientError::Connect(format!("nothing answers at {}:{}", t.host, t.port)))?;
     let _ = s.set_nodelay(true);
-    let mut head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: application/json\r\nUser-Agent: tfmd\r\nConnection: close\r\nContent-Length: {}\r\n", t.path, t.host_header, body.len());
+    let mut head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: application/json\r\nUser-Agent: wmv\r\nConnection: close\r\nContent-Length: {}\r\n", t.path, t.host_header, body.len());
     for (k, v) in headers {
         if k.contains(['\r', '\n', ':']) || v.contains(['\r', '\n']) {
             return Err(ClientError::Protocol("a header holds a line break".into()));

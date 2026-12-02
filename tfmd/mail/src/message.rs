@@ -137,7 +137,7 @@ impl Message {
                 let (html_cte, html_enc) = encode_body(&html_body);
                 let mut boundary;
                 loop {
-                    boundary = format!("=_tfmd_{}", unique_token());
+                    boundary = format!("=_wmv_{}", unique_token());
                     let b = boundary.as_bytes();
                     if !contains(&text_enc, b) && !contains(&html_enc, b) {
                         break;

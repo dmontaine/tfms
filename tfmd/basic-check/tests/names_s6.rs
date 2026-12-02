@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -321,7 +321,7 @@ fn row_225_a_project_that_declares_a_computed_field_makes_assigning_it_a_compile
     let dir = std::env::temp_dir().join(format!("tfmd-s6c-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    std::fs::write(dir.join("files/quotes.file.json"), "{\"tfmd\":1,\"fields\":[{\"name\":\"qty\",\"type\":\"integer\"},{\"name\":\"price\",\"type\":\"number(2)\"}],\"groups\":[],\"computed\":[{\"name\":\"cost\",\"type\":\"number(2)\"}]}").unwrap();
+    std::fs::write(dir.join("files/quotes.file.json"), "{\"webmv\":1,\"fields\":[{\"name\":\"qty\",\"type\":\"integer\"},{\"name\":\"price\",\"type\":\"number(2)\"}],\"groups\":[],\"computed\":[{\"name\":\"cost\",\"type\":\"number(2)\"}]}").unwrap();
     let mut cat = basic_check::Catalog::default();
     assert!(cat.declare_project(&dir));
     let d = &cat.detail["quotes"];

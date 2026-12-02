@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -7,7 +7,7 @@
 //! audit journal and the transaction archive, with the transaction layer on top.
 //!
 //! Files, for a database named by the path `<base>`:
-//! `<base>.tfmd` (data), `<base>.key` (wrapped database key), `<base>.audit`, `<base>.wal-archive`.
+//! `<base>.wmv` (data; a file of the project's first name, `<base>.tfmd`, is renamed once when the database is opened), `<base>.key` (wrapped database key), `<base>.audit`, `<base>.wal-archive`.
 
 pub mod backup;
 pub mod dates;
@@ -50,7 +50,7 @@ pub(crate) const MOVE_RECORD_KEY: &[u8] = b"move";
 pub enum Error {
     /// A file of the database exists already (create).
     Exists(PathBuf),
-    /// `<base>.tfmd` or another of its files is missing (open).
+    /// `<base>.wmv` or another of its files is missing (open).
     Missing(PathBuf),
     /// The master key does not unwrap the key file, or the key file is damaged.
     KeyFile(String),
@@ -105,7 +105,7 @@ impl fmt::Display for Error {
                     (Some(p), true) => format!(" (pid {})", p),
                     _ => String::new(),
                 };
-                write!(f, "{} is in use by another tfmd process{}: use the API, or stop that process", name, who)
+                write!(f, "{} is in use by another wmv process{}: use the API, or stop that process", name, who)
             }
             Error::Catalog(m) => write!(f, "the catalog cannot be loaded, so the database is not opened for writing: {}", m),
             Error::Move(m) => write!(f, "moving the database to the current storage format failed: {}", m),
@@ -114,7 +114,7 @@ impl fmt::Display for Error {
                 for r in reasons {
                     write!(f, "\n  - {}", r)?;
                 }
-                write!(f, "\nfix these (docs/upgrading.md says how) and open it again; `tfmd db migrate --dry-run {}` lists them without changing anything", database)
+                write!(f, "\nfix these (docs/upgrading.md says how) and open it again; `wmv db migrate --dry-run {}` lists them without changing anything", database)
             }
         }
     }
@@ -135,6 +135,47 @@ impl From<JournalError> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// The extension the data file had before the product was renamed to WebMV (adopted once, `Paths::adopt_old_name`).
+pub const OLD_DATA_EXT: &str = ".tfmd";
+
+/// The one-time rename of a data directory's databases made under the project's first name: every top-level regular file
+/// `NAME.tfmd` that has no `NAME.wmv` beside it becomes `NAME.wmv` (folders of kept old files, `NAME.format2/`, are not touched).
+/// Returns one line for each rename done and for each refusal (both names present, a rename that failed) - for the log - and the
+/// names of the databases renamed, so the caller can audit each move in the SYSTEM audit journal.
+/// A database that is OPENED under its old name renames itself and audits the move in its own journal (`Paths::adopt_old_name`);
+/// this is the pass of a command that opens the directory but not every database in it.
+pub fn adopt_dir(dir: &Path) -> Adopted {
+    let mut said = Vec::new();
+    let mut renamed = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else { return Adopted { said, renamed } };
+    let mut stems: Vec<String> = rd
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(OLD_DATA_EXT).map(str::to_string))
+        .filter(|n| !n.is_empty())
+        .collect();
+    stems.sort();
+    for stem in stems {
+        let p = Paths::of(&dir.join(&stem));
+        match p.adopt_old_name() {
+            Ok(true) => {
+                said.push(format!("{}{} was renamed to {}.wmv (the product's new name)", stem, OLD_DATA_EXT, stem));
+                renamed.push(stem);
+            }
+            Ok(false) => {}
+            Err(m) => said.push(m),
+        }
+    }
+    Adopted { said, renamed }
+}
+
+/// What `adopt_dir` did: the lines for the log, and the databases whose data file it renamed.
+#[derive(Debug, Default)]
+pub struct Adopted {
+    pub said: Vec<String>,
+    pub renamed: Vec<String>,
+}
+
 /// The four files of a database.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
@@ -153,25 +194,72 @@ impl Paths {
             s.push(ext);
             PathBuf::from(s)
         };
-        Paths { base: base.to_path_buf(), data: with(".tfmd"), key: with(".key"), audit: with(".audit"), archive: with(".wal-archive") }
+        Paths { base: base.to_path_buf(), data: with(".wmv"), key: with(".key"), audit: with(".audit"), archive: with(".wal-archive") }
     }
 
-    /// As `of`, but a path ending in `.tfmd` names the data file and is cut back to the base.
+    /// As `of`, for READING without renaming anything: when `<base>.wmv` is not there and `<base>.tfmd` is (a database made under
+    /// the project's first name, not opened yet), the data file is the old one.
+    pub fn of_existing(base: &Path) -> Paths {
+        let mut p = Paths::of(base);
+        if std::fs::symlink_metadata(&p.data).is_err() && std::fs::symlink_metadata(p.old_data()).is_ok() {
+            p.data = p.old_data();
+        }
+        p
+    }
+
+    /// As `of`, but a path ending in `.wmv` (or in `.tfmd`, the name of the data file before the product was renamed) names
+    /// the data file and is cut back to the base.
     pub fn from_arg(arg: &Path) -> Paths {
         use std::os::unix::ffi::OsStrExt;
-        match arg.as_os_str().as_bytes().strip_suffix(b".tfmd") {
+        let bytes = arg.as_os_str().as_bytes();
+        match bytes.strip_suffix(b".wmv").or_else(|| bytes.strip_suffix(b".tfmd")) {
             Some(rest) if !rest.is_empty() => Paths::of(Path::new(std::ffi::OsStr::from_bytes(rest))),
             _ => Paths::of(arg),
         }
+    }
+
+    /// `<base>.tfmd`: where the data file was kept before the product was renamed to WebMV.
+    pub fn old_data(&self) -> PathBuf {
+        let mut s: OsString = self.base.as_os_str().to_owned();
+        s.push(OLD_DATA_EXT);
+        PathBuf::from(s)
+    }
+
+    /// The one-time rename of a database made under the project's first name: `<base>.tfmd` becomes `<base>.wmv` (and the
+    /// SQLite side files beside it, when a stop left any).  Ok(true) when it renamed, Ok(false) when there was nothing to
+    /// rename; Err names the two files when BOTH exist (nothing is chosen for the administrator).
+    pub fn adopt_old_name(&self) -> std::result::Result<bool, String> {
+        let old = self.old_data();
+        if std::fs::symlink_metadata(&old).is_err() {
+            return Ok(false);
+        }
+        if std::fs::symlink_metadata(&self.data).is_ok() {
+            return Err(format!("both {} and {} exist: the first is the old name of the data file; remove or move one of them", old.display(), self.data.display()));
+        }
+        match std::fs::rename(&old, &self.data) {
+            Ok(()) => {}
+            // another process opening the same database renamed it first
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && std::fs::symlink_metadata(&self.data).is_ok() => return Ok(false),
+            Err(e) => return Err(format!("{} could not be renamed to {}: {}", old.display(), self.data.display(), master::reason(&e))),
+        }
+        for side in ["-wal", "-shm"] {
+            let (mut from, mut to): (OsString, OsString) = (old.as_os_str().to_owned(), self.data.as_os_str().to_owned());
+            from.push(side);
+            to.push(side);
+            if std::fs::symlink_metadata(&from).is_ok() {
+                let _ = std::fs::rename(&from, &to);
+            }
+        }
+        Ok(true)
     }
 
     pub fn all(&self) -> [&Path; 4] {
         [&self.data, &self.key, &self.audit, &self.archive]
     }
 
-    /// True when any of the four files (or a link by that name) exists.
+    /// True when any of the four files (or a link by that name), or the data file under its old name, exists.
     pub fn any_exists(&self) -> bool {
-        self.all().iter().any(|p| std::fs::symlink_metadata(p).is_ok())
+        self.all().iter().any(|p| std::fs::symlink_metadata(p).is_ok()) || std::fs::symlink_metadata(self.old_data()).is_ok()
     }
 
     /// The directory a move from storage format 1 keeps the old files in (`<base>.format1`).
@@ -302,7 +390,7 @@ pub(crate) fn refuse_backup(base: &Path) -> Result<()> {
     if backup::is_inside_a_backup(base) {
         return Err(Error::File {
             file: Paths::of(base).data,
-            detail: "is a file of a backup, and a backup is never opened as a database; put it back with `tfmd backup restore` (check it with `tfmd backup verify`)".into(),
+            detail: "is a file of a backup, and a backup is never opened as a database; put it back with `wmv backup restore` (check it with `wmv backup verify`)".into(),
         });
     }
     Ok(())
@@ -373,6 +461,9 @@ impl Database {
         if let Some(p) = paths.all().into_iter().find(|p| std::fs::symlink_metadata(p).is_ok()) {
             return Err(Error::Exists(p.to_path_buf()));
         }
+        if std::fs::symlink_metadata(paths.old_data()).is_ok() {
+            return Err(Error::Exists(paths.old_data()));
+        }
         // What an unfinished move of an earlier database of this name left is never adopted by
         // a new one (`remove_all` clears it).
         if let Some(p) = paths.move_leftovers().into_iter().next() {
@@ -413,6 +504,8 @@ impl Database {
     fn open_files(base: &Path, master: &SecretKey) -> Result<Database> {
         refuse_backup(base)?;
         let paths = Paths::of(base);
+        // A database made under the project's first name is renamed once (`NAME.tfmd` -> `NAME.wmv`); the move is audited in the system journal, not here.
+        let renamed = paths.adopt_old_name().map_err(|detail| Error::File { file: paths.old_data(), detail })?;
         for p in [&paths.data, &paths.audit, &paths.archive] {
             if std::fs::symlink_metadata(p).is_err() {
                 return Err(Error::Missing(p.to_path_buf()));
@@ -443,7 +536,7 @@ impl Database {
                     )));
                 }
                 // Run as another user (root), the move would leave files the service cannot
-                // open: refused, naming `tfmd db migrate`, which hands them back.
+                // open: refused, naming `wmv db migrate`, which hands them back.
                 migrate::refuse_foreign_owner(&paths, &name)?;
                 // the master key opens the encrypted dates the move rewrites
                 // and the switches the system database holds for this database, which the move takes into its own settings
@@ -540,6 +633,9 @@ impl Database {
         if let Some(p) = &pending {
             backup::swap::finish_after_open(&db, p);
         }
+        // the rename writes NOTHING into this database (a command that is then refused leaves its files byte for byte); the move is
+        // audited once in the SYSTEM journal by whoever holds the system database (`System::open`, the directory pass)
+        let _ = renamed;
         if data_id.is_none() {
             let mut b = store::Batch::new();
             b.put(ks::DB_ID, DB_ID_KEY, db.keyfile.db_id.as_bytes());

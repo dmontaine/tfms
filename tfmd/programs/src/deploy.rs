@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -229,7 +229,7 @@ pub fn live_catalog(db: &db::Database) -> Option<basic_check::Catalog> {
 fn compile_one(name: &str, src: &str, siblings: &Arc<BTreeMap<String, String>>, deployed: bool, catalog: Option<&basic_check::Catalog>) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
     // the catalog the program will run with (names decision 18): `o.status` is a field, `o<2>` on a described file is refused
     match compile_as(name, src, siblings, false, catalog) {
-        // a program already deployed under a dotted name keeps working until `tfmd basic convert`: it is read the old way, as before
+        // a program already deployed under a dotted name keeps working until `wmv basic convert`: it is read the old way, as before
         Err(ds) if deployed && ds.iter().any(|d| d.code == "B0207") => compile_as(name, src, siblings, true, None),
         r => r,
     }
@@ -246,7 +246,7 @@ fn compile_as(name: &str, src: &str, siblings: &Arc<BTreeMap<String, String>>, a
     p.digest = crypto::hash(src.as_bytes());
     let mut bad = Vec::new();
     if p.kind == Kind::Test {
-        bad.push(diag(&file, "D0001", "a TEST program is run with `tfmd basic test`; it is not deployed".into()));
+        bad.push(diag(&file, "D0001", "a TEST program is run with `wmv basic test`; it is not deployed".into()));
     }
     // `!name` is the system catalogue's spelling of a deployed name (the `!` is not part of it)
     // the file-name rule belongs to the whole-file header form; a file whose routine is closed (`end function`) is a module (or a

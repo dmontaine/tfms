@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Cryptography for tfmd on libsodium: random keys, key wrapping, XChaCha20-Poly1305 with
+//! Cryptography for WebMV on libsodium: random keys, key wrapping, XChaCha20-Poly1305 with
 //! associated data, keyed BLAKE2b, and wiping of key memory.
 
 mod ffi;
@@ -107,6 +107,7 @@ pub fn seal(key: &SecretKey, ad: &[u8], plain: &[u8]) -> Vec<u8> {
 /// ciphertext.  The storage move uses it so that moving a copy of a database again (a restore)
 /// gives byte-equal values, and so that a verification can compare what it made with what was written.
 pub fn seal_deterministic(key: &SecretKey, ad: &[u8], plain: &[u8]) -> Vec<u8> {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let nonce_key = SecretKey::from_bytes(&keyed_hash(key, b"tfmd deterministic nonce key v1"));
     let mut d = Vec::with_capacity(8 + ad.len() + plain.len());
     d.extend_from_slice(&(ad.len() as u64).to_be_bytes());
@@ -129,6 +130,7 @@ pub fn open(key: &SecretKey, ad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Crypto
     ffi::aead_decrypt(&key.0, &nonce, ad, &sealed[NONCE_BYTES..]).ok_or(CryptoError::Authentication)
 }
 
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const WRAP_AD: &[u8] = b"tfmd key wrap v1";
 
 /// The database key wrapped by the master key, ready to store in `<database>.key`.

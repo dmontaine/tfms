@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The trust listing walks every stored trust: a trusted program whose stored source the language no longer accepts is listed,
-//! marked `compiles: false` with its first problem's code and `needs conversion: tfmd basic convert NAME`, its trust untouched.
+//! marked `compiles: false` with its first problem's code and `needs conversion: wmv basic convert NAME`, its trust untouched.
 
 use auth::jx::Get;
 use crypto::SecretKey;
@@ -72,7 +72,7 @@ fn a_trusted_program_that_no_longer_compiles_is_still_listed_marked_in_text_and_
     let other = lines.iter().find(|l| l.starts_with("other\t")).unwrap();
     assert!(other.starts_with("other\tsubroutine\tdeveloper\t") && other.ends_with("\ttrusted"), "{}", other);
     let pay = lines.iter().find(|l| l.starts_with("payroll\t")).unwrap();
-    assert!(pay.ends_with("needs conversion: tfmd basic convert payroll"), "{}", pay);
+    assert!(pay.ends_with("needs conversion: wmv basic convert payroll"), "{}", pay);
 
     // json
     let j = json::parse(&approve::listing(&loaded, &trusts, true)).unwrap();

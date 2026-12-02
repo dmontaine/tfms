@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -641,7 +641,7 @@ fn writes_and_reads_of_sensitive_files_are_audit_entries() {
 
 #[test]
 fn a_database_made_by_conv_is_served_unchanged() {
-    // The database `tfmd conv` writes from the conv fixture `plain`: the file in keyspace 32,
+    // The database `wmv conv` writes from the conv fixture `plain`: the file in keyspace 32,
     // its catalog row of five fields. Made aside, opened by the server on first use.
     let env = Env::new();
     let fixture = std::ffi::OsString::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../cleanroom/modules/conv/oracle/inputs/plain"));
@@ -657,7 +657,7 @@ fn a_database_made_by_conv_is_served_unchanged() {
     let j = r.json();
     let f = &j.arr("items").unwrap()[0];
     assert_eq!((f.str("name"), f.boolean("sensitive")), (Some("plain"), Some(false)));
-    // A file nothing describes: the default view says so, the raw view gives every record exactly as `tfmd dump`
+    // A file nothing describes: the default view says so, the raw view gives every record exactly as `wmv dump`
     // prints it (the canonical line: the id and the positional fields).
     let r = u.get("/api/v1/dbs/legacy/files/plain/records");
     assert_eq!((r.status, r.code()), (409, "file.undescribed".to_string()), "{}", r.text());

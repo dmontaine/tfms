@@ -2,11 +2,11 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Upgrading: moving a database to a newer storage format
 
-A tfmd database file carries a **storage format number**. This build writes **format 3**. A database made by an earlier build is in
-format 1 or 2. Nothing is converted behind your back and nothing is lost: the first time a command (or `tfmd serve`) opens an older
-database, tfmd **moves** it - builds a new database beside the old one, checks it against the old one, keeps the old files, and
+A WebMV database file carries a **storage format number**. This build writes **format 3**. A database made by an earlier build is in
+format 1 or 2. Nothing is converted behind your back and nothing is lost: the first time a command (or `wmv serve`) opens an older
+database, WebMV **moves** it - builds a new database beside the old one, checks it against the old one, keeps the old files, and
 puts the new one in place (a database of format 1 moves to 3 in one move). This page says what that does, how to look before you leap,
-and how to go back. `tfmd db migrate [--dry-run] NAME` does the move ahead of the first open, `tfmd db migrate --all` does every database
+and how to go back. `wmv db migrate [--dry-run] NAME` does the move ahead of the first open, `wmv db migrate --all` does every database
 (the system database last), and when a move cannot be made the open is refused with the reasons and this command named.
 
 **What format 3 is** (the move from format 2 changes only this): the **key file becomes version 2** - one file, sealed whole under
@@ -19,14 +19,14 @@ a difference between them refuses the open, naming the files); the kept answers 
 system database each have a keyspace of their own. The old files are kept, under their own names, in `NAME.format2/` (format 1:
 `NAME.format1/`), and one audit entry records the move. The key file the move replaced is also kept as `NAME.key.prev` until the next
 successful open. A build that is too old to know format 3 refuses the moved database (its format number and the archive's first bytes,
-`TFMDWAL3`, are unknown to it); `tfmd db undo-migrate NAME --from DIR` takes either directory.
+`TFMDWAL3` - a historical identifier kept so that existing data stays readable - are unknown to it); `wmv db undo-migrate NAME --from DIR` takes either directory.
 
 **The API is a separate matter from the storage format.** The HTTP API moved to `/api/v1` in one clean break (paths,
 the record shape, error codes, times and durations, scopes, the command-line words). A database does not need converting for it: stored
 grants and tokens that still use the old rights and scopes are read as the new ones, and nothing stored is rewritten. A program or note
 written for the old API is brought up to date with the old -> new lists in [changelog.md](changelog.md); a setting under its old name
 of the first release is refused with the new name in the message, and the settings file of
-`tfmd settings export` uses the new names.
+`wmv settings export` uses the new names.
 
 ## What the move does
 
@@ -47,7 +47,7 @@ now, see "Keys and encrypted values"); saved select lists
   `_` (`ORDERS.PLACED` becomes `ORDERS_PLACED`), listed in the dry run with the places outside the catalog that name the old name
   (programs, project files, jobs, saved views; "named by"). What the catalog itself says of it - a ref's target, key and reverse name,
   a computed expression, a column list - is rewritten, and said. Two names that would meet refuse the move.
-- **A program named with a dot is not renamed** (`order.total`): its source and its callers need `tfmd basic convert`. The dry run
+- **A program named with a dot is not renamed** (`order.total`): its source and its callers need `wmv basic convert`. The dry run
   and the move's report list each one; until it is converted the program, its trust and its jobs keep working under the old name
   (a new deploy of a dotted name is still refused). After converting, deploy it and trust the new source.
 - What an SD import left in a file's catalog row - the number of records written, the case-insensitive and no-resize flags, a trigger
@@ -76,7 +76,7 @@ What format 1 kept in its one settings keyspace (4), and where each goes. A **kn
 (its name, its type, its range) as it moves; the move is **refused**, changing nothing, when a known setting's value does not read or
 lies out of range - the delivered value in its place could loosen what an administrator tightened, and the move never guesses (the design
 note said such a value "falls back to the default"; the storage step's rule that the move never guesses, and the rule that high security is
-delivered, are followed instead). The dry run names each one; fix it with the build you have (`tfmd settings` of the previous
+delivered, are followed instead). The dry run names each one; fix it with the build you have (`wmv settings` of the previous
 build, or the setting's own page) and move again.
 
 | Format 1 key | What it was | Format 2 |
@@ -113,10 +113,10 @@ settings and state:
 the move of the system database cannot put them in a database that has not moved. It keeps the old rows, whole and by database, in
 `SETTINGS_HOLDING` (a record per database, readable in the dry run). Each database, **when it moves**, reads its own record (from the
 system database's holding record when that has moved, from the system database's old rows when it has not) and takes the switches into its
-own settings record: the move record of the database keeps the rows it took, so `tfmd db undo-migrate` makes the same settings record again.
+own settings record: the move record of the database keeps the rows it took, so `wmv db undo-migrate` makes the same settings record again.
 The holding record of a database is **released** (removed, with an audit entry) when the database reports storage format 2: at the next
 time the system database is opened, or when the database is opened by it. A database that was **absent** when the system database moved
-(its files elsewhere) keeps its record until it has been opened once and has moved; `tfmd settings show` names the databases whose old
+(its files elsewhere) keeps its record until it has been opened once and has moved; `wmv settings show` names the databases whose old
 switches are still held. A crash between the two moves is safe: the step `hold-pull` (a database's move, after it has read the holding record
 and before it builds anything) is where the debug crash knob stops, and the next open moves the database and takes the switches again.
 
@@ -142,7 +142,7 @@ another record, field or file does not open. The move, for **every record of eve
 1. **writes the record id in NFC** (a record whose id was stored in NFD is found under its NFC id from now on; the refs by id that
    name it, its index entries and its history follow). A sealed value is bound to the record id, so this comes BEFORE the values are
    sealed again: a value sealed under the NFD id is opened with the NFD id and sealed under the NFC one. Two ids that are one text in
-   NFC refuse the move (rename one first, `tfmd catalog rename-id`);
+   NFC refuse the move (rename one first, `wmv catalog rename-id`);
 2. **opens every encrypted value** with the key format 1 derived (the database's name, the file's old keyspace number, the field's
    position; a database renamed since is tried under the name its key file records too). **A value that does not open refuses the
    whole move**: it is never put in `QUARANTINE`, never dropped, and the dry run names the field and the first records;
@@ -153,7 +153,7 @@ another record, field or file does not open. The move, for **every record of eve
 
 The verification opens every encrypted value of **both** files - the new one, and the one it makes again from the old file - and compares
 what they hold; a value that is not an `e2:` value of its record fails it. Changing a file's catalog so that a field is encrypted
-(`tfmd catalog field ... --encrypted`, `encrypt_fields`) seals the values already stored there in the same audited transaction; the audit
+(`wmv catalog field ... --encrypted`, `encrypt_fields`) seals the values already stored there in the same audited transaction; the audit
 trail never holds the plaintext it sealed.
 
 **What the move expires.** Format 1 sealed these under a key the new layout does not have, and made them against the stored bytes of
@@ -187,10 +187,10 @@ A `date` is stored as `YYYYMMDD`, a `time` as `HHMMSSCC` (CC hundredths of a sec
   does not open refuses the move). The verification compares such a record by what it holds;
 - **makes the indexes again** from the rewritten records, an entry for every record that holds a value (an index still building
   gets all of its entries; a value that is not valid is in the index's invalid section, as always), for the indexes on those fields
-  and on the stored computed fields of the file; `tfmd catalog verify-indexes` is clean afterwards;
+  and on the stored computed fields of the file; `wmv catalog verify-indexes` is clean afterwards;
 - **computes the stored computed fields again** in a file that has them over dates, so a stored text that was built from a date holds
   what the expression gives from the digits. The dry run says how many records changed and how many could not be computed (they
-  keep their old value, converted if it was a date). The move needs the BASIC evaluator for this: `tfmd db migrate` has it;
+  keep their old value, converted if it was a date). The move needs the BASIC evaluator for this: `wmv db migrate` has it;
 - **rechecks `unique`**: two records that would hold the same value after the move, because one of them held digits that were not a
   date before, refuse it.
 
@@ -248,7 +248,7 @@ The move is made in four steps:
 
 1. **Checks.** The old files are read without being written: row counts per keyspace, the *refusing conditions* below, and the free
    disk space (the old files, the new ones and a margin). If anything refuses, nothing is changed and the reasons are printed.
-2. **Builds.** `NAME.tfmd.new` is written in small batches (never one huge transaction), then checked against the old data file by a
+2. **Builds.** `NAME.wmv.new` is written in small batches (never one huge transaction), then checked against the old data file by a
    separate reading pass that makes the layout again from the old file itself (nothing the build did is trusted): every row the
    layout gives is looked up in the new file and must hold exactly that value, each keyspace of the new file must hold exactly as
    many rows as the layout gives (none extra, none written over another), and each `file/1` record must read back, through the
@@ -259,7 +259,7 @@ The move is made in four steps:
    are ever used by a later attempt.
 3. **Keeps the old files.** The four old files - data, key, audit journal and archive - are copied, after their write-ahead logs
    are folded in, into the directory **`NAME.format1/`** beside the database, **under their original names**.
-4. **Switches.** `NAME.tfmd.new` is renamed over `NAME.tfmd` (this one rename is the point of no return), then the new archive and
+4. **Switches.** `NAME.wmv.new` is renamed over `NAME.wmv` (this one rename is the point of no return), then the new archive and
    the new audit journal take their places.
 
 The new archive **continues the old one's frame numbers and hash chain**, so the audit journal's anchors and the position the data
@@ -273,18 +273,18 @@ file, or a file that ends in zero bytes, is treated as a crash's torn tail: it i
 Every command that opens a database does the move first, and says so on standard error:
 
 ```
-tfmd: system is in storage format 1; moving it to format 2 (16 rows; the old files are kept in /var/lib/tfmd/system.format1)
+wmv: system is in storage format 1; moving it to format 2 (16 rows; the old files are kept in /var/lib/wmv/system.format1)
 ```
 
 A second open of a moved database changes nothing. If the machine stops at any moment of the move, the database is either still the
 complete format-1 database or the complete format-2 one; the next command that opens it finishes the move (or starts it again).
-A half-built `NAME.tfmd.new` is deleted by the next attempt. New files left by a stopped move are used only when `NAME.move-ready`
+A half-built `NAME.wmv.new` is deleted by the next attempt. New files left by a stopped move are used only when `NAME.move-ready`
 is there, whole, and matches them, and (after the switch) only to replace a journal that is still the format-1 one: a database
 made afresh under the same name never takes them. If a stopped move's new files do not match, the command refuses and names the
 file; the four old files in `NAME.format1/` are then copied back over the database's and the database is opened again.
 
 **Who runs the move.** The files must stay owned by the user the service runs as. A command run as another user (root, say)
-therefore **refuses** to move a database it does not own, and names `tfmd db migrate NAME`; run that as root and it gives every new
+therefore **refuses** to move a database it does not own, and names `wmv db migrate NAME`; run that as root and it gives every new
 file and the backup directory to the old data file's owner and group before they are put in place.
 
 Deleting a database (all four files) leaves `NAME.format1/` and the files of a move that did not finish. Making a database of
@@ -294,21 +294,21 @@ the same name is refused while the unfinished move's files are there; removing t
 ## Look first: the dry run
 
 ```
-tfmd db migrate --dry-run NAME [--data-dir DIR] [--key-file FILE]
+wmv db migrate --dry-run NAME [--data-dir DIR] [--key-file FILE]
 ```
 
 changes **no file** and prints what the move would do: the files and their sizes, the rows and bytes per keyspace **and what each
 becomes**, the file records, the **aliases it would drop with every place that names each**, the saved lists it would rename, what it
 would keep apart in `QUARANTINE`, **for each date, time and datetime field how many values it would rewrite and how many invalid
 ones stay** (and how many of those would read as valid in the new form), the **ISO literals** in deployed source and saved queries,
-the archive's frames and head, the free space needed and found, the steps, and the **refusing conditions** it found. The exit status is 1 when the move would be refused. `tfmd db migrate NAME` does the move now, without
-waiting for the first open; `system` names the system database. `tfmd db migrate --list-steps` prints the names of the steps, one
+the archive's frames and head, the free space needed and found, the steps, and the **refusing conditions** it found. The exit status is 1 when the move would be refused. `wmv db migrate NAME` does the move now, without
+waiting for the first open; `system` names the system database. `wmv db migrate --list-steps` prints the names of the steps, one
 per line.
 
 What it says for the sample database of the format-1 tests (abridged; the paths are shortened):
 
 ```
-tfmd db migrate --dry-run main
+wmv db migrate --dry-run main
 ```
 
 ```
@@ -352,24 +352,24 @@ lost. After the move the same lists are printed once more, with `moved main to s
 A refusal leaves the format-1 database exactly as it was. Fix the cause with the build you have, then open the database again.
 
 - **A multi2 field outside any group** (`FILE.FIELD: a multi2 field outside any group`). A field holding lists of lists is kept
-  in format 2 only inside a group. Put the field in a group, or change its shape to a plain list, with `tfmd catalog`
+  in format 2 only inside a group. Put the field in a group, or change its shape to a plain list, with `wmv catalog`
   (see [catalog.md](catalog.md)); if the nesting meant something, move that data first.
 - **A time or datetime with more than two fraction digits** (`FILE.FIELD: N record(s) hold a time with more than 2 fraction
   digits`). The format-2 stored form of a time keeps hundredths of a second. Round the values yourself - the dry run names the first
-  records - or make the field `text` so the value is kept as written. tfmd never rounds for you. (Trailing zeros do not count:
+  records - or make the field `text` so the value is kept as written. WebMV never rounds for you. (Trailing zeros do not count:
   `07:05:00.250` is two digits.) Encrypted times are inspected too (the move opens them with the master key).
 - **An encrypted value that does not open** (`FILE.FIELD: N encrypted value(s) do not open with the keys the move has`) - of any
-  encrypted field, not only a date - or that the move holds no key for (`move the database with tfmd db migrate DATABASE`, which has
+  encrypted field, not only a date - or that the move holds no key for (`move the database with wmv db migrate DATABASE`, which has
   the master key). The move never guesses, never quarantines and never drops a value: find why (a database renamed, a key file
   replaced) first.
 - **Two record ids that are one text in NFC** (`FILE: record ids that are the same text once written in NFC (A and B)`): the move writes
-  ids in NFC and never merges two records. Rename one (`tfmd catalog rename-id`) first.
+  ids in NFC and never merges two records. Rename one (`wmv catalog rename-id`) first.
 - **A `unique` date, time or datetime field that two records would now share** (`FILE.FIELD: unique, and after the move two records
   would hold the same value`): one of them holds digits that were not a date before and now are one. Change one of them first.
 - **Stored computed fields over dates, and no evaluator** (`...must be computed again from the rewritten values`): run the move
-  with `tfmd db migrate`, which has the BASIC evaluator.
+  with `wmv db migrate`, which has the BASIC evaluator.
 - **A definition that cannot be read** (`FILE: its definition cannot be read; ...`). The move does not carry what it cannot read:
-  `tfmd dump` of the old file shows the definition; repair it with the previous build.
+  `wmv dump` of the old file shows the definition; repair it with the previous build.
 - **A setting whose value does not read** (`the system setting setting.elevate.window_secs (elevate_window_seconds): elevate_window_seconds is "0": ...`,
   `the switch setting.db.main.users_read_raw ... format 1 stored a switch as 1 or 0`, `catalog.timezone ("Mars/X"): ... is not a time zone`, a
   limit of the AI helper that is out of range). The move does not put the delivered value in its place (that could loosen what was tightened) and
@@ -381,7 +381,7 @@ A refusal leaves the format-1 database exactly as it was. Fix the cause with the
 - **A file number format 2 cannot give** (`FILE is in keyspace N: format 2 numbers a file up to 32767`), **a file in a keyspace that
   is not a file's in format 1**, or **two files in one keyspace**.
 - **An index on a field id above 2047.** Format 1 kept such an index in a keyspace it shared with another field's; drop it
-  (`tfmd catalog index FILE FIELD --off --db DB`) and make it again after the move.
+  (`wmv catalog index FILE FIELD --off --db DB`) and make it again after the move.
 - **The archive and the data file disagree.** The archive holds frames the data file has not applied (the database stopped between
   archiving a batch and applying it): open the database once with the previous build, which recovers it, then move it. Frames
   missing from the end of the archive: restore the archive from a backup.
@@ -397,16 +397,16 @@ A refusal leaves the format-1 database exactly as it was. Fix the cause with the
 The directory `NAME.format1/` (for a database moved from format 2: `NAME.format2/`) holds the four files of the database as the previous build left them, **under their original names**,
 so the previous build opens them there: point it at that directory (`--data-dir`) or copy the four files back over the database's.
 Anything written after the move is not in them. Nothing in the old files marks them as moved; a build that is too old to know
-format 2 **refuses a format-2 file** (it sees a format number it does not know, and an archive whose first bytes are `TFMDWAL2`)
+format 2 **refuses a format-2 file** (it sees a format number it does not know, and an archive whose first bytes are `TFMDWAL2`, a historical identifier kept so that existing data stays readable)
 rather than read it as empty.
 
-The backup is yours to delete once you are sure: tfmd never removes it. It holds a full copy of the database, so it takes the same
+The backup is yours to delete once you are sure: WebMV never removes it. It holds a full copy of the database, so it takes the same
 space again.
 
 ## Restoring after the move
 
 The backup's data file is the database exactly as it stood where the new archive begins, so it is a base for **replay**: replaying
-the new archive over a copy of `NAME.format1/NAME.tfmd` brings it to any later point. The replay first moves the copy to the
+the new archive over a copy of `NAME.format1/NAME.wmv` brings it to any later point. The replay first moves the copy to the
 current layout itself - by the same transform the move made, built beside the copy and checked against it before it replaces it
 (`db::migrate::replay`, or `replay_keyed` with the master key's root for a database that has encrypted values: it gives the same ids
 and the same sealed bytes as the move did; the journal's own `archive::replay` refuses a base that is still in format 1) - copy the file first,
@@ -414,11 +414,11 @@ replay writes it - and then applies the archive's frames, so the result equals t
 the old archive, kept in `NAME.format1/`, which only the previous build reads.
 
 ```
-tfmd db undo-migrate NAME --from DATA/NAME.format1 [--out FILE] [--data-dir DIR] [--key-file FILE]
+wmv db undo-migrate NAME --from DATA/NAME.format1 [--out FILE] [--data-dir DIR] [--key-file FILE]
 ```
 
 does this and checks it: it rebuilds the data file from the old files in `--from` (the data file, key file and audit journal of the move,
-and the live archive), into `FILE` (default `NAME.restored.tfmd` in the data directory; an existing file is never overwritten), and compares it
+and the live archive), into `FILE` (default `NAME.restored.wmv` in the data directory; an existing file is never overwritten), and compares it
 with the live data file row by row. It uses the same names for the old keys that the move used (the database's name and the one its key
 file records, so a renamed database restores too), reads the number of old audit entries from the old journal, and refuses, as the move
 does, a value that does not open. Nothing live is written. Exit status 1 and a list when the two differ (a live database that was written after
@@ -429,18 +429,18 @@ trailing space - `FILE: N record id(s) break the id rules`), two ids that are on
 sign and `K`), and an encrypted value that does not open. Values that look sealed (`e1:`, `e2:`) at a position that is not encrypted are listed
 too and carried exactly as they are. A position of a dropped field is never given to a new field, whether the position is asked for or named.
 
-## To a new machine, or a newer tfmd
+## To a new machine, or a newer WebMV
 
 A move to storage format 3 happens on the machine that holds the databases. Moving the **whole installation** to another machine is a
-different step, and it needs the **recovery key** ([backups.md](backups.md#the-recovery-key-and-the-recovery-kit)): install the same tfmd
-or a newer one there, carry the backups folder, and `tfmd install --restore DIR --recovery-key-stdin` brings every database back from its
+different step, and it needs the **recovery key** ([backups.md](backups.md#the-recovery-key-and-the-recovery-kit)): install the same WebMV
+or a newer one there, carry the backups folder, and `wmv install --restore DIR --recovery-key-stdin` brings every database back from its
 newest verified backup (a backup in an older storage format than this build restores is refused: bring the machine to the build that made it
 first, then move). Make the recovery key and prove it kept *before* an upgrade you cannot undo: an upgrade that goes wrong on a machine
 that is then lost is the case it is for.
 
 ## For testers
 
-A debug build (never a release build) reads the variable `TFMD_TEST_CRASH_AT=<step name>` and aborts at the start of that step,
-to test that a crash leaves a whole database; the names are those of `tfmd db migrate --list-steps`. A release build contains no
+A debug build (never a release build) reads the variable `WMV_TEST_CRASH_AT=<step name>` and aborts at the start of that step,
+to test that a crash leaves a whole database; the names are those of `wmv db migrate --list-steps`. A release build contains no
 code that reads it. `hold-pull` is reached only by the move of a database other than `system`: with the system database moved already, the
 crash leaves the system database in format 2 holding that database's old switches and the database whole in format 1; the next open moves it.

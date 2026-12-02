@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -69,7 +69,7 @@ pub struct RefSpec {
 }
 
 /// What makes a field computed (the I-type's successor, query design section 1): an expression
-/// in tfmd BASIC's expression syntax, naming fields of the same file.
+/// in WebMV BASIC's expression syntax, naming fields of the same file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Computed {
     pub expr: String,

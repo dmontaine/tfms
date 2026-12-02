@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 // The approvals page (agents design principle 4): what AI agents asked to do - write a record, delete
 // one, deploy a candidate, call a subroutine - waiting for the person who holds the agent's token.
-// Each approval shows the description tfmd built from the real request, as TEXT ONLY (it can hold
+// Each approval shows the description WebMV built from the real request, as TEXT ONLY (it can hold
 // words an agent planted: it is never markup), the client marked unverified, and the time left.  The
 // person approves or rejects one at a time, or ticks several and decides them together (the button
 // names the count; each is still listed and checked on its own by the server).  Only the existing

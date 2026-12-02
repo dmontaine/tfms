@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The API twin of `tfmd oauth` (interface step V4): `/api/v1/system/oauth/clients` and `/authorizations` for an administrator in
+//! The API twin of `wmv oauth` (interface step V4): `/api/v1/system/oauth/clients` and `/authorizations` for an administrator in
 //! admin mode, and a person's own `/api/v1/system/session/authorizations` (the session only - never a token, so a leaked app token
 //! cannot list or end the person's other sign-ins).
 

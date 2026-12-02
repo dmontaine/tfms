@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Discovery (query design section 3): which fields hold, almost always, the ids (or the unique
 //! field values) of another file. Reads data, changes nothing: a person confirms a suggestion
-//! with `tfmd catalog ref`. A suggestion names its match rate and shows samples of what matches
+//! with `wmv catalog ref`. A suggestion names its match rate and shows samples of what matches
 //! and of what does not, so a person can judge a 98% match at a glance.
 
 use crate::jx;
@@ -53,9 +53,9 @@ impl Suggestion {
         let key = self.by.as_ref().map(|k| format!(" --key {}", k)).unwrap_or_default();
         if crate::model::positional(&self.field).is_some() {
             // An undefined position has no name yet: the person chooses one.
-            return format!("tfmd catalog ref DB {} NAME {} --pos {} --reverse {}{}", self.file, self.target, self.pos, Catalog::propose_reverse(&self.file, &format!("F{}", self.pos)), key);
+            return format!("wmv catalog ref DB {} NAME {} --pos {} --reverse {}{}", self.file, self.target, self.pos, Catalog::propose_reverse(&self.file, &format!("F{}", self.pos)), key);
         }
-        format!("tfmd catalog ref DB {} {} {} --reverse {}{}", self.file, self.field, self.target, self.reverse, key)
+        format!("wmv catalog ref DB {} {} {} --reverse {}{}", self.file, self.field, self.target, self.reverse, key)
     }
 
     pub fn to_json(&self) -> Json {
@@ -272,7 +272,7 @@ pub fn suggest(st: &State, r: &dyn store::Rd, file: Option<&str>) -> Result<Repo
                         let matched: u64 = src.counts.iter().filter(|(v, _)| keys.contains(*v)).map(|(_, c)| *c).sum();
                         if matched as f64 / src.values as f64 >= MIN_RATE {
                             rep.notes.push(format!(
-                                "{}.{} holds only {} distinct value(s), all found in {}{}: a relationship is suggested from at least {} distinct values, so none is offered; if it is a reference, make it with `tfmd catalog ref`",
+                                "{}.{} holds only {} distinct value(s), all found in {}{}: a relationship is suggested from at least {} distinct values, so none is offered; if it is a reference, make it with `wmv catalog ref`",
                                 name,
                                 fname,
                                 src.counts.len(),

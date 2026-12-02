@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -87,7 +87,7 @@ pub fn plan(entries: &[Entry], rule: &Rule, as_of_ms: u64, in_use: &dyn Fn(&str)
             State::Verified => old.then(|| format!("on an abandoned line, older than {} days (never counted)", rule.keep_days)),
             State::Failed => old.then(|| format!("a FAILED copy older than {} days (never counted)", rule.keep_days)),
             State::NeedsKit(g) => old.then(|| format!("needs kit {}, older than {} days (never counted)", g, rule.keep_days)),
-            // a folder with no manifest is not tfmd's to remove
+            // a folder with no manifest is not WebMV's to remove
             State::Unverified(_) => None,
         };
         match verdict {
@@ -181,7 +181,7 @@ pub fn prune_open(root: &Path, name: &str, master: &SecretKey, dry_run: bool) ->
         if e.manifest.security != "open" {
             rep.keep.push(e.folder.clone());
         } else if !sealed_verified {
-            rep.keep.push(format!("{} (open; kept because no sealed verified backup of {} exists yet: make one with `tfmd backup now`)", e.folder, name));
+            rep.keep.push(format!("{} (open; kept because no sealed verified backup of {} exists yet: make one with `wmv backup now`)", e.folder, name));
             rep.note = Some("no open backup was removed: there is no sealed verified backup to stand in for them yet".into());
         } else if marker_exists(root, name, &e.stamp) {
             rep.keep.push(format!("{} (open; in use)", e.folder));
@@ -210,6 +210,7 @@ pub fn prune_retired(root: &Path, name: &str, live: &Database, master: &SecretKe
 
 /// True when the backup is of the live database (same `db_id`) under its CURRENT database key.
 pub fn is_current(live: &Database, e: &Entry) -> bool {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let live_key = super::manifest::key_id(live.key_file().db_key.key(), "tfmd database key id v1");
     e.manifest.db_id == live.db_id() && e.manifest.db_key_id == live_key
 }
@@ -263,7 +264,7 @@ pub fn prune_retired_with(root: &Path, name: &str, live: &Database, master: &Sec
             rep.keep.push(format!("{} (retired; kept because {})", e.folder, why));
             rep.note = Some(format!("no retired backup was removed: {}", why));
         } else if !stands_in {
-            rep.keep.push(format!("{} (retired; kept because no verified backup of {} under its current keys exists yet: make one with `tfmd backup now`)", e.folder, name));
+            rep.keep.push(format!("{} (retired; kept because no verified backup of {} under its current keys exists yet: make one with `wmv backup now`)", e.folder, name));
             rep.note = Some("no retired backup was removed: there is no verified backup under the current keys to stand in for them yet".into());
         } else if marker_exists(root, name, &e.stamp) {
             rep.keep.push(format!("{} (retired; in use)", e.folder));

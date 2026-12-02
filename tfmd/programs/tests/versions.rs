@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -180,7 +180,7 @@ fn the_live_version_and_the_last_n_are_kept_and_the_rest_go() {
 fn project_files_and_frozen_forms_are_stored_with_the_version_and_change_its_digest() {
     let t = mkdb();
     let reg = Registry::new(t.db.catalog().scope);
-    let form = ProjectFile { kind: "form".into(), name: "orders".into(), text: "{\"tfmd\":1,\"file\":\"ORDERS\"}".into() };
+    let form = ProjectFile { kind: "form".into(), name: "orders".into(), text: "{\"webmv\":1,\"file\":\"ORDERS\"}".into() };
     let app = ProjectFile { kind: "app".into(), name: "sales".into(), text: "{}".into() };
     let frozen = "[{\"name\":\"orders\",\"fields\":[]}]";
     candidate(&reg, &t.db, &[("greet", GREET1)], vec![form.clone(), app.clone()], Some(frozen)).unwrap();
@@ -203,7 +203,7 @@ fn project_files_and_frozen_forms_are_stored_with_the_version_and_change_its_dig
 #[test]
 fn the_layout_before_candidates_becomes_version_1_and_live() {
     let t = mkdb();
-    // write what an earlier tfmd wrote: `src/<name>` and a `meta` holding {"version": 3}
+    // write what an earlier version wrote: `src/<name>` and a `meta` holding {"version": 3}
     let mut b = Batch::new();
     b.put(store::ks::PROGRAMS, b"src/greet", GREET1.as_bytes());
     b.put(store::ks::PROGRAMS, b"src/main", b"call greet('x')\n");

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! BASIC batch 2a at run time: the new forms with their expected outputs, and an old program converted and run.
@@ -85,7 +85,7 @@ fn call_runs_a_local_subroutine() {
     assert!(compile_err("call add(1, 2)\nend\nlocal subroutine add(a, k)\n   return\nend\n").iter().any(|m| m.starts_with("B0229") && m.contains("add")));
 }
 
-/// The old program, written the old way, is converted and then runs: this is what `tfmd basic convert --write` is for.
+/// The old program, written the old way, is converted and then runs: this is what `wmv basic convert --write` is for.
 #[test]
 fn a_converted_old_program_runs_as_the_old_one_did() {
     let old = "k = 2\non k gosub one, two, three\ngosub total\nlocate 'b' in 'a' : @fm : 'b' setting p then crt 'found at ' : p else crt 'absent'\ns = 'abcdef'\ncrt s[2, 3] : ' ' : s[2]\nx = 7 'R#4'\ncrt x\nbegin case\n   case k = 1\n      crt 'k1'\n   case 1\n      crt 'other'\nend case\nstop\none:\n   crt 'one'\n   return\ntwo:\n   crt 'two' ;* the second\n   return\nthree:\n   crt 'three'\n   return\ntotal:\n   crt 'total ' : k\n   return\nend\n";

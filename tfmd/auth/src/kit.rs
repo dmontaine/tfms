@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -53,7 +53,7 @@ const CURRENT_KEY: &str = "recovery/current";
 pub const LOCK_FILE: &str = "recovery.lock";
 
 /// Section 13 item 12: whom a file made in `dir` must belong to - the directory's owner and group, when `euid` is root and the directory
-/// belongs to someone else (the installed form: user `tfmd`).  None otherwise.
+/// belongs to someone else (the installed form: user `wmv`).  None otherwise.
 pub fn owner_to_give(dir: &std::path::Path, euid: Option<u32>) -> Option<(u32, u32)> {
     use std::os::unix::fs::MetadataExt;
     if euid != Some(0) {
@@ -698,7 +698,7 @@ impl System {
             s.push_str(" (the kit may be kept on any storage off this machine - a USB stick or other removable drive, a network share, a cloud drive - and whoever can read that storage can read every backup)");
         }
         if !made && !self.backup_settings().open {
-            s.push_str(". Backups are sealed: they open only with this machine's key or a recovery kit, so if this machine is lost without a kit they can never be read (`tfmd backup kit`)");
+            s.push_str(". Backups are sealed: they open only with this machine's key or a recovery kit, so if this machine is lost without a kit they can never be read (`wmv backup kit`)");
         }
         s
     }
@@ -717,7 +717,7 @@ impl System {
             return Vec::new();
         }
         let health = |code: &str, detail: String, remedy: &str| jx::obj(vec![("code", jx::s(code)), ("detail", jx::s(&detail)), ("remedy", jx::s(remedy))]);
-        let remedy = "`tfmd backup kit` prints it (or --out FILE writes it); keep the paper away from this machine; then `tfmd backup kit --verify --mark-kept` proves it";
+        let remedy = "`wmv backup kit` prints it (or --out FILE writes it); keep the paper away from this machine; then `wmv backup kit --verify --mark-kept` proves it";
         match self.kit_current_id().and_then(|id| self.kit_record(&id)) {
             None => vec![health("kit", "no recovery key has been made for this installation: if this machine is lost, its backups cannot be read on another".to_string(), remedy)],
             // at the paper level a proof by a sealed file does not count (row 133): the entry stands again
@@ -727,7 +727,7 @@ impl System {
             Some(r) => match r.kept_ms {
                 None => vec![health("kit", format!("a recovery key was made on {} and has not been proven kept: type it back from the paper to prove the paper is right", date_of(r.last_made_ms)), remedy)],
                 Some(k) if now_ms.saturating_sub(k) >= YEARLY_MS => {
-                    vec![health("kit_yearly", format!("the recovery key was last proven kept on {}, a year ago or more: prove it again, the paper may be lost", date_of(k)), "`tfmd backup kit --verify --mark-kept`")]
+                    vec![health("kit_yearly", format!("the recovery key was last proven kept on {}, a year ago or more: prove it again, the paper may be lost", date_of(k)), "`wmv backup kit --verify --mark-kept`")]
                 }
                 Some(_) => Vec::new(),
             },
@@ -741,7 +741,7 @@ mod tests {
     use crate::Config;
 
     fn sys(tag: &str) -> (System, std::path::PathBuf) {
-        let dir = std::path::PathBuf::from(format!("/tmp/tfmd-kit-{}-{}", std::process::id(), tag));
+        let dir = std::path::PathBuf::from(format!("/tmp/wmv-kit-{}-{}", std::process::id(), tag));
         let _ = std::fs::remove_dir_all(&dir);
         let s = System::create(&dir, &crypto::SecretKey::generate(), Config { moderate_hash: false, ..Config::default() }).unwrap();
         // SPEC CHANGE (names table section 6): the standing `kit` entries these tests assert hold at the `paper` level, not at the
@@ -893,7 +893,7 @@ mod tests {
             for banned in ["fail", "open", "drill", "paus", "quiet", "restor"] {
                 assert!(!text.contains(banned), "{} holds {}", text, banned);
             }
-            assert!(h.str("remedy").unwrap().contains("tfmd backup kit"));
+            assert!(h.str("remedy").unwrap().contains("wmv backup kit"));
         }
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);
@@ -916,7 +916,7 @@ mod tests {
         }
         let all: String = rows.iter().filter_map(|(_, e)| e.after.as_deref()).map(|b| String::from_utf8_lossy(b).into_owned()).collect::<Vec<_>>().join("\n");
         let (_, secret, k) = s.recovery_material().unwrap();
-        assert!(!all.contains("TFMD-K2") && !all.contains(std::str::from_utf8(secret.data()).unwrap()) && !all.contains(&crypto::to_hex(k.as_bytes())), "no secret in the audit");
+        assert!(!all.contains("TFMD-K2") && !all.contains("WMV-K2") && !all.contains(std::str::from_utf8(secret.data()).unwrap()) && !all.contains(&crypto::to_hex(k.as_bytes())), "no secret in the audit");
         assert!(all.contains(&id), "the kit id is");
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);

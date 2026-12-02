@@ -11,7 +11,7 @@ printer of the machine through CUPS, over HTTP and from the console (preview, pr
 
 A **query** ([queries.md](queries.md), [query-tree.md](query-tree.md)) asks the database a question; a report **lays the answer out**.
 A report's data is a saved query of the project or a query tree, so nobody writes a query twice, and it runs with the rights of whoever
-runs it: it can never show more than the same query would. Every example on this page was run on the built `tfmd`.
+runs it: it can never show more than the same query would. Every example on this page was run on the built `wmv`.
 
 ## Contents
 
@@ -42,7 +42,7 @@ The data is a saved query, `queries/orders.query.json` - the orders with the cus
 
 ```
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders of at least an amount",
 "params": [{"name": "min", "type": "number", "label": "Smallest order"}],
 "tree": {
@@ -66,7 +66,7 @@ and the report, `reports/invoice.report.json`: a break per customer with a subto
 
 ```
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders by customer",
 "data": {"query": "orders"},
 "params": [{"name": "min", "type": "number", "default": 0, "label": "Smallest order"}],
@@ -109,9 +109,9 @@ and the report, `reports/invoice.report.json`: a break per customer with a subto
 Check it, deploy it with the rest of the project, and run it (`--data-dir DIR --key-file FILE` as for every command; the examples leave them out):
 
 ```
-tfmd report check shop --db shop
-tfmd project deploy shop --db shop --promote
-tfmd report run --db shop invoice --as text --width 78
+wmv report check shop --db shop
+wmv project deploy shop --db shop --promote
+wmv report run --db shop invoice --as text --width 78
 ```
 
 ```
@@ -152,7 +152,7 @@ Order `o4` has no lines: its detail prints and its `Lines` total is `0.00`. The 
 customers in the order of the break column. A parameter narrows the data and every total follows:
 
 ```
-tfmd report run --db shop invoice --param min=100 --as text --width 78
+wmv report run --db shop invoice --param min=100 --as text --width 78
 ```
 
 ```
@@ -177,20 +177,20 @@ Mean 175.25, smallest 100.00, largest 250.50
 A value that is not of the parameter's type is refused in words before the query runs, and so is a name the report does not have:
 
 ```
-tfmd report run --db shop invoice --param min=lots
-tfmd report run --db shop invoice --param nope=1
+wmv report run --db shop invoice --param min=lots
+wmv report run --db shop invoice --param nope=1
 ```
 
 ```
-tfmd report: parameter min: "lots" is not a number
-tfmd report: the report has no parameter nope (its parameters: min)
+wmv report: parameter min: "lots" is not a number
+wmv report: the report has no parameter nope (its parameters: min)
 ```
 
 The same report as a page: `--format html --out invoice.html` writes one file of about 6 kB, opens in any browser, and prints through
 its print box ([Outputs](#outputs)). As data, `--format csv` (one row for each line of each order):
 
 ```
-tfmd report run --db shop invoice --as csv
+wmv report run --db shop invoice --as csv
 ```
 
 ```
@@ -207,12 +207,12 @@ o4,2026-04-12,PAID,20.00,455.75,,,,
 ## The file: `reports/NAME.report.json`
 
 A report is one JSON file in the `reports/` directory of a project, named by its file name (lower-case letters, digits, `_` and `-`).
-`tfmd project deploy` checks it and stores it with the programs, forms and queries; `tfmd project pull` writes it back. Its JSON Schema is
-`report-1.json` (`tfmd schema DIR`, and `/api/v1/schemas/report-1.json`), so an editor or an AI assistant can check it as it is written.
+`wmv project deploy` checks it and stores it with the programs, forms and queries; `wmv project pull` writes it back. Its JSON Schema is
+`report-1.json` (`wmv schema DIR`, and `/api/v1/schemas/report-1.json`), so an editor or an AI assistant can check it as it is written.
 
 ```
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders by customer",
 "data": {"query": "orders"},                 a saved query of the project - or {"tree": {...}}
 "params": [ {name, type, label, required, default} ],
@@ -226,7 +226,7 @@ A report is one JSON file in the `reports/` directory of a project, named by its
 }
 ```
 
-Only `tfmd`, `title` and `data` are required. **The data** is a LIST or LIST query - one row for each record of the query's file. A saved
+Only `wmv`, `title` and `data` are required. **The data** is a LIST or LIST query - one row for each record of the query's file. A saved
 query is named as the project names it (`queries/orders.query.json`); its fixed condition and its parameters come with it. A tree is written
 as in [query-tree.md](query-tree.md). The name of a **column** is the name the query gives it: `ID` (the record id, first unless the query
 suppresses it), a field name, a path such as `CUSTOMER.NAME`, or what the query's `as` says. Names fold case. `page` is for printing:
@@ -359,7 +359,7 @@ type (`money` on a date, `decimals` on text, a time word in a date pattern for a
 written as it is stored.
 
 **A mask string is refused.** A `format` that is a picture of the output - it has a `#`, a digit, or the old date words in capitals - is not read:
-the report check and `tfmd project deploy` answer `report.mask_string`, name the options and the named formats, and offer the rewrite as the `help:` line:
+the report check and `wmv project deploy` answer `report.mask_string`, name the options and the named formats, and offer the rewrite as the `help:` line:
 
 ```
 error[report.mask_string]: "#,##0.00" is a mask string, and a report takes no mask: write named options (decimals, thousands, negative, currency, fill, chars, align) or a named format (date.short, date.long, date.iso, time.short, time.iso, datetime.short, datetime.iso, money, number, percent, upper, lower), or a date pattern such as "dd mmm yyyy"
@@ -389,7 +389,7 @@ field, the headings and a rule in the page header, `N record(s)` at the end and 
 than six columns. It is a report like any other - what a designer starts from.
 
 ```
-tfmd report run --db shop --default CUSTOMERS --as text --width 60
+wmv report run --db shop --default CUSTOMERS --as text --width 60
 ```
 
 ```
@@ -422,7 +422,7 @@ report cannot drive the terminal it is printed on. With `--lines N` the report i
 and a real `Page N of M`:
 
 ```
-tfmd report run --db shop --default CUSTOMERS --as text --width 40 --lines 6
+wmv report run --db shop --default CUSTOMERS --as text --width 40 --lines 6
 ```
 
 ```
@@ -455,7 +455,7 @@ outputs. Several values of a cell are joined with `; `. The header of a column i
 `--format pdf` lays the same document out on pages and writes a PDF file. A PDF is not text for a terminal, so `--out FILE` is required:
 
 ```
-tfmd report run --db shop invoice --as pdf --out invoice.pdf
+wmv report run --db shop invoice --as pdf --out invoice.pdf
 ```
 
 ```
@@ -493,14 +493,14 @@ letter and its accents stay together). `\n` in a value ends a line. Alignment, `
 a half point) and the `line` rule are drawn as the report says. Everything is black on white.
 
 **Fonts.** The font family is **Noto Sans** unless `--font FAMILY` names another. Fonts are the ones **installed on the machine** - nothing is
-bundled or downloaded: tfmd reads the directories fontconfig names (`/etc/fonts/fonts.conf` and `conf.d/*.conf` are read as text) and the usual
+bundled or downloaded: WebMV reads the directories fontconfig names (`/etc/fonts/fonts.conf` and `conf.d/*.conf` are read as text) and the usual
 ones (`/usr/share/fonts`, `~/.local/share/fonts`), plus any `--font-dir DIR` (searched first). A `.ttf` or `.otf` file is taken when its name and
 its own `name` table agree on the family and style (regular, bold, italic, bold italic - a report that never uses bold never loads the bold face).
 On Ubuntu and Debian the package is `fonts-noto-core`. A family that is not there is replaced (Noto Sans, then DejaVu Sans) and a note says so on
 standard error; a style the family lacks uses its regular face:
 
 ```
-tfmd report run --db shop invoice --as pdf --out x.pdf --font "Gill Sans"
+wmv report run --db shop invoice --as pdf --out x.pdf --font "Gill Sans"
 ```
 
 ```
@@ -533,33 +533,33 @@ downloaded from the console ([Preview, print and download](#preview-print-and-do
 
 ## Printing
 
-A report is printed on paper by sending its PDF to the machine's own print system, **CUPS**, over **IPP on the loopback only**. tfmd has no
+A report is printed on paper by sending its PDF to the machine's own print system, **CUPS**, over **IPP on the loopback only**. WebMV has no
 printer driver and never runs `lp`: it speaks IPP/1.1 over HTTP to CUPS and CUPS talks to the printers. The address is `127.0.0.1`, `::1` or
 `localhost` (port 631 unless `--cups HOST:PORT` says another); **anything else is refused before a connection is made**, a name is never looked up,
 and nothing is encrypted because nothing leaves the machine:
 
 ```
-tfmd report print --db shop invoice --printer office --cups 192.168.1.20
+wmv report print --db shop invoice --printer office --cups 192.168.1.20
 ```
 
 ```
-tfmd report: printing reaches CUPS on the loopback only (127.0.0.1, ::1 or localhost), not "192.168.1.20"
+wmv report: printing reaches CUPS on the loopback only (127.0.0.1, ::1 or localhost), not "192.168.1.20"
 ```
 
 **Which printers a database may use is an administrator's list, and it is empty as delivered.** Nothing prints until one is named; a printer is a
 CUPS queue name and the name people use for it:
 
 ```
-tfmd report print --db shop invoice --printer office
+wmv report print --db shop invoice --printer office
 ```
 
 ```
-tfmd report: printing is off for shop: no printer is named for it (an administrator names one with `tfmd report printers --db shop --add QUEUE --name TEXT`)
+wmv report: printing is off for shop: no printer is named for it (an administrator names one with `wmv report printers --db shop --add QUEUE --name TEXT`)
 ```
 
 ```
-tfmd report printers --db shop --add Office_Laser --name office
-tfmd report printers --db shop
+wmv report printers --db shop --add Office_Laser --name office
+wmv report printers --db shop
 ```
 
 ```
@@ -569,13 +569,13 @@ printers of shop:
 ```
 
 The list is kept as one setting of the system database, `db.shop.report.printers`, beside the other per-database switches (`api_enabled`,
-`ai_enabled`); changing it is local administration (root or the `tfmd` user, like `tfmd db api`) and is an audit entry of the system trail
+`ai_enabled`); changing it is local administration (root or the `wmv` user, like `wmv db api`) and is an audit entry of the system trail
 (a permission change). `--remove QUEUE` takes a printer away. A person types the display name or the queue name after `--printer`.
 
 `--options PRINTER` asks CUPS what the queue offers (here the answers of a fake CUPS, see below):
 
 ```
-tfmd report printers --db shop --options office --cups 127.0.0.1:37125
+wmv report printers --db shop --options office --cups 127.0.0.1:37125
 ```
 
 ```
@@ -586,16 +586,16 @@ office (queue Office_Laser): Fake Laser 9000
   paper:    iso_a4_210x297mm, na_letter_8.5x11in (default iso_a4_210x297mm)
 ```
 
-**Printing.** `tfmd report print` works the report out as `run` does (the same `--param`, `--user`, `--default`, `--font`), makes the PDF, asks the
+**Printing.** `wmv report print` works the report out as `run` does (the same `--param`, `--user`, `--default`, `--font`), makes the PDF, asks the
 queue what it offers, and refuses before sending anything when the request does not fit: the queue is not accepting jobs, does not take PDF, does not
 take that many `--copies` (1 to 9999), or `--duplex` is asked and it offers no two-sided printing. `--duplex` means the long edge on a portrait
 page and the short edge on a landscape one (the binding is at the left of the page as the report shows it). The paper is the report's page size
 when the queue lists it; if not, a note says so and the queue chooses. It shows the job's state at once, or follows it for `--wait SECONDS` (at most
-600), and `tfmd report status` asks again later. The states are `queued`, `printing`, `done` and `failed`, with the printer's own reason (`media-empty-error`,
+600), and `wmv report status` asks again later. The states are `queued`, `printing`, `done` and `failed`, with the printer's own reason (`media-empty-error`,
 `job-completed-successfully`) after a colon. Exit status 1 when the job failed or anything was refused:
 
 ```
-tfmd report print --db shop invoice --printer office --copies 2 --duplex --wait 5 --cups 127.0.0.1:37125
+wmv report print --db shop invoice --printer office --copies 2 --duplex --wait 5 --cups 127.0.0.1:37125
 ```
 
 ```
@@ -605,7 +605,7 @@ job 41 on office: done: job-completed-successfully
 ```
 
 ```
-tfmd report status --db shop --printer office 41 --cups 127.0.0.1:37125
+wmv report status --db shop --printer office 41 --cups 127.0.0.1:37125
 ```
 
 ```
@@ -627,13 +627,13 @@ printed on paper, and a real CUPS and a real printer have **not** been tried.
 run as the caller (their grants, the `scope_form` row scope, masking), its PDF is sent to CUPS on the loopback, and the answer is the job (`printer`, `job`, `pages`, `copies`,
 `two_sided`, `state`, `detail`, `notes`); `GET /dbs/{db}/printers/{printer}/jobs/{job}` shows its state later. **The printer list is the same list** (the setting
 `report_printers`, empty as delivered: `409 report.printing_off` until one is named). An elevated admin reads and replaces it with `GET` and `PUT /dbs/{db}/admin/printers`
-(`{"printers": [{"queue": "Office_Laser", "name": "office"}]}`, an audited change of the setting, as `tfmd report printers --add` is); a person lists the names to choose from
+(`{"printers": [{"queue": "Office_Laser", "name": "office"}]}`, an audited change of the setting, as `wmv report printers --add` is); a person lists the names to choose from
 with `GET /dbs/{db}/printers`, which never shows a queue. Every print is audited as above (`print REPORT on PRINTER`, never the content). The console's report page has the print box
-([Preview, print and download](#preview-print-and-download)). To try it without a printer, `TFMD_CUPS=127.0.0.1:PORT` in the server's environment points the routes at the
+([Preview, print and download](#preview-print-and-download)). To try it without a printer, `WMV_CUPS=127.0.0.1:PORT` in the server's environment points the routes at the
 fake CUPS (any address that is not a loopback is refused).
 
 **Not built yet:** printing from a scheduled job and from BASIC (`print.report`); cancelling a job; CUPS's Unix socket (`/run/cups/cups.sock`), authentication
-and TLS - the local CUPS must let the user `tfmd` runs as print on the queue.
+and TLS - the local CUPS must let the user `wmv` runs as print on the queue.
 
 ## Preview, print and download
 
@@ -665,7 +665,7 @@ which columns were masked. A read of a sensitive file is audited. With a `CREDIT
 report `credit.report.json` - names and credits, a count and a total - gives, for anyone at the command line (which holds no field keys):
 
 ```
-tfmd report run --db shop credit --as text --width 50
+wmv report run --db shop credit --as text --width 50
 ```
 
 ```
@@ -685,7 +685,7 @@ A developer runs a report over HTTP as themselves (`POST /dbs/{db}/reports/{name
 (`POST /dbs/{db}/check` with `"kind": "report"`) and runs a file's generated report (`GET /dbs/{db}/files/{file}/report?format=`, `pdf` too). The answer is the document:
 `text/html`, `text/csv`, `text/plain` or `application/pdf`; the masked-column notes come in the `X-Report-Notes` header. The HTML page is served with its own
 content security policy - its style and nothing else, so no script can run in it. **A PDF** comes with `Content-Disposition: inline; filename="NAME.pdf"`
-(the report's name), `X-Report-Records` and `X-Report-Pages`, and is the same file `tfmd report run --as pdf` writes: the same grants, row scope, masking
+(the report's name), `X-Report-Records` and `X-Report-Pages`, and is the same file `wmv report run --as pdf` writes: the same grants, row scope, masking
 (`***` in the file; the secret is not in it) and audit as the other formats, and the same bytes every time. The routes are in [api.md](api.md#reports).
 
 **A user reaches a report only through an app.** The app lists it in its menu:
@@ -704,19 +704,19 @@ content security policy - its style and nothing else, so no script can run in it
 - **without one** the report has no row scope: it shows what its query returns to this person, and they must be able to read every file the query
   reads. Give a report that lists other people's records only to an audience that may see them.
 
-`tfmd project deploy` refuses an app entry that names a report or a `scope_form` the project does not have, a `scope_form` that is not a form of the app's
+`wmv project deploy` refuses an app entry that names a report or a `scope_form` the project does not have, a `scope_form` that is not a form of the app's
 own menu, and a report listed twice.
 
 ## Deploying, and what is checked
 
-`reports/NAME.report.json` is deployed with `tfmd project deploy PROJECT --db DB` like a form: the shape of the file is checked against its JSON Schema
+`reports/NAME.report.json` is deployed with `wmv project deploy PROJECT --db DB` like a form: the shape of the file is checked against its JSON Schema
 (`format.*` codes, with line and column), then the report is checked against the catalog and the project. Each mistake is an error that names
-where it is and what to write; nothing is deployed while there is one. `tfmd report check PROJECT --db DB` runs the same checks and shows only the
+where it is and what to write; nothing is deployed while there is one. `wmv report check PROJECT --db DB` runs the same checks and shows only the
 reports' diagnostics; this report has eight mistakes:
 
 ```
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders with mistakes",
 "data": {"query": "orders"},
 "breaks": [{"field": "CUSTOMERS", "footer": [{"aggregate": {"fn": "sum", "field": "STATUS"}}]}],
@@ -727,7 +727,7 @@ reports' diagnostics; this report has eight mistakes:
 ```
 
 ```
-tfmd report check broken --db shop
+wmv report check broken --db shop
 ```
 
 ```
@@ -755,7 +755,7 @@ error[report.nested_column]: ITEM holds several values per record (group LINES),
 1 report(s) checked: 8 error(s), 0 warning(s)
 ```
 
-Exit status 1; `--json` gives the same as data. `tfmd project deploy` on it shows the same errors and stores nothing.
+Exit status 1; `--json` gives the same as data. `wmv project deploy` on it shows the same errors and stores nothing.
 
 | Code | The mistake |
 |---|---|
@@ -784,21 +784,21 @@ Exit status 1; `--json` gives the same as data. `tfmd project deploy` on it show
 ## The command line
 
 ```
-tfmd report run --db DB NAME [--param NAME=VALUE]... [--user USER] [--as html|text|csv|pdf] [--out FILE] [--width N] [--lines N]
+wmv report run --db DB NAME [--param NAME=VALUE]... [--user USER] [--as html|text|csv|pdf] [--out FILE] [--width N] [--lines N]
                 [--font FAMILY] [--font-dir DIR]...
-tfmd report run --db DB --default FILE [...]
-tfmd report check PROJECT [--db DB] [--format json]
-tfmd report print --db DB NAME --printer PRINTER [--copies N] [--duplex] [--param NAME=VALUE]... [--user USER] [--wait SECONDS]
+wmv report run --db DB --default FILE [...]
+wmv report check PROJECT [--db DB] [--format json]
+wmv report print --db DB NAME --printer PRINTER [--copies N] [--duplex] [--param NAME=VALUE]... [--user USER] [--wait SECONDS]
                   [--font FAMILY] [--font-dir DIR]... [--cups ADDR]
-tfmd report print --db DB --default FILE --printer PRINTER [...]
-tfmd report status --db DB --printer PRINTER JOB [--cups ADDR]
-tfmd report printers --db DB [--add QUEUE --name TEXT | --remove QUEUE | --options PRINTER] [--cups ADDR]
+wmv report print --db DB --default FILE --printer PRINTER [...]
+wmv report status --db DB --printer PRINTER JOB [--cups ADDR]
+wmv report printers --db DB [--add QUEUE --name TEXT | --remove QUEUE | --options PRINTER] [--cups ADDR]
 ```
 
 `run` works a report of the **live** deployment out and prints it, or writes it to `--out` (`pdf` needs it). `--default FILE` runs a file's generated report
 instead. `print`, `status` and `printers` are described under [Printing](#printing); `--cups ADDR` is `127.0.0.1`, `::1` or `localhost`, with a port if it is not 631. `--user USER` runs it with that user's rights on the files; without it the run is local administration and sees every file (an
 encrypted field is masked either way). Notes about the run (masked columns, a query `LIMIT` that cut the data) go to standard error. Like
-`tfmd query` and `tfmd job`, it opens the database, so it is refused while `tfmd serve` has it: the API is the way in then.
+`wmv query` and `wmv job`, it opens the database, so it is refused while `wmv serve` has it: the API is the way in then.
 
 ## Not built yet
 

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -8,7 +8,7 @@
 //! (a) every code answered in the sources (`ApiError::new(STATUS, "code", ..)`, `denied`, the http crate's refusals) is in
 //!     the registry with the same status, and every code the registry lists is answered somewhere;
 //! (c) the console's catalog has `problem.<code>` with the registry's message, for every code;
-//! (d) the OpenAPI document's `x-tfmd-codes` are all registry codes;
+//! (d) the OpenAPI document's `x-webmv-codes` are all registry codes;
 //! (e) the details written as literals follow the wording style: a capital first letter, a full stop or question mark last.
 //!
 //! (b), the markdown table of `docs/api.md`, is held by the unit test in `src/registry.rs` (it needs the generator, which is
@@ -562,7 +562,7 @@ fn regenerate_the_console_messages() {
 
 // ---- (d) the OpenAPI document ---------------------------------------------------------------------------------------------
 
-/// `x-tfmd-codes` of a route are exact: every error status the route declares has a code of that status among them, and no code
+/// `x-webmv-codes` of a route are exact: every error status the route declares has a code of that status among them, and no code
 /// of a status the route does not declare (beyond the generic 400, 401, 403, 404, 415, 429 and 500) is listed.
 #[test]
 fn a_routes_codes_are_exact_for_the_statuses_it_declares() {
@@ -573,11 +573,11 @@ fn a_routes_codes_are_exact_for_the_statuses_it_declares() {
     for (path, ops) in paths {
         let Json::Obj(ops) = ops else { continue };
         for (method, op) in ops {
-            if op.get("x-tfmd-json-api") == Some(&Json::Bool(false)) {
+            if op.get("x-webmv-json-api") == Some(&Json::Bool(false)) {
                 continue;
             }
             let at = format!("{} {}", method.to_ascii_uppercase(), path);
-            let codes: Vec<String> = match op.get("x-tfmd-codes") {
+            let codes: Vec<String> = match op.get("x-webmv-codes") {
                 Some(Json::Arr(a)) => a.iter().filter_map(|c| if let Json::Str(s) = c { Some(s.clone()) } else { None }).collect(),
                 _ => continue,
             };
@@ -614,7 +614,7 @@ fn the_openapi_codes_are_registry_codes() {
                 continue;
             }
             let at = format!("{} {}", method.to_ascii_uppercase(), path);
-            match op.get("x-tfmd-codes") {
+            match op.get("x-webmv-codes") {
                 Some(Json::Arr(codes)) => {
                     for c in codes {
                         match c {
@@ -624,8 +624,8 @@ fn the_openapi_codes_are_registry_codes() {
                     }
                 }
                 _ => {
-                    if op.get("x-tfmd-json-api") != Some(&Json::Bool(false)) {
-                        bad.push(format!("{}: no x-tfmd-codes", at));
+                    if op.get("x-webmv-json-api") != Some(&Json::Bool(false)) {
+                        bad.push(format!("{}: no x-webmv-codes", at));
                     }
                 }
             }

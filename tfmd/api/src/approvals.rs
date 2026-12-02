@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -168,6 +168,7 @@ fn mac_of(api: &Api, a: &Approval) -> String {
         items.push(("description_params", jx::s(&digest(&a.description_params.to_text()))));
     }
     let payload = jx::obj(items);
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     crypto::to_hex(&crypto::keyed_hash(&mac_key(api), format!("tfmd agent approval v1\0{}", payload.to_text()).as_bytes()))
 }
 

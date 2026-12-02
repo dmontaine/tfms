@@ -1,10 +1,10 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-"""The tfmd API client: standard library only (``http.client``, ``ssl``, ``json``).
+"""The WebMV API client: standard library only (``http.client``, ``ssl``, ``json``).
 
-``Client`` talks to a tfmd server over HTTP(S) or over a Unix socket (local use), with a bearer
+``Client`` talks to a WebMV server over HTTP(S) or over a Unix socket (local use), with a bearer
 token.  The client never stores a password (a person signs in through the studio and makes a
 token there), never turns TLS verification off (``cafile`` adds a private CA; nothing removes
 the check), and never builds a query by joining strings (values go in ``params``).
@@ -26,10 +26,10 @@ from dataclasses import dataclass, field as _dc_field
 from decimal import Decimal
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
-from .errors import ConnectionFailed, TfmdError, error_from_response
+from .errors import ConnectionFailed, WebMVError, error_from_response
 
 
-class ExportIncomplete(TfmdError):
+class ExportIncomplete(WebMVError):
     """A streamed export ended without its closing line: the stream was cut short, what was read is not the whole answer."""
 
 from .records import Fields, Record, RecordPage, Written, check_fields
@@ -411,13 +411,13 @@ def _param_value(name: str, v: Any, top: bool) -> Any:
 
 
 class Client:
-    """A tfmd API client.
+    """A WebMV API client.
 
     Args:
-        target: ``"https://tfmd.example.com"`` (or ``http://127.0.0.1:8080``), or the path of the
-            server's Unix socket (``"/run/tfmd/tfmd.sock"``, optionally ``"unix:/run/..."``).  A
+        target: ``"https://webmv.example.com"`` (or ``http://127.0.0.1:8080``), or the path of the
+            server's Unix socket (``"/run/wmv/wmv.sock"``, optionally ``"unix:/run/..."``).  A
             base path other than ``/api/v1`` is allowed (a proxy prefix); ``/api/v1`` is added.
-        token: an API token (``tfmd_...``).  Needed for everything except :meth:`health` and
+        token: an API token (``wmv_...``; a token issued earlier with the prefix ``tfmd_`` still works).  Needed for everything except :meth:`health` and
             :meth:`openapi`.  It is sent only as a bearer header, never put in a URL, never printed
             by ``repr``, and refused on a plain ``http://`` address that is not this machine.
         cafile: a PEM file with the certificate authority that signed the server's certificate
@@ -509,7 +509,7 @@ class Client:
         return url
 
     def _headers(self, extra: Mapping[str, str] | None, *, auth: bool, accept: str) -> dict[str, str]:
-        h = {"Accept": accept, "User-Agent": "tfmd-python/0.1"}
+        h = {"Accept": accept, "User-Agent": "webmv-python/0.1"}
         if auth and self._token:
             h["Authorization"] = "Bearer " + self._token
         if extra:
@@ -542,7 +542,7 @@ class Client:
             raise ConnectionFailed(f"TLS failure: {e}") from e
         except (OSError, http.client.HTTPException) as e:
             conn.close()
-            raise ConnectionFailed(f"cannot reach tfmd: {e}") from e
+            raise ConnectionFailed(f"cannot reach WebMV:{e}") from e
         self.last_request_id = resp.getheader("X-Request-Id") or self.last_request_id
         policy, left = resp.getheader("RateLimit-Policy"), resp.getheader("RateLimit")
         if policy and left:
@@ -581,7 +581,7 @@ class Client:
         try:
             return json.loads(data.decode("utf-8"), parse_float=Decimal)
         except (ValueError, UnicodeDecodeError) as e:
-            raise TfmdError(f"the server's answer was not JSON ({e})") from e
+            raise WebMVError(f"the server's answer was not JSON ({e})") from e
 
     # ---- service ----------------------------------------------------------------------------
 
@@ -594,7 +594,7 @@ class Client:
         """True when the server says it is ready (``GET /health/ready``: 503 while it starts; no token needed)."""
         try:
             d = self._json("GET", "!/health/ready", auth=False)
-        except TfmdError:
+        except WebMVError:
             return False
         return isinstance(d, dict) and d.get("status") == "ready"
 
@@ -785,11 +785,11 @@ class Client:
         """Write a whole record (PUT): the fields not sent become empty.
 
         * ``create_only=True`` sends ``If-None-Match: *``: it creates and nothing else; an
-          existing record raises :class:`~tfmd.errors.RecordExists` (409 ``record.duplicate``).
+          existing record raises :class:`~webmv.errors.RecordExists` (409 ``record.duplicate``).
         * ``if_match=etag`` replaces the record you read; if it changed meanwhile the server
-          answers ``412`` and :class:`~tfmd.errors.Conflict` carries the current record and
+          answers ``412`` and :class:`~webmv.errors.Conflict` carries the current record and
           its ETag so you can merge.
-        * ``fields`` may be a :class:`~tfmd.records.Record`; with neither argument, its own
+        * ``fields`` may be a :class:`~webmv.records.Record`; with neither argument, its own
           ``etag`` (the one it was read with) is the ``If-Match``.
 
         Naming neither is sent as it is and the server refuses it (``PreconditionRequired``):
@@ -875,7 +875,7 @@ class Client:
         """Apply up to 1,000 writes in one request.
 
         Atomic (the default): all or nothing.  A failure raises the failing item's own error
-        (:class:`~tfmd.errors.Conflict`, ``RecordExists`` ...; ``exc.pointer`` is ``/items/N`` and, for a
+        (:class:`~webmv.errors.Conflict`,``RecordExists`` ...; ``exc.pointer`` is ``/items/N`` and, for a
         conflict, ``exc.index`` is N) and nothing is written.  With ``atomic=False`` each item is
         applied alone and the answer holds a :class:`BatchResult` for each - look at ``ok``.
         A ``Put`` with neither ``if_match`` nor ``create_only`` creates (and is refused for a record that exists).
@@ -902,7 +902,7 @@ class Client:
     def transaction(self, db: str, ops: Sequence[Put | Delete]) -> list[TxResult]:
         """Apply writes and deletes as ONE commit: all or nothing (an atomic :meth:`batch`).
 
-        A failed precondition raises :class:`~tfmd.errors.Conflict` (``exc.index`` is the index
+        A failed precondition raises :class:`~webmv.errors.Conflict` (``exc.index`` is the index
         of the operation that failed) and nothing is written.
         """
         done = self.batch(db, ops)
@@ -1108,7 +1108,7 @@ class Client:
         """Store a bundle as the next version, a CANDIDATE.  Nothing changes for anyone else.
 
         Needs the ``deploy`` scope.  If anything fails nothing is stored and
-        :class:`~tfmd.errors.DeployRejected` lists every diagnostic.  This client has no promote:
+        :class:`~webmv.errors.DeployRejected` lists every diagnostic.  This client has no promote:
         making a version live is an administrator's act (or a developer's session, where the
         database allows it), never an API token's.
         """
@@ -1154,7 +1154,7 @@ class Client:
         (an approval is a person deciding an agent's act).
 
         The server answers this route to a person's session only, so with a bearer token it raises
-        :class:`~tfmd.errors.PermissionDenied`: a token never sees or decides approvals, not even
+        :class:`~webmv.errors.PermissionDenied`: a token never sees or decides approvals, not even
         its own.  The method exists so a script can find that out plainly.
         """
         return list(self._items(f"/dbs/{_quote(db)}/approvals", {"state": state}))
@@ -1265,7 +1265,7 @@ class Client:
         """The record changes you may read after the sequence number ``since`` (exclusive; None: the oldest kept),
         oldest first, a page at a time: pass ``page.next`` as ``cursor`` for the page after it (``next`` is None on the last page;
         poll again with the last ``seq`` you read as ``since``).  ``file`` keeps one file's changes.  A ``since`` older than the
-        feed keeps (the database setting ``changes_keep``) raises :class:`~tfmd.errors.ChangesGap`: read the records again."""
+        feed keeps (the database setting ``changes_keep``) raises :class:`~webmv.errors.ChangesGap`: read the records again."""
         d = self._json("GET", f"/dbs/{_quote(db)}/changes", query={"since": since, "page_size": page_size, "cursor": cursor, "file": file})
         return ChangePage([Change(c["seq"], c["file"], c["id"], c["action"], c.get("etag"), c["at"]) for c in d["items"]], d.get("next"))
 
@@ -1312,7 +1312,7 @@ class Client:
         return Operation.from_json(self._json("GET", f"/dbs/{_quote(db)}/operations/{_quote(id)}"))
 
     def cancel_operation(self, db: str, id: str) -> Operation:
-        """Cancel a queued or running operation (a finished one raises :class:`~tfmd.errors.OperationFinished`)."""
+        """Cancel a queued or running operation (a finished one raises :class:`~webmv.errors.OperationFinished`)."""
         return Operation.from_json(self._json("POST", f"/dbs/{_quote(db)}/operations/{_quote(id)}/cancel", json_body={}))
 
     def wait_operation(self, db: str, id: str, *, timeout: float = 60.0, poll: float = 0.2) -> Operation:

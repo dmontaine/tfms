@@ -1,30 +1,30 @@
 ---
-name: tfmd-project
-description: Build and ship a tfmd project - programs/*.bas, forms/*.form.json, apps/*.app.json and queries/*.query.json - with the check, deploy-candidate, approval and promote cycle. Use when the user asks Claude to create or change a tfmd form, app, report or program, to check a project, to deploy it, or asks what an agent may and may not do to a tfmd database.
-when_to_use: Also for "make a form for the CUSTOMERS file", "build an app with a menu", "check my project", "deploy this", "why was my deploy refused", "can you promote it", "what does format.name_in_file mean". For BASIC source details use tfmd-basic; for query sentences use tfmd-query; for records use tfmd-data.
+name: webmv-project
+description: Build and ship a WebMV project - programs/*.bas, forms/*.form.json, apps/*.app.json and queries/*.query.json - with the check, deploy-candidate, approval and promote cycle. Use when the user asks Claude to create or change a WebMV form, app, report or program, to check a project, to deploy it, or asks what an agent may and may not do to a WebMV database.
+when_to_use: Also for "make a form for the CUSTOMERS file", "build an app with a menu", "check my project", "deploy this", "why was my deploy refused", "can you promote it", "what does format.name_in_file mean". For BASIC source details use webmv-basic; for query sentences use webmv-query; for records use webmv-data.
 ---
 <!--
-tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
-Licensed under CC BY-SA 4.0 (the plugin's text, like tfmd's documentation).
+WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
+Licensed under CC BY-SA 4.0 (the plugin's text, like WebMV's documentation).
 Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 -->
 
-# A tfmd project and the deploy cycle
+# A WebMV project and the deploy cycle
 
 A **project** is a directory whose files are the source of truth (keep it in git):
 
 ```
 programs/*.bas          BASIC programs  (a .bas file anywhere is taken, named by its file name)
-forms/*.form.json       forms:          "tfmd": 1
-apps/*.app.json         apps:           "tfmd": 1
-queries/*.query.json    saved queries:  "tfmd": 1
+forms/*.form.json       forms:          "webmv": 1
+apps/*.app.json         apps:           "webmv": 1
+queries/*.query.json    saved queries:  "webmv": 1
 ```
 
 Rules for every file:
 
 - **The file name is the name**: lower-case letters, digits, `_` and `-` (`orders.form.json`, `open-orders.query.json`). A `"name"` inside a JSON file is an error (`format.name_in_file`).
-- Every JSON file starts with `"tfmd": "<kind>/1"`. An unknown version is refused, naming the versions this tfmd reads.
-- The formats have JSON Schemas (draft 2020-12) that need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`; `tfmd schema DIR` writes the three files for your editor.
+- Every JSON file starts with `"webmv": 1` (the format version). An unknown version is refused, naming the versions this WebMV reads. A file written before the rename with `"tfmd": 1` is refused too, naming the one-line fix: change the key to `"webmv": 1`.
+- The formats have JSON Schemas (draft 2020-12) that need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`; `wmv schema DIR` writes the three files for your editor.
   They are generated from the validator's own description, so they cannot differ from it. When unsure of a member, read the schema; do not guess. Unknown members are refused.
 - Before writing a form or query, **learn the catalog** with `get_catalog` (files, fields, types, relationships, which fields are encrypted). Use the names as the catalog gives them.
 
@@ -33,27 +33,27 @@ Rules for every file:
 ### `query/1`: a saved query
 
 ```
-{ "tfmd": 1, "title": "Customers in a state",
+{ "webmv": 1, "title": "Customers in a state",
   "sentence": "LIST CUSTOMERS NAME SINCE WHERE STATE = :state BY NAME",
   "params": [ { "name": "state", "type": "text", "required": true, "label": "State" } ] }
 ```
 
 Full: `title` (required), exactly one of `sentence` or `tree`, `params` (`name` `type` `required` `label`), `where_fixed` (a condition always added, never changeable by the person).
-`SELECT ... TO` is refused. More in the `tfmd-query` skill.
+`SELECT ... TO` is refused. More in the `webmv-query` skill.
 
 ### `form/1`: a form over one file
 
 Minimal (the **generated** form: every field the catalog has when it is deployed, read only):
 
 ```
-{ "tfmd": 1, "title": "Customers", "file": "CUSTOMERS" }
+{ "webmv": 1, "title": "Customers", "file": "CUSTOMERS" }
 ```
 
 Full:
 
 ```
 {
-  "tfmd": 1,
+  "webmv": 1,
   "title": "Orders",
   "file": "ORDERS",
   "allow": ["read", "create", "update"],
@@ -93,7 +93,7 @@ Full:
 ### `app/1`: a menu of forms and saved queries
 
 ```
-{ "tfmd": 1, "title": "Sales",
+{ "webmv": 1, "title": "Sales",
   "menu": [ { "label": "Orders", "form": "orders" },
             { "label": "Open orders", "query": "open-orders" } ] }
 ```
@@ -111,17 +111,17 @@ write files  ->  check  ->  fix diagnostics  ->  check again (clean)  ->  deploy
 2. **Check**, storing nothing:
    - MCP: `check` with `db`, `programs` (object of program name to source text) and `files` (object of path such as `forms/orders.form.json` to text). Give `db`: without it nothing is checked against the catalog.
      Read each file's text and pass it; the tool does not read your disk.
-   - Shell: `tfmd project check DIR [--db DB] --format json` (exit status 1 on an error; without `--db` a warning says the catalog was not consulted). While `tfmd serve` runs, `--db` goes through the administration socket and needs root or the `tfmd` user,
+   - Shell: `wmv project check DIR [--db DB] --format json` (exit status 1 on an error; without `--db` a warning says the catalog was not consulted). While `wmv serve` runs, `--db` goes through the administration socket and needs root or the `wmv` user,
      so prefer `check`.
 3. **Fix** every diagnostic. Each has `file`, `line`, `column`, `code`, `severity`, `message` and, where there is one, `fix`. Typical: `query.invalid` (unknown field, with did-you-mean), `format.name_in_file`, `form.handler_missing`,
-   `form.handler_signature`, `B0xxx` for BASIC (see `tfmd-basic`). Repeat until `ok` is true with no errors. Report warnings too.
+   `form.handler_signature`, `B0xxx` for BASIC (see `webmv-basic`). Repeat until `ok` is true with no errors. Report warnings too.
 4. **Deploy a candidate** with `deploy_candidate` (needs a token with the `deploy` scope). It checks the **whole bundle** again and, only if everything checks, makes a **pending approval**. **Nothing is stored yet.** The answer holds an
    `approval_id` and a description of what would happen (the version it would be and, per file, added / changed / unchanged / not carried over).
    Tell the person plainly: "I asked to deploy a candidate; approve it on the studio's Approvals page (it expires in 15 minutes)". Then poll `get_approval` until `done`, `failed`, `rejected` or `expired`, and report the result in the server's words.
-   Without the MCP tools, `tfmd project deploy DIR --db DB` stores a candidate directly (local administration, root or the `tfmd` user) and prints how to promote.
+   Without the MCP tools, `wmv project deploy DIR --db DB` stores a candidate directly (local administration, root or the `wmv` user) and prints how to promote.
 5. **A candidate is not live.** It runs for nobody until promoted. A developer may try one with `?version=N` on `POST /api/v1/dbs/{db}/call/NAME`, `GET /api/v1/dbs/{db}/programs` and `GET /api/v1/dbs/{db}/openapi.json`; users never see it.
 6. **The person promotes**: `POST /api/v1/dbs/{db}/deployments/{version}/promote` is an administrator's act in admin mode (or a developer's in a signed-in session where the database allows it, `developers_promote`, off as delivered); on the command line
-   `tfmd deployment promote V --db DB`. **Rollback is promoting an older kept version.** The answer to a promote names what changes, including every app whose reach changes.
+   `wmv deployment promote V --db DB`. **Rollback is promoting an older kept version.** The answer to a promote names what changes, including every app whose reach changes.
 
 Read what a refused deploy says: nothing is stored on any error (`422 deploy.compile_errors` for a program, `deploy.project_errors` for a file), and the answer lists every diagnostic.
 A version whose forms no longer fit the catalog is refused at promote (`deployment.stale`, with a `breaks` list); a catalog change that would break a live form or query is refused (`catalog.breaks_live`).
@@ -133,7 +133,7 @@ A version whose forms no longer fit the catalog is refused at promote (`deployme
 - **Decrypt**: encrypted fields come back masked (`***`) through MCP even for a person who may decrypt them. Never guess, reconstruct or ask the person to paste a masked value.
 - **Bulk-run**: no bulk update tool. Do not loop `put_record` to simulate one; each request costs the person a decision.
 - **Approve its own request**, or anyone's. Only a signed-in person decides, in the studio.
-- **Call a program with definer rights or operating-system access**, or change a program's trust (the administrator's `tfmd trust`).
+- **Call a program with definer rights or operating-system access**, or change a program's trust (the administrator's `wmv trust`).
 - **Ask for a change at all with a `read` token**: a read-scoped agent cannot even ask. The tools that ask (`put_record`, `delete_record`, `deploy_candidate`, `call_subroutine`) are listed only for a token with the scope of each: `create` / `update`, `delete`, `deploy`, `run`. If a tool is missing, say which scope the person must give a new token; do not look for a way around.
 - **Hold locks or subscribe** (MCP here is stateless).
 

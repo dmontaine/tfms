@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rekey DB` seen through the running server (rotation step R2a, key-rotation-names.md sections 15-16): the write hold of phase 1
+//! `wmv key rekey DB` seen through the running server (rotation step R2a, key-rotation-names.md sections 15-16): the write hold of phase 1
 //! (`409 backup.busy` with a `Retry-After`, reads go on), the same database served after the swap under its new keys (values stored as
 //! `e3:2:`, the clinician still reads them in clear, the clerk still sees the mask), every record ETag changed at the root switch (row 54, N25),
 //! a client's old ETag refused, and a new write sealed under the new generation.

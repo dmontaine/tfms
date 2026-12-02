@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -195,7 +195,7 @@ fn the_restore_routes_check_the_caller_then_the_gates_then_the_input_then_the_st
     let cj = c.json();
     assert_eq!((cj.str("state"), cj.str("as")), (Some("copied"), Some("copy")));
     assert!(matches!(cj.get("restore_id"), Some(Json::Null)) && matches!(cj.get("expires_at"), Some(Json::Null)));
-    assert!(env.dir.join("copy.tfmd").is_file());
+    assert!(env.dir.join("copy.wmv").is_file());
     // it starts quiet
     assert_eq!(env.sys().db_value("copy", "jobs_paused").as_bool(), Some(true));
 }

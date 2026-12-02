@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -19,7 +19,7 @@ use std::sync::Arc;
 /// What the process around the run knows: where the helper program is and where the data lives.
 #[derive(Clone, Default)]
 pub struct Env {
-    /// The executable that answers `os-helper` (the `tfmd` binary); None: no helper, no `os`.
+    /// The executable that answers `os-helper` (the `wmv` binary); None: no helper, no `os`.
     pub helper_exe: Option<PathBuf>,
     pub data_dir: PathBuf,
 }

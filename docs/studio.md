@@ -2,7 +2,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # The studio: using applications, building reports, working in a sheet
 
-The studio is the web console grown up. It is one web application served by tfmd, and it does nothing a person could not do through
+The studio is the web console grown up. It is one web application served by WebMV, and it does nothing a person could not do through
 the API ([api.md](api.md)): a page adds no access, and the server is the wall. This page is for the people who use it. It covers
 the first pages of the studio: **your applications and their forms**, the **report builder** and the **sheet view of a file** (the
 last two are for developers), the **approvals** of AI agents' requests, and the **administration pages** (People, My access,
@@ -58,7 +58,7 @@ Open a form from the application's menu. You first see its **list**, a **table**
   of digits compared by value (`file2` before `file10`, `v1.9` before `v1.10`), and the button stays pressed while it is on; a saved view
   keeps it. A column whose field is marked `natural` in the catalog sorts that way with no button needed. A form's project file may
   open its list sorted: `"list": {"sort": [{"field": "part", "natural": true}, {"field": "due", "desc": true}]}` - `natural` (default
-  `false`) is for a text field only (`tfmd project check` says `form.list_natural` for any other), and a list opened with no sort of
+  `false`) is for a text field only (`wmv project check` says `form.list_natural` for any other), and a list opened with no sort of
   its own of the address starts in that order.
 - **How many.** The heading says "1,234 records" when the server counted exactly (up to 100,000, a setting) and shows a real scroll bar
   for all of them. Above that it says "More than 100,000 records - filter to narrow": the scroll bar is gone (it would lie), the list is
@@ -125,7 +125,7 @@ CSV* saves the whole answer.
 
 Beside the form, **the sentence** shows the same report in English (`LIST ORDERS CUSTOMER.NAME AMOUNT WHERE STATUS = "OPEN"
 BY ... DESC AMOUNT`) and updates as you type; it is how you learn the query language ([queries.md](queries.md)), and you may paste it into
-`tfmd query`. **The sentence is the server's**: the page sends the report's tree to the server (`POST /dbs/{db}/query/sentence`) and shows
+`wmv query`. **The sentence is the server's**: the page sends the report's tree to the server (`POST /dbs/{db}/query/sentence`) and shows
 what comes back - a sentence that reads back as the same query - and builds none of its own. The page runs the query as data (the JSON tree
 of [query-tree.md](query-tree.md)), never as text, so nothing you type can change the shape of the query.
 
@@ -172,7 +172,7 @@ by themselves the moment an agent asks (the page listens to the server's `approv
 
 *Waiting for you*, newest first, each as a card:
 
-- **What will happen**, in plain words tfmd built from the real request - for a record: each field before -> after, such as
+- **What will happen**, in plain words WebMV built from the real request - for a record: each field before -> after, such as
   `region: "north" -> "southwest"` (a field with several values reads `3 values: "a", "b", "c"`, an empty one `(empty)`; a long value
   is cut with its length and a digest, and an encrypted value stays masked as `***`); for a delete: what the record holds; for a
   deploy: what would be stored; for a call: what runs and as whom. It is **text only**: the agent may have planted anything in it
@@ -211,7 +211,7 @@ how the studio words and formats things *for you*:
 - **Language** - the language of every text of the studio: page names, menus, buttons, help, the explanations, the reasons an action is
   not on offer, the words of an approval, the audit trail's notes. *Follow my browser* (the default) uses the first of your browser's
   languages that the server has a translation for, and English when it has none. The list is what this server offers: English ships
-  with tfmd; an administrator adds another language with a catalog file ([translating.md](translating.md)). If a text has no
+  with WebMV; an administrator adds another language with a catalog file ([translating.md](translating.md)). If a text has no
   translation yet, you see it in English, never a blank or a key name.
 - **Locale for dates and numbers** - a language tag such as `de-CH` or `en-GB`. Dates, times and numbers are then written as that locale
   writes them (through the browser's own `Intl`). Left empty, dates stay in the plain, unambiguous form `2026-11-23 11:15:30 GMT+1`

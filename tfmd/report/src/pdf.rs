@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -610,7 +610,7 @@ pub fn render(doc: &Doc, o: &PdfOpts) -> Result<PdfOut, String> {
     if !doc.title.is_empty() {
         di.title(TextStr(&doc.title));
     }
-    di.creator(TextStr("tfmd report writer")).producer(TextStr("tfmd"));
+    di.creator(TextStr("WebMV report writer")).producer(TextStr("WebMV report writer"));
     di.finish();
     let bytes = pdf.finish();
     Ok(PdfOut { bytes, pages: total, notes: lib.notes.clone() })

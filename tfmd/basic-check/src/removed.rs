@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,7 +18,7 @@ use basic_syntax::walk::{walk_all_exprs, walk_expr, walk_stmts};
 use basic_syntax::*;
 use std::collections::BTreeSet;
 
-/// The codes of the batch: what `tfmd basic convert` acts on and counts.
+/// The codes of the batch: what `wmv basic convert` acts on and counts.
 pub const BATCH_CODES: &[&str] = &[
     "B0174", "B0175", "B0176", "B0177", "B0178", "B0179", "B0180", "B0181", "B0182", "B0183", "B0184", "B0185", "B0186", "B0187", "B0188", "B0189", "B0190", "B0191", "B0192",
     // batch 2b
@@ -144,14 +144,14 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
             "crt" | "display" => {
                 let why = print_units.then(|| "the program uses headings, pages or print units, where CRT and PRINT go to different places".to_string());
                 let edits = if why.is_some() { vec![] } else { verb_edit("print") };
-                out.push(removed_diag(file, vsp, "B0183", Severity::Error, format!("{} is removed: write print (one output statement); `tfmd basic convert` rewrites it", verb.to_uppercase()), "write print", edits, why));
+                out.push(removed_diag(file, vsp, "B0183", Severity::Error, format!("{} is removed: write print (one output statement); `wmv basic convert` rewrites it", verb.to_uppercase()), "write print", edits, why));
             }
             "abort" => out.push(removed_diag(
                 file,
                 vsp,
                 "B0185",
                 Severity::Error,
-                "ABORT is removed: write stop (end the run, with its message) or throw (an error a TRY can catch); `tfmd basic convert` rewrites it as stop".into(),
+                "ABORT is removed: write stop (end the run, with its message) or throw (an error a TRY can catch); `wmv basic convert` rewrites it as stop".into(),
                 "write stop",
                 verb_edit("stop"),
                 None,
@@ -161,7 +161,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 vsp,
                 "B0186",
                 Severity::Error,
-                format!("{} is removed: write call (and return, stop or throw to leave); `tfmd basic convert` lists it for a person to change", verb.to_uppercase()),
+                format!("{} is removed: write call (and return, stop or throw to leave); `wmv basic convert` lists it for a person to change", verb.to_uppercase()),
                 "",
                 vec![],
                 Some(format!("{} hands the run to another program and never comes back: whether CALL fits depends on the program", verb.to_uppercase())),
@@ -202,10 +202,10 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 } else {
                     (vec![], Some(why))
                 };
-                out.push(removed_diag(file, vsp, "B0188", Severity::Error, "EQUATE is removed: write CONST name = value (a constant); `tfmd basic convert` rewrites an EQUATE whose value is a constant".into(), "write CONST", edits, why));
+                out.push(removed_diag(file, vsp, "B0188", Severity::Error, "EQUATE is removed: write CONST name = value (a constant); `wmv basic convert` rewrites an EQUATE whose value is a constant".into(), "write CONST", edits, why));
             }
             "locate" => {
-                let msg = "LOCATE is removed: write find(list, value) for the position (0 when absent) or insert_sorted(list, value, order); `tfmd basic convert` rewrites the forms it can".to_string();
+                let msg = "LOCATE is removed: write find(list, value) for the position (0 when absent) or insert_sorted(list, value, order); `wmv basic convert` rewrites the forms it can".to_string();
                 let (edits, why) = locate_fix(src, program, s, items, clauses);
                 out.push(removed_diag(file, vsp, "B0190", Severity::Error, msg, "write find(list, value)", edits, why));
             }
@@ -230,7 +230,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                             e.span(),
                             "B0187",
                             Severity::Error,
-                            "CASE with a constant that is always true is removed: write CASE ELSE for the default; `tfmd basic convert` rewrites it".into(),
+                            "CASE with a constant that is always true is removed: write CASE ELSE for the default; `wmv basic convert` rewrites it".into(),
                             "write CASE ELSE",
                             vec![Edit { start: e.span().start, end: e.span().end, replacement: "else".into() }],
                             None,
@@ -273,7 +273,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
             let nm = name.as_str();
             let name_end = sp.start + nm.len();
             let rename = |to: &str| vec![Edit { start: sp.start, end: name_end, replacement: to.to_string() }];
-            let msg = |to: &str, how: &str| format!("{}() is removed: write {}; `tfmd basic convert` {}", nm.to_uppercase(), to, how);
+            let msg = |to: &str, how: &str| format!("{}() is removed: write {}; `wmv basic convert` {}", nm.to_uppercase(), to, how);
             let bump = |code: &'static str, m: String, desc: &str, edits: Vec<Edit>, why: Option<String>, out: &mut Vec<Diagnostic>| out.push(removed_diag(file, *sp, code, Severity::Error, m, desc, edits, why));
             match (nm, args.len()) {
                 ("minimum", _) | ("maximum", _) | ("length", _) | ("jsonparse", _) | ("getenv", _) => {
@@ -283,7 +283,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 // batch 2c: one remainder function; the result takes the sign of the divisor (`rem` took the dividend's)
                 ("rem", 2) => bump(
                     "B0189",
-                    "REM() is removed: write mod(a, b), the one remainder function (its result takes the sign of the divisor: mod(-7, 3) is 2, where rem gave -1); `tfmd basic convert` rewrites it and lists each one with a negative operand".into(),
+                    "REM() is removed: write mod(a, b), the one remainder function (its result takes the sign of the divisor: mod(-7, 3) is 2, where rem gave -1); `wmv basic convert` rewrites it and lists each one with a negative operand".into(),
                     "write mod",
                     rename("mod"),
                     None,
@@ -292,7 +292,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 // batch 2c: count(x, mark) counts elements; the old count(s, part) is occurrences(s, part)
                 ("count", 2) if !matches!(&args[1], Expr::Name(m, _) if matches!(m.as_str(), "fm" | "vm" | "sm" | "tm")) => bump(
                     "B0208",
-                    "COUNT(s, part) counted the occurrences of part and is removed: write occurrences(s, part); count(x, mark) now counts the elements of x split at the mark fm, vm, sm or tm (n, where occurrences of the mark is n - 1); `tfmd basic convert` rewrites it".into(),
+                    "COUNT(s, part) counted the occurrences of part and is removed: write occurrences(s, part); count(x, mark) now counts the elements of x split at the mark fm, vm, sm or tm (n, where occurrences of the mark is n - 1); `wmv basic convert` rewrites it".into(),
                     "write occurrences",
                     rename("occurrences"),
                     None,
@@ -300,7 +300,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 ),
                 ("swap", 3) | ("change", 3) => bump("B0189", msg("replace(s, old, new)", "rewrites it"), "write replace", rename("replace"), None, &mut out),
                 ("change", _) => bump("B0189", msg("replace(s, old, new)", "lists it for a person to change"), "", vec![], Some("CHANGE with a count and a start has no 3-argument form".into()), &mut out),
-                ("replace", 5) => bump("B0189", "the 5-argument REPLACE is removed: write replace_at(s, f, v, sv, new); `tfmd basic convert` rewrites it".into(), "write replace_at", rename("replace_at"), None, &mut out),
+                ("replace", 5) => bump("B0189", "the 5-argument REPLACE is removed: write replace_at(s, f, v, sv, new); `wmv basic convert` rewrites it".into(), "write replace_at", rename("replace_at"), None, &mut out),
                 ("div", 2) => {
                     let t = format!("({} / {})", operand(src, &args[0]), operand(src, &args[1]));
                     bump("B0189", msg("a / b for an exact quotient (idiv(a, b) for the whole part)", "rewrites it as a / b"), "write a / b", vec![Edit { start: sp.start, end: sp.end, replacement: t }], None, &mut out);
@@ -327,11 +327,11 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                         }
                     }
                     let t = format!("{}<{}>", operand(src, &args[0]), idx.join(", "));
-                    bump("B0191", "EXTRACT() is removed: write s<f, v, sv>; `tfmd basic convert` rewrites it".into(), "write the <> form", vec![Edit { start: sp.start, end: sp.end, replacement: t }], None, &mut out);
+                    bump("B0191", "EXTRACT() is removed: write s<f, v, sv>; `wmv basic convert` rewrites it".into(), "write the <> form", vec![Edit { start: sp.start, end: sp.end, replacement: t }], None, &mut out);
                 }
                 ("locate", _) => bump(
                     "B0190",
-                    "the LOCATE function is removed: write find(list, value) or insert_sorted(list, value, order); `tfmd basic convert` lists it for a person to change".into(),
+                    "the LOCATE function is removed: write find(list, value) or insert_sorted(list, value, order); `wmv basic convert` lists it for a person to change".into(),
                     "",
                     vec![],
                     Some("the LOCATE function's position and order need a person".into()),
@@ -361,7 +361,7 @@ pub fn check(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnostic
                 _ => "field(s, delimiter, i, n)",
             };
             let edits = t.map(|t| vec![Edit { start: sp.start, end: sp.end, replacement: t }]).unwrap_or_default();
-            out.push(removed_diag(file, *sp, "B0191", Severity::Error, format!("the substring s[...] is removed: write {}; `tfmd basic convert` rewrites it", shown), "write the function", edits, why));
+            out.push(removed_diag(file, *sp, "B0191", Severity::Error, format!("the substring s[...] is removed: write {}; `wmv basic convert` rewrites it", shown), "write the function", edits, why));
         }
         _ => {}
     });

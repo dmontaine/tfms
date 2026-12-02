@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use text::json::Json;
 
 fn scratch(tag: &str) -> PathBuf {
-    let d = PathBuf::from(format!("/tmp/tfmd-sysd-{}-{}", tag, std::process::id()));
+    let d = PathBuf::from(format!("/tmp/wmv-sysd-{}-{}", tag, std::process::id()));
     let _ = db::backup::make::remove_tree(&d);
     d
 }
@@ -115,16 +115,16 @@ fn a_failed_drill_is_a_health_entry_and_holds_prune_until_the_next_ok_drill() {
     let newest = stamps[0].clone();
     assert_eq!(sys.drill_one("main", "t", "local").unwrap().verdict, Verdict::Ok);
     assert!(!sys.drill_hold("main"));
-    flip(&dir, &newest, "main.tfmd");
+    flip(&dir, &newest, "main.wmv");
     let d = sys.drill_one("main", "t", "local").unwrap();
     assert_eq!(d.verdict, Verdict::Failed);
     assert_eq!(d.damaged, vec![newest.clone()]);
     assert!(sys.drill_hold("main"));
     let l = sys.last_drill_of("main").unwrap();
-    assert!(!l.ok && l.detail.as_deref().unwrap().contains("main.tfmd"));
+    assert!(!l.ok && l.detail.as_deref().unwrap().contains("main.wmv"));
     let h = list(&main_status(&sys), "health");
     let e = h.iter().find(|e| e.str("code") == Some("drill_failed")).expect("a drill_failed entry");
-    assert!(e.str("detail").unwrap().contains("main.tfmd") && e.str("remedy").unwrap().contains("tfmd backup verify main"));
+    assert!(e.str("detail").unwrap().contains("main.wmv") && e.str("remedy").unwrap().contains("wmv backup verify main"));
     // prune, by any rule, removes none of main's backups while the failed drill stands; the dry run says why
     let rule = Some(db::backup::prune::Rule { keep_days: 1, keep_min: 1 });
     let far = db::backup::names::ms_now() + 400 * 86_400_000;
@@ -135,7 +135,7 @@ fn a_failed_drill_is_a_health_entry_and_holds_prune_until_the_next_ok_drill() {
     assert!(real.removed.is_empty() && real.archive_cut_to.is_none());
     assert_eq!(count_of(&sys, "main"), 3);
     // put the byte back: the next drill that is ok ends the hold and the health entry
-    flip(&dir, &newest, "main.tfmd");
+    flip(&dir, &newest, "main.wmv");
     assert_eq!(sys.drill_one("main", "t", "local").unwrap().verdict, Verdict::Ok);
     assert!(!sys.drill_hold("main"));
     assert!(!codes(&main_status(&sys)).iter().any(|c| c == "drill_failed"));
@@ -150,7 +150,7 @@ fn a_backup_verify_does_not_end_the_hold_only_an_ok_drill_does() {
         sys.backup_one("main", "t", "local").unwrap();
     }
     let newest = sys.backup_entries(Some("main"))[0].stamp.clone();
-    flip(&dir, &newest, "main.tfmd");
+    flip(&dir, &newest, "main.wmv");
     assert_eq!(sys.drill_one("main", "t", "local").unwrap().verdict, Verdict::Failed);
     assert!(sys.drill_hold("main"));
     sys.backup_verify("main", None, "t", "local").unwrap();
@@ -158,7 +158,7 @@ fn a_backup_verify_does_not_end_the_hold_only_an_ok_drill_does() {
     assert!(sys.drill_hold("main"), "a verify does not end the hold (rule changed: only an ok drill does)");
     let rule = Some(db::backup::prune::Rule { keep_days: 0, keep_min: 1 });
     let held = sys.backup_prune("main", rule, None, false, "t", "local").unwrap();
-    assert!(held.removed.is_empty() && held.note.as_deref().unwrap().contains("tfmd backup drill main"), "{:?}", held);
+    assert!(held.removed.is_empty() && held.note.as_deref().unwrap().contains("wmv backup drill main"), "{:?}", held);
     assert!(codes(&main_status(&sys)).iter().any(|c| c == "drill_failed"));
     // the next drill replays the older good backup, is ok, and ends the hold
     assert_eq!(sys.drill_one("main", "t", "local").unwrap().verdict, Verdict::Ok);

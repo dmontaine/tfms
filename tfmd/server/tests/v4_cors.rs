@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -87,7 +87,7 @@ fn a_cross_origin_request_that_carries_a_cookie_is_refused_and_the_sites_own_is_
     let mut web = Web::new(&env);
     web.cookie = Some(cookie);
     // the studio's own page of the site itself (Origin of the site, or none): served
-    for origin in [None, Some(ISSUER), Some("https://tfmd.example.com")] {
+    for origin in [None, Some(ISSUER), Some("https://wmv.example.com")] {
         let r = match origin {
             Some(o) => web.request("GET", "/api/v1/dbs/main/files", &[("Origin", o)], None),
             None => web.request("GET", "/api/v1/dbs/main/files", &[], None),

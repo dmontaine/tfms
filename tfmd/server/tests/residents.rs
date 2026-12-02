@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -121,7 +121,7 @@ fn partial_post(c: &Client, len: usize, sent: usize) -> UnixStream {
     let mut s = UnixStream::connect(&c.sock).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     let auth = c.bearer.as_ref().map(|b| format!("Authorization: Bearer {}\r\n", b)).unwrap_or_default();
-    s.write_all(format!("POST {}/query HTTP/1.1\r\nHost: tfmd\r\n{}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", DB, auth, len).as_bytes()).unwrap();
+    s.write_all(format!("POST {}/query HTTP/1.1\r\nHost: wmv\r\n{}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", DB, auth, len).as_bytes()).unwrap();
     s.write_all(&vec![b' '; sent]).unwrap();
     s
 }

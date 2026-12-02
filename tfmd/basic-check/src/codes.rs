@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -9,8 +9,8 @@ use basic_syntax::codes::{CodeInfo, Severity, SYNTAX_CODES};
 
 /// The command that carries `check`, `lint`, `fmt`, `explain` and `describe`.  Every message and explanation
 /// that tells a person to run one writes `{CLI}` (or uses this constant); when the commands move under
-/// `tfmd basic ...` only this constant changes.
-pub const CLI: &str = "tfmd basic";
+/// `wmv basic ...` only this constant changes.
+pub const CLI: &str = "wmv basic";
 
 /// An explanation text with `{CLI}` filled in.
 pub fn with_cli(s: &str) -> String {
@@ -36,11 +36,11 @@ macro_rules! l {
 pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0101", "$EXECUTE is removed", "Compile-time commands are gone.  Run the command before compiling, or use EXECUTE at run time.", "$execute 'ls'\nx = 1\n", "x = 1\n"),
     e!("B0102", "$NOCASE.STRINGS is removed", "Case-blind comparison for a whole program is gone.  Use the ~= operator, or UPCASE() / DOWNCASE() where the comparison is made.", "$nocase.strings\nx = 1\n", "x = 1\n"),
-    e!("B0103", "$MODE UV.LOCATE is removed", "LOCATE has one grammar in tfmd; the other order codes are gone.", "$mode uv.locate\nx = 1\n", "$mode explicit\nx = 1\n"),
+    e!("B0103", "$MODE UV.LOCATE is removed", "LOCATE has one grammar in WebMV; the other order codes are gone.", "$mode uv.locate\nx = 1\n", "$mode explicit\nx = 1\n"),
     e!("B0104", "TTYGET / TTYSET are removed", "Terminal modes belong to the browser terminal; a program does not save and restore them.", "x = ttyget()\n", "x = 1\n"),
     e!("B0105", "printer pass-through is removed", "@(-23) and @(-24) sent raw bytes to a printer.  Produce a document (PDF or text) instead.", "print @(-23)\n", "print @(-1)\n"),
     e!("B0106", "system(n) magic keys are removed", "Named functions replace the numbered keys: @userno for system(18), now() and today() for the clock, and so on.", "x = system(18)\n", "x = @userno\n"),
-    e!("B0107", "the debugging objects are removed", "Use `tfmd basic test` and the structured run-time errors instead of the debugger statements and objects.", "debug\n", "x = 1\n"),
+    e!("B0107", "the debugging objects are removed", "Use `wmv basic test` and the structured run-time errors instead of the debugger statements and objects.", "debug\n", "x = 1\n"),
     e!("B0108", "restricted function or directive", "The name is for system programs only and is refused in a user program.", "x = kernel(1, 2)\n", "x = 1\n"),
     e!("B0109", "unrecognized or removed @ variable", "The @ name is not in the language (the old @AM, @SVM, @USER, @USER.NO, @FILENAME, @PIB, @SIB, @POB and @SOB are removed).", "x = @user.no\n", "x = @userno\n"),
     e!("B0110", "non-ASCII identifier", "Identifiers are ASCII, because upper-casing Unicode names is a trap.  Strings and data may hold any Unicode text.", "caf\u{e9} = 1\n", "cafe = 1\nprint 'caf\u{e9}'\n"),
@@ -56,7 +56,7 @@ pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0122", "unary minus with **", "Unary minus binds to its item before ** (-2**2 is 4).  The expression is an error; the fixer parenthesises the unary part.", "x = -2 ** 2\n", "x = (-2) ** 2\n"),
     e!("B0130", "COMMON without a lifetime", "COMMON /name/ ... must end with SESSION (kept for the console or API session) or RUN (one run).  The fixer adds SESSION, which is SD's behaviour.", "common /blk/ a, b\n", "common /blk/ a, b session\n"),
     e!("B0140", "unknown file or field in REC<FILE::FIELD>", "The catalog has no such file or field.  Checked only when a catalog is supplied.", "", ""),
-    e!("B0142", "an old query sentence in an EXECUTE literal", "A query sentence written in a literal EXECUTE uses a word of the language before the interface step (WITH, SORT, ->, BY.DSND, SAMPLE, IN (...), BREAK-ON, DET-SUPP, ID-SUPP): write the new word. `tfmd basic convert` rewrites the sentence.", "execute 'list orders with status = \"A\"'\n", "execute 'list orders where status = \"A\"'\n"),
+    e!("B0142", "an old query sentence in an EXECUTE literal", "A query sentence written in a literal EXECUTE uses a word of the language before the interface step (WITH, SORT, ->, BY.DSND, SAMPLE, IN (...), BREAK-ON, DET-SUPP, ID-SUPP): write the new word. `wmv basic convert` rewrites the sentence.", "execute 'list orders with status = \"A\"'\n", "execute 'list orders where status = \"A\"'\n"),
     e!("B0141", "EXECUTE of built text in an API-reachable program", "API subroutines, triggers, computed fields and jobs may not EXECUTE text built from data.  Use EXECUTE QUERY \"literal\" USING params or EXECUTE COMMAND name WITH args.", "subroutine s(a as text) api\nexecute 'list ' : a\nreturn\nend\n", "subroutine s(a as text) api\nexecute query 'list orders' using a\nreturn\nend\n"),
     w!("B0150", "variable assigned but never read", "The variable is assigned in this file and read nowhere (in it or its includes).", "x = 1\n", "x = 1\nprint x\n"),
     w!("B0152", "expression passed to a parameter the subroutine assigns", "Arguments are by reference only for plain variables and matrix elements.  An expression, a field reference or (x) is a copy, so the subroutine's assignment is lost.  Checked when the called program is in the project.", "", ""),
@@ -132,7 +132,7 @@ pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0242", "trailing pure", "`function f(x) pure` is gone: a function that reads its arguments and nothing else is written `safe function f(x) as number`.", "print f(1)\nfunction f(x) as number pure\n   return x\nend function\n", "print f(1)\nsafe function f(x) as number\n   return x\nend function\n"),
     e!("B0243", "a parameter mark that is gone", "An argument goes by value unless the parameter says `byref` (the caller's variable changes): `byval`, `in`, `out` and `inout` are gone.", "subroutine s(byval n)\n   print n\nend subroutine\ncall s(1)\n", "subroutine s(n)\n   print n\nend subroutine\ncall s(1)\n"),
     e!("B0244", "a name of the program read in a routine without `shared`", "A routine's names are its own: a variable of the program or of the module is reached with `shared NAME` at the top of the routine, in the one place that shows what the routine touches.", "total = 5\ncall show_it()\nsubroutine show_it()\n   print total\nend subroutine\n", "total = 5\ncall show_it()\nsubroutine show_it()\n   shared total\n   print total\nend subroutine\n"),
-    e!("B0245", "a developer's error code that forges tfmd's", "`throw 'record.missing'` and `throw 'sys.x'` are refused: a program's own error code begins with its own word (`shop.oops`), never `sys` or the first word of a code tfmd raises (`record`, `permission`, `value`, `field`, ...).  A code built at run time that does is `throw.forged_code`.", "throw 'record.x', 'm'\n", "throw 'shop.x', 'm'\n"),
+    e!("B0245", "a developer's error code that forges WebMV's", "`throw 'record.missing'` and `throw 'sys.x'` are refused: a program's own error code begins with its own word (`shop.oops`), never `sys` or the first word of a code WebMV raises (`record`, `permission`, `value`, `field`, ...).  A code built at run time that does is `throw.forged_code`.", "throw 'record.x', 'm'\n", "throw 'shop.x', 'm'\n"),
     e!("B0246", "catch written the old way", "`catch record.missing` (no quotes) and `@exception` are gone: `catch 'record.missing' as err`, then `err.code`, `err.message`, `err.field` and `err.line`.  A bare `catch` takes the codes data and the system answer (`record.*`, `value.*` ...), never a `sys.*` mistake of the program; `catch 'sys.*' as err` names those.  `{CLI} convert` rewrites it.", "try\n   throw 'shop.x'\ncatch shop.x\n   print 1\nend try\n", "try\n   throw 'shop.x'\ncatch 'shop.x' as err\n   print err.code\nend try\n"),
     e!("B0247", "a routine named like a built-in function", "A routine may not take the name of a function of the language (`show`, `run`, `clear`, `key`, `at`, `len`, ...): a call would be ambiguous.", "print show(1)\nfunction show(x) as number\n   return x\nend function\n", "print shown(1)\nfunction shown(x) as number\n   return x\nend function\n"),
     e!("B0248", "a name taken twice", "An enum, a constant, a module, a routine and a variable each have their own name: the same word cannot be two of them.", "enum st\n   a, b\nend enum\nprint st.a\nfunction st() as number\n   return 1\nend function\n", "enum st\n   a, b\nend enum\nprint st.a\nfunction stage() as number\n   return 1\nend function\n"),
@@ -142,7 +142,7 @@ pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0252", "an old collection form", "`collection { a: 1 }` is `{ a: 1 }`, `LIST(a, b)` is `[a, b]` and `jparse(text)` is `parse(text, 'json')`.  `{CLI} convert` writes them.", "x = collection { a: 1 }\nprint x\n", "x = { a: 1 }\nprint x\n"),
     e!("B0253", "two modules define one name", "Two `use`d modules may not define the same routine or constant: the one used second can take another name here, `use pricing (with_vat as list_with_vat)`.  Needs the modules in the project.", "", ""),
     w!("B0254", "an assigned parameter of a whole-file subroutine", "Arguments go by value everywhere: a parameter the subroutine assigns changes only its own copy.  Write `byref` before it where the caller's variable is meant to change (the old rule was by reference).  `{CLI} convert` writes it.", "subroutine bump(n)\n   n = n + 1\n   return\nend\n", "subroutine bump(byref n)\n   n = n + 1\n   return\nend\n"),
-    w!("B0255", "a value of a field that is not required goes into arithmetic unguarded", "`tfmd basic lint --catalog FILE`: a record's field that is not `required` can be empty, and arithmetic on an empty value stops the run or gives a wrong total.  Test it first (`order.amount is not empty`) or make the field required.  Needs the catalog.", "", ""),
+    w!("B0255", "a value of a field that is not required goes into arithmetic unguarded", "`wmv basic lint --catalog FILE`: a record's field that is not `required` can be empty, and arithmetic on an empty value stops the run or gives a wrong total.  Test it first (`order.amount is not empty`) or make the field required.  Needs the catalog.", "", ""),
     e!("B0256", "a {...} of a sentence where a value goes", "In `execute $'LIST {fname} BY {sort_field}'` each `{...}` must stand where the query language expects a NAME (a file, a field, a saved list): the name is looked up, never read as code.  A value - the right side of a comparison, a quoted text, a list after `in`, a limit - reaches the sentence as a parameter: write `:limit` in the sentence and `using limit = lim`.  The sentence's own words (the verb, WHERE, BY) are written, never computed.", "fname = 'orders'\nlim = 5\nexecute $'LIST {fname} WHERE amount > {lim}'\n", "fname = 'orders'\nlim = 5\nexecute $'LIST {fname} WHERE amount > :limit' using limit = lim\n"),
     e!("B0258", "an old file statement", "A file is named where it is used.  `open` is gone (`x = read(orders, id)` needs nothing opened); `read x from f, id` is `x = read(f, id)`, behind `if has(f, id) then` where the record may be missing (or in a `try` that catches `record.missing`); `delete f, id else ...` and `write ... on error ...` are written in a `try` with a `catch`.  `{CLI} convert` writes what it can.", "open 'orders' to f then null else null\n", "x = read(orders, 'A1')\n"),
     e!("B0259", "exists() is has()", "`has(file, id)` is true when the record is there; `exists(file, id)` is gone.  `{CLI} convert` writes it.", "if exists(orders, 'A1') then print 1\n", "if has(orders, 'A1') then print 1\n"),
@@ -172,7 +172,7 @@ pub const LINT_CODES: &[CodeInfo] = &[
     l!("B2007", false, "MD / MR / D conversion", "OCONV / ICONV with a D, MD or MR code on a value that may come from a typed catalog field: an error (a date is a date, a number is a number): write format(x, ...) to show a value and parse(text, 'date') or parse(text, 'number(2)') to read one.", "x = oconv(d, 'D4/')\n", "x = oconv(d, 'MCU')\n"),
     l!("B2008", false, "bare READNEXT", "READNEXT with no FROM reads select list 0, which a previous SELECT or a console command left active.  Kept within a run; never across API calls.", "readnext id else null\n", "readnext id from 1 else null\n"),
     l!("B2009", true, "COMMON without a lifetime", "Same construct as B0130.  --fix adds SESSION.", "common /blk/ a\n", "common /blk/ a session\n"),
-    l!("B2010", false, "DATA statement", "The DATA queue answers a later INPUT anywhere in the session.  tfmd scopes it to the EXECUTE that consumes it; unconsumed values are an error.", "data 'y'\n", "print 'y'\n"),
+    l!("B2010", false, "DATA statement", "The DATA queue answers a later INPUT anywhere in the session.  WebMV scopes it to the EXECUTE that consumes it; unconsumed values are an error.", "data 'y'\n", "print 'y'\n"),
     l!("B2011", false, "<name> looks like a catalog field", "rec<order.date> reads the field whose number is the VARIABLE named order.date.  The catalog form is rec<orders::order.date>.", "x = rec<order.date>\n", "x = rec<3>\n"),
     l!("B2012", false, "EXECUTE of built text", "EXECUTE of text assembled at run time can be injected through a data value.  Use EXECUTE QUERY \"literal\" USING params or EXECUTE COMMAND name WITH args.", "execute 'list ' : f\n", "execute 'list orders'\n"),
     l!("B2013", false, "OS, shell, Python or file-system access", "os.execute, embedded Python, OPENPATH, OSREAD, OSWRITE and friends need the `os` grant and an admin's approval of the program.", "os.execute 'ls'\n", "print 1\n"),
@@ -180,11 +180,11 @@ pub const LINT_CODES: &[CodeInfo] = &[
     l!("B2015", false, "objects and classes", "CLASS, OBJECT(), -> and INHERIT are kept only if the lint counts show use.", "o = object('c')\n", "o = 1\n"),
     l!("B2016", false, "data collections", "Data collections ({...} elements, COLLECTION(), JSON and XML functions) map to JSON and are kept.", "c = collection()\n", "c = 1\n"),
     l!("B2017", false, "CHAIN", "CHAIN is kept within a run.", "chain 'x'\n", "print 1\n"),
-    l!("B2018", false, "PHANTOM", "Phantoms are replaced by `tfmd job`.", "phantom 'x'\n", "print 1\n"),
+    l!("B2018", false, "PHANTOM", "Phantoms are replaced by `wmv job`.", "phantom 'x'\n", "print 1\n"),
     l!("B2019", false, "terminal input and screen codes", "KEYIN, BINDKEY, SAVE.SCREEN, INPUT @ and @(-n) codes are kept for the browser terminal.", "x = keyin()\n", "x = 1\n"),
     l!("B2020", false, "print units and headings", "PRINTER, HEADING, FOOTING, PAGE and print units become documents offered in the console.", "heading 'p'\n", "print 'p'\n"),
     l!("B2021", false, "SENDMAIL", "SENDMAIL becomes a mail helper through a configured relay, with the `mail` grant.", "sendmail m\n", "print 1\n"),
-    l!("B2022", false, "removed feature", "The construct is a compile error in tfmd (see B0101-B0108); counted here for the porting decision.", "x = system(18)\n", "x = @userno\n"),
+    l!("B2022", false, "removed feature", "The construct is a compile error in WebMV (see B0101-B0108); counted here for the porting decision.", "x = system(18)\n", "x = @userno\n"),
     l!("B2023", false, "FOR limit or control variable assigned in the body", "FOR re-reads its limit and step on every pass, and assigning the control variable changes the sequence.", "for i = 1 to n\n   n = 5\nnext i\n", "for i = 1 to n\n   print i\nnext i\n"),
     l!("B2024", false, "ON ... GOTO / GOSUB without ELSE", "An out-of-range value is clamped to the first or last label.  Add ELSE for the out-of-range case.", "on x goto a, b\na:\nb:\n", "on x goto a, b else null\na:\nb:\n"),
     l!("B2025", false, "statement after ; belongs to THEN", "In IF c THEN a ; b, b is part of THEN.  The formatter shows it as a block.", "if c then print 1 ; print 2\n", "if c then print 1\n"),
@@ -194,7 +194,7 @@ pub const LINT_CODES: &[CodeInfo] = &[
     l!("B2029", false, "transaction without COMMIT or ROLLBACK", "END TRANSACTION without COMMIT or ROLLBACK rolls back and raises a run-time error.", "begin transaction\n   write r to f, id\nend transaction\n", "begin transaction\n   write r to f, id\n   commit\nend transaction\n"),
     l!("B2030", false, "THROW with a bare name", "THROW name reads a variable called NAME; write THROW 'name' to throw the exception named name.", "throw err.name\n", "throw 'err.name'\n"),
     l!("B2031", false, "number followed by a name", "1e3 is the number 1 formatted by the name E3, not a thousand.  SD has no exponent form.", "x = 1e3\n", "x = 1000\n"),
-    l!("B2032", false, "CHAR(251-255) or a multi-byte delimiter", "CHAR(251) to CHAR(255) were the old marks; FIELD-family delimiters are whole strings in tfmd, cut to one byte in SD.", "x = char(251)\n", "x = char(65)\n"),
+    l!("B2032", false, "CHAR(251-255) or a multi-byte delimiter", "CHAR(251) to CHAR(255) were the old marks; FIELD-family delimiters are whole strings in WebMV, cut to one byte in SD.", "x = char(251)\n", "x = char(65)\n"),
 ];
 
 /// Every code: syntax, check and lint.
@@ -205,7 +205,7 @@ pub fn all_codes() -> Vec<CodeInfo> {
         let mut c = *c;
         // checks that carry a suggested edit
         c.fixable = matches!(c.code, "B0111" | "B0120" | "B0121" | "B0122" | "B0130");
-        // the batch-2a codes carry the converter's rewrite (`tfmd basic convert`)
+        // the batch-2a codes carry the converter's rewrite (`wmv basic convert`)
         c.fixable = c.fixable || crate::removed::BATCH_CODES.contains(&c.code) && !matches!(c.code, "B0174" | "B0186" | "B0192" | "B0201" | "B0202");
         v.push(c);
     }

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -8,7 +8,7 @@
 //! field in the ISO form storage format 1 kept and writes the digits:
 //!
 //! * a value that is valid ISO is converted (mechanical; a time with more than two fraction digits
-//!   refuses the whole move - tfmd never rounds);
+//!   refuses the whole move - WebMV never rounds);
 //! * a value that is not valid ISO stays exactly as it is, and is counted (and counted again when
 //!   it happens to be a valid value of the new form: eight digits that were not a date);
 //! * the indexes of those fields are made again from the rewritten records (an index entry is a
@@ -107,6 +107,7 @@ impl MoveKeys {
             // Ids made from a constant would be the same in every database: only this crate's own tests may
             // read a layout without the database's key.
             #[cfg(test)]
+            // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
             None => SecretKey::from_bytes(&crypto::hash(b"tfmd move ids without a seed (tests)")),
             #[cfg(not(test))]
             None => panic!("the ids of a moved database derive from its key: MoveKeys::with_seed was not called"),
@@ -120,6 +121,7 @@ impl MoveKeys {
 
     /// The id of the file that had format-1 keyspace `v1_ks`.
     pub fn file_id(&self, v1_ks: u32) -> String {
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         crypto::to_hex(&crypto::keyed_hash(&self.id_key(), format!("tfmd move file id v1\0{}", v1_ks).as_bytes())[..16])
     }
 

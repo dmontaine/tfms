@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -558,7 +558,7 @@ pub struct TextEdit {
 }
 
 /// An old spelling the reader recognised and the language no longer has (batch 2a): the checker turns each
-/// into a compile error that names the replacement, and `tfmd basic convert` applies `edits` when there are any.
+/// into a compile error that names the replacement, and `wmv basic convert` applies `edits` when there are any.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Removed {
     pub code: &'static str,

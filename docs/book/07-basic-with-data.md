@@ -9,7 +9,7 @@ and writing them by the names of their fields, loops over a file, errors with na
 record of a file or a selection of it, work with the lines of an order, catch an error by its name and carry on, and make several
 writes succeed or fail together.
 
-**What you need.** A built `tfmd` on your path, the folder `docs/book/examples_bp/` ([its README](examples_bp/README.md)), and
+**What you need.** A built `wmv` on your path, the folder `docs/book/examples_bp/` ([its README](examples_bp/README.md)), and
 chapter 6. Chapters [3](03-records-and-files.md) and [4](04-describing-your-data.md) explain the shop's files and fields; this chapter
 makes its own copy of the shop in section 7.1, so you can start here. Every command is typed in the folder `examples_bp`, and the
 programs are in its `programs` folder, one file for each listing. The data changes as you go: each section uses what the sections
@@ -22,36 +22,36 @@ three fields, the product, the quantity and the unit price of each line. The com
 then **check** the fields that matter to a program: a value that does not fit them is refused when a record is written (chapter 4,
 section 4.6). They make the database `shop` in a folder `data7`, so nothing from the earlier chapters is touched.
 
-```tfmd-run
+```wmv-run
 mkdir -m 700 data7
-tfmd db create shop --data-dir data7
-tfmd catalog define CUSTOMERS --data-dir data7 --db shop
-tfmd catalog field CUSTOMERS NAME --pos 1 --type text --required --data-dir data7 --db shop
-tfmd catalog field CUSTOMERS STATE --pos 2 --type text --ci --data-dir data7 --db shop
-tfmd catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir data7 --db shop
-tfmd catalog field CUSTOMERS PHONE --pos 4 --type text --shape multi --group CONTACT --data-dir data7 --db shop
-tfmd catalog field CUSTOMERS PHONE_KIND --pos 5 --type text --shape multi --group CONTACT --allowed shop,mobile,workshop --data-dir data7 --db shop
-tfmd catalog define PRODUCTS --data-dir data7 --db shop
-tfmd catalog field PRODUCTS NAME --pos 1 --type text --required --data-dir data7 --db shop
-tfmd catalog field PRODUCTS KIND --pos 2 --type text --allowed bike,part --data-dir data7 --db shop
-tfmd catalog field PRODUCTS PRICE --pos 3 --type 'number(2)' --data-dir data7 --db shop
-tfmd catalog field PRODUCTS COLOURS --pos 4 --type text --shape multi --data-dir data7 --db shop
-tfmd catalog define ORDERS --data-dir data7 --db shop
-tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --pos 1 --data-dir data7 --db shop
-tfmd catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir data7 --db shop
-tfmd catalog field ORDERS STATUS --pos 3 --type text --allowed OPEN,PAID,VOID --data-dir data7 --db shop
-tfmd catalog ref ORDERS PRODUCT PRODUCTS --reverse SOLD_IN --pos 4 --shape multi --group LINES --data-dir data7 --db shop
-tfmd catalog field ORDERS QTY --pos 5 --type integer --shape multi --group LINES --data-dir data7 --db shop
-tfmd catalog field ORDERS UNIT_PRICE --pos 6 --type 'number(2)' --shape multi --group LINES --data-dir data7 --db shop
-tfmd catalog field ORDERS AMOUNT --pos 7 --type 'number(2)' --data-dir data7 --db shop
-tfmd catalog checked CUSTOMERS SINCE on --data-dir data7 --db shop
-tfmd catalog checked PRODUCTS PRICE on --data-dir data7 --db shop
-tfmd catalog checked ORDERS CUSTOMER on --data-dir data7 --db shop
-tfmd catalog checked ORDERS ORDER_DATE on --data-dir data7 --db shop
-tfmd catalog checked ORDERS STATUS on --data-dir data7 --db shop
-tfmd catalog checked ORDERS QTY on --data-dir data7 --db shop
-tfmd catalog checked ORDERS UNIT_PRICE on --data-dir data7 --db shop
-tfmd catalog checked ORDERS AMOUNT on --data-dir data7 --db shop
+wmv db create shop --data-dir data7
+wmv catalog define CUSTOMERS --data-dir data7 --db shop
+wmv catalog field CUSTOMERS NAME --pos 1 --type text --required --data-dir data7 --db shop
+wmv catalog field CUSTOMERS STATE --pos 2 --type text --ci --data-dir data7 --db shop
+wmv catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir data7 --db shop
+wmv catalog field CUSTOMERS PHONE --pos 4 --type text --shape multi --group CONTACT --data-dir data7 --db shop
+wmv catalog field CUSTOMERS PHONE_KIND --pos 5 --type text --shape multi --group CONTACT --allowed shop,mobile,workshop --data-dir data7 --db shop
+wmv catalog define PRODUCTS --data-dir data7 --db shop
+wmv catalog field PRODUCTS NAME --pos 1 --type text --required --data-dir data7 --db shop
+wmv catalog field PRODUCTS KIND --pos 2 --type text --allowed bike,part --data-dir data7 --db shop
+wmv catalog field PRODUCTS PRICE --pos 3 --type 'number(2)' --data-dir data7 --db shop
+wmv catalog field PRODUCTS COLOURS --pos 4 --type text --shape multi --data-dir data7 --db shop
+wmv catalog define ORDERS --data-dir data7 --db shop
+wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --pos 1 --data-dir data7 --db shop
+wmv catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir data7 --db shop
+wmv catalog field ORDERS STATUS --pos 3 --type text --allowed OPEN,PAID,VOID --data-dir data7 --db shop
+wmv catalog ref ORDERS PRODUCT PRODUCTS --reverse SOLD_IN --pos 4 --shape multi --group LINES --data-dir data7 --db shop
+wmv catalog field ORDERS QTY --pos 5 --type integer --shape multi --group LINES --data-dir data7 --db shop
+wmv catalog field ORDERS UNIT_PRICE --pos 6 --type 'number(2)' --shape multi --group LINES --data-dir data7 --db shop
+wmv catalog field ORDERS AMOUNT --pos 7 --type 'number(2)' --data-dir data7 --db shop
+wmv catalog checked CUSTOMERS SINCE on --data-dir data7 --db shop
+wmv catalog checked PRODUCTS PRICE on --data-dir data7 --db shop
+wmv catalog checked ORDERS CUSTOMER on --data-dir data7 --db shop
+wmv catalog checked ORDERS ORDER_DATE on --data-dir data7 --db shop
+wmv catalog checked ORDERS STATUS on --data-dir data7 --db shop
+wmv catalog checked ORDERS QTY on --data-dir data7 --db shop
+wmv catalog checked ORDERS UNIT_PRICE on --data-dir data7 --db shop
+wmv catalog checked ORDERS AMOUNT on --data-dir data7 --db shop
 ```
 
 ```output
@@ -89,12 +89,12 @@ created database shop
 The records are the ones chapter 3 wrote. Its four programs write them by position, which still works, and the files now have names
 for what is in each position:
 
-```tfmd-run
-tfmd basic run programs/ch03_first_customer.bas --db shop --data-dir data7 --key-file data7/system.master
-tfmd basic run programs/ch03_more_customers.bas --db shop --data-dir data7 --key-file data7/system.master
-tfmd basic run programs/ch03_products.bas --db shop --data-dir data7 --key-file data7/system.master
-tfmd basic run programs/ch03_orders.bas --db shop --data-dir data7 --key-file data7/system.master
-tfmd query run 'LIST ORDERS CUSTOMER.NAME ORDER_DATE STATUS AMOUNT' --data-dir data7 --db shop
+```wmv-run
+wmv basic run programs/ch03_first_customer.bas --db shop --data-dir data7 --key-file data7/system.master
+wmv basic run programs/ch03_more_customers.bas --db shop --data-dir data7 --key-file data7/system.master
+wmv basic run programs/ch03_products.bas --db shop --data-dir data7 --key-file data7/system.master
+wmv basic run programs/ch03_orders.bas --db shop --data-dir data7 --key-file data7/system.master
+wmv query run 'LIST ORDERS CUSTOMER.NAME ORDER_DATE STATUS AMOUNT' --data-dir data7 --db shop
 ```
 
 ```output
@@ -115,12 +115,12 @@ O5    Blue Fox      2026-05-02  OPEN     49.00
 Every program in this chapter is run the same way. The command names the program, the database and the key:
 
 ```
-tfmd basic run programs/NAME.bas --db shop --data-dir data7 --key-file data7/system.master
+wmv basic run programs/NAME.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
-A database has one owner at a time (chapter 3): run these commands while `tfmd serve` is not running on `data7`.
+A database has one owner at a time (chapter 3): run these commands while `wmv serve` is not running on `data7`.
 
-**Try it.** Run `tfmd query run 'LIST CUSTOMERS NAME SINCE' --data-dir data7 --db shop` and compare it with the customers of chapter 3.
+**Try it.** Run `wmv query run 'LIST CUSTOMERS NAME SINCE' --data-dir data7 --db shop` and compare it with the customers of chapter 3.
 
 ## 7.2 Reading a record
 
@@ -129,7 +129,7 @@ used, so there is nothing to open. A dot and a name reach a field: `customer.nam
 name may be written in any case. A field that follows a reference goes on: `order.customer.name` is the name of the customer the
 order points at.
 
-```tfmd-basic file=ch07_read_customer.bas
+```wmv-basic file=ch07_read_customer.bas
 // Chapter 7, section 7.2: Read a record and its fields by name
 customer = read(customers, 'C1001')
 print customer.id:' ':customer.name
@@ -142,8 +142,8 @@ print 'order ':order.id:' of ':order.customer.name:', ':order.status:', ':order.
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_read_customer.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_read_customer.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -167,7 +167,7 @@ Three things to notice.
 Asking for a record that does not exist is an error, not an empty record. The program below prints what `has` says, and then reads
 anyway:
 
-```tfmd-basic file=ch07_missing.bas
+```wmv-basic file=ch07_missing.bas
 // Chapter 7, section 7.2: A record that is not there
 print has(customers, 'C9999')
 customer = read(customers, 'C9999')
@@ -175,8 +175,8 @@ print 'this line is not reached'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_missing.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_missing.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output exit=1
@@ -188,7 +188,7 @@ record.missing: CUSTOMERS has no record C9999 (has(CUSTOMERS, id) asks first; re
 `has(file, id)` is `1` when the record exists and `0` when it does not. The error is named `record.missing`, and the message says
 what to do. A program that does not know whether a record exists asks first:
 
-```tfmd-basic file=ch07_has.bas
+```wmv-basic file=ch07_has.bas
 // Chapter 7, section 7.2: Ask first with has
 for each id in ['C1001', 'C9999', 'C1004']
    if has(customers, id) then
@@ -201,8 +201,8 @@ next id
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_has.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_has.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -222,7 +222,7 @@ and read the message.
 A field read by name has the kind the catalog gave it. A date is a date, an amount is a number with two decimals, and the many values
 of a field are a list. The next program shows each:
 
-```tfmd-basic file=ch07_kinds.bas
+```wmv-basic file=ch07_kinds.bas
 // Chapter 7, section 7.3: A field has the kind the catalog gave it
 order = read(orders, 'O2')
 print 'date:     ':order.order_date:' shown as ':format(order.order_date, 'date.iso')
@@ -236,8 +236,8 @@ print field:':   ':order{field}
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_kinds.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_kinds.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -256,18 +256,18 @@ status:   PAID
 - `order{field}` reads the field whose **name is in a variable**. Only a name can be worked out this way, never code. A name that is
   not a field of the file stops the program, and the message gives the nearest one.
 
-Two mistakes are refused **before the program runs**, because `tfmd basic run --db` compiles the program against the database's
+Two mistakes are refused **before the program runs**, because `wmv basic run --db` compiles the program against the database's
 catalog first. The error is a compile error: the program prints nothing, and the message says what to write. A misspelt field name:
 
-```tfmd-basic file=ch07_misspelt_field.bas
+```wmv-basic file=ch07_misspelt_field.bas
 // Chapter 7, section 7.3: A field name that is not in the file
 customer = read(customers, 'C1001')
 print customer.nmae
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_misspelt_field.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_misspelt_field.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output exit=1
@@ -281,7 +281,7 @@ help: write NAME
 
 And a date used as a number, which older systems allowed and which gave wrong answers across a month end:
 
-```tfmd-basic file=ch07_date_sum.bas
+```wmv-basic file=ch07_date_sum.bas
 // Chapter 7, section 7.3: A date is not a number
 order = read(orders, 'O2')
 later = order.order_date + 7
@@ -289,8 +289,8 @@ print later
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_date_sum.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_date_sum.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output exit=1
@@ -299,7 +299,7 @@ error[B0225]: arithmetic on order.order_date (a date) is refused: a date is not 
   |
 3 | later = order.order_date + 7
   |         ^^^^^^^^^^^^^^^^^^^^
-help: Arithmetic on a date is refused (add_days, days_between), a date is compared with a date, a number with a number, text with text; a column or a list field is many values and is compared with any, every or no; an index [n] needs a group or a list; positions start at 1 (`tfmd basic explain B0225` says more)
+help: Arithmetic on a date is refused (add_days, days_between), a date is compared with a date, a number with a number, text with text; a column or a list field is many values and is compared with any, every or no; an index [n] needs a group or a list; positions start at 1 (`wmv basic explain B0225` says more)
 ```
 
 **Try it.** In `ch07_kinds.bas`, print how many days there are between the order and `2026-05-01` with `days_between`.
@@ -309,7 +309,7 @@ help: Arithmetic on a date is refused (add_days, days_between), a date is compar
 To change a record, read it, change its fields, and write it back. `write product` writes a record to the file and the id it was
 read from:
 
-```tfmd-basic file=ch07_update.bas
+```wmv-basic file=ch07_update.bas
 // Chapter 7, section 7.4: Read, change, write
 product = read(products, 'P201')
 print product.name:' costs ':product.price
@@ -320,8 +320,8 @@ print again.name:' now costs ':again.price
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_update.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_update.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -332,7 +332,7 @@ Chain now costs 13.00
 To make a **new** record, start with `new(file)`, an empty record with no id, fill its fields, and write it **to an id** you choose.
 The group is filled with `add`, which adds one line; its keys are the names of the group's fields:
 
-```tfmd-basic file=ch07_new_order.bas
+```wmv-basic file=ch07_new_order.bas
 // Chapter 7, section 7.4: A new record under an id of your choice
 order = new(orders)
 order.customer = 'C1002'
@@ -347,8 +347,8 @@ print back.id:' ':format(back.order_date, 'date.long'):' ':back.customer.name:' 
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_new_order.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_new_order.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -368,7 +368,7 @@ The date was assigned as ISO text and stored as digits, and `48` was stored as `
 When a program should make a record if it is not there, and change it if it is, `read_or_new(file, id)` is the record, or an empty
 one with that id that does not exist until it is written:
 
-```tfmd-basic file=ch07_read_or_new.bas
+```wmv-basic file=ch07_read_or_new.bas
 // Chapter 7, section 7.4: read_or_new - the record, or an empty one
 bell = read_or_new(products, 'P300')
 print 'P300 exists before: ':has(products, 'P300')
@@ -381,8 +381,8 @@ print bell.id:' ':bell.name:' ':bell.price
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_read_or_new.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_read_or_new.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -394,13 +394,13 @@ P300 Bell 6.50
 Run it a second time and `P300` exists before; the same program then changes the bell instead of making it.
 
 **Try it.** Change customer `C1004`'s state to `OR` with a program of your own (read, assign `customer.state`, write), and check it with
-`tfmd query run 'LIST CUSTOMERS NAME STATE' --data-dir data7 --db shop`.
+`wmv query run 'LIST CUSTOMERS NAME STATE' --data-dir data7 --db shop`.
 
 ## 7.5 Deleting
 
 `delete file, id` removes a record. Here the bell of the last section is removed, and `has` shows the difference:
 
-```tfmd-basic file=ch07_delete.bas
+```wmv-basic file=ch07_delete.bas
 // Chapter 7, section 7.5: Delete a record
 print 'before: ':has(products, 'P300')
 delete products, 'P300'
@@ -408,8 +408,8 @@ print 'after:  ':has(products, 'P300')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_delete.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_delete.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -420,15 +420,15 @@ after:  0
 A record that other records point at is protected. The order's `CUSTOMER` is a checked reference, so a customer who has orders cannot
 be deleted, and there is no cascade that would take the orders with it:
 
-```tfmd-basic file=ch07_delete_refused.bas
+```wmv-basic file=ch07_delete_refused.bas
 // Chapter 7, section 7.5: A customer with orders cannot be deleted
 delete customers, 'C1001'
 print 'this line is not reached'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_delete_refused.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_delete_refused.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output exit=1
@@ -445,7 +445,7 @@ The message names the orders that stand in the way. Section 7.8 shows how a prog
 `for each` walks the records of a file, one at a time, in id order. The variable is the record: `customer` below is a record value,
 as in section 7.2.
 
-```tfmd-basic file=ch07_every_customer.bas
+```wmv-basic file=ch07_every_customer.bas
 // Chapter 7, section 7.6: A loop over every record of a file
 n = 0
 for each customer in customers
@@ -457,8 +457,8 @@ print n:' customers'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_every_customer.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_every_customer.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -479,7 +479,7 @@ Add `where` to walk only the records that meet a condition, and `by` to put them
 language of chapter 5, with BASIC's names: a field is reached through the loop's variable (`order.status`), and a bare name
 (`limit`, below) is the program's own variable.
 
-```tfmd-basic file=ch07_open_orders.bas
+```wmv-basic file=ch07_open_orders.bas
 // Chapter 7, section 7.6: A loop over a selection of a file
 total = 0
 for each order in orders where order.status = 'OPEN' by order.order_date desc
@@ -490,8 +490,8 @@ print 'open orders come to ':format(total, 'money')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_open_orders.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_open_orders.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -507,7 +507,7 @@ file it is the better way to choose records than a loop with an `if` inside it.
 
 `select` gives the **ids** of a selection as a list, which a program can count, keep, print or walk:
 
-```tfmd-basic file=ch07_select.bas
+```wmv-basic file=ch07_select.bas
 // Chapter 7, section 7.6: select gives a list of ids
 limit = 100
 big = select(o in orders where o.amount > limit)
@@ -519,8 +519,8 @@ next id
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_select.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_select.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -534,7 +534,7 @@ O3 Blue Fox 823.00
 The body of a loop may write the very records it walks. Because the records were chosen first, the loop does not meet a record twice.
 This program puts the price of every part up by 10 per cent:
 
-```tfmd-basic file=ch07_price_rise.bas
+```wmv-basic file=ch07_price_rise.bas
 // Chapter 7, section 7.6: Write the records a loop walks
 for each product in products where product.kind = 'part'
    product.price = round(product.price * 1.1, 2)
@@ -544,8 +544,8 @@ next product
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_price_rise.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_price_rise.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -554,7 +554,7 @@ Chain now 14.30
 Lock now 26.40
 ```
 
-`round(x, 2)` is there on purpose: a checked money field refuses more than two decimals, because tfmd never rounds money for you.
+`round(x, 2)` is there on purpose: a checked money field refuses more than two decimals, because WebMV never rounds money for you.
 
 Two things the body of a `for each` may not do: assign the loop's variable, or `remove` from the collection it walks. Both are
 errors when the program is compiled. To remove records while you look at them, `select` first, then walk the ids.
@@ -568,7 +568,7 @@ The lines of an order are a **group**: the product, the quantity and the unit pr
 group is a list of **rows**. `order.lines..count` is the number of rows (the two dots are explained below), and a column is a list
 of one field of every row: `order.lines.product`, `sum(order.lines.qty)`. A `for each` over the group gives the rows one at a time:
 
-```tfmd-basic file=ch07_lines.bas
+```wmv-basic file=ch07_lines.bas
 // Chapter 7, section 7.7: The lines of an order, read by name
 order = read(orders, 'O3')
 print 'lines: ':order.lines..count
@@ -580,8 +580,8 @@ next line
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_lines.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_lines.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -602,7 +602,7 @@ items: 2
 To change the lines, change the rows and write the order. `add` appends a row, `remove order.lines[2]` takes one out, and
 `order.lines[1].qty = 3` changes one cell:
 
-```tfmd-basic file=ch07_edit_lines.bas
+```wmv-basic file=ch07_edit_lines.bas
 // Chapter 7, section 7.7: Add, change and remove lines, then write
 order = read(orders, 'O5')
 print 'before: ':order.lines..count:' lines, amount ':order.amount
@@ -621,8 +621,8 @@ print 'products ':join(again.lines.product, ', '):', quantities ':join(again.lin
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_edit_lines.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_edit_lines.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -637,7 +637,7 @@ of a `for each` over `order.lines` is the row itself.
 
 A field that is only a list, such as the colours of a product, is read and changed the same way:
 
-```tfmd-basic file=ch07_colours.bas
+```wmv-basic file=ch07_colours.bas
 // Chapter 7, section 7.7: A field with a list of values
 bike = read(products, 'P100')
 print bike.name:' comes in ':count(bike.colours):' colours: ':join(bike.colours, ', ')
@@ -649,8 +649,8 @@ print 'now: ':join(read(products, 'P100').colours, ', ')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_colours.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_colours.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -667,7 +667,7 @@ now: black, blue
 Section 7.2 met `record.missing`. Every error of the data has a **code**: a word, a dot and a word. A program can **catch** an
 error by its code, deal with it, and go on. The block is `try`, then `catch 'code' as err` for each error it handles:
 
-```tfmd-basic file=ch07_catch.bas
+```wmv-basic file=ch07_catch.bas
 // Chapter 7, section 7.8: Catch an error by its name
 try
    customer = read(customers, 'C9999')
@@ -710,8 +710,8 @@ print 'the program went on'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_catch.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_catch.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -762,7 +762,7 @@ list, a customer that does not exist - is `record.invalid`, the same as a value 
 A change refused for another reason, such as deleting a customer that orders point at, is `sys.trigger.refused`. The next program
 catches three refusals and says nothing more than the message:
 
-```tfmd-basic file=ch07_refused.bas
+```wmv-basic file=ch07_refused.bas
 // Chapter 7, section 7.8: A rule of the catalog refuses a change
 order = read(orders, 'O2')
 try
@@ -787,8 +787,8 @@ print 'O2 is still ':read(orders, 'O2').status
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_refused.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_refused.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -801,11 +801,11 @@ O2 is still PAID
 ### Your own errors, and finally
 
 A program can raise an error of its own with `throw 'code', 'message'`. The code starts with a word of yours (the book uses `shop`),
-never with `sys` or with the first word of a code tfmd raises (`record`, `field`, `permission`, `value` ...): a program cannot
+never with `sys` or with the first word of a code WebMV raises (`record`, `field`, `permission`, `value` ...): a program cannot
 pretend to be the system. `finally` runs whichever way the block ends, so it is the place for a line that must always be printed
 (or, later, a cleanup).
 
-```tfmd-basic file=ch07_throw.bas
+```wmv-basic file=ch07_throw.bas
 // Chapter 7, section 7.8: Your own error, and finally
 subroutine reserve(product_id, wanted)
    product = read(products, product_id)
@@ -827,8 +827,8 @@ next wanted
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_throw.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_throw.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -847,7 +847,7 @@ Some work is several writes that only make sense together. Paying two orders at 
 paid, the first must not stay paid. A **transaction** makes the writes of a block one unit. Reaching `end transaction` **commits**
 them all. An error that leaves the block **undoes** them all.
 
-```tfmd-basic file=ch07_all_or_nothing.bas
+```wmv-basic file=ch07_all_or_nothing.bas
 // Chapter 7, section 7.9: All or nothing
 subroutine pay_both(first_id, second_id)
    try
@@ -872,8 +872,8 @@ print 'O1 is ':read(orders, 'O1').status
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_all_or_nothing.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_all_or_nothing.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -894,7 +894,7 @@ error took the write back. The second call, with two orders that exist, commits 
 `rollback` undoes the writes of the block and leaves it. Inside the block a program sees its own writes, as the second line of the
 output shows; after the block they are gone:
 
-```tfmd-basic file=ch07_rollback.bas
+```wmv-basic file=ch07_rollback.bas
 // Chapter 7, section 7.9: Undo on purpose with rollback
 limit = 100
 voided = 0
@@ -916,8 +916,8 @@ print 'after the block, O5 is ':read(orders, 'O5').status
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_rollback.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_rollback.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -931,11 +931,11 @@ joins it: nothing commits until the outer `end transaction`, and a `rollback` in
 
 ### When someone else changes a record
 
-You read a record, think, and write it back. Meanwhile someone else may have saved the same record. tfmd does not let your older
+You read a record, think, and write it back. Meanwhile someone else may have saved the same record. WebMV does not let your older
 copy overwrite the newer one: the write raises `record.conflict`, and inside a transaction **every** write of the block is undone.
 The program below plays both parts. `theirs` is the copy the other person saved first:
 
-```tfmd-basic file=ch07_conflict.bas
+```wmv-basic file=ch07_conflict.bas
 // Chapter 7, section 7.9: Someone saved the record while you held a copy
 mine = read(orders, 'O6')
 theirs = read(orders, 'O6')
@@ -958,8 +958,8 @@ print 'O6 is ':read(orders, 'O6').status:', the chain costs ':read(products, 'P2
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_conflict.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_conflict.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -992,7 +992,7 @@ it, all in one transaction. A product that does not exist stops the order, and n
 handles one order; it is called twice, the second time with a product that is not in the shop. At the end a loop prints the orders of
 the customer, with their lines.
 
-```tfmd-basic file=ch07_take_order.bas
+```wmv-basic file=ch07_take_order.bas
 // Chapter 7, section 7.10: Take an order - all the parts together
 // One call makes one order: the order record and its lines, all or nothing.
 subroutine take_order(order_id, customer_id, wanted)
@@ -1033,8 +1033,8 @@ print 'O8 exists: ':has(orders, 'O8')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch07_take_order.bas --db shop --data-dir data7 --key-file data7/system.master
+```wmv-run
+wmv basic run programs/ch07_take_order.bas --db shop --data-dir data7 --key-file data7/system.master
 ```
 
 ```output
@@ -1065,7 +1065,7 @@ list of open orders.
 > **Coming from MV: what changed in this half, and why.** Every statement here was checked against the program or `docs/basic.md`.
 >
 > - **No `OPEN`.** A file is named where it is used: `read(orders, id)`, `write x to orders, id`, `delete orders, id`. `open` is a
->   compile error that says so, and `tfmd basic convert` drops it.
+>   compile error that says so, and `wmv basic convert` drops it.
 > - **`READ x FROM f, id ELSE ...` is `x = read(f, id)`.** A record that is not there is the error `record.missing`, not an empty
 >   string and a branch you may forget. Ask with `has(f, id)` first, or catch the error.
 > - **Fields have names.** `order.status` and `order.lines[2].qty` take the place of `rec<3>` and `rec<5, 2>` in a program that
@@ -1075,7 +1075,7 @@ list of open orders.
 >   the program never has to count marks.
 > - **`READU`, `WRITEU`, `RELEASE`, `LOCKED` and `BEGIN TRANSACTION` ... `COMMIT` are a `transaction` block.** Its end commits, an
 >   error or `rollback` undoes, and a change by someone else raises `record.conflict`. A write that meets a record another session
->   holds waits for it (up to 5 seconds) and then raises `sys.lock.timeout`. The `LOCKED` clause has no equal, so `tfmd basic
+>   holds waits for it (up to 5 seconds) and then raises `sys.lock.timeout`. The `LOCKED` clause has no equal, so `wmv basic
 >   convert` lists a program that uses it for a person to change.
 > - **`SELECT` and `READNEXT` become `for each` and `select(...)`.** `select f to 2` and `readnext id from 2` are refused and name the
 >   new forms.

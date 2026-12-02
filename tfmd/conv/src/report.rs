@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -34,7 +34,7 @@ pub fn apply(cat: &Catalog, file: &str, plan: &Plan, check: bool) -> Outcome {
         return out;
     }
     for (i, p) in plan.ops.iter().enumerate() {
-        match cat.apply("tfmd conv", "local", &p.op) {
+        match cat.apply("wmv conv", "local", &p.op) {
             Ok(_) => {}
             Err(e) if i < 2 => {
                 out.fatal = Some(format!("{} stopped the import: {}", p.subject, e));
@@ -79,10 +79,10 @@ pub struct Context<'a> {
 }
 
 fn next_steps(plan: &Plan, c: &Context) -> Vec<String> {
-    let mut v = vec![format!("tfmd catalog check {} --db {}   (every value that does not fit its field, by field)", c.file, c.database)];
+    let mut v = vec![format!("wmv catalog check {} --db {}   (every value that does not fit its field, by field)", c.file, c.database)];
     let typed: Vec<&str> = plan.fields.iter().filter(|f| f.invalid == 0).map(|f| f.name.as_str()).take(1).collect();
     if let Some(f) = typed.first() {
-        v.push(format!("tfmd catalog checked {} {} on --db {}   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)", c.file, f, c.database));
+        v.push(format!("wmv catalog checked {} {} on --db {}   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked)", c.file, f, c.database));
     }
     if plan.review.is_empty() && plan.computed.is_empty() && plan.suggestions.is_empty() {
         return v;

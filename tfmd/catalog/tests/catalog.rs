@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The catalog: types and their stored forms, validation, order-preserving keys, typed indexes
 //! kept in the commit, building and ready states, relationships with reverse names, integrity
 //! at commit, checked fields, `catalog check`, retyping, id rename, audited changes, and
-//! databases made by `tfmd conv`.
+//! databases made by `wmv conv`.
 
 use catalog::value::{FieldType, Validity};
 use catalog::{Catalog, IndexState};
@@ -218,7 +218,7 @@ fn files_fields_names_and_reserved_words() {
 #[test]
 fn a_file_needs_no_definition() {
     let e = Env::new();
-    // A file record as `tfmd conv` writes it: a name and a keyspace, no description.
+    // A file record as `wmv conv` writes it: a name and a keyspace, no description.
     let mut s = e.db.session();
     s.write(store::ks::FILES, b"plain", &catalog::filerec::bare("plain", 40)).unwrap();
     s.write(40, b"r1", b"x\x1dy").unwrap();
@@ -777,7 +777,7 @@ fn a_checked_fixed_scale_number_is_stored_with_exactly_its_scale() {
 fn defining_a_file_that_already_holds_data_adopts_its_keyspace_and_records() {
     use store::Reader;
     let e = Env::new();
-    // A file as the API or `tfmd conv` leaves it: a file record and records, no description.
+    // A file as the API or `wmv conv` leaves it: a file record and records, no description.
     let mut s = e.db.session();
     s.write(store::ks::FILES, b"imported", &catalog::filerec::bare("imported", 52)).unwrap();
     s.write(52, b"r1", "Ann\u{1d}40".as_bytes()).unwrap();

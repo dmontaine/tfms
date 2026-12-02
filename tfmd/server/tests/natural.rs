@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -108,8 +108,8 @@ fn the_catalog_option_the_sentence_word_and_their_refusals() {
     assert!(p.text().contains("catalog.natural_not_text") && p.text().contains("query.natural_not_text"));
 }
 
-const ITEMS_FORM: &str = r#"{"tfmd":1,"title":"Items","file":"ITEMS","allow":["read"],"sections":[{"fields":["code","qty"]}]}"#;
-const SHOP_APP: &str = r#"{"tfmd":1,"title":"Shop","menu":[{"label":"Items","form":"items"}]}"#;
+const ITEMS_FORM: &str = r#"{"webmv":1,"title":"Items","file":"ITEMS","allow":["read"],"sections":[{"fields":["code","qty"]}]}"#;
+const SHOP_APP: &str = r#"{"webmv":1,"title":"Shop","menu":[{"label":"Items","form":"items"}]}"#;
 
 fn ids(j: &Json) -> Vec<String> {
     j.arr("items").unwrap().iter().map(|r| r.str("id").unwrap().to_string()).collect()

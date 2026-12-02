@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The real `tfmd` binary: the administration subcommands, `tfmd serve` on a Unix socket and a
+//! The real `wmv` binary: the administration subcommands, `wmv serve` on a Unix socket and a
 //! loopback port, and the graceful stop on SIGTERM.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 fn run(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
-    let o = tfmd().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
+    let o = wmv().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
@@ -43,7 +43,7 @@ fn request(sock: &Path, method: &str, path: &str, token: Option<&str>, body: Opt
 }
 
 fn spawn_serve(dir: &Path, key: &Path, sock: &Path) -> (std::process::Child, BufReader<std::process::ChildStderr>, Vec<String>) {
-    let mut child = tfmd()
+    let mut child = wmv()
         .args(["serve", "--port", "0", "--socket"])
         .arg(sock)
         .arg("--data-dir")
@@ -60,7 +60,7 @@ fn spawn_serve(dir: &Path, key: &Path, sock: &Path) -> (std::process::Child, Buf
     loop {
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
-            panic!("tfmd serve did not start: {:?}", seen);
+            panic!("wmv serve did not start: {:?}", seen);
         }
         let done = l.contains("\"msg\":\"listening\"");
         seen.push(l);
@@ -82,7 +82,7 @@ fn administer_serve_and_stop_gracefully_on_sigterm() {
     f.write_all(format!("{}\n", "ab".repeat(32)).as_bytes()).unwrap();
     drop(f);
     let data = dir.join("data");
-    let sock = dir.join("tfmd.sock");
+    let sock = dir.join("wmv.sock");
 
     // An admin: a generated one-time password, shown once; a database; a developer; a token.
     let (code, out, err) = run(&["user", "add", "boss", "--admin", "--generate-password"], &data, &key);
@@ -128,7 +128,7 @@ fn administer_serve_and_stop_gracefully_on_sigterm() {
     assert_eq!(code, 1, "{}", rerr);
     assert!(rerr.contains("create") && rerr.contains("update"), "{}", rerr);
     let token = tok.trim().to_string();
-    assert!(token.starts_with("tfmd_"));
+    assert!(token.starts_with("wmv_"));
     assert!(terr.contains("shown only now"));
     assert_eq!(run(&["token", "create", "--user", "bob", "--db", "main", "--role", "admin"], &data, &key).0, 1, "a token is never admin");
 
@@ -175,9 +175,9 @@ fn administer_serve_and_stop_gracefully_on_sigterm() {
     assert!(child.wait().unwrap().success());
     // A second server on the same socket is refused while one runs.
     let (mut c1, _e1, _) = spawn_serve(&data, &key, &sock);
-    let o = tfmd().args(["serve", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).output().unwrap();
+    let o = wmv().args(["serve", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).output().unwrap();
     assert_eq!(o.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("is in use by another tfmd process") || String::from_utf8_lossy(&o.stderr).contains("another server is listening"), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("is in use by another wmv process") || String::from_utf8_lossy(&o.stderr).contains("another server is listening"), "{}", String::from_utf8_lossy(&o.stderr));
     let _ = Command::new("kill").arg("-TERM").arg(c1.id().to_string()).status();
     let _ = c1.wait();
     let _ = std::fs::remove_dir_all(&dir);

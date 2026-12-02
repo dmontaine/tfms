@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd backup offsite init FOLDER` (backups stage 6, rows 57-68, 80): make an empty folder ready for off-site copies.  It runs in the
+//! `wmv backup offsite init FOLDER` (backups stage 6, rows 57-68, 80): make an empty folder ready for off-site copies.  It runs in the
 //! command line's OWN process (it touches the machine: a marker file, and installed a systemd drop-in and a restart); the system
 //! database is told through the hidden `backup offsite-note` (the running server's socket when there is one, the files when not).
-//! Installed (the data directory is `/var/lib/tfmd`) it is root only; with any other `--data-dir` it is the development form - no
+//! Installed (the data directory is `/var/lib/wmv`) it is root only; with any other `--data-dir` it is the development form - no
 //! root, no unit, no restart, the marker and the record only.  `now` and `verify` are ordinary `backup` verbs (`backupcli`).
 
 use crate::admin::{fail, json_format, usage, Args};
@@ -15,14 +15,14 @@ use std::path::{Path, PathBuf};
 use text::json::Json;
 
 const INIT_USAGE: &str = "Usage:
-  tfmd backup offsite init FOLDER [--format json|text]
+  wmv backup offsite init FOLDER [--format json|text]
                                            make an EMPTY folder (an absolute path that exists) ready to hold off-site copies: a marker file
                                            in it and a record here. Installed it is for root and also lets the service write there (a
-                                           systemd drop-in) and restarts it. Then `tfmd settings set backup_offsite_folder FOLDER`.
+                                           systemd drop-in) and restarts it. Then `wmv settings set backup_offsite_folder FOLDER`.
 Every command takes [--data-dir DIR] [--key-file FILE].";
 
 /// The sentence asked before the word `open` (backup design 5a / OPEN 38), when backups are open.
-const OPEN_SENTENCE: &str = "Backups are OPEN: each holds its database's key in the clear, so anyone who reaches this folder - a cloud provider, whoever takes over the disk - can read everything in every copy, encrypted fields included. The tighter alternative is sealed backups (`tfmd backup security sealed`).\nType the word open to go on: ";
+const OPEN_SENTENCE: &str = "Backups are OPEN: each holds its database's key in the clear, so anyone who reaches this folder - a cloud provider, whoever takes over the disk - can read everything in every copy, encrypted fields included. The tighter alternative is sealed backups (`wmv backup security sealed`).\nType the word open to go on: ";
 
 fn installed(a: &Args) -> bool {
     a.data_dir() == Path::new(crate::DEFAULT_DATA_DIR)
@@ -50,7 +50,7 @@ pub fn run_init(raw: &[Vec<u8>]) -> i32 {
     };
     // pos: offsite, init, FOLDER
     if a.pos.len() != 3 {
-        return usage("backup", &format!("say which folder: `tfmd backup offsite init FOLDER`\n{}", INIT_USAGE));
+        return usage("backup", &format!("say which folder: `wmv backup offsite init FOLDER`\n{}", INIT_USAGE));
     }
     let given = a.pos[2].as_str();
     if !given.starts_with('/') {
@@ -58,7 +58,7 @@ pub fn run_init(raw: &[Vec<u8>]) -> i32 {
     }
     let is_installed = installed(&a);
     if is_installed && oslayer::effective_uid() != Some(0) {
-        return fail("backup", "`tfmd backup offsite init` on an installed machine is for root: run it with sudo (it lets the service write to the folder). Nothing was written");
+        return fail("backup", "`wmv backup offsite init` on an installed machine is for root: run it with sudo (it lets the service write to the folder). Nothing was written");
     }
     // the folder: a real directory (never a link as the last component), empty, outside the data and the backups
     let md = match std::fs::symlink_metadata(given) {
@@ -108,16 +108,16 @@ pub fn run_init(raw: &[Vec<u8>]) -> i32 {
     }
     let mut restarted = false;
     if unit {
-        let dropin_dir = "/etc/systemd/system/tfmd.service.d";
-        let text = format!("# written by `tfmd backup offsite init`: the service may write the off-site folder\n[Service]\nReadWritePaths={}\n", folder_text);
-        let wrote = std::fs::create_dir_all(dropin_dir).and_then(|_| std::fs::write(format!("{}/tfmd-offsite.conf", dropin_dir), text));
+        let dropin_dir = "/etc/systemd/system/wmv.service.d";
+        let text = format!("# written by `wmv backup offsite init`: the service may write the off-site folder\n[Service]\nReadWritePaths={}\n", folder_text);
+        let wrote = std::fs::create_dir_all(dropin_dir).and_then(|_| std::fs::write(format!("{}/wmv-offsite.conf", dropin_dir), text));
         if let Err(e) = wrote {
             return fail("backup", &format!("the marker and the record are made, but the unit drop-in could not be written: {}", db::master::reason(&e)));
         }
-        oslayer::errln!("tfmd backup: restarting tfmd.service so it can write {}", folder_text);
-        let ok = std::process::Command::new("systemctl").arg("daemon-reload").status().map(|s| s.success()).unwrap_or(false) && std::process::Command::new("systemctl").args(["restart", "tfmd.service"]).status().map(|s| s.success()).unwrap_or(false);
+        oslayer::errln!("wmv backup: restarting wmv.service so it can write {}", folder_text);
+        let ok = std::process::Command::new("systemctl").arg("daemon-reload").status().map(|s| s.success()).unwrap_or(false) && std::process::Command::new("systemctl").args(["restart", "wmv.service"]).status().map(|s| s.success()).unwrap_or(false);
         if !ok {
-            return fail("backup", "the drop-in is written, but `systemctl restart tfmd.service` did not work: look at `journalctl -u tfmd.service`");
+            return fail("backup", "the drop-in is written, but `systemctl restart wmv.service` did not work: look at `journalctl -u wmv.service`");
         }
         restarted = true;
     }
@@ -126,7 +126,7 @@ pub fn run_init(raw: &[Vec<u8>]) -> i32 {
         oslayer::outln!("{}", jx::obj(vec![("state", jx::s("initialised")), ("folder", jx::s(&folder_text)), ("id", jx::s(&id)), ("marker", jx::s(&marker)), ("unit", jx::b(unit)), ("restarted", jx::b(restarted))]).to_text());
     } else {
         oslayer::outln!("{} is ready for off-site copies (marker {}{}).", folder_text, far::MARKER, if unit { ", the service may write it and was restarted" } else { "; development form: no unit was touched" });
-        oslayer::outln!("Turn it on with `tfmd settings set backup_offsite_folder {}` (the recovery key must be proven kept first: `tfmd backup kit --verify --mark-kept`).", folder_text);
+        oslayer::outln!("Turn it on with `wmv settings set backup_offsite_folder {}` (the recovery key must be proven kept first: `wmv backup kit --verify --mark-kept`).", folder_text);
     }
     0
 }

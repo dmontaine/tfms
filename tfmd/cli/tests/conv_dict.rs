@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The E4b command lines as a person uses them: `tfmd conv DATA --dict DICT --into NAME --file F`
+//! The E4b command lines as a person uses them: `wmv conv DATA --dict DICT --into NAME --file F`
 //! (a database by NAME with `--data-dir`), the report, the imported definition queried,
 //! saved select lists, computed fields and discovery.
 
@@ -11,8 +11,8 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn tfmd(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_tfmd")).args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
+fn wmv(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_wmv")).args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
@@ -29,7 +29,7 @@ fn setup(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
     f.write_all(format!("{}\n", "ab".repeat(32)).as_bytes()).unwrap();
     drop(f);
     let data = dir.join("data");
-    assert_eq!(tfmd(&["db", "create", "shop"], &data, &key).0, 0);
+    assert_eq!(wmv(&["db", "create", "shop"], &data, &key).0, 0);
     (dir, data, key)
 }
 
@@ -38,7 +38,7 @@ fn a_dictionary_is_imported_with_its_data_and_a_report() {
     let (dir, data, key) = setup("cd");
     let (plain, dict) = (input("plain"), input("dict"));
     // The database is named, with --data-dir, as every other tool does.
-    let (code, out, err) = tfmd(&["conv", &plain, "--into", "shop", "--file", "orders", "--dict", &dict], &data, &key);
+    let (code, out, err) = wmv(&["conv", &plain, "--into", "shop", "--file", "orders", "--dict", &dict], &data, &key);
     assert_eq!(code, 0, "{}{}", out, err);
     assert!(out.contains("read 13, written 13, skipped 0"), "{}", out);
     assert!(out.contains("summary: 2 field(s), 0 group(s), 3 computed field(s) needing review"), "{}", out);
@@ -47,14 +47,14 @@ fn a_dictionary_is_imported_with_its_data_and_a_report() {
     assert!(out.contains("UPNAME text from UPNAME: I-type") && out.contains("compiles"), "{}", out);
     assert!(out.contains("catalog check: 13 record(s)"), "{}", out);
     // The definition is there, queryable: a described field, a computed one, a column list.
-    let (code, out, err) = tfmd(&["query", "run", "LIST orders WHERE NAME = \"Alpha\" UPNAME", "--as", "csv", "--db", "shop"], &data, &key);
+    let (code, out, err) = wmv(&["query", "run", "LIST orders WHERE NAME = \"Alpha\" UPNAME", "--as", "csv", "--db", "shop"], &data, &key);
     assert_eq!(code, 0, "{}", err);
     assert!(out.contains("p1,ALPHA"), "{}", out);
     // Importing the same name again is refused; a missing dictionary is a plain error.
-    let (code, _, err) = tfmd(&["conv", &plain, "--into", "shop", "--file", "orders", "--dict", &dict], &data, &key);
+    let (code, _, err) = wmv(&["conv", &plain, "--into", "shop", "--file", "orders", "--dict", &dict], &data, &key);
     assert_eq!(code, 2);
     assert!(err.contains("already has a file named orders"), "{}", err);
-    let (code, _, err) = tfmd(&["conv", &plain, "--into", "shop", "--file", "more", "--dict", "/tmp/no-such-dictionary"], &data, &key);
+    let (code, _, err) = wmv(&["conv", &plain, "--into", "shop", "--file", "more", "--dict", "/tmp/no-such-dictionary"], &data, &key);
     assert_eq!(code, 2);
     assert!(err.contains("the dictionary:"), "{}", err);
     let _ = std::fs::remove_dir_all(&dir);
@@ -62,13 +62,13 @@ fn a_dictionary_is_imported_with_its_data_and_a_report() {
 
 #[test]
 fn conv_usage_lists_into_file_and_dict_and_refuses_dict_without_into() {
-    let o = Command::new(env!("CARGO_BIN_EXE_tfmd")).args(["conv", "--dict", "d", "plain"]).output().unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_wmv")).args(["conv", "--dict", "d", "plain"]).output().unwrap();
     assert_eq!(o.status.code(), Some(2));
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
     for want in ["--into <database>", "[--file NAME]", "[--dict <dictionary> [--json]]", "[--data-dir DIR]"] {
         assert!(err.contains(want), "{}: {}", want, err);
     }
-    let h = Command::new(env!("CARGO_BIN_EXE_tfmd")).args(["conv", "--help"]).output().unwrap();
+    let h = Command::new(env!("CARGO_BIN_EXE_wmv")).args(["conv", "--help"]).output().unwrap();
     assert_eq!(h.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&h.stdout), format!("{}\n", err.trim_end()));
 }
@@ -101,41 +101,41 @@ fn saved_lists_computed_fields_and_discovery_from_the_command_line() {
         vec!["catalog", "computed", "orders", "TOT", "--formula", "QTY * PRICE", "--type", "number", "--db", "shop"],
         vec!["catalog", "computed", "orders", "STOT", "--formula", "QTY * PRICE", "--type", "number(2)", "--stored", "--pos", "4", "--indexed", "--db", "shop"],
     ] {
-        let (code, out, err) = tfmd(&args, &data, &key);
+        let (code, out, err) = wmv(&args, &data, &key);
         assert_eq!(code, 0, "{:?}: {}{}", args, out, err);
     }
     // the old flag is refused, naming the new one
-    let (code, _, err) = tfmd(&["catalog", "computed", "orders", "OLD", "--expr", "QTY * PRICE", "--type", "number", "--db", "shop"], &data, &key);
+    let (code, _, err) = wmv(&["catalog", "computed", "orders", "OLD", "--expr", "QTY * PRICE", "--type", "number", "--db", "shop"], &data, &key);
     assert_eq!(code, 1);
     assert!(err.contains("--formula"), "{}", err);
-    let (code, _, err) = tfmd(&["catalog", "computed", "orders", "BAD", "--formula", "QTY * NOSUCH", "--type", "number", "--db", "shop"], &data, &key);
+    let (code, _, err) = wmv(&["catalog", "computed", "orders", "BAD", "--formula", "QTY * NOSUCH", "--type", "number", "--db", "shop"], &data, &key);
     assert_eq!(code, 1);
     assert!(err.contains("unknown field") && err.contains("NOSUCH"), "the formula's own refusal names the field: {}", err);
-    let (code, out, err) = tfmd(&["query", "run", "LIST orders WHERE STOT > 40 BY STOT TOT", "--as", "csv", "--db", "shop"], &data, &key);
+    let (code, out, err) = wmv(&["query", "run", "LIST orders WHERE STOT > 40 BY STOT TOT", "--as", "csv", "--db", "shop"], &data, &key);
     assert_eq!(code, 0, "{}", err);
-    let (_, out2, _) = tfmd(&["query", "run", "LIST orders WHERE STOT > 40 BY STOT TOT", "--as", "csv", "--no-index", "--db", "shop"], &data, &key);
+    let (_, out2, _) = wmv(&["query", "run", "LIST orders WHERE STOT > 40 BY STOT TOT", "--as", "csv", "--no-index", "--db", "shop"], &data, &key);
     assert_eq!(out, out2, "with and without the index");
     assert!(out.lines().count() > 3, "{}", out);
     // A SELECT's list is held for the process that made it (a console or a run); keeping one is the API's results/{id}/save.
-    let (code, out, err) = tfmd(&["query", "run", "SELECT orders WHERE QTY = 2 TO twos", "--db", "shop"], &data, &key);
+    let (code, out, err) = wmv(&["query", "run", "SELECT orders WHERE QTY = 2 TO twos", "--db", "shop"], &data, &key);
     assert_eq!(code, 0, "{}", err);
     assert!(out.contains("selected to twos"), "{}", out);
-    let (code, err_text, _) = tfmd(&["lists", "shop", "list"], &data, &key);
-    assert_eq!(code, 2, "`tfmd lists` is retired {}", err_text);
-    assert_eq!(tfmd(&["query", "run", "COUNT orders USING twos", "--db", "shop"], &data, &key).0, 1, "a list of another process is gone");
+    let (code, err_text, _) = wmv(&["lists", "shop", "list"], &data, &key);
+    assert_eq!(code, 2, "`wmv lists` is retired {}", err_text);
+    assert_eq!(wmv(&["query", "run", "COUNT orders USING twos", "--db", "shop"], &data, &key).0, 1, "a list of another process is gone");
     // Discovery: field 1 of orders holds the ids of customers, 95% of the time. Nothing is applied.
-    let (code, out, err) = tfmd(&["catalog", "suggest", "orders", "--db", "shop"], &data, &key);
+    let (code, out, err) = wmv(&["catalog", "suggest", "orders", "--db", "shop"], &data, &key);
     assert_eq!(code, 0, "{}", err);
     assert!(out.contains("orders.CUSTOMER -> customers: 95.0% of 20 values match"), "{}", out);
     assert!(out.contains("not found, e.g. zz") && out.contains("nothing was applied"), "{}", out);
-    let (_, shown, _) = tfmd(&["catalog", "show", "orders", "--db", "shop"], &data, &key);
+    let (_, shown, _) = wmv(&["catalog", "show", "orders", "--db", "shop"], &data, &key);
     assert!(!shown.contains("\"ref\""), "{}", shown);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn tfmd_basic_with_no_arguments_lists_every_command() {
-    let o = Command::new(env!("CARGO_BIN_EXE_tfmd")).args(["basic"]).output().unwrap();
+fn wmv_basic_with_no_arguments_lists_every_command() {
+    let o = Command::new(env!("CARGO_BIN_EXE_wmv")).args(["basic"]).output().unwrap();
     let text = String::from_utf8_lossy(&o.stderr).into_owned();
     for w in ["run FILE", "check", "lint", "fmt", "describe", "explain", "test"] {
         assert!(text.contains(w), "{}: {}", w, text);

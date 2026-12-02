@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -85,8 +85,8 @@ impl Project {
     }
 
     /// The text of an included file or a `use` module, and the path it is known by: a file of the project directory, or - for a
-    /// deployment, whose programs are held in memory - the program of that name.  `tfmd check` and `tfmd deploy` compile from
-    /// memory, and must find a module as `tfmd basic run --project` finds it on disk.
+    /// deployment, whose programs are held in memory - the program of that name.  `wmv check` and `wmv deploy` compile from
+    /// memory, and must find a module as `wmv basic run --project` finds it on disk.
     pub fn module_source(&self, from_dir: Option<&Path>, args: &str) -> Option<(PathBuf, String)> {
         if let Some(p) = self.resolve_include(from_dir, args) {
             return crate::read_source(&p).map(|t| (p, t));

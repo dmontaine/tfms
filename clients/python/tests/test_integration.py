@@ -1,8 +1,8 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-"""Integration tests against a real local tfmd over its Unix socket (API v1).
+"""Integration tests against a real local WebMV server over its Unix socket (API v1).
 
 A scratch server is started once (see ``_server.py``): database ``main``, a developer with a
 read+create+update+delete+run+deploy token, one without run and deploy, a read-only token, and a
@@ -22,7 +22,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from tests import _server
-from tfmd import (
+from webmv import (
     ApiError,
     Client,
     Conflict,
@@ -61,7 +61,7 @@ def empty(**named):
     return d
 
 
-@unittest.skipUnless(_server.binary(), "no tfmd binary (build it or set TFMD_BIN)")
+@unittest.skipUnless(_server.binary(), "no wmv binary (build it or set WMV_BIN)")
 class IntegrationTests(unittest.TestCase):
     server: _server.ScratchServer
     rw: Client
@@ -135,7 +135,7 @@ class IntegrationTests(unittest.TestCase):
             self.anon.databases()
         self.assertEqual(cm.exception.code, "auth.required")
         with self.assertRaises(Unauthorized) as cm:
-            Client(self.server.sock, token="tfmd_000000000000_notatoken").databases()
+            Client(self.server.sock, token="wmv_000000000000_notatoken").databases()
         self.assertEqual(cm.exception.code, "auth.token_invalid")
 
     def test_every_error_carries_the_request_id(self):
@@ -624,7 +624,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(cm.exception.code, "route.retired")
 
 
-@unittest.skipUnless(_server.binary(), "no tfmd binary (build it or set TFMD_BIN)")
+@unittest.skipUnless(_server.binary(), "no wmv binary (build it or set WMV_BIN)")
 class CommandLineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -637,13 +637,13 @@ class CommandLineTests(unittest.TestCase):
         cls.root = Path(__file__).resolve().parents[1]
 
     def run_cli(self, *args, token="rw", stdin=None, env_extra=None):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("TFMD_")}
-        env.update(TFMD_SOCKET=self.server.sock, TFMD_DB=DB, PYTHONDONTWRITEBYTECODE="1")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("TFMD_", "WMV_"))}
+        env.update(WMV_SOCKET=self.server.sock, WMV_DB=DB, PYTHONDONTWRITEBYTECODE="1")
         if token:
-            env["TFMD_TOKEN"] = self.server.tokens[token]
+            env["WMV_TOKEN"] = self.server.tokens[token]
         env.update(env_extra or {})
         return subprocess.run(
-            [sys.executable, "-m", "tfmd", *args],
+            [sys.executable, "-m", "webmv", *args],
             cwd=self.root,
             env=env,
             capture_output=True,
@@ -707,9 +707,9 @@ class CommandLineTests(unittest.TestCase):
     def test_the_token_comes_only_from_the_environment(self):
         r = self.run_cli("databases", token=None)
         self.assertEqual(r.returncode, 2)
-        self.assertIn("TFMD_TOKEN", r.stderr)
+        self.assertIn("WMV_TOKEN", r.stderr)
         # there is no option that takes a token
-        r = self.run_cli("--token", "tfmd_x", "databases")
+        r = self.run_cli("--token", "wmv_x", "databases")
         self.assertEqual(r.returncode, 2)
         self.assertRegex(r.stderr, "unrecognized arguments|invalid choice")
         self.assertNotIn("--token", self.run_cli("--help").stdout)
@@ -720,12 +720,19 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual((problem["code"], problem["reason"]), ("permission.denied", "scope"))
 
     def test_missing_server_and_database(self):
-        r = self.run_cli("databases", env_extra={"TFMD_SOCKET": ""})
+        r = self.run_cli("databases", env_extra={"WMV_SOCKET": ""})
         self.assertEqual(r.returncode, 2)
         self.assertIn("where the server is", r.stderr)
-        r = self.run_cli("files", env_extra={"TFMD_DB": ""})
+        r = self.run_cli("files", env_extra={"WMV_DB": ""})
         self.assertEqual(r.returncode, 2)
         self.assertIn("database", r.stderr)
+
+    def test_an_old_variable_name_is_refused_naming_the_new_one(self):
+        # RN16: TFMD_TOKEN set without WMV_TOKEN is an error, never silently ignored
+        r = self.run_cli("databases", token=None, env_extra={"TFMD_TOKEN": self.server.tokens["rw"]})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("WMV_TOKEN", r.stderr)
+        self.assertIn("TFMD_TOKEN", r.stderr)
 
 
 if __name__ == "__main__":

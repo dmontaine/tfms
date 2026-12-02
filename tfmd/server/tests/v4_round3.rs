@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -141,7 +141,7 @@ fn x5_a_new_second_factor_for_a_person_who_has_one_revokes_their_apps() {
         (j.str("access_token").unwrap().to_string(), ())
     };
     assert!(works(&env, &a));
-    // `tfmd user totp NAME` sets a new one
+    // `wmv user totp NAME` sets a new one
     env.sys().set_totp("dev1", &auth::System::new_totp_secret(), "test").unwrap();
     assert!(!works(&env, &a));
     assert_eq!(env.sys().oauth_authorizations().unwrap()[0].revoked_why, "factor_reset");
@@ -168,7 +168,7 @@ fn x6_the_authorization_rows_have_the_members_of_the_design() {
 fn x7_an_arrival_with_no_cookie_offers_continue_which_leads_to_consent_without_a_password() {
     let (env, cid) = setup();
     let mut web = Web::new(&env);
-    // the person is signed in on tfmd (the cookie is set)
+    // the person is signed in on WebMV (the cookie is set)
     let p = web.get(&authorize_path(&cid, OK, &[]));
     web.sign_in_page(&p, "dev1", PW);
     let cookie = web.cookie.clone().unwrap();
@@ -220,7 +220,7 @@ fn x9_the_device_consent_is_audited_as_consent_given_or_refused() {
     s.flows = vec!["device".to_string()];
     s.redirects = vec![];
     let cid = add_client(&env, s).0.id;
-    let start = |env: &Env| Web::new(env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", &cid), ("resource", "https://tfmd.example.com/api/v1/dbs/main")]))).json();
+    let start = |env: &Env| Web::new(env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", &cid), ("resource", "https://wmv.example.com/api/v1/dbs/main")]))).json();
     let answer = |uc: &str, decision: &str| {
         let mut web = Web::new(&env);
         let page = web.get("/device");

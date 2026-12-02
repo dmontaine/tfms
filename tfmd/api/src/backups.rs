@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -109,7 +109,7 @@ fn restore_problem(db: &str, e: RestoreError) -> ApiError {
 /// The restore routes are for an administrator at the machine's side of the web: never the system database, whose people,
 /// tokens and settings are restored from the machine only (`403 permission.denied`, reason `machine`).
 fn machine_only(db: &str) -> ApiError {
-    ApiError::denied("machine", format!("The system database holds the people, the tokens and the settings, so it is restored from the machine only, never through the API: run `tfmd backup restore {} ...` and `tfmd backup swap {} ID` there.", db, db))
+    ApiError::denied("machine", format!("The system database holds the people, the tokens and the settings, so it is restored from the machine only, never through the API: run `wmv backup restore {} ...` and `wmv backup swap {} ID` there.", db, db))
 }
 
 /// `POST /system/restores`: `{"db": "main", "to" | "before" | "latest" | "backup": ..., "as": "copy"}` - prepares a restore

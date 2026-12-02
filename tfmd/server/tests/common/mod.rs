@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -63,7 +63,7 @@ impl Env {
 
     pub fn with(o: Opts) -> Env {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = PathBuf::from(format!("/tmp/tfmd-t-{}-{}", std::process::id(), n));
+        let dir = PathBuf::from(format!("/tmp/wmv-t-{}-{}", std::process::id(), n));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let master = SecretKey::generate();
@@ -263,12 +263,12 @@ pub struct Client {
 
 impl Client {
     pub fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: Option<&str>) -> Resp {
-        let mut req = format!("{} {} HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\n", method, path);
+        let mut req = format!("{} {} HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\n", method, path);
         if let Some(b) = &self.bearer {
             req.push_str(&format!("Authorization: Bearer {}\r\n", b));
         }
         if let Some(c) = &self.cookie {
-            req.push_str(&format!("Cookie: __Host-tfmd={}\r\n", c));
+            req.push_str(&format!("Cookie: __Host-wmv={}\r\n", c));
         }
         if let Some(c) = &self.csrf {
             if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("x-csrf-token")) {
@@ -373,12 +373,12 @@ pub struct Event {
 impl Sse {
     pub fn open(c: &Client, path: &str, last_id: Option<&str>) -> Sse {
         let mut s = UnixStream::connect(&c.sock).unwrap();
-        let mut req = format!("GET {} HTTP/1.1\r\nHost: tfmd\r\nAccept: text/event-stream\r\n", path);
+        let mut req = format!("GET {} HTTP/1.1\r\nHost: wmv\r\nAccept: text/event-stream\r\n", path);
         if let Some(b) = &c.bearer {
             req.push_str(&format!("Authorization: Bearer {}\r\n", b));
         }
         if let Some(ck) = &c.cookie {
-            req.push_str(&format!("Cookie: __Host-tfmd={}\r\n", ck));
+            req.push_str(&format!("Cookie: __Host-wmv={}\r\n", ck));
         }
         if let Some(i) = last_id {
             req.push_str(&format!("Last-Event-ID: {}\r\n", i));
@@ -471,7 +471,7 @@ pub fn make_file(dev: &Client, name: &str, extra: &str) -> Resp {
 pub fn restored_from_archive(env: &Env, paths: &db::Paths) -> store::SqlStore {
     // the database key: the key file's wrapped key, opened with the master key
     let db_key = db::keyfile::read_any(paths, &env.master).unwrap().db_key().clone();
-    let copy = env.dir.join(format!("restore-{}.tfmd", paths.data.file_name().unwrap().to_string_lossy()));
+    let copy = env.dir.join(format!("restore-{}.wmv", paths.data.file_name().unwrap().to_string_lossy()));
     let _ = std::fs::remove_file(&copy);
     drop(store::SqlStore::create(&copy, &db_key).unwrap());
     journal::archive::replay(&copy, &db_key, &paths.archive, journal::archive::Until::End).unwrap();

@@ -1,21 +1,21 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The command lines of `tfmd conv` and `tfmd dump`.
+//! The command lines of `wmv conv` and `wmv dump`.
 
 use crate::import::Encoding;
 
 pub const CONV_USAGE: [&str; 4] = [
-    "usage: tfmd conv [--from utf8|latin1] [--key-file FILE] [--merge-nfc-equal] [--dict <dictionary> [--json]] <source> <target>",
-    "       tfmd conv [--from utf8|latin1] [--key-file FILE] [--merge-nfc-equal] [--data-dir DIR] <source> --into <database> [--file NAME] [--dict <dictionary> [--json]]",
-    "       tfmd conv [--from utf8|latin1] [--merge-nfc-equal] --dict <dictionary> --dry-run [--json] [--file NAME] <source> [<target> | --into <database>]",
+    "usage: wmv conv [--from utf8|latin1] [--key-file FILE] [--merge-nfc-equal] [--dict <dictionary> [--json]] <source> <target>",
+    "       wmv conv [--from utf8|latin1] [--key-file FILE] [--merge-nfc-equal] [--data-dir DIR] <source> --into <database> [--file NAME] [--dict <dictionary> [--json]]",
+    "       wmv conv [--from utf8|latin1] [--merge-nfc-equal] --dict <dictionary> --dry-run [--json] [--file NAME] <source> [<target> | --into <database>]",
     "  --dict reads the SD dictionary of <source> and describes the imported file in the catalog; --dry-run prints the report and writes nothing",
 ];
 pub const DUMP_USAGE: [&str; 3] = [
-    "usage: tfmd dump [--key-file FILE] [--file NAME] <database>",
-    "       tfmd dump --catalog [--key-file FILE] <database>",
-    "       tfmd dump --sd [--from utf8|latin1] <file>",
+    "usage: wmv dump [--key-file FILE] [--file NAME] <database>",
+    "       wmv dump --catalog [--key-file FILE] <database>",
+    "       wmv dump --sd [--from utf8|latin1] <file>",
 ];
 
 /// What an argument list asks for.
@@ -34,7 +34,7 @@ pub enum Cli {
     /// (a dry run only).
     Conv { from: Encoding, source: Vec<u8>, target: Vec<u8>, name: Option<Vec<u8>>, key_file: Option<Vec<u8>>, merge_nfc: bool, dict: Option<Vec<u8>>, dry_run: bool, json: bool },
     /// Import into an EXISTING database as a new file (`--file` names it).
-    /// `data_dir` is where a database NAME (no `/`, not ending `.tfmd`) is looked for.
+    /// `data_dir` is where a database NAME (no `/`, not ending `.wmv`) is looked for.
     ConvInto { from: Encoding, source: Vec<u8>, into: Vec<u8>, name: Option<Vec<u8>>, key_file: Option<Vec<u8>>, dict: Option<Vec<u8>>, data_dir: Option<Vec<u8>>, merge_nfc: bool, dry_run: bool, json: bool },
     /// `file` is the database (or, with `sd`, the SD hashed file); `name` is `--file`: which of
     /// the database's files to print.

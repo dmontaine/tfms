@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -104,11 +104,11 @@ fn user_token_and_db_commands_run_inside_the_server_with_no_key_and_no_lock_trou
     assert_eq!(a.exit, 0, "{}", String::from_utf8_lossy(&a.stderr));
     let a = admin(&env, "trust", &["--list", "--db", "main", "--data-dir", &d], "");
     assert_eq!(a.exit, 0, "{}", String::from_utf8_lossy(&a.stderr));
-    // `approve` is retired: it is not a command the socket carries (the command line itself refuses it, naming `tfmd trust`).
+    // `approve` is retired: it is not a command the socket carries (the command line itself refuses it, naming `wmv trust`).
     register();
     let sent = local::send(&env.dir.join("admin.sock"), "approve", &[b"--list".to_vec()], b"");
     assert!(matches!(sent, Err(SendError::Refused(_))), "approve must not be carried");
-    let a = admin(&env, "project", &["deploy", "/tmp/tfmd-no-such-project-dir", "--db", "main", "--data-dir", &d], "");
+    let a = admin(&env, "project", &["deploy", "/tmp/wmv-no-such-project-dir", "--db", "main", "--data-dir", &d], "");
     assert_ne!(a.exit, 0, "a project that does not exist is a normal failure, carried back");
     assert!(!a.stderr.is_empty());
 }
@@ -239,12 +239,12 @@ fn the_admin_endpoint_is_not_reachable_over_http_or_through_a_proxy() {
     register();
     let body = local::encode_request("user", &[b"list".to_vec()], b"");
     let req = |extra: &str| {
-        let mut r = format!("POST /admin/run HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\n{}Content-Length: {}\r\n\r\n", extra, body.len()).into_bytes();
+        let mut r = format!("POST /admin/run HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\n{}Content-Length: {}\r\n\r\n", extra, body.len()).into_bytes();
         r.extend_from_slice(&body);
         r
     };
     // The public socket (where Caddy connects), with the headers a proxy - or an attacker - may add.
-    for extra in ["", "X-Forwarded-For: 127.0.0.1\r\n", "X-Forwarded-For: 127.0.0.1\r\nX-Real-IP: 127.0.0.1\r\nForwarded: for=127.0.0.1\r\n", "X-Tfmd-Peer-Uid: 0\r\nX-Admin: 1\r\n"] {
+    for extra in ["", "X-Forwarded-For: 127.0.0.1\r\n", "X-Forwarded-For: 127.0.0.1\r\nX-Real-IP: 127.0.0.1\r\nForwarded: for=127.0.0.1\r\n", "X-WebMV-Peer-Uid: 0\r\nX-Admin: 1\r\n"] {
         let r = raw(&env.sock, &req(extra));
         assert_eq!(r.status, 404, "public socket, headers {:?}: {}", extra, r.text());
         assert!(!r.text().contains("carol") && !r.text().contains("admin1"), "no user list may leak");
@@ -270,7 +270,7 @@ fn local_administration_needs_no_admin_mode_and_resets_a_lost_admin_password() {
     let mut c = env.client();
     c.sign_in_fully("admin2");
     assert_eq!(c.elevate("admin2").status, 200);
-    // `tfmd user admin-password-reset NAME` forgets the admin password: the live session's admin
+    // `wmv user admin-password-reset NAME` forgets the admin password: the live session's admin
     // mode ends at once (it was entered with the old password), and elevation answers "not set".
     let a = admin(&env, "user", &["admin-password-reset", "admin2", "--data-dir", &d], "");
     assert_eq!(a.exit, 0, "{}", String::from_utf8_lossy(&a.stderr));
@@ -300,7 +300,7 @@ fn local_administration_needs_no_admin_mode_and_resets_a_lost_admin_password() {
     let a = admin(&env, "user", &["role", "user1", "developer", "--data-dir", &d], "");
     assert_ne!(a.exit, 0);
     assert!(String::from_utf8_lossy(&a.stderr).contains("admin"), "{}", String::from_utf8_lossy(&a.stderr));
-    // The role in one database: `tfmd user role NAME DB developer|user`.
+    // The role in one database: `wmv user role NAME DB developer|user`.
     let a = admin(&env, "user", &["role", "nobody", "developer", "--db", "main", "--data-dir", &d], "");
     assert_eq!(a.exit, 0, "{}", String::from_utf8_lossy(&a.stderr));
     assert_eq!(env.sys().user("nobody").unwrap().unwrap().grants["main"].role, auth::Level::Developer);
@@ -383,7 +383,7 @@ fn service_users_and_the_api_flags_through_local_administration() {
     assert!(out(&a).contains("service user shop (owned by dev1) is disabled with it"), "{}", out(&a));
     let a = admin(&env, "user", &["unlock", "shop", "--data-dir", &d], "");
     assert_ne!(a.exit, 0);
-    assert!(err(&a).contains("tfmd user owner shop"), "{}", err(&a));
+    assert!(err(&a).contains("wmv user owner shop"), "{}", err(&a));
     assert_eq!(admin(&env, "user", &["owner", "shop", "dev2", "--data-dir", &d], "").exit, 0);
     assert_eq!(admin(&env, "user", &["unlock", "shop", "--data-dir", &d], "").exit, 0);
     assert_eq!(env.sys().user("shop").unwrap().unwrap().owner.as_deref(), Some("dev2"));
@@ -395,8 +395,8 @@ fn service_users_and_the_api_flags_through_local_administration() {
 
 #[test]
 fn a_database_name_is_not_made_a_path_because_the_shell_directory_holds_a_folder_of_that_name() {
-    // `tfmd check proj --db main` from a directory that holds a project folder called `main`: the project is a path, `main` is not
-    let cwd = std::env::temp_dir().join(format!("tfmd-abspath-{}", std::process::id()));
+    // `wmv check proj --db main` from a directory that holds a project folder called `main`: the project is a path, `main` is not
+    let cwd = std::env::temp_dir().join(format!("wmv-abspath-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cwd);
     std::fs::create_dir_all(cwd.join("main")).unwrap();
     std::fs::create_dir_all(cwd.join("proj")).unwrap();

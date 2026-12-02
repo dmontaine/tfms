@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd oauth ...`: signing in for apps (interface step V4).  `oauth on|off|status` turn it on and off (it is off as delivered and
+//! `wmv oauth ...`: signing in for apps (interface step V4).  `oauth on|off|status` turn it on and off (it is off as delivered and
 //! refused without `public_url`); `oauth client add|list|show|update|disable|enable|rotate-secret|remove` register the apps that may
-//! send a person to tfmd's sign-in page.  Local administration, like the other subcommands: root or the tfmd user, no admin mode.
+//! send a person to WebMV's sign-in page.  Local administration, like the other subcommands: root or the wmv user, no admin mode.
 
 use crate::admin::{actor, fail_or_usage, items_json, json_format, uerr, usage, Args};
 use auth::jx;
@@ -12,12 +12,12 @@ use auth::oauth::{Client, ClientPatch, ClientSpec};
 use text::json::Json;
 
 const OAUTH_USAGE: &str = "Usage:
-  tfmd oauth on | off | status      (signing in for apps; off as delivered; `on` needs the setting public_url)
-  tfmd oauth client add NAME --auth none|secret --flows code,device [--redirect URI]... [--allow-localhost]
+  wmv oauth on | off | status      (signing in for apps; off as delivered; `on` needs the setting public_url)
+  wmv oauth client add NAME --auth none|secret --flows code,device [--redirect URI]... [--allow-localhost]
                         --db NAME[,NAME] [--audience api,mcp] [--scopes LIST] [--device-scopes LIST] [--people NAME,NAME]
-  tfmd oauth client list | show NAME | disable NAME | enable NAME | remove NAME
-  tfmd oauth client update NAME [--flows ..] [--redirect URI]... [--allow-localhost] [--db ..] [--audience ..] [--scopes ..] [--device-scopes ..] [--people ..]
-  tfmd oauth client rotate-secret NAME [--overlap HOURS]   (the old secret ends at once; --overlap keeps it up to 72 hours)
+  wmv oauth client list | show NAME | disable NAME | enable NAME | remove NAME
+  wmv oauth client update NAME [--flows ..] [--redirect URI]... [--allow-localhost] [--db ..] [--audience ..] [--scopes ..] [--device-scopes ..] [--people ..]
+  wmv oauth client rotate-secret NAME [--overlap HOURS]   (the old secret ends at once; --overlap keeps it up to 72 hours)
 A redirect URI is https://HOST/PATH, http://127.0.0.1/PATH or http://[::1]/PATH (the port is free), or a private scheme such as
 vscode://publisher.app/callback; http://localhost/PATH only with --allow-localhost. --scopes is the most an app may ask for
 (read, create, update, delete, run, deploy; read as delivered); --device-scopes the most a device may be given (read as delivered, never deploy).
@@ -95,7 +95,7 @@ fn run_inner(a: &Args) -> Result<(), String> {
                 None => oslayer::outln!("signing in for apps was {} already", if on { "on" } else { "off" }),
             }
             if !on {
-                oslayer::errln!("every app's token stops at once (403, gate oauth_enabled); `tfmd oauth on` brings them back within their lifetimes");
+                oslayer::errln!("every app's token stops at once (403, gate oauth_enabled); `wmv oauth on` brings them back within their lifetimes");
             }
         }
         "status" => {
@@ -138,7 +138,7 @@ fn run_inner(a: &Args) -> Result<(), String> {
                 }
                 "show" => {
                     let n = need_name()?;
-                    let c = sys.oauth_client(n)?.ok_or_else(|| format!("There is no client {}. `tfmd oauth client list` shows them.", n))?;
+                    let c = sys.oauth_client(n)?.ok_or_else(|| format!("There is no client {}. `wmv oauth client list` shows them.", n))?;
                     print_client(&c, None, json);
                 }
                 "update" => {

@@ -1,7 +1,7 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
-//! End to end on a real database file with the real `catalog`: legacy forms, new-form tags, `tfmd basic run`.
+//! End to end on a real database file with the real `catalog`: legacy forms, new-form tags, `wmv basic run`.
 mod common;
 use basic_vm::harness::run_basic_cmd;
 use basic_vm::*;
@@ -162,7 +162,7 @@ fn every_tag_rule_of_the_design_is_enforced_and_tags_survive_assignment() {
 }
 
 #[test]
-fn tfmd_basic_run_applies_the_catalog_to_legacy_and_new_programs() {
+fn wmv_basic_run_applies_the_catalog_to_legacy_and_new_programs() {
     let e = setup("cli");
     // each program checks its own result and ABORTs when the forms are wrong: exit code 0 means they were right
     let legacy = e.dir.join("legacy.bas");
@@ -175,14 +175,14 @@ fn tfmd_basic_run_applies_the_catalog_to_legacy_and_new_programs() {
     drop(d);
     let a = |p: &PathBuf| vec![b"run".to_vec(), p.to_string_lossy().as_bytes().to_vec(), b"--db".to_vec(), base.to_string_lossy().as_bytes().to_vec()];
     // (names stage 2 part B, row 120: the directive is a compile error, so the run does not start)
-    assert_eq!(run_basic_cmd(&a(&legacy)), 1, "$legacy_forms is refused in tfmd basic run");
+    assert_eq!(run_basic_cmd(&a(&legacy)), 1, "$legacy_forms is refused in wmv basic run");
     // the new program is stopped by the tag rule at the comparison with a plain number: exit 1
-    assert_eq!(run_basic_cmd(&a(&new)), 1, "tags apply in tfmd basic run");
+    assert_eq!(run_basic_cmd(&a(&new)), 1, "tags apply in wmv basic run");
     let _ = std::fs::remove_dir_all(&e.dir);
 }
 
 #[test]
-fn tfmd_test_defines_typed_fields_in_the_real_catalog() {
+fn wmv_test_defines_typed_fields_in_the_real_catalog() {
     use basic_vm::harness::{load_spec, run_test_program};
     let dir = std::env::temp_dir().join(format!("tfmd-e2e-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -205,9 +205,9 @@ fn tfmd_test_defines_typed_fields_in_the_real_catalog() {
 #[test]
 fn the_cli_command_is_named_by_one_constant() {
     let t = basic_check::describe::explain("B0120").unwrap();
-    assert!(!t.contains("tfmd lint") && !t.contains("{CLI}"), "{}", t);
+    assert!(!t.contains("wmv lint") && !t.contains("{CLI}"), "{}", t);
     assert!(t.contains(&format!("{} lint --fix", basic_check::codes::CLI)));
     let f = basic_check::describe::explain("B2001").unwrap();
     assert!(f.contains(&format!("`{} lint --fix`", basic_check::codes::CLI)), "{}", f);
-    assert!(!basic_check::describe::describe_json().pretty().contains("tfmd lint"));
+    assert!(!basic_check::describe::describe_json().pretty().contains("wmv lint"));
 }

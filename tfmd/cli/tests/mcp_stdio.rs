@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The real `tfmd mcp --stdio` process against a real `tfmd serve`: lines in, lines out; the
+//! The real `wmv mcp --stdio` process against a real `wmv serve`: lines in, lines out; the
 //! token only from the environment; nothing on standard output that is not a JSON-RPC message;
 //! no database file opened by the pipe (it has no dependency that could).
 
@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 fn run(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
-    let o = tfmd().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
+    let o = wmv().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
@@ -28,13 +28,13 @@ fn line(id: u64, method: &str, params: &str) -> String {
     format!("{{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"{}\",\"params\":{{{}{}\"_meta\":{}}}}}\n", id, method, params, sep, META)
 }
 
-/// Runs `tfmd mcp` with these arguments, the given environment token (or none), feeds `input` and
+/// Runs `wmv mcp` with these arguments, the given environment token (or none), feeds `input` and
 /// returns (exit code, stdout, stderr).
 fn mcp(args: &[&str], token: Option<&str>, input: &str) -> (i32, String, String) {
-    let mut cmd = tfmd();
-    cmd.arg("mcp").args(args).env_remove("TFMD_TOKEN").env_remove("TFMD_SOCKET").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut cmd = wmv();
+    cmd.arg("mcp").args(args).env_remove("WMV_TOKEN").env_remove("WMV_SOCKET").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(t) = token {
-        cmd.env("TFMD_TOKEN", t);
+        cmd.env("WMV_TOKEN", t);
     }
     let mut child = cmd.spawn().unwrap();
     child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
@@ -51,7 +51,7 @@ fn the_stdio_pipe_serves_the_tools_with_the_environment_token_and_nothing_else()
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&key).unwrap();
     f.write_all(format!("{}\n", "ef".repeat(32)).as_bytes()).unwrap();
     drop(f);
-    let (data, sock) = (dir.join("data"), dir.join("tfmd.sock"));
+    let (data, sock) = (dir.join("data"), dir.join("wmv.sock"));
     // A developer, a database, the two switches, a read token (the default scope).
     assert_eq!(run(&["db", "create", "main"], &data, &key).0, 0);
     std::fs::write(dir.join("bob.pw"), "bobs-long-password\n").unwrap();
@@ -74,13 +74,13 @@ fn the_stdio_pipe_serves_the_tools_with_the_environment_token_and_nothing_else()
     assert!(out.contains("could not be reached") && out.contains("\"id\":1"), "{}", out);
 
     // Serve, with the switches still off: a refusal comes back as a JSON-RPC error that names the server's code.
-    let mut child = tfmd().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let mut child = wmv().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut errs = BufReader::new(child.stderr.take().unwrap());
     let t0 = Instant::now();
     loop {
         let mut l = String::new();
         if errs.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;
@@ -116,8 +116,8 @@ fn the_stdio_pipe_serves_the_tools_with_the_environment_token_and_nothing_else()
     assert_eq!((code, out.as_str()), (0, ""));
     // The same over the loopback port is not asked for here; the socket named by the environment works as well.
     let o = {
-        let mut cmd = tfmd();
-        cmd.args(["mcp", "--stdio"]).env("TFMD_TOKEN", &token).env("TFMD_SOCKET", s).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut cmd = wmv();
+        cmd.args(["mcp", "--stdio"]).env("WMV_TOKEN", &token).env("WMV_SOCKET", s).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut c = cmd.spawn().unwrap();
         c.stdin.take().unwrap().write_all(line(1, "tools/list", "").as_bytes()).unwrap();
         c.wait_with_output().unwrap()
@@ -128,7 +128,7 @@ fn the_stdio_pipe_serves_the_tools_with_the_environment_token_and_nothing_else()
     // there is no argument for it; a wrong one is refused by the server, as a JSON-RPC error line.
     let (code, out, err) = mcp(&["--stdio", "--socket", s], None, &line(1, "tools/list", ""));
     assert_eq!((code, out.as_str()), (1, ""), "{}", err);
-    assert!(err.contains("TFMD_TOKEN"), "{}", err);
+    assert!(err.contains("WMV_TOKEN"), "{}", err);
     let (code, out, _) = mcp(&["--stdio", "--socket", s], Some("  "), &line(1, "tools/list", ""));
     assert_eq!((code, out.as_str()), (1, ""));
     for bad in [vec!["--stdio", "--token", "x"], vec!["--stdio", "--data-dir", "/tmp"], vec!["--stdio", "--key-file", "/tmp/k"]] {
@@ -137,10 +137,10 @@ fn the_stdio_pipe_serves_the_tools_with_the_environment_token_and_nothing_else()
     }
     let (code, out, _) = mcp(&[], Some(&token), "");
     assert_eq!((code, out.as_str()), (2, ""), "--stdio is required");
-    let (code, out, _) = mcp(&["--stdio", "--socket", s], Some("tfmd_000000000000_wrong"), &line(1, "tools/list", ""));
+    let (code, out, _) = mcp(&["--stdio", "--socket", s], Some("wmv_000000000000_wrong"), &line(1, "tools/list", ""));
     assert_eq!(code, 0);
     assert!(out.contains("401") && out.contains("auth.token_invalid") && out.lines().count() == 1, "{}", out);
-    assert!(!out.contains("tfmd_000000000000_wrong") && !out.contains(&token));
+    assert!(!out.contains("wmv_000000000000_wrong") && !out.contains(&token));
 
     // The pipe has no way to open a database file: its only dependency is the JSON text crate.
     let manifest = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../mcpcli/Cargo.toml")).unwrap();

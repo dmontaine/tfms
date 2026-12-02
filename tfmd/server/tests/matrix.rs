@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -493,7 +493,7 @@ fn every_answer_carries_x_request_id_and_a_problem_names_it_as_its_instance() {
             let j = r.json();
             assert_eq!(j.str("instance"), Some(id.as_str()), "{}: the problem's instance is the request id: {}", label, r.text());
             assert_eq!(j.num("status"), Some(r.status as u64), "{}", r.text());
-            assert!(j.str("type").unwrap().starts_with("urn:tfmd:problem:"), "{}", r.text());
+            assert!(j.str("type").unwrap().starts_with("urn:webmv:problem:"), "{}", r.text());
         }
     };
     check("health", anon.get("/health"));
@@ -692,7 +692,7 @@ fn the_openapi_document_is_generated_from_the_routes_and_is_valid() {
             let route = ROUTES.iter().chain(api::AGENT_ROUTES.iter()).find(|r| r.id == id).unwrap_or_else(|| panic!("{} {} is not a route", m, p));
             assert_eq!((route.path, route.method.to_ascii_lowercase()), (p.as_str(), m.clone()));
             // The agent door is marked as not part of the JSON API; the JSON routes are not.
-            assert_eq!(op.get("x-tfmd-json-api").is_some(), api::AGENT_ROUTES.iter().any(|r| r.id == id), "{}", id);
+            assert_eq!(op.get("x-webmv-json-api").is_some(), api::AGENT_ROUTES.iter().any(|r| r.id == id), "{}", id);
         }
     }
     assert_eq!(in_doc, ROUTES.len() + api::AGENT_ROUTES.len());
@@ -724,7 +724,7 @@ fn the_openapi_document_is_generated_from_the_routes_and_is_valid() {
     let elevate = paths.iter().find(|(p, _)| p == "/system/session/elevate").expect("the elevation path").1.clone();
     assert!(elevate.get("post").is_some() && elevate.get("delete").is_some());
     let admin_op = paths.iter().find(|(p, _)| p == "/system/users").unwrap().1.get("get").unwrap().clone();
-    assert!(admin_op.str("x-tfmd-access").unwrap().contains("admin mode"), "{}", admin_op.to_text());
+    assert!(admin_op.str("x-webmv-access").unwrap().contains("admin mode"), "{}", admin_op.to_text());
     let text = r.text();
     assert!(text.contains("admin_mode") || text.contains("admin mode"), "the document must speak of admin mode");
     assert!(!text.contains("/api/v0") && !text.contains("\"tier\"") && !text.contains("auth.elevation_required") && !text.contains("auth.forbidden"), "a retired word is still in the document");

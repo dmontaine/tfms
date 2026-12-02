@@ -1,15 +1,15 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-"""A scratch tfmd server for the integration tests.
+"""A scratch WebMV server for the integration tests.
 
 Makes a data directory (short path: a Unix socket path is limited to about 100 bytes), a database
 ``main``, a developer, a plain user and four API tokens with made-up values, then runs
-``tfmd serve`` on a Unix socket.  ``stop()`` ends the server and deletes the directory.
+``wmv serve`` on a Unix socket.  ``stop()`` ends the server and deletes the directory.
 
-The binary: ``$TFMD_BIN``, else the newer of ``<repo>/tfmd/target/release/tfmd`` and the debug build.  The scratch parent:
-``$TFMD_TEST_TMP``, else ``/tmp/claude-1000`` when it exists, else the system temporary directory.
+The binary: ``$WMV_BIN``, else the newer of ``<repo>/tfmd/target/release/wmv`` and the debug build.  The scratch parent:
+``$WMV_TEST_TMP``, else ``/tmp/claude-1000`` when it exists, else the system temporary directory.
 """
 
 from __future__ import annotations
@@ -23,12 +23,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TARGET = HERE.parents[2] / "tfmd" / "target"
-DEFAULT_BIN = TARGET / "release" / "tfmd"
+DEFAULT_BIN = TARGET / "release" / "wmv"
 
 
 def binary() -> Path | None:
-    env = os.environ.get("TFMD_BIN")
-    found = [p for p in ([Path(env)] if env else [DEFAULT_BIN, TARGET / "debug" / "tfmd"]) if p.is_file() and os.access(p, os.X_OK)]
+    env = os.environ.get("WMV_BIN")
+    found = [p for p in ([Path(env)] if env else [DEFAULT_BIN, TARGET / "debug" / "wmv"]) if p.is_file() and os.access(p, os.X_OK)]
     # the newest build wins (a stale release build must not hide a fresh debug one)
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
@@ -37,8 +37,8 @@ class ScratchServer:
     def __init__(self) -> None:
         self.bin = binary()
         if self.bin is None:
-            raise FileNotFoundError("no tfmd binary: build it, or set TFMD_BIN")
-        parent = os.environ.get("TFMD_TEST_TMP") or ("/tmp/claude-1000" if os.path.isdir("/tmp/claude-1000") else None)
+            raise FileNotFoundError("no wmv binary: build it, or set WMV_BIN")
+        parent = os.environ.get("WMV_TEST_TMP") or ("/tmp/claude-1000" if os.path.isdir("/tmp/claude-1000") else None)
         self.root = Path(tempfile.mkdtemp(prefix="pyc", dir=parent))
         os.chmod(self.root, 0o700)
         self.data = self.root / "d"
@@ -54,7 +54,7 @@ class ScratchServer:
             self.stop()
             raise
 
-    def _tfmd(self, *args: str) -> str:
+    def _wmv(self, *args: str) -> str:
         r = subprocess.run(
             [str(self.bin), *args, "--data-dir", str(self.data)],
             capture_output=True,
@@ -63,27 +63,27 @@ class ScratchServer:
             stdin=subprocess.DEVNULL,
         )
         if r.returncode != 0:
-            raise RuntimeError(f"tfmd {' '.join(args)} failed: {r.stderr or r.stdout}")
+            raise RuntimeError(f"wmv {' '.join(args)} failed: {r.stderr or r.stdout}")
         return r.stdout
 
     def _token(self, user: str, role: str, name: str, scopes: str) -> str:
-        out = self._tfmd("token", "create", "--user", user, "--db", "main", "--role", role, "--scopes", scopes, "--name", name, "--days", "1")
+        out = self._wmv("token", "create", "--user", user, "--db", "main", "--role", role, "--scopes", scopes, "--name", name, "--days", "1")
         for line in out.splitlines():
-            if line.startswith("tfmd_"):
+            if line.startswith("wmv_"):
                 return line.strip()
         raise RuntimeError("no token in the answer of 'token create'")
 
     def _provision(self) -> None:
-        self._tfmd("db", "create", "main")
+        self._wmv("db", "create", "main")
         # --generate-password prints a random one-time password; nothing here signs in with it.
-        self._tfmd("user", "add", "dev1", "--generate-password")
-        self._tfmd("user", "role", "dev1", "developer", "--db", "main")
-        self._tfmd("user", "add", "usr1", "--generate-password")
-        self._tfmd("user", "role", "usr1", "user", "--db", "main")
+        self._wmv("user", "add", "dev1", "--generate-password")
+        self._wmv("user", "role", "dev1", "developer", "--db", "main")
+        self._wmv("user", "add", "usr1", "--generate-password")
+        self._wmv("user", "role", "usr1", "user", "--db", "main")
         # Token access is closed as delivered: the two switches an administrator turns on first.
-        self._tfmd("db", "api", "main", "on")
-        self._tfmd("user", "api", "dev1", "on")
-        self._tfmd("user", "api", "usr1", "on")
+        self._wmv("db", "api", "main", "on")
+        self._wmv("user", "api", "dev1", "on")
+        self._wmv("user", "api", "usr1", "on")
         self.tokens["rw"] = self._token("dev1", "developer", "rw", "read,create,update,delete,run,deploy")
         self.tokens["rw2"] = self._token("dev1", "developer", "rw2", "read,create,update,delete")
         self.tokens["ro"] = self._token("dev1", "developer", "ro", "read")
@@ -100,17 +100,17 @@ class ScratchServer:
         deadline = time.time() + 20
         while time.time() < deadline:
             if self.proc.poll() is not None:
-                raise RuntimeError(f"tfmd serve exited early: {self.log.read_text(errors='replace')}")
+                raise RuntimeError(f"wmv serve exited early: {self.log.read_text(errors='replace')}")
             if os.path.exists(self.sock):
                 try:
-                    from tfmd import Client
+                    from webmv import Client
 
                     if Client(self.sock).health():
                         return
                 except Exception:
                     pass
             time.sleep(0.1)
-        raise RuntimeError("tfmd serve did not come up")
+        raise RuntimeError("wmv serve did not come up")
 
     def stop(self) -> None:
         if self.proc is not None and self.proc.poll() is None:

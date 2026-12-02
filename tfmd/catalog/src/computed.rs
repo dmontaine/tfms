@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Computed fields (query design section 1): an expression in tfmd BASIC's expression syntax over
+//! Computed fields (query design section 1): an expression in WebMV BASIC's expression syntax over
 //! the fields of the same file, with a declared result type.
 //!
 //! The expression is written with the file's field names (or `@ID`, `@RECORD<n>` as an imported
@@ -701,7 +701,7 @@ pub fn build(cat: &basic_check::Catalog, def: &FileDef, me: &FieldDef, expr: &st
         let shown = |p: &basic_check::formula::Problem| if matches!(p.code, "B0270" | "B0271" | "B0272" | "B0273") { p.message.clone() } else { format!("{}: {}", p.code, p.message) };
         // (a function of yours is only found in a live deployment: with none, say so)
         let hint = if scope.is_some_and(|s| s.sources.is_empty()) && ps.iter().any(|p| p.message.contains("is not a safe function")) {
-            " (no deployment is live in this database, so there is no `safe function` to call: `tfmd project deploy DIR --db DB --promote` makes one)"
+            " (no deployment is live in this database, so there is no `safe function` to call: `wmv project deploy DIR --db DB --promote` makes one)"
         } else {
             ""
         };
@@ -1082,7 +1082,7 @@ pub fn compute_answer(st: &crate::state::State, file: &str, f: &FieldDef, id: &[
     let def = meta.def.as_ref().ok_or_else(|| format!("{} has no definition", file))?;
     let c = f.computed.as_ref().ok_or_else(|| format!("{} is not computed", f.name))?;
     if let Some(e) = &c.error {
-        return Err(format!("computed field {} of {} does not compile yet ({}): fix it with `tfmd catalog computed`", f.name, file, e));
+        return Err(format!("computed field {} of {} does not compile yet ({}): fix it with `wmv catalog computed`", f.name, file, e));
     }
     let built = st.built(file, f.id).ok_or_else(|| format!("computed field {} of {} was not built", f.name, file))?;
     let built = built.map_err(|e| format!("computed field {} of {}: {}", f.name, file, e))?;

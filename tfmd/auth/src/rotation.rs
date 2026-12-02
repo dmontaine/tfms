@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -203,6 +203,7 @@ fn walk(dir: &Path, depth: usize, root: &Path, out: &mut Vec<KeyFileInfo>) {
             }
         } else if ft.is_file() && fname.ends_with(".key") {
             let Ok(bytes) = std::fs::read(&path) else { continue };
+            // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
             if bytes.starts_with(b"TFMDKEY\x01") {
                 out.push(KeyFileInfo { path: path.clone(), v1: true, name: keyfile::recorded_name(&bytes).unwrap_or_default(), gen: 0, fp: [0; 16], live: path.parent() == Some(root) });
             } else if let Some((name, gen, fp)) = keyfile::header_of(&bytes) {
@@ -298,20 +299,20 @@ fn first_say(next: &Path) -> bool {
 }
 
 /// The ONE removal of an incoming key: removes `next` only when the guard allows it; when it keeps it, says so once (one line on standard
-/// error of this process) naming the file, why, and `tfmd key status`.  True when `next` is gone afterwards.
+/// error of this process) naming the file, why, and `wmv key status`.  True when `next` is gone afterwards.
 pub fn remove_incoming(dir: &Path, f: &Path, next: &Path, record_active: bool) -> bool {
     match incoming_verdict(dir, f, next, record_active) {
         Incoming::Absent => true,
         Incoming::Removable => std::fs::remove_file(next).is_ok(),
         Incoming::Damaged(m) => {
             if first_say(next) {
-                oslayer::errln!("tfmd: the incoming master key {} is kept because it cannot be read ({}) and may be needed: `tfmd key status` says where the rotation stands", next.display(), m);
+                oslayer::errln!("wmv: the incoming master key {} is kept because it cannot be read ({}) and may be needed: `wmv key status` says where the rotation stands", next.display(), m);
             }
             false
         }
         Incoming::Needed(why) => {
             if first_say(next) {
-                oslayer::errln!("tfmd: the incoming master key {} is kept because it is needed ({}): `tfmd key status` says where the rotation stands", next.display(), why);
+                oslayer::errln!("wmv: the incoming master key {} is kept because it is needed ({}): `wmv key status` says where the rotation stands", next.display(), why);
             }
             false
         }
@@ -378,7 +379,7 @@ impl System {
         self.rotation_begin_with(kind, to, key_id, new_kit, None, actor, client)
     }
 
-    /// `tfmd key rotate --after-theft` (s15): the start, journaled.  `new_kit` is the id and number of the kit the command line made;
+    /// `wmv key rotate --after-theft` (s15): the start, journaled.  `new_kit` is the id and number of the kit the command line made;
     /// `revoke_tokens` and `pause` are the options of the same names.  Never carries a key.
     #[allow(clippy::too_many_arguments)]
     pub fn rotation_begin_after_theft(&self, to: u32, key_id: &str, new_kit: (String, u32), revoke_tokens: bool, pause: bool, actor: &str, client: &str) -> Result<Rotation, String> {
@@ -388,7 +389,7 @@ impl System {
     #[allow(clippy::too_many_arguments)]
     fn rotation_begin_with(&self, kind: &str, to: u32, key_id: &str, new_kit: Option<(String, u32)>, theft: Option<(bool, bool)>, actor: &str, client: &str) -> Result<Rotation, String> {
         if let Some(a) = self.rotation_active() {
-            return Err(format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", a.to, a.state));
+            return Err(format!("a rotation (to generation {}) is {} already: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", a.to, a.state));
         }
         let from = self.kit_generation();
         if to != self.rotation_next_generation() {
@@ -481,7 +482,7 @@ impl System {
         ])
     }
 
-    /// `tfmd key status --format json` (row 20 as K2 changes it, section 11 items 1-2).
+    /// `wmv key status --format json` (row 20 as K2 changes it, section 11 items 1-2).
     pub fn key_status_json(&self) -> Json {
         let gen = self.kit_generation();
         let all = self.rotations();
@@ -691,10 +692,10 @@ fn wrap_files(sys: &System, files: &[KeyFileInfo], old: &SecretKey, new: &Secret
         drop(guard);
         let note = Note::new("key.wrapped", format!("the key file of {} was re-sealed under the master key of generation {}", k.name, to)).s("db", &k.name).n("to", to as u64).n("files", 1);
         // a failure to write the entry does not stop a rotation half way: the key file is re-sealed and the finish says what it found
-        let _ = sys.audit_note("tfmd key rotate", "local", Action::KeyEvent, Outcome::Success, &k.name, &note);
+        let _ = sys.audit_note("wmv key rotate", "local", Action::KeyEvent, Outcome::Success, &k.name, &note);
         // row 71: and in the database's own audit, one entry per key file re-sealed (a live database that is not the system's: it is not open)
         if k.live && k.name != crate::SYSTEM_NAME {
-            let mut e = System::event_entry("tfmd key rotate", "local", Action::KeyEvent, Outcome::Success, &k.name, &note.to_json().to_text());
+            let mut e = System::event_entry("wmv key rotate", "local", Action::KeyEvent, Outcome::Success, &k.name, &note.to_json().to_text());
             e.database = k.name.clone();
             if let Ok(j) = journal::audit::AuditJournal::open(&paths.audit, wrote.db_key.key()) {
                 let _ = j.append(&[e]);
@@ -712,7 +713,7 @@ fn wrap_files(sys: &System, files: &[KeyFileInfo], old: &SecretKey, new: &Secret
 pub fn drive(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], cfg: &Config) -> Result<Driven, String> {
     sys.rotating.store(false, Ordering::SeqCst);
     let Some(mut r) = sys.rotation_active() else { return Ok(Driven::Idle(sys, opened)) };
-    let actor = "tfmd key rotate";
+    let actor = "wmv key rotate";
     let client = "local";
     if r.after_theft() {
         return drive_after_theft(dir, sys, opened, masters, cfg, r);
@@ -734,7 +735,7 @@ pub fn drive(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], 
         return Ok(Driven::Idle(sys, opened));
     }
     let Some(new) = new_key else {
-        return Err(format!("the rotation to generation {} is {}, and the new master key (id {}) cannot be loaded: it is waiting; `tfmd key status` says where it stands", r.to, r.state, r.key_id));
+        return Err(format!("the rotation to generation {} is {}, and the new master key (id {}) cannot be loaded: it is waiting; `wmv key status` says where it stands", r.to, r.state, r.key_id));
     };
     let note = Note::new("key.rotate_resumed", format!("a start picked the rotation to generation {} up at {}", r.to, r.state)).n("from", r.from as u64).n("to", r.to as u64).s("state", &r.state);
     let _ = sys.audit_note(actor, client, Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);
@@ -786,7 +787,7 @@ pub fn drive(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], 
 /// over (sealed under the NEW system root) and finishes the credential; the other databases are the runner's (`theft.rs`).  Every step can be
 /// done again, so a kill anywhere is gone on from by the next open, forward.
 fn drive_after_theft(dir: &Path, sys: System, opened: SecretKey, masters: &[SecretKey], cfg: &Config, mut r: Rotation) -> Result<Driven, String> {
-    let actor = "tfmd key rotate";
+    let actor = "wmv key rotate";
     let client = "local";
     let files = scan_key_files(dir);
     let new_key = by_id(masters, &r.key_id).cloned();
@@ -804,7 +805,7 @@ fn drive_after_theft(dir: &Path, sys: System, opened: SecretKey, masters: &[Secr
         return Ok(Driven::Idle(sys, opened));
     }
     let Some(new) = new_key else {
-        return Err(format!("the rotation to generation {} is {}, and the new master key (id {}) cannot be loaded: it is waiting; `tfmd key status` says where it stands", r.to, r.state, r.key_id));
+        return Err(format!("the rotation to generation {} is {}, and the new master key (id {}) cannot be loaded: it is waiting; `wmv key status` says where it stands", r.to, r.state, r.key_id));
     };
     let note = Note::new("key.rotate_resumed", format!("a start picked the rotation to generation {} up at {}", r.to, r.state)).n("from", r.from as u64).n("to", r.to as u64).s("state", &r.state);
     let _ = sys.audit_note(actor, client, Action::KeyEvent, Outcome::Success, crate::SYSTEM_NAME, &note);

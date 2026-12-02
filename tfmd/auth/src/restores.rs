@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -139,7 +139,7 @@ impl System {
             TargetText::Before(n) => Target::Before(*n),
             TargetText::Backup(s) => {
                 if !names::valid_stamp(s) {
-                    return Err(RestoreError::Usage(format!("{:?} is not a backup stamp: YYYYMMDD-HHMMSS (see `tfmd backup list`)", s)));
+                    return Err(RestoreError::Usage(format!("{:?} is not a backup stamp: YYYYMMDD-HHMMSS (see `wmv backup list`)", s)));
                 }
                 Target::Backup(s.clone())
             }
@@ -226,16 +226,16 @@ impl System {
 
     /// Section 12 item 4: the system database is neither restored nor swapped while a master key rotation is running (`backup.busy`).
     fn rotation_blocks_system_restore(&self) -> Option<BackupError> {
-        self.rotation_active().map(|r| BackupError::new(Kind::Busy, format!("a master key rotation (to generation {}) is {}: the system database is neither restored nor swapped until it has finished; `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.to, r.state)))
+        self.rotation_active().map(|r| BackupError::new(Kind::Busy, format!("a master key rotation (to generation {}) is {}: the system database is neither restored nor swapped until it has finished; `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", r.to, r.state)))
     }
 
     /// While a rekey is running no database is restored, swapped or copied (`backup.busy`): its files are being rebuilt under new keys.
     fn rekey_blocks_restore(&self) -> Option<BackupError> {
         // an after-theft rotation rebuilds every database under new keys: no database is restored, swapped or copied until it has finished
         if let Some(r) = self.after_theft_active() {
-            return Some(BackupError::new(Kind::Busy, format!("a master key rotation after a theft (to generation {}) is {}: no restore or swap is made until it has finished; `tfmd key rotate --resume` goes on with it", r.to, r.state)));
+            return Some(BackupError::new(Kind::Busy, format!("a master key rotation after a theft (to generation {}) is {}: no restore or swap is made until it has finished; `wmv key rotate --resume` goes on with it", r.to, r.state)));
         }
-        self.rekey_active().map(|r| BackupError::new(Kind::Busy, format!("a rekey of {} is running: no restore or swap is made until it has finished; `tfmd key rekey {}` goes on with it", r.db, r.db)))
+        self.rekey_active().map(|r| BackupError::new(Kind::Busy, format!("a rekey of {} is running: no restore or swap is made until it has finished; `wmv key rekey {}` goes on with it", r.db, r.db)))
     }
 
     fn refused(&self, actor: &str, client: &str, db: &str, e: BackupError) -> RestoreError {
@@ -312,7 +312,7 @@ impl System {
     pub fn restore_info(&self, db: &str, id: &str) -> Result<PreparedInfo, RestoreError> {
         let none = |k: Kind, m: String| RestoreError::Backup(BackupError::new(k, m));
         if !restore::valid_restore_id(id) {
-            return Err(none(Kind::RestoreNotFound, format!("{:?} is not a restore id: it is the 32 hexadecimal digits `tfmd backup restore` answered", id)));
+            return Err(none(Kind::RestoreNotFound, format!("{:?} is not a restore id: it is the 32 hexadecimal digits `wmv backup restore` answered", id)));
         }
         match restore::prepared_of(&self.dir, db) {
             Some(p) if p.restore_id == id => {
@@ -322,9 +322,9 @@ impl System {
                 Ok(p)
             }
             _ => Err(match self.restore_id_history(id) {
-                Some("backup.restore_replaced") => none(Kind::RestoreReplaced, format!("the restore {} of {} was replaced by a later prepare: use the newer restore id (`tfmd backup status`)", id, db)),
+                Some("backup.restore_replaced") => none(Kind::RestoreReplaced, format!("the restore {} of {} was replaced by a later prepare: use the newer restore id (`wmv backup status`)", id, db)),
                 Some(_) => none(Kind::RestoreExpired, format!("the restore {} of {} expired and was removed: prepare a new one", id, db)),
-                None => none(Kind::RestoreNotFound, format!("there is no prepared copy {} of {}: prepare one with `tfmd backup restore {} ...`", id, db, db)),
+                None => none(Kind::RestoreNotFound, format!("there is no prepared copy {} of {}: prepare one with `wmv backup restore {} ...`", id, db, db)),
             }),
         }
     }
@@ -352,7 +352,7 @@ impl System {
     /// answer is the swap's: the abandoned tail, the kept folder, the new line and the verified backup taken at once.
     pub fn restore_swap(&self, db: &str, id: &str, exactly: bool, actor: &str, client: &str) -> Result<Json, RestoreError> {
         if db == names::SYSTEM {
-            return Err(BackupError::new(Kind::Refused, "the system database is swapped from the machine with the server stopped: `tfmd backup swap system ID`").into());
+            return Err(BackupError::new(Kind::Refused, "the system database is swapped from the machine with the server stopped: `wmv backup swap system ID`").into());
         }
         if !names::valid_db_name(db) {
             return Err(BackupError::new(Kind::NotFound, format!("{} is not a database name", db)).into());
@@ -616,7 +616,7 @@ mod tests {
     /// Section 12 item 4: the system swap's merge puts the live `rotation/` records into the prepared copy (the live ones win).
     #[test]
     fn the_system_swaps_merge_carries_the_live_rotation_records_into_the_prepared_copy() {
-        let dir = std::env::temp_dir().join(format!("tfmd-rcarry-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wmv-rcarry-{}", std::process::id()));
         let _ = db::backup::make::remove_tree(&dir);
         let m1 = crypto::SecretKey::generate();
         let sys = System::create(&dir, &m1, crate::Config { moderate_hash: false, ..crate::Config::default() }).unwrap();

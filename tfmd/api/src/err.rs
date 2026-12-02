@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -78,7 +78,7 @@ impl ApiError {
     /// The problem document as JSON (no `instance` unless a request id is given): what a batch's result carries for an item that failed.
     pub fn problem_json(&self, request_id: Option<&str>) -> Json {
         let mut items = vec![
-            ("type", jx::s(&format!("urn:tfmd:problem:{}", self.code))),
+            ("type", jx::s(&format!("urn:webmv:problem:{}", self.code))),
             ("title", jx::s(http::reason(self.status))),
             ("status", jx::n(self.status as u64)),
             ("code", jx::s(&self.code)),
@@ -95,7 +95,7 @@ impl ApiError {
 
     fn respond(self, request_id: Option<&str>) -> Response {
         let mut items = vec![
-            ("type", jx::s(&format!("urn:tfmd:problem:{}", self.code))),
+            ("type", jx::s(&format!("urn:webmv:problem:{}", self.code))),
             ("title", jx::s(http::reason(self.status))),
             ("status", jx::n(self.status as u64)),
             ("code", jx::s(&self.code)),

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -492,13 +492,13 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
                     sp,
                     "B0174",
                     Severity::Error,
-                    "GOTO (and ON ... GOTO, RETURN TO, an input trap that names a label) is removed: put the code in a LOCAL SUBROUTINE and CALL it, or use LOOP ... REPEAT with EXIT and CONTINUE for a loop; `tfmd basic convert` lists it for a person to change",
+                    "GOTO (and ON ... GOTO, RETURN TO, an input trap that names a label) is removed: put the code in a LOCAL SUBROUTINE and CALL it, or use LOOP ... REPEAT with EXIT and CONTINUE for a loop; `wmv basic convert` lists it for a person to change",
                 );
                 d.fix_declined = Some("a jump needs a person: it is a loop, an exit or a state machine, and the converter cannot tell which".into());
                 out.push(d);
             }
             Kind::Gosub | Kind::OnGosub => {
-                let mut d = mk(file, sp, "B0175", Severity::Error, "GOSUB is removed: make the labelled block a LOCAL SUBROUTINE and CALL it; `tfmd basic convert` rewrites a block that is only entered by GOSUB and left by RETURN");
+                let mut d = mk(file, sp, "B0175", Severity::Error, "GOSUB is removed: make the labelled block a LOCAL SUBROUTINE and CALL it; `wmv basic convert` rewrites a block that is only entered by GOSUB and left by RETURN");
                 let key = s.labels.iter().find_map(|(n, _)| top_idx.contains_key(n).then(|| root(&comp, n)));
                 match (&key, bad_site(s)) {
                     (_, Some(why)) => d.fix_declined = Some(why),
@@ -512,7 +512,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
                 out.push(d);
             }
             Kind::GosubCall => {
-                let mut d = mk(file, sp, "B0175", Severity::Error, "GOSUB is removed: CALL the LOCAL SUBROUTINE; `tfmd basic convert` rewrites it");
+                let mut d = mk(file, sp, "B0175", Severity::Error, "GOSUB is removed: CALL the LOCAL SUBROUTINE; `wmv basic convert` rewrites it");
                 // the word is `gosub` (5 bytes) or `go sub` (two words, with whatever white space is between them)
                 let word = gosub_word_len(src, sp.start);
                 d.fix = Some(Fix { description: "write CALL instead of GOSUB".into(), edits: vec![Edit { start: sp.start, end: sp.start + word, replacement: "call".into() }].into() });
@@ -523,7 +523,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
     }
     for (s, name) in &all_labels {
         let sp = s.span;
-        let mut d = mk(file, sp, "B0176", Severity::Error, "a label is removed: labels existed only for GOTO and GOSUB; a block entered by GOSUB becomes a LOCAL SUBROUTINE, and `tfmd basic convert` rewrites it");
+        let mut d = mk(file, sp, "B0176", Severity::Error, "a label is removed: labels existed only for GOTO and GOSUB; a block entered by GOSUB becomes a LOCAL SUBROUTINE, and `wmv basic convert` rewrites it");
         match (top_idx.get(name), verdict.get(name)) {
             (Some(idxs), Some(v)) if idxs.len() == 1 && body[idxs[0]].span.start == sp.start => match v {
                 Ok(_) => {

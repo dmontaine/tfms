@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! CORS (oauth-design.md 7): none as delivered.  A browser app on another origin cannot call tfmd until an elevated administrator
+//! CORS (oauth-design.md 7): none as delivered.  A browser app on another origin cannot call WebMV until an elevated administrator
 //! lists its exact origin in `cors_origins` (no wildcard, no `null`).  Then, for those origins only, the API (`/api/v1/dbs/...`), the
 //! agent door (`/mcp`), `/oauth/token`, `/oauth/revoke` and the metadata documents answer with the CORS headers and `Vary: Origin`
 //! (not `/oauth/device_authorization`: a browser app has no use for the device flow).  Never `Access-Control-Allow-Credentials`,

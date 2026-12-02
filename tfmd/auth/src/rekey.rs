@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rekey DB` (`cleanroom/shared/key-rotation-names.md` row 4 and 22, sections 15-16): one database's new database key and new
+//! `wmv key rekey DB` (`cleanroom/shared/key-rotation-names.md` row 4 and 22, sections 15-16): one database's new database key and new
 //! field root; the master key, the kit and the system keys do not change.
 //!
 //! The record of a rekey is `rekey/DB/N` (N = the database key generation it goes to) in the system database's `ACTION_CONFIRMATIONS` keyspace,
@@ -71,7 +71,7 @@ impl Rekey {
         })
     }
 
-    /// The answer of `tfmd key rekey` (row 22): `{state, db, db_key_generation, field_root_generation, started_at}`.
+    /// The answer of `wmv key rekey` (row 22): `{state, db, db_key_generation, field_root_generation, started_at}`.
     pub fn answer_json(&self) -> Json {
         jx::obj(vec![
             ("state", jx::s(if self.state == "finished" { "finished" } else { "started" })),
@@ -129,7 +129,7 @@ impl System {
     /// The reasons a rekey of `name` is refused before anything is made (row 16), the first that applies: the message names it.
     pub fn rekey_refusal(&self, name: &str) -> Option<String> {
         if name == crate::SYSTEM_NAME {
-            return Some("the system database is rekeyed with the whole installation (`tfmd key rotate --after-theft`), not alone".to_string());
+            return Some("the system database is rekeyed with the whole installation (`wmv key rotate --after-theft`), not alone".to_string());
         }
         if !names::valid_db_name(name) || !db::Paths::of(&self.dir.join(name)).data.exists() {
             return Some(format!("there is no database {} in {}; the databases here: {}", name, self.dir.display(), self.database_names().join(", ")));
@@ -137,14 +137,14 @@ impl System {
         // every reason that applies is named (row 16), then the one refusal
         let mut reasons: Vec<String> = Vec::new();
         if let Some(r) = self.rotation_active() {
-            reasons.push(format!("a master key rotation (to generation {}) is {}: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.to, r.state));
+            reasons.push(format!("a master key rotation (to generation {}) is {}: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", r.to, r.state));
         }
         if let Some(r) = self.rekey_active() {
-            reasons.push(format!("a rekey of {} is running: `tfmd key rekey {}` finishes it", r.db, r.db));
+            reasons.push(format!("a rekey of {} is running: `wmv key rekey {}` finishes it", r.db, r.db));
         }
         let paths = db::Paths::of(&self.dir.join(name));
         if std::fs::read(&paths.key).ok().and_then(|b| db::keyfile::version_of(&b)) == Some(1) {
-            reasons.push(format!("{} is a database in storage format 1: `tfmd db migrate {}` first", name, name));
+            reasons.push(format!("{} is a database in storage format 1: `wmv db migrate {}` first", name, name));
         }
         for dir in db::rekey::leftover_folders(&paths, &self.dir, name) {
             reasons.push(format!("{} exists: remove it (or finish what it is) and run this again", dir.display()));
@@ -156,12 +156,12 @@ impl System {
         }
     }
 
-    /// `tfmd key rekey NAME`, after the word: the refusals, the record, phase 1, phase 2, the finish.  Returns the record as it ends.
+    /// `wmv key rekey NAME`, after the word: the refusals, the record, phase 1, phase 2, the finish.  Returns the record as it ends.
     pub fn rekey_database(&self, name: &str, actor: &str, client: &str) -> Result<Rekey, RekeyError> {
         self.rekey_database_with(name, actor, client, None)
     }
 
-    /// As `rekey_database`; `free_hook` is the free space a command line process saw through `TFMD_BACKUP_FREE_BYTES` (the server that does
+    /// As `rekey_database`; `free_hook` is the free space a command line process saw through `WMV_BACKUP_FREE_BYTES` (the server that does
     /// the work does not hold the variable): the space refusal is made with it, before the record, the slots or any file.
     pub fn rekey_database_with(&self, name: &str, actor: &str, client: &str, free_hook: Option<u64>) -> Result<Rekey, RekeyError> {
         if let Some(why) = self.rekey_refusal(name) {
@@ -186,7 +186,7 @@ impl System {
         }
         if let Some(mut r) = self.rekey_active() {
             if let Err(e) = self.rekey_drive(&mut r, false, actor, client, None) {
-                eprintln!("tfmd: the rekey of {} could not go on and is waiting: {}", r.db, e.message());
+                eprintln!("wmv: the rekey of {} could not go on and is waiting: {}", r.db, e.message());
             }
         }
         // a database whose phase 2 is owed with no record to say so (an older crash, or a record lost): its values are sealed again
@@ -198,7 +198,7 @@ impl System {
             let Ok(Some(d)) = self.open_database(&name) else { continue };
             if db::rekey::phase2_owed(&d) != db::rekey::Owed::No {
                 if let Err(e) = db::rekey::finish_phase2(&d, &mut |_| {}) {
-                    eprintln!("tfmd: the values of {} could not be sealed again and it is waiting: {}", name, e.message);
+                    eprintln!("wmv: the values of {} could not be sealed again and it is waiting: {}", name, e.message);
                 }
             }
         }
@@ -221,7 +221,7 @@ impl System {
     }
 
     fn rekey_drive(&self, rec: &mut Rekey, fresh: bool, actor: &str, client: &str, stop: Option<&'static str>) -> Result<(), RekeyError> {
-        let stopped = |m: String| RekeyError::Stopped(format!("the rekey of {} stopped: {}; it is journaled, and the next start or `tfmd key rekey {}` goes on", rec.db, m, rec.db));
+        let stopped = |m: String| RekeyError::Stopped(format!("the rekey of {} stopped: {}; it is journaled, and the next start or `wmv key rekey {}` goes on", rec.db, m, rec.db));
         let name = rec.db.clone();
         let mut d = self.open_database(&name).map_err(&stopped)?.ok_or_else(|| stopped("the database is gone".into()))?;
         // phase 1: the files (the key file holds next slots: a first try, or one that stopped before its swap)

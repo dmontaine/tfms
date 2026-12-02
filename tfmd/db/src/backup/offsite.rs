@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -14,6 +14,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// The marker file at the top of an initialised folder.
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 pub const MARKER: &str = "TFMD-OFFSITE";
 const O_DIRECTORY: i32 = 0o200000;
 const O_NOFOLLOW: i32 = 0o400000;
@@ -22,6 +23,7 @@ const O_CLOEXEC: i32 = 0o2000000;
 pub const MARGIN_BYTES: u64 = 1024 * 1024;
 
 pub fn marker_text(id: &str) -> String {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     format!("tfmd-offsite/1\nid {}\n", id)
 }
 
@@ -65,12 +67,13 @@ pub fn read_marker(folder: &Path) -> Result<String, String> {
     let mut t = String::new();
     Read::take(&mut f, 256).read_to_string(&mut t).map_err(|_| not("its marker cannot be read"))?;
     let mut lines = t.split('\n');
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     if lines.next() != Some("tfmd-offsite/1") {
-        return Err(not("its marker is not a tfmd marker"));
+        return Err(not("its marker is not a WebMV marker"));
     }
     let id = lines.next().and_then(|l| l.strip_prefix("id ")).unwrap_or("");
     if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) || lines.next() != Some("") || lines.next().is_some() {
-        return Err(not("its marker is not a tfmd marker"));
+        return Err(not("its marker is not a WebMV marker"));
     }
     Ok(id.to_string())
 }

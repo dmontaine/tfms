@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd backup prune --retired` and the off-site folder (rotation step R2a, fix round 1, item 6; names table row 17): after a rekey the
+//! `wmv backup prune --retired` and the off-site folder (rotation step R2a, fix round 1, item 6; names table row 17): after a rekey the
 //! retired backups go from the off-site folder too (the ledger of stage 6 updated as retention updates it), but only while a verified backup
 //! of the current key exists for that database AND, with the setting on, its off-site copy.  Scratch folders and a made-up master key only.
 
@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use text::json::Json;
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
 struct Env {
     root: PathBuf,

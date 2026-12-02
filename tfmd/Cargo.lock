@@ -672,32 +672,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tfmd"
-version = "0.1.0"
-dependencies = [
- "auth",
- "basic-check",
- "basic-vm",
- "catalog",
- "conv",
- "crypto",
- "db",
- "dump",
- "install",
- "journal",
- "limits",
- "mcpcli",
- "query",
- "querycli",
- "record",
- "server",
- "settings",
- "store",
- "studio",
- "text",
-]
-
-[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -753,6 +727,32 @@ name = "unicode-script"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+
+[[package]]
+name = "wmv"
+version = "0.1.0"
+dependencies = [
+ "auth",
+ "basic-check",
+ "basic-vm",
+ "catalog",
+ "conv",
+ "crypto",
+ "db",
+ "dump",
+ "install",
+ "journal",
+ "limits",
+ "mcpcli",
+ "query",
+ "querycli",
+ "record",
+ "server",
+ "settings",
+ "store",
+ "studio",
+ "text",
+]
 
 [[package]]
 name = "write-fonts"

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -49,7 +49,7 @@ impl Report {
 /// Nothing is stored.  `Err` only for a bundle that is not even well formed.
 pub fn check_project(programs: &[(String, String)], files: &[ProjectFile], misplaced: &[(String, &'static str, String)], catalog: Option<&catalog::State>) -> Result<Report, DeployError> {
     // with a catalog the programs are compiled against what the deployment will leave live (names decision 18): the database's
-    // catalog with the project's own file declarations over it, as `tfmd basic run --db` compiles
+    // catalog with the project's own file declarations over it, as `wmv basic run --db` compiles
     let compile_cat = catalog.and_then(basic_vm::harness::compile_catalog).map(|mut c| {
         declare::overlay(&mut c, &declare::declarations(files));
         c

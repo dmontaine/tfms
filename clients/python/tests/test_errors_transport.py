@@ -1,9 +1,9 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 """Unit tests: error mapping, constructor refusals, parameter checks, and the transport against a
-tiny fake server on 127.0.0.1 (no tfmd needed)."""
+tiny fake server on 127.0.0.1 (no wmv needed)."""
 
 import inspect
 import json
@@ -13,7 +13,7 @@ import unittest
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from tfmd import (
+from webmv import (
     ApiError,
     Client,
     ConnectionFailed,
@@ -33,13 +33,13 @@ from tfmd import (
     Unauthorized,
     Unprocessable,
 )
-from tfmd.__main__ import dumps
-from tfmd.client import _check_params
-from tfmd.errors import error_from_response
+from webmv.__main__ import dumps
+from webmv.client import _check_params
+from webmv.errors import error_from_response
 
 
 def problem(status, code, **extra):
-    d = {"type": f"urn:tfmd:problem:{code}", "title": "T", "status": status, "code": code, "detail": "d"}
+    d = {"type": f"urn:webmv:problem:{code}", "title": "T", "status": status, "code": code, "detail": "d"}
     d.update(extra)
     return json.dumps(d).encode()
 
@@ -157,23 +157,25 @@ class ErrorMappingTests(unittest.TestCase):
 class ConstructorTests(unittest.TestCase):
     def test_token_over_plain_http_to_another_machine_is_refused(self):
         with self.assertRaises(ValueError):
-            Client("http://tfmd.example.com", token="tfmd_abc")
+            Client("http://webmv.example.com", token="wmv_abc")
         with self.assertRaises(ValueError):
-            Client("http://192.0.2.7:8080", token="tfmd_abc")
+            Client("http://192.0.2.7:8080", token="wmv_abc")
         # loopback and https are fine
-        Client("http://127.0.0.1:8080", token="tfmd_abc")
-        Client("http://localhost:8080", token="tfmd_abc")
-        Client("http://[::1]:8080", token="tfmd_abc")
-        Client("https://tfmd.example.com", token="tfmd_abc")
-        Client("/run/tfmd/tfmd.sock", token="tfmd_abc")
-        Client("unix:/run/tfmd/tfmd.sock", token="tfmd_abc")
+        Client("http://127.0.0.1:8080", token="wmv_abc")
+        Client("http://localhost:8080", token="wmv_abc")
+        Client("http://[::1]:8080", token="wmv_abc")
+        Client("https://webmv.example.com", token="wmv_abc")
+        Client("/run/wmv/wmv.sock", token="wmv_abc")
+        Client("unix:/run/wmv/wmv.sock", token="wmv_abc")
+        # a token issued before the rename (prefix tfmd_) is still a valid bearer value
+        Client("/run/wmv/wmv.sock", token="tfmd_abc")
 
     def test_bad_targets_and_tokens(self):
-        for bad in ("", "tfmd.example.com", "ftp://x", "http://", "relative/path"):
+        for bad in ("", "webmv.example.com", "ftp://x", "http://", "relative/path"):
             with self.assertRaises(ValueError, msg=bad):
                 Client(bad)
         with self.assertRaises(ValueError):
-            Client("https://user:pw@tfmd.example.com")  # no password in a URL
+            Client("https://user:pw@webmv.example.com")  # no password in a URL
         with self.assertRaises(ValueError):
             Client("https://h/?token=abc")
         for bad in ("", "has space", "line\nbreak", "tab\t"):
@@ -192,25 +194,25 @@ class ConstructorTests(unittest.TestCase):
             self.assertNotIn("verif", name.lower())
             self.assertNotIn("insecure", name.lower())
             self.assertNotIn("context", name.lower())
-        c = Client("https://tfmd.example.com", token="tfmd_abc")
+        c = Client("https://webmv.example.com", token="wmv_abc")
         self.assertEqual(c._ssl.verify_mode, ssl.CERT_REQUIRED)
         self.assertTrue(c._ssl.check_hostname)
 
     def test_repr_never_shows_the_token(self):
-        c = Client("/s", token="tfmd_supersecret")
+        c = Client("/s", token="wmv_supersecret")
         self.assertNotIn("supersecret", repr(c))
         self.assertNotIn("supersecret", str(c))
 
     def test_proxy_prefix_and_health_path(self):
-        c = Client("https://h.example/tfmd/", token="t")
-        self.assertEqual(c._url("/dbs", None), "/tfmd/api/v1/dbs")
-        self.assertEqual(c._url("!/health", None), "/tfmd/health")
+        c = Client("https://h.example/wmv/", token="t")
+        self.assertEqual(c._url("/dbs", None), "/wmv/api/v1/dbs")
+        self.assertEqual(c._url("!/health", None), "/wmv/health")
         c = Client("https://h.example/api/v1")
         self.assertEqual(c._url("/x", {"a": "b c", "n": None}), "/api/v1/x?a=b+c")
 
     def test_names_in_paths_are_percent_encoded(self):
         c = Client("/s")
-        from tfmd.client import _quote
+        from webmv.client import _quote
 
         self.assertEqual(_quote("a/b ?#"), "a%2Fb%20%3F%23")
         with self.assertRaises(ValueError):
@@ -301,14 +303,14 @@ class FakeServerTests(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
-        return srv, Client(f"http://127.0.0.1:{srv.server_address[1]}", token="tfmd_tok", timeout=5)
+        return srv, Client(f"http://127.0.0.1:{srv.server_address[1]}", token="wmv_tok", timeout=5)
 
     def test_bearer_header_only_and_never_in_the_url(self):
         srv, c = self.serve(lambda h: h.reply(200, b'{"items":[],"next":null}'))
         self.assertEqual(c.databases(), [])
         method, path, hdrs, _ = srv.seen[0]
-        self.assertEqual(hdrs["authorization"], "Bearer tfmd_tok")
-        self.assertNotIn("tfmd_tok", path)
+        self.assertEqual(hdrs["authorization"], "Bearer wmv_tok")
+        self.assertNotIn("wmv_tok", path)
         self.assertEqual(path, "/api/v1/dbs")
 
     def test_health_and_openapi_send_no_token(self):
@@ -429,9 +431,9 @@ class FakeServerTests(unittest.TestCase):
 
     def test_non_json_answer_is_an_error_not_a_crash(self):
         srv, c = self.serve(lambda h: h.reply(200, b"<html>"))
-        from tfmd import TfmdError
+        from webmv import WebMVError
 
-        with self.assertRaises(TfmdError):
+        with self.assertRaises(WebMVError):
             c.databases()
 
     def test_connection_refused_is_connection_failed(self):

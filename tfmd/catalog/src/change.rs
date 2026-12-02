@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -206,7 +206,7 @@ impl Catalog {
                 }
                 // a stored formula with an index is read by the queries that use the index: turning the index off is said first
                 if f.is_stored_computed() && def.indexes.contains_key(&f.id) {
-                    return bad(format!("{} is a stored formula with an index: queries use it - turn the index off first (`tfmd catalog index {} {} off`), then drop it", f.name, meta.row.name, f.name));
+                    return bad(format!("{} is a stored formula with an index: queries use it - turn the index off first (`wmv catalog index {} {} off`), then drop it", f.name, meta.row.name, f.name));
                 }
                 let st = self.state();
                 // Another field's key or via may name this field.
@@ -507,7 +507,7 @@ impl Catalog {
             return bad(format!("a file name has 1 to {} bytes, no control characters and no '/'", limits::NAME_BYTES));
         }
         let st = self.state();
-        // A file that holds data and has no definition yet (imported by `tfmd conv`, or written
+        // A file that holds data and has no definition yet (imported by `wmv conv`, or written
         // through the API first) is ADOPTED: its keyspace and its records stay; fields defined
         // afterwards describe them.
         if let Some(m) = st.files.get(name) {

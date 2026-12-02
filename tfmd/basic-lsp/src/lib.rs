@@ -1,13 +1,13 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `basic-lsp`: the language server of tfmd BASIC (the Language Server Protocol over standard input and
+//! `basic-lsp`: the language server of WebMV BASIC (the Language Server Protocol over standard input and
 //! output).  It reuses the compiler's own machinery: `basic-syntax` parses and formats, `basic-check` finds
 //! the diagnostics (with their stable codes and machine fixes) and holds the language reference.
 //!
 //! * [`run`] serves one session over any reader and writer (a test uses in-memory pipes); [`run_stdio`]
-//!   serves standard input and output.  The binary is `tfmd-basic-lsp`; `tfmd basic lsp` is the same call.
+//!   serves standard input and output.  The binary is `wmv-basic-lsp`; `wmv basic lsp` is the same call.
 //! * [`Server::handle`] is the pure core: one message body in, the messages to send out.
 //!
 //! Nothing is written to disk.  Standard library and workspace crates only.

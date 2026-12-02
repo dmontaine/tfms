@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -68,7 +68,7 @@ enum status
    open, paid = 5
 end enum
 local n as integer = 3, label = 'x'
-local tags = [1, 2], cfg = { name: 'tfmd', tags: tags }
+local tags = [1, 2], cfg = { name: 'webmv', tags: tags }
 add tags, 3
 begin case n
    case 1 to 4, 7

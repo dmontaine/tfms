@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The out-of-process helper (BASIC design section 10).  Sequential files and OSREAD / OSWRITE /
-//! OSDELETE run in `tfmd os-helper`, a separate process spawned for one run and one approved
+//! OSDELETE run in `wmv os-helper`, a separate process spawned for one run and one approved
 //! program, speaking one JSON line each way over its standard input and output.
 //!
 //! The helper starts as an ordinary process with an empty environment, closes every inherited
@@ -394,7 +394,7 @@ fn say(out: &mut impl Write, r: &OsReply) -> bool {
     out.write_all(encode_reply(r).as_bytes()).and_then(|_| out.write_all(b"\n")).and_then(|_| out.flush()).is_ok()
 }
 
-/// `tfmd os-helper`: confine, then serve requests until the server closes the pipe.
+/// `wmv os-helper`: confine, then serve requests until the server closes the pipe.
 pub fn run_helper(_args: &[Vec<u8>]) -> i32 {
     let stdin = std::io::stdin();
     let mut input = stdin.lock();

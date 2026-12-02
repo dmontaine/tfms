@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -107,8 +107,8 @@ pub fn uncompiled(loaded: &Loaded, trusts: &[Approval]) -> Vec<(Approval, Option
     trusts.iter().filter(|a| !loaded.infos.contains_key(&a.name)).map(|a| (a.clone(), compile_problem(loaded, &a.name))).collect()
 }
 
-/// What `tfmd trust --list` prints: every program the live deployment compiled (name, kind, runs as, digest, trust state), then
-/// every stored trust whose program did not compile - `needs conversion: tfmd basic convert NAME` (a program the live source
+/// What `wmv trust --list` prints: every program the live deployment compiled (name, kind, runs as, digest, trust state), then
+/// every stored trust whose program did not compile - `needs conversion: wmv basic convert NAME` (a program the live source
 /// no longer fits) or `not deployed` - its trust kept as it was.  `json`: the same as `{"items": [...], "next": null}`, each
 /// item with `name`, `compiles`, `problem` (the first problem's code or null), `trust` (`trusted`, `trust is of an older source`,
 /// `not trusted`) and the program's `kind`, `runs_as`, `digest` when it compiled.
@@ -134,7 +134,7 @@ pub fn listing(loaded: &Loaded, trusts: &[Approval], json: bool) -> String {
     }
     for (a, problem) in uncompiled(loaded, trusts) {
         let state = match &problem {
-            Some(_) => format!("needs conversion: tfmd basic convert {}", a.name),
+            Some(_) => format!("needs conversion: wmv basic convert {}", a.name),
             None => "not deployed".to_string(),
         };
         text.push_str(&format!("{}\t-\t-\t{}\t{}\n", a.name, a.digest, state));
@@ -186,7 +186,7 @@ pub fn check_paths(paths: &[(String, bool)], data_dir: &Path) -> Result<(), Stri
         if pp.starts_with(&data) || data.starts_with(pp) {
             return Err(format!("The path {} overlaps the data directory, which the helper can never reach. Name a path outside it.", p));
         }
-        for bad in ["/proc", "/sys", "/dev", "/run", "/boot", "/etc/tfmd", "/etc/credstore", "/etc/credstore.encrypted"] {
+        for bad in ["/proc", "/sys", "/dev", "/run", "/boot", "/etc/wmv", "/etc/credstore", "/etc/credstore.encrypted"] {
             if pp.starts_with(bad) {
                 return Err(format!("The path {} is an area a program may not be trusted to reach. Name another path.", p));
             }

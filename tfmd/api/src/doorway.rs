@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -29,12 +29,12 @@ pub fn root(_ctx: &mut Ctx) -> ApiResult<Response> {
         ("health", jx::s("/health")),
         ("ready", jx::s("/health/ready")),
     ]);
-    Ok(Response::new(200).json(jx::obj(vec![("name", jx::s("tfmd")), ("version", jx::s(VERSION)), ("api", jx::s("v1")), ("links", links)]).to_text()))
+    Ok(Response::new(200).json(jx::obj(vec![("name", jx::s("WebMV")), ("version", jx::s(VERSION)), ("api", jx::s("v1")), ("links", links)]).to_text()))
 }
 
 /// `GET /api/v1/version`: public.
 pub fn version(_ctx: &mut Ctx) -> ApiResult<Response> {
-    Ok(Response::new(200).json(jx::obj(vec![("name", jx::s("tfmd")), ("version", jx::s(VERSION)), ("api", jx::s("v1"))]).to_text()))
+    Ok(Response::new(200).json(jx::obj(vec![("name", jx::s("WebMV")), ("version", jx::s(VERSION)), ("api", jx::s("v1"))]).to_text()))
 }
 
 /// `GET /health/ready`: 200 when the server answers requests, 503 while it starts, is held for maintenance or shuts down.

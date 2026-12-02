@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -45,6 +45,7 @@ fn hex_decode(h: &str) -> Option<Vec<u8>> {
 
 fn mac(ctx: &Ctx, payload: &str) -> ApiResult<String> {
     let key = app_key(ctx.dbh()?)?;
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     Ok(crypto::to_hex(&crypto::keyed_hash(&key, format!("tfmd bulk plan v1\0{}", payload).as_bytes())))
 }
 
@@ -319,6 +320,7 @@ fn plan_rows(ctx: &mut Ctx, b: &Json) -> ApiResult<Response> {
     let exp = audit::now_ms() + life;
     let digest = rows_digest(&ok);
     let rid = hexs(&crypto::random_bytes(12));
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let sealed = crypto::seal(&undo_seal(ctx)?, format!("tfmd bulk rows {}", rid).as_bytes(), rows_json(&ok).to_text().as_bytes());
     let mut batch = store::Batch::new();
     batch.put(BULK_PLAN_ROWS, format!("bulkrows/{}", rid).as_bytes(), &sealed);
@@ -437,6 +439,7 @@ pub fn run(ctx: &mut Ctx) -> ApiResult<Response> {
             return Err(gone());
         }
         let sealed = dbh.db.store().get(BULK_PLAN_ROWS, format!("bulkrows/{}", rid).as_bytes())?.ok_or_else(gone)?;
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         let plain = crypto::open(&undo_seal(ctx)?, format!("tfmd bulk rows {}", rid).as_bytes(), &sealed).map_err(|_| ApiError::new(422, "bulk.bad_plan", "The plan token is not valid: it was changed, or it is not from this server. Plan again."))?;
         let rows = json::parse(&String::from_utf8_lossy(&plain)).ok().and_then(|j| rows_of_json(&j)).ok_or_else(gone)?;
         // the rows kept are the rows the token was made for
@@ -509,6 +512,7 @@ pub fn run(ctx: &mut Ctx) -> ApiResult<Response> {
     let expires = now + ctx.api.sys.bulk_undo_days() * 86_400_000;
     let recs = Json::Arr(changed.iter().map(|(id, before, after)| jx::obj(vec![("id", Json::Str(String::from_utf8_lossy(id).into_owned())), ("before", jx::s(&hexs(before))), ("after", jx::s(after))])).collect());
     let secret = jx::obj(vec![("file", jx::s(&file)), ("records", recs)]).to_text();
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let sealed = crypto::seal(&undo_seal(ctx)?, format!("tfmd bulk undo {}", undo_id).as_bytes(), secret.as_bytes());
     let meta = jx::obj(vec![("runner", jx::s(&p.user)), ("at", jx::n(now)), ("expires", jx::n(expires)), ("file", jx::s(&file)), ("changed", jx::n(changed.len() as u64)), ("state", jx::s("ready"))]);
     let entry = Entry {
@@ -596,6 +600,7 @@ pub fn undo(ctx: &mut Ctx) -> ApiResult<Response> {
         return Err(ApiError::new(409, "bulk.already_undone", "This update was undone already."));
     }
     let sealed = dbh.db.store().get(BULK_UNDO, format!("bulk/{}", id).as_bytes())?.ok_or_else(|| ApiError::new(404, "bulk.not_found", "There is no such bulk update."))?;
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let plain = crypto::open(&undo_seal(ctx)?, format!("tfmd bulk undo {}", id).as_bytes(), &sealed).map_err(|_| ApiError::internal("The undo record cannot be opened."))?;
     let rec = json::parse(&String::from_utf8_lossy(&plain)).map_err(ApiError::internal)?;
     let file = rec.str("file").unwrap_or("").to_string();

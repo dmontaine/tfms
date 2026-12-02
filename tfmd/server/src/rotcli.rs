@@ -1,21 +1,21 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Master-key rotation on the command line, step R1: `tfmd key status` and `tfmd key rotate [--new-kit]`
+//! Master-key rotation on the command line, step R1: `wmv key status` and `wmv key rotate [--new-kit]`
 //! (`cleanroom/shared/key-rotation-names.md` sections 9-11, `cleanroom/shared/recovery-k2-names.md` section 5).
 //!
 //! The order that matters (section 9, N7):
 //! 1. the refusals; the new master in this process' memory; with `--new-kit` the new kit, made and (at the levels `passphrase` and `paper`)
 //!    typed back before anything else is written;
-//! 2. the new credential is written (`tfmd.master.next` installed, `F.next` in the development form) and read back;
+//! 2. the new credential is written (`wmv.master.next` installed, `F.next` in the development form) and read back;
 //! 3. the running server (or, with none, the system database directly) is told the generation, the key id and the kind ONLY - never the key;
 //!    it journals `starting` and from then writes no key file;
 //! 4. ONE restart: the server stops and starts again in its own process (installed: the unit is restarted), loads every credential and
 //!    finds the new key by its fingerprint; with no server the next open of the data does the same;
 //! 5. the server journals `wrapping`, re-seals every key file (the system database's last), and finishes: the scan, the verified backups,
 //!    the kit (kept, or replaced by `--new-kit`'s);
-//! 6. this command removes the old key (installed: `tfmd.master.next` sealed again as `tfmd.master`, then removed; `F.next` renamed over `F` in the development form) and tells the system.
+//! 6. this command removes the old key (installed: `wmv.master.next` sealed again as `wmv.master`, then removed; `F.next` renamed over `F` in the development form) and tells the system.
 //!
 //! The key never crosses the administration socket and never reaches an option, an argument, a variable or a log.
 
@@ -117,7 +117,7 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
             let r = sys.rotation_finish(who, client)?;
             oslayer::outln!("{}", jx::obj(vec![("state", jx::s(&r.state))]).to_text());
         }
-        // `tfmd key rekey DB` (R2a): the whole rekey of one database runs here - in the server when one runs, else in this process.  A refusal
+        // `wmv key rekey DB` (R2a): the whole rekey of one database runs here - in the server when one runs, else in this process.  A refusal
         // (nothing made) and a stop (journaled: the next start or `key rekey` goes on) are told in the answer, never as an error.
         "rekey" => {
             use auth::rekey::RekeyError;
@@ -129,7 +129,7 @@ pub(crate) fn run_note(a: &Args, sys: &System, who: &str) -> Result<i32, String>
             };
             oslayer::outln!("{}", answer.to_text());
         }
-        // ---- `tfmd key rotate --after-theft` (R2b) ----
+        // ---- `wmv key rotate --after-theft` (R2b) ----
         // the reasons it cannot start, for every database (row 16): `{"refused": MESSAGE | null}`
         "refusals" => {
             let hook = a.opt("free-bytes").and_then(|v| v.trim().parse::<u64>().ok());
@@ -188,7 +188,7 @@ fn note(a: &Args, verb: &str, kv: &[(&str, &str)]) -> Result<Json, String> {
     kitcli::note_verb(a, "rotate-note", verb, kv)
 }
 
-// ---- tfmd key status ------------------------------------------------------------------------------------------------------------------
+// ---- wmv key status ------------------------------------------------------------------------------------------------------------------
 
 pub(crate) fn run_status(a: &Args) -> i32 {
     if let Some(m) = a.pos.get(1) {
@@ -246,9 +246,9 @@ pub(crate) fn run_status(a: &Args) -> i32 {
     0
 }
 
-// ---- tfmd key rekey -------------------------------------------------------------------------------------------------------------------
+// ---- wmv key rekey -------------------------------------------------------------------------------------------------------------------
 
-/// `tfmd key rekey DB` (names table rows 4, 9, 22, 27-29): one database's new database key and new field root; the master key and the
+/// `wmv key rekey DB` (names table rows 4, 9, 22, 27-29): one database's new database key and new field root; the master key and the
 /// kit do not change.  The word `REKEY` is typed after the plain sentence (a terminal) or is the first line of standard input.  Exit 0
 /// done, 1 refused (nothing made), 2 usage or a rekey that stopped part way (the record says where; the next start or `key rekey` goes on).
 pub(crate) fn run_rekey(a: &Args) -> i32 {
@@ -265,8 +265,8 @@ pub(crate) fn run_rekey(a: &Args) -> i32 {
     }
     let name = match names.as_slice() {
         [n] => n.as_str(),
-        [] => return usage("key", "say which database: `tfmd key rekey DB` (one name)"),
-        _ => return usage("key", "`tfmd key rekey` takes one database name only"),
+        [] => return usage("key", "say which database: `wmv key rekey DB` (one name)"),
+        _ => return usage("key", "`wmv key rekey` takes one database name only"),
     };
     let json = match json_format(a) {
         Ok(j) => j,
@@ -277,13 +277,13 @@ pub(crate) fn run_rekey(a: &Args) -> i32 {
     if installed && !may_seal() {
         return fail("key", "rekeying a database of an installed machine needs root: run it with sudo, naming `root`");
     }
-    // one `tfmd key rotate` / `rekey` at a time (section 12 item 2): the exclusive lock on the data directory, held until this command ends
+    // one `wmv key rotate` / `rekey` at a time (section 12 item 2): the exclusive lock on the data directory, held until this command ends
     let _one_at_a_time = match take_rotate_lock(&data) {
         Ok(l) => l,
-        Err(m) => return fail("key", &m.replace("tfmd key rotate", "tfmd key rotate or rekey")),
+        Err(m) => return fail("key", &m.replace("wmv key rotate", "wmv key rotate or rekey")),
     };
     let sent = format!(
-        "This makes a NEW database key and a NEW field root for {}: its files are rebuilt under them and every encrypted value is sealed again. While its files are rebuilt (seconds; longer for a big database) writes to {} are refused with a request to try again - reads go on - and every bulk undo and pending bulk plan of {} lapses. The master key and the recovery kit you hold do not change; the backups made before stay readable with your kit until `tfmd backup prune --retired` removes them.",
+        "This makes a NEW database key and a NEW field root for {}: its files are rebuilt under them and every encrypted value is sealed again. While its files are rebuilt (seconds; longer for a big database) writes to {} are refused with a request to try again - reads go on - and every bulk undo and pending bulk plan of {} lapses. The master key and the recovery kit you hold do not change; the backups made before stay readable with your kit until `wmv backup prune --retired` removes them.",
         name, name, name
     );
     oslayer::errln!("{}", sent);
@@ -294,8 +294,8 @@ pub(crate) fn run_rekey(a: &Args) -> i32 {
         Some(w) if w == "REKEY" => {}
         _ => return fail("key", "the word REKEY was not typed: nothing was made"),
     }
-    // the server that does the work does not hold this process's `TFMD_BACKUP_FREE_BYTES`: the value goes with the request
-    let hook = std::env::var(db::backup::FREE_BYTES_ENV).ok().filter(|v| v.trim().parse::<u64>().is_ok());
+    // the server that does the work does not hold this process's `WMV_BACKUP_FREE_BYTES`: the value goes with the request
+    let hook = text::wmvenv::var(db::backup::FREE_BYTES_ENV).filter(|v| v.trim().parse::<u64>().is_ok());
     let mut kv: Vec<(&str, &str)> = vec![("db", name)];
     if let Some(h) = hook.as_deref() {
         kv.push(("free-bytes", h));
@@ -308,7 +308,7 @@ pub(crate) fn run_rekey(a: &Args) -> i32 {
         return fail("key", m);
     }
     if let Some(m) = answer.str("stopped") {
-        oslayer::errln!("tfmd key: {}", m);
+        oslayer::errln!("wmv key: {}", m);
         return 2;
     }
     if json {
@@ -325,7 +325,7 @@ pub(crate) fn run_rekey(a: &Args) -> i32 {
     0
 }
 
-// ---- tfmd key rotate ------------------------------------------------------------------------------------------------------------------
+// ---- wmv key rotate ------------------------------------------------------------------------------------------------------------------
 
 /// The word typed to go on: at a terminal after the sentence, from a pipe the FIRST line of standard input.  None when nothing was typed.
 fn read_word() -> Option<String> {
@@ -338,15 +338,15 @@ fn read_word() -> Option<String> {
 
 fn sentence(n_dbs: usize, new_kit: bool, needed: u64) -> String {
     if new_kit {
-        format!("This makes a NEW master key for everything tfmd keeps ({} databases, every key file sealed again under it) and a NEW recovery key first, which you must keep. Type ROTATE to go on: the paper you hold now is void, and the {} retained backups made before this need the OLD kit, kept off this machine, until they age out. The server stops and starts once, a few seconds, and people sign in again.", n_dbs, needed)
+        format!("This makes a NEW master key for everything WebMV keeps ({} databases, every key file sealed again under it) and a NEW recovery key first, which you must keep. Type ROTATE to go on: the paper you hold now is void, and the {} retained backups made before this need the OLD kit, kept off this machine, until they age out. The server stops and starts once, a few seconds, and people sign in again.", n_dbs, needed)
     } else {
-        format!("This makes a NEW master key for everything tfmd keeps ({} databases, every key file sealed again under it). The recovery kit you hold still opens every backup, old and new; nothing is asked of you but the word. The server stops and starts once, a few seconds, and people sign in again.", n_dbs)
+        format!("This makes a NEW master key for everything WebMV keeps ({} databases, every key file sealed again under it). The recovery kit you hold still opens every backup, old and new; nothing is asked of you but the word. The server stops and starts once, a few seconds, and people sign in again.", n_dbs)
     }
 }
 
 /// The free space the check sees where the data is: the file system's, lowered by the backups' test hook.
 fn free_bytes(at: &Path) -> Option<u64> {
-    let hook = std::env::var(db::backup::FREE_BYTES_ENV).ok().and_then(|v| v.trim().parse::<u64>().ok());
+    let hook = text::wmvenv::var(db::backup::FREE_BYTES_ENV).and_then(|v| v.trim().parse::<u64>().ok());
     match (oslayer::free_bytes(at), hook) {
         (Some(r), Some(h)) => Some(r.min(h)),
         (r, h) => r.or(h),
@@ -357,14 +357,14 @@ fn free_bytes(at: &Path) -> Option<u64> {
 fn key_file_path(a: &Args) -> PathBuf {
     match a.opt("key-file") {
         Some(f) => PathBuf::from(f),
-        None => match std::env::var_os(db::master::ENV_KEY_FILE).filter(|v| !v.is_empty()) {
+        None => match text::wmvenv::var_os(db::master::ENV_KEY_FILE).filter(|v| !v.is_empty()) {
             Some(v) => PathBuf::from(v),
             None => db::master::next_to(&a.data_dir().join(auth::SYSTEM_NAME)),
         },
     }
 }
 
-/// The installed credential's name (section 13): `tfmd.master` is the master in use, every generation; `tfmd.master.next` is a rotation's
+/// The installed credential's name (section 13): `wmv.master` is the master in use, every generation; `wmv.master.next` is a rotation's
 /// incoming key, there during a rotation only.  The generation lives in the key files' headers and the record, never in a file name.
 fn credential_name(next: bool) -> String {
     if next {
@@ -390,7 +390,7 @@ pub(crate) fn open_credential(next: bool) -> Result<SecretKey, String> {
     k.ok_or_else(|| "the sealed master key does not hold 64 hexadecimal digits".to_string())
 }
 
-/// The installed guard (section 13 item 2, section 12 item 1): `tfmd.master.next` is removed only when it opens, is not `tfmd.master`, and
+/// The installed guard (section 13 item 2, section 12 item 1): `wmv.master.next` is removed only when it opens, is not `wmv.master`, and
 /// nothing names its id.  A damaged one is never removed.  Says one line on standard error when it keeps it.  True when it is gone.
 fn remove_installed_next(data: &Path, record_active: bool) -> bool {
     let path = credential_path(true);
@@ -398,7 +398,7 @@ fn remove_installed_next(data: &Path, record_active: bool) -> bool {
         return true;
     }
     let keep = |why: String| {
-        oslayer::errln!("tfmd: the incoming master key {} is kept because {}: `tfmd key status` says where the rotation stands", path, why);
+        oslayer::errln!("wmv: the incoming master key {} is kept because {}: `wmv key status` says where the rotation stands", path, why);
         false
     };
     let key = match open_credential(true) {
@@ -422,7 +422,7 @@ fn remove_installed_next(data: &Path, record_active: bool) -> bool {
     }
 }
 
-/// Section 13 item 13: the temporary file of a credential being sealed (`tfmd.master.next.new`, `tfmd.master.new`), left by a kill between
+/// Section 13 item 13: the temporary file of a credential being sealed (`wmv.master.next.new`, `wmv.master.new`), left by a kill between
 /// its making and its rename, is tidied as an unclaimed incoming key: only when older than 20 seconds, and through the guard - it opens
 /// (under the name it was sealed for), and either another credential holds the same key or nothing names it.  A damaged one is kept.
 /// Root's commands call it; true when it is gone (or was never there).
@@ -437,7 +437,7 @@ pub(crate) fn tidy_installed_new(data: &Path, record_active: bool) -> bool {
             continue;
         }
         let keep = |why: String| {
-            oslayer::errln!("tfmd: the temporary credential {} is kept because {}: `tfmd key status` says where the rotation stands", path, why);
+            oslayer::errln!("wmv: the temporary credential {} is kept because {}: `wmv key status` says where the rotation stands", path, why);
             false
         };
         let opened = creds(&["decrypt", &format!("--name={}", credential_name(next)), &path, "-"], None).map(|mut out| {
@@ -468,8 +468,8 @@ pub(crate) fn tidy_installed_new(data: &Path, record_active: bool) -> bool {
     all_gone
 }
 
-/// Section 13 item 3: the finish of an installed rotation.  `tfmd.master.next` is opened, its id must be the record's; it is sealed again
-/// as `tfmd.master` (read back, renamed over, the directory fsynced) and only then removed.  With `.next` already gone, `tfmd.master` must
+/// Section 13 item 3: the finish of an installed rotation.  `wmv.master.next` is opened, its id must be the record's; it is sealed again
+/// as `wmv.master` (read back, renamed over, the directory fsynced) and only then removed.  With `.next` already gone, `wmv.master` must
 /// open as the new key.  A kill anywhere leaves both names loadable and the next `--resume` completes it.
 fn finish_installed(new_id: &str) -> Result<(), String> {
     let next = credential_path(true);
@@ -491,23 +491,23 @@ fn finish_installed(new_id: &str) -> Result<(), String> {
     }
 }
 
-/// Section 13 item 5: the unit must import `tfmd.master.next` (an installation made before this round does not).  Read from the unit file,
-/// or from `systemctl show -p ImportCredential tfmd`; it never edits the unit.
+/// Section 13 item 5: the unit must import `wmv.master.next` (an installation made before this round does not).  Read from the unit file,
+/// or from `systemctl show -p ImportCredential wmv`; it never edits the unit.
 fn check_unit_imports_next() -> Result<(), String> {
     let wants = format!("ImportCredential={}", credential_name(true));
-    let file = std::fs::read_to_string(kitcli::under_root("/etc/systemd/system/tfmd.service")).unwrap_or_default();
+    let file = std::fs::read_to_string(kitcli::under_root("/etc/systemd/system/wmv.service")).unwrap_or_default();
     if file.lines().any(|l| l.trim() == wants) {
         return Ok(());
     }
-    let program = if kitcli::SEAMS_HONOURED { std::env::var_os("TFMD_SYSTEMCTL").filter(|v| !v.is_empty()) } else { None };
-    let shown = std::process::Command::new(program.unwrap_or_else(|| "systemctl".into())).args(["show", "-p", "ImportCredential", "tfmd"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let program = if kitcli::SEAMS_HONOURED { text::wmvenv::var_os("WMV_SYSTEMCTL").filter(|v| !v.is_empty()) } else { None };
+    let shown = std::process::Command::new(program.unwrap_or_else(|| "systemctl".into())).args(["show", "-p", "ImportCredential", "wmv"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     if shown.split_whitespace().any(|w| w.trim_start_matches("ImportCredential=") == credential_name(true)) {
         return Ok(());
     }
-    Err("the service unit does not import the incoming master key: it was made before master key rotation could be installed. Add the two lines `ImportCredential=tfmd.master` and `ImportCredential=tfmd.master.next` to the [Service] section of /etc/systemd/system/tfmd.service (and remove its `LoadCredentialEncrypted=tfmd.master:...` line), run `systemctl daemon-reload`, and run this again. Nothing was made".to_string())
+    Err("the service unit does not import the incoming master key: it was made before master key rotation could be installed. Add the two lines `ImportCredential=wmv.master` and `ImportCredential=wmv.master.next` to the [Service] section of /etc/systemd/system/wmv.service (and remove its `LoadCredentialEncrypted=wmv.master:...` line), run `systemctl daemon-reload`, and run this again. Nothing was made".to_string())
 }
 
-/// Seals `key` as the installed credential (`next`: `tfmd.master.next`, else `tfmd.master`): made as the install makes it, `systemd-creds`
+/// Seals `key` as the installed credential (`next`: `wmv.master.next`, else `wmv.master`): made as the install makes it, `systemd-creds`
 /// through pipes, written as `.new`, read back and compared, fsynced, renamed, the directory fsynced - VM only.
 fn seal_credential(key: &SecretKey, next: bool) -> Result<(), String> {
     let name = credential_name(next);
@@ -545,15 +545,15 @@ fn seal_credential(key: &SecretKey, next: bool) -> Result<(), String> {
 /// Restarts the installed unit (root); a test's scratch layout names another program through a debug-only variable.
 fn restart_unit() -> Result<(), String> {
     use std::process::{Command, Stdio};
-    let program = if kitcli::SEAMS_HONOURED { std::env::var_os("TFMD_SYSTEMCTL").filter(|v| !v.is_empty()) } else { None };
+    let program = if kitcli::SEAMS_HONOURED { text::wmvenv::var_os("WMV_SYSTEMCTL").filter(|v| !v.is_empty()) } else { None };
     let program = program.unwrap_or_else(|| "systemctl".into());
     // section 13 item 6: a start limit hit by earlier restarts must not leave the rotation waiting - the rotation's restart is deliberate
-    let _ = Command::new(&program).args(["reset-failed", "tfmd"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-    let st = Command::new(&program).args(["restart", "tfmd"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("systemctl could not be run: {}", db::master::reason(&e)))?;
+    let _ = Command::new(&program).args(["reset-failed", "wmv"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let st = Command::new(&program).args(["restart", "wmv"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("systemctl could not be run: {}", db::master::reason(&e)))?;
     if st.success() {
         Ok(())
     } else {
-        Err(format!("`systemctl restart tfmd` did not work (exit status {})", st.code().map_or("none".to_string(), |c| c.to_string())))
+        Err(format!("`systemctl restart wmv` did not work (exit status {})", st.code().map_or("none".to_string(), |c| c.to_string())))
     }
 }
 
@@ -682,9 +682,9 @@ fn make_new_kit(a: &Args, master: &SecretKey, new_master_id: &str, level: &str, 
                         proved = true;
                         break;
                     }
-                    oslayer::errln!("tfmd key: that is not the new recovery key as it was made");
+                    oslayer::errln!("wmv key: that is not the new recovery key as it was made");
                 }
-                Got::Bad(_, m) => oslayer::errln!("tfmd key: {}", m),
+                Got::Bad(_, m) => oslayer::errln!("wmv key: {}", m),
             }
         }
         if !proved {
@@ -702,11 +702,11 @@ fn make_new_kit(a: &Args, master: &SecretKey, new_master_id: &str, level: &str, 
 }
 
 /// Section 12 item 2: the exclusive, non-blocking lock on the data directory itself (opened read-only, so no file is made) that makes one
-/// `tfmd key rotate` at a time.  None when the directory cannot be opened (the later steps say why); Err when another holds it.
+/// `wmv key rotate` at a time.  None when the directory cannot be opened (the later steps say why); Err when another holds it.
 fn take_rotate_lock(data: &Path) -> Result<Option<std::fs::File>, String> {
     match std::fs::File::open(data) {
         Ok(d) if oslayer::try_lock_exclusive(&d) => Ok(Some(d)),
-        Ok(_) => Err("another `tfmd key rotate` is running on this data directory. Nothing was made".to_string()),
+        Ok(_) => Err("another `wmv key rotate` is running on this data directory. Nothing was made".to_string()),
         Err(_) => Ok(None),
     }
 }
@@ -714,7 +714,7 @@ fn take_rotate_lock(data: &Path) -> Result<Option<std::fs::File>, String> {
 pub(crate) fn run_rotate(a: &Args) -> i32 {
     secret::harden_for_derivation();
     if let Some(m) = a.pos.get(1) {
-        return usage("key", &format!("unexpected word {:?} after `rotate`: the key is never an argument", if m.len() > 40 || m.to_ascii_uppercase().starts_with("TFMD") { "(that)" } else { m.as_str() }));
+        return usage("key", &format!("unexpected word {:?} after `rotate`: the key is never an argument", if m.len() > 40 || { let u = m.to_ascii_uppercase(); u.starts_with("WMV") || u.starts_with("TFMD") } { "(that)" } else { m.as_str() }));
     }
     let json = match json_format(a) {
         Ok(j) => j,
@@ -762,7 +762,7 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
     if pause && !after_theft {
         return theft_pause_alone(a);
     }
-    // section 12 item 2: one `tfmd key rotate` at a time - an exclusive, non-blocking lock on the data directory itself (opened read-only;
+    // section 12 item 2: one `wmv key rotate` at a time - an exclusive, non-blocking lock on the data directory itself (opened read-only;
     // no file is made), taken before the status is read or a word is, and held until this command ends
     let _one_at_a_time = match take_rotate_lock(&data) {
         Ok(l) => l,
@@ -775,7 +775,7 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
         return run_after_theft(a, json, installed);
     }
     if installed && !server_up(&data) {
-        return fail("key", "the service is not running: an installed machine rotates its master key through the running service, which loads the new credential when the unit restarts. Start it (`systemctl start tfmd`) and run this again. Nothing was made");
+        return fail("key", "the service is not running: an installed machine rotates its master key through the running service, which loads the new credential when the unit restarts. Start it (`systemctl start wmv`) and run this again. Nothing was made");
     }
     if installed {
         if let Err(m) = check_unit_imports_next() {
@@ -793,7 +793,7 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
         Err(m) => return fail("key", &m),
     };
     if let Some(r) = st.get("active").filter(|r| !matches!(r, Json::Null)) {
-        return fail("key", &format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
+        return fail("key", &format!("a rotation (to generation {}) is {} already: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
     }
     let files = rotation::scan_key_files(&data);
     let live: Vec<&rotation::KeyFileInfo> = files.iter().filter(|k| k.live).collect();
@@ -814,12 +814,12 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
         Err(m) => return fail("key", &m),
     };
     if let Some(r) = st.get("active").filter(|r| !matches!(r, Json::Null)) {
-        return fail("key", &format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
+        return fail("key", &format!("a rotation (to generation {}) is {} already: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
     }
     // the refusals before anything is made (row 16)
     for k in &live {
         if k.v1 {
-            return fail("key", &format!("{} is a database in storage format 1: `tfmd db migrate {}` first. Nothing was made", k.path.display(), k.path.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned())));
+            return fail("key", &format!("{} is a database in storage format 1: `wmv db migrate {}` first. Nothing was made", k.path.display(), k.path.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned())));
         }
     }
     let me = rotation::id_text(&master);
@@ -858,10 +858,10 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
     let f = key_file_path(a);
     let next = next_key_path(&f);
     if !installed && !rotation::remove_incoming(&data, &f, &next, false) {
-        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `tfmd key status` says where a rotation stands. Nothing was made", next.display()));
+        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `wmv key status` says where a rotation stands. Nothing was made", next.display()));
     }
     if installed && !remove_installed_next(&data, false) {
-        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `tfmd key status` says where a rotation stands. Nothing was made", credential_path(true)));
+        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `wmv key status` says where a rotation stands. Nothing was made", credential_path(true)));
     }
     // the new master key: in this process' memory only until its credential is written
     let new = SecretKey::generate();
@@ -872,7 +872,7 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
         match make_new_kit(a, &master, &new_id, &level, json) {
             Ok(k) => kit = Some(k),
             Err((c, m)) => {
-                oslayer::errln!("tfmd key: {}", m);
+                oslayer::errln!("wmv key: {}", m);
                 return c;
             }
         }
@@ -913,7 +913,7 @@ pub(crate) fn run_rotate(a: &Args) -> i32 {
     // data - this command's own, below - does the work
     if installed && (was_up || server) {
         if let Err(m) = restart_unit() {
-            oslayer::errln!("tfmd key: {}: the rotation is journaled and waits; `tfmd key rotate --resume` finishes it", m);
+            oslayer::errln!("wmv key: {}: the rotation is journaled and waits; `wmv key rotate --resume` finishes it", m);
             return 2;
         }
     }
@@ -942,14 +942,14 @@ fn finish_run(a: &Args, json: bool, installed: bool, kit: Option<NewKit>, to: Op
                 }
             }
             Err(m) => {
-                oslayer::errln!("tfmd key: {}", m);
-                oslayer::errln!("tfmd key: the rotation stopped part way: it is journaled, `tfmd key status` says where, and the next start of the server or `tfmd key rotate --resume` finishes it");
+                oslayer::errln!("wmv key: {}", m);
+                oslayer::errln!("wmv key: the rotation stopped part way: it is journaled, `wmv key status` says where, and the next start of the server or `wmv key rotate --resume` finishes it");
                 return 2;
             }
         }
     }
     let Some(st) = st else {
-        oslayer::errln!("tfmd key: the rotation has not finished in time: `tfmd key status` says where it stands; `tfmd key rotate --resume` finishes it");
+        oslayer::errln!("wmv key: the rotation has not finished in time: `wmv key status` says where it stands; `wmv key rotate --resume` finishes it");
         return 2;
     };
     let latest = st.get("latest").cloned().unwrap_or(Json::Null);
@@ -958,25 +958,25 @@ fn finish_run(a: &Args, json: bool, installed: bool, kit: Option<NewKit>, to: Op
     }
     if let Some(Json::Null) | None = st.get("active") {
         if to.is_none() && latest.str("state") != Some("finished") {
-            return fail("key", "no rotation is running: nothing to resume (`tfmd key status` says where the last one stands)");
+            return fail("key", "no rotation is running: nothing to resume (`wmv key status` says where the last one stands)");
         }
         // nothing is left to remove: finished already, or abandoned
         if latest.str("state") == Some("abandoned") || to.is_some_and(|t| latest.num("to") != Some(t as u64)) {
-            // through the guard, like every removal of an incoming key (section 13 item 4: the installed `tfmd.master.next` too)
+            // through the guard, like every removal of an incoming key (section 13 item 4: the installed `wmv.master.next` too)
             let gone = if installed { remove_installed_next(&a.data_dir(), false) } else { rotation::remove_incoming(&a.data_dir(), &f, &next, false) };
             if gone {
-                oslayer::errln!("tfmd key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was removed");
+                oslayer::errln!("wmv key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was removed");
             } else {
-                oslayer::errln!("tfmd key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was NOT removed (see above)");
+                oslayer::errln!("wmv key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was NOT removed (see above)");
             }
             return 2;
         }
     } else {
-        // 6. the old key goes: `tfmd.master.next` becomes `tfmd.master` (installed), `F.next` is renamed over `F` (the development form)
+        // 6. the old key goes: `wmv.master.next` becomes `wmv.master` (installed), `F.next` is renamed over `F` (the development form)
         if installed {
             let new_id = st.get("active").and_then(|r| r.str("key_id")).unwrap_or("").to_string();
             if let Err(m) = finish_installed(&new_id) {
-                oslayer::errln!("tfmd key: {}: the old key is not taken away and the rotation is not finished: it is journaled and waits; `tfmd key status` says where it stands, `tfmd key rotate --resume` goes on", m);
+                oslayer::errln!("wmv key: {}: the old key is not taken away and the rotation is not finished: it is journaled and waits; `wmv key status` says where it stands, `wmv key rotate --resume` goes on", m);
                 return 2;
             }
         } else {
@@ -984,7 +984,7 @@ fn finish_run(a: &Args, json: bool, installed: bool, kit: Option<NewKit>, to: Op
             let new_id = st.get("active").and_then(|r| r.str("key_id")).unwrap_or("").to_string();
             if next.exists() && rotation::key_file_is(&next, &new_id) {
                 if let Err(e) = std::fs::rename(&next, &f) {
-                    oslayer::errln!("tfmd key: {}: {}", f.display(), db::master::reason(&e));
+                    oslayer::errln!("wmv key: {}: {}", f.display(), db::master::reason(&e));
                     return 2;
                 }
                 if let Some(d) = f.parent() {
@@ -992,12 +992,12 @@ fn finish_run(a: &Args, json: bool, installed: bool, kit: Option<NewKit>, to: Op
                 }
             }
             if !rotation::key_file_is(&f, &new_id) {
-                oslayer::errln!("tfmd key: the key file {} does not hold the new master key (id {}), so the old key is not taken away and the rotation is not finished: it is journaled and waits; `tfmd key status` says where it stands", f.display(), new_id);
+                oslayer::errln!("wmv key: the key file {} does not hold the new master key (id {}), so the old key is not taken away and the rotation is not finished: it is journaled and waits; `wmv key status` says where it stands", f.display(), new_id);
                 return 2;
             }
         }
         if let Err(m) = note(a, "finish", &[]) {
-            oslayer::errln!("tfmd key: {}", m);
+            oslayer::errln!("wmv key: {}", m);
             return 2;
         }
     }
@@ -1059,12 +1059,12 @@ fn finish_run(a: &Args, json: bool, installed: bool, kit: Option<NewKit>, to: Op
     0
 }
 
-// ---- tfmd key rotate --after-theft (R2b) ----------------------------------------------------------------------------------------------
+// ---- wmv key rotate --after-theft (R2b) ----------------------------------------------------------------------------------------------
 //
 // The order (s15 "Order of an after-theft", D1) - a wrong order is a total defect:
 //  1. the refusals (row 16, every database), the word, the new master in memory, the NEW KIT made HERE (its secret, K and lock), the kit per the
 //     owner's level, `DATA/recovery.lock` written under the NEW master and the NEW K;
-//  2. the new credential (`F.next` / `tfmd.master.next`), read back; the server is told the generation, id and kind only;
+//  2. the new credential (`F.next` / `wmv.master.next`), read back; the server is told the generation, id and kind only;
 //  3. ONE restart: every key file re-sealed and the system database's phases 1 and 2 - before the server listens (the system's `drive`);
 //  4. only then the secret and K are sealed under the NEW system root's `kit-wrap` and handed over;
 //  5. the credential finish: the old master leaves the machine;
@@ -1086,7 +1086,7 @@ struct TheftKit {
 
 fn theft_sentence(n_dbs: usize, retained: u64, revoke: bool) -> String {
     format!(
-        "This is the remedy after a theft: it makes a NEW master key for everything tfmd keeps and a NEW recovery key first (which you must keep: the paper you hold now becomes void), then a new database key and a new field root for each of {} databases - their files are rebuilt, one database at a time, and every encrypted value is sealed again - and new keys for tokens, second factors and AI providers. While a database's files are rebuilt (seconds; longer for a big one) writes to it are refused with a request to try again, and its bulk undos, pending bulk plans, approvals and record ETags lapse. The server stops and starts once, and people sign in again. The {} retained backups made before this are under the keys that were stolen: they stay until you remove them with `tfmd backup prune --retired`.{} The checklist of what you must do by hand (second factors, provider keys, passwords, the old backups) is kept by tfmd until it sees each done.",
+        "This is the remedy after a theft: it makes a NEW master key for everything WebMV keeps and a NEW recovery key first (which you must keep: the paper you hold now becomes void), then a new database key and a new field root for each of {} databases - their files are rebuilt, one database at a time, and every encrypted value is sealed again - and new keys for tokens, second factors and AI providers. While a database's files are rebuilt (seconds; longer for a big one) writes to it are refused with a request to try again, and its bulk undos, pending bulk plans, approvals and record ETags lapse. The server stops and starts once, and people sign in again. The {} retained backups made before this are under the keys that were stolen: they stay until you remove them with `wmv backup prune --retired`.{} The checklist of what you must do by hand (second factors, provider keys, passwords, the old backups) is kept by WebMV until it sees each done.",
         n_dbs,
         retained,
         if revoke { " Every token, refresh token, code, device code and OAuth client secret also ends now: an app sets a new secret." } else { "" }
@@ -1189,9 +1189,9 @@ fn make_theft_kit(a: &Args, new: &SecretKey, new_id: &str, to: u32, kit_no: u32,
                         ok = true;
                         break;
                     }
-                    oslayer::errln!("tfmd key: that is not the new recovery key as it was made");
+                    oslayer::errln!("wmv key: that is not the new recovery key as it was made");
                 }
-                Got::Bad(_, m) => oslayer::errln!("tfmd key: {}", m),
+                Got::Bad(_, m) => oslayer::errln!("wmv key: {}", m),
             }
         }
         if !ok {
@@ -1226,7 +1226,7 @@ fn theft_handoff(a: &Args, new: &SecretKey, kit: &TheftKit) -> Result<(), String
     Ok(())
 }
 
-/// Step 5: the old master leaves the machine - `F.next` renamed over `F` (development), `tfmd.master.next` sealed again as `tfmd.master`
+/// Step 5: the old master leaves the machine - `F.next` renamed over `F` (development), `wmv.master.next` sealed again as `wmv.master`
 /// (installed) - and only when the key that lands is the rotation's new key.
 fn theft_credential_finish(a: &Args, installed: bool, new_id: &str) -> Result<(), String> {
     if installed {
@@ -1246,7 +1246,7 @@ fn theft_credential_finish(a: &Args, installed: bool, new_id: &str) -> Result<()
     Ok(())
 }
 
-/// The new master key of a rotation under way, loaded from where it waits (`F.next`, or the credential `tfmd.master.next`) or, once the credential
+/// The new master key of a rotation under way, loaded from where it waits (`F.next`, or the credential `wmv.master.next`) or, once the credential
 /// was finished, from where it is in use.
 fn theft_load_new(a: &Args, installed: bool, key_id: &str) -> Result<SecretKey, String> {
     let candidates: Vec<Result<SecretKey, String>> = if installed {
@@ -1273,14 +1273,14 @@ fn wait_for_state(a: &Args, want: &[&str]) -> Result<Option<Json>, String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    Err("the rotation has not reached the next step in time: `tfmd key status` says where it stands; `tfmd key rotate --resume` goes on".to_string())
+    Err("the rotation has not reached the next step in time: `wmv key status` says where it stands; `wmv key rotate --resume` goes on".to_string())
 }
 
-/// `tfmd key rotate --pause` alone: asks a running after-theft to wait at its next database boundary (exit 1 when none runs or it waits).
+/// `wmv key rotate --pause` alone: asks a running after-theft to wait at its next database boundary (exit 1 when none runs or it waits).
 fn theft_pause_alone(a: &Args) -> i32 {
     match note(a, "pause", &[]) {
         Ok(_) => {
-            oslayer::errln!("tfmd key: the rotation will wait at its next database boundary (never inside a database); `tfmd key rotate --resume` lets it go on");
+            oslayer::errln!("wmv key: the rotation will wait at its next database boundary (never inside a database); `wmv key rotate --resume` lets it go on");
             0
         }
         Err(m) => fail("key", &m),
@@ -1332,7 +1332,7 @@ fn theft_print_answer(a: &Args, json: bool, kit_via: Option<&'static str>, writt
         }
     );
     if !finished {
-        oslayer::outln!("The rotation is going on and waits at a database boundary: `tfmd key rotate --resume` lets it go on; `tfmd key status` says where it stands.");
+        oslayer::outln!("The rotation is going on and waits at a database boundary: `wmv key rotate --resume` lets it go on; `wmv key status` says where it stands.");
         return 0;
     }
     if let Some(Json::Arr(bs)) = answer.get("backups") {
@@ -1340,7 +1340,7 @@ fn theft_print_answer(a: &Args, json: bool, kit_via: Option<&'static str>, writt
             oslayer::outln!("  {}\tbackup {}", b.str("db").unwrap_or(""), b.str("stamp").unwrap_or(""));
         }
     }
-    oslayer::outln!("What is yours to do now (tfmd keeps this list and clears each item when it sees it done): every person with a second factor makes a new one; every provider key is replaced at the provider and here; every person signs in and changes the password; and the old backups are removed with `tfmd backup prune --retired` once the new ones are verified.");
+    oslayer::outln!("What is yours to do now (WebMV keeps this list and clears each item when it sees it done): every person with a second factor makes a new one; every provider key is replaced at the provider and here; every person signs in and changes the password; and the old backups are removed with `wmv backup prune --retired` once the new ones are verified.");
     0
 }
 
@@ -1351,8 +1351,8 @@ fn theft_run_to_end(a: &Args, json: bool, kit_via: Option<&'static str>, written
         let r = match note(a, "continue", &[]) {
             Ok(r) => r,
             Err(m) => {
-                oslayer::errln!("tfmd key: {}", m);
-                oslayer::errln!("tfmd key: the rotation stopped part way: it is journaled, `tfmd key status` says where, and the next start of the server or `tfmd key rotate --resume` goes on");
+                oslayer::errln!("wmv key: {}", m);
+                oslayer::errln!("wmv key: the rotation stopped part way: it is journaled, `wmv key status` says where, and the next start of the server or `wmv key rotate --resume` goes on");
                 return 2;
             }
         };
@@ -1365,7 +1365,7 @@ fn theft_run_to_end(a: &Args, json: bool, kit_via: Option<&'static str>, written
                     let st = match note(a, "status", &[]) {
                         Ok(j) => j,
                         Err(m) => {
-                            oslayer::errln!("tfmd key: {}", m);
+                            oslayer::errln!("wmv key: {}", m);
                             return 2;
                         }
                     };
@@ -1377,23 +1377,23 @@ fn theft_run_to_end(a: &Args, json: bool, kit_via: Option<&'static str>, written
                 }
             }
             "waiting" => {
-                oslayer::errln!("tfmd key: the rotation waits: {}: `tfmd key status` says where it stands; `tfmd key rotate --resume` goes on", r.str("message").unwrap_or(""));
+                oslayer::errln!("wmv key: the rotation waits: {}: `wmv key status` says where it stands; `wmv key rotate --resume` goes on", r.str("message").unwrap_or(""));
                 return 2;
             }
             _ => {
-                oslayer::errln!("tfmd key: the rotation stopped part way: {}: it is journaled, `tfmd key status` says where, and the next start of the server or `tfmd key rotate --resume` goes on", r.str("message").unwrap_or(""));
+                oslayer::errln!("wmv key: the rotation stopped part way: {}: it is journaled, `wmv key status` says where, and the next start of the server or `wmv key rotate --resume` goes on", r.str("message").unwrap_or(""));
                 return 2;
             }
         }
     }
 }
 
-/// `tfmd key rotate --after-theft [--pause] [--revoke-tokens]`.
+/// `wmv key rotate --after-theft [--pause] [--revoke-tokens]`.
 fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
     let data = a.data_dir();
     let (pause, revoke) = (a.flag("pause"), a.flag("revoke-tokens"));
     if installed && !server_up(&data) {
-        return fail("key", "the service is not running: an installed machine rotates its master key through the running service, which loads the new credential when the unit restarts. Start it (`systemctl start tfmd`) and run this again. Nothing was made");
+        return fail("key", "the service is not running: an installed machine rotates its master key through the running service, which loads the new credential when the unit restarts. Start it (`systemctl start wmv`) and run this again. Nothing was made");
     }
     if installed {
         if let Err(m) = check_unit_imports_next() {
@@ -1409,7 +1409,7 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
         Err(m) => return fail("key", &m),
     };
     if let Some(r) = st.get("active").filter(|r| !matches!(r, Json::Null)) {
-        return fail("key", &format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it. Nothing was made", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
+        return fail("key", &format!("a rotation (to generation {}) is {} already: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it. Nothing was made", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
     }
     // 1. the refusals, for EVERY database (row 16, s16 item 5), before the word
     let files = rotation::scan_key_files(&data);
@@ -1424,7 +1424,7 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
         Ok(false) => return fail("key", "the master key is not the one that opens the system key file. Nothing was made"),
         Err(m) => return fail("key", &m),
     }
-    let hook = std::env::var(db::backup::FREE_BYTES_ENV).ok().filter(|v| v.trim().parse::<u64>().is_ok());
+    let hook = text::wmvenv::var(db::backup::FREE_BYTES_ENV).filter(|v| v.trim().parse::<u64>().is_ok());
     let mut kv: Vec<(&str, &str)> = Vec::new();
     if let Some(h) = hook.as_deref() {
         kv.push(("free-bytes", h));
@@ -1453,7 +1453,7 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
         Err(m) => return fail("key", &m),
     };
     if let Some(r) = st.get("active").filter(|r| !matches!(r, Json::Null)) {
-        return fail("key", &format!("a rotation (to generation {}) is {} already: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
+        return fail("key", &format!("a rotation (to generation {}) is {} already: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", r.num("to").unwrap_or(0), r.str("state").unwrap_or("")));
     }
     let to = st.num("next_generation").unwrap_or(0) as u32;
     if to < 2 {
@@ -1465,10 +1465,10 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
     let f = key_file_path(a);
     let next = next_key_path(&f);
     if !installed && !rotation::remove_incoming(&data, &f, &next, false) {
-        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `tfmd key status` says where a rotation stands. Nothing was made", next.display()));
+        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `wmv key status` says where a rotation stands. Nothing was made", next.display()));
     }
     if installed && !remove_installed_next(&data, false) {
-        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `tfmd key status` says where a rotation stands. Nothing was made", credential_path(true)));
+        return fail("key", &format!("{} is a master key that is still needed (or cannot be read), so it is not replaced: `wmv key status` says where a rotation stands. Nothing was made", credential_path(true)));
     }
     // the new master key: in this process' memory only until its credential is written
     let new = SecretKey::generate();
@@ -1477,7 +1477,7 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
     let kit = match make_theft_kit(a, &new, &new_id, to, kit_no, &level, json) {
         Ok(k) => k,
         Err((c, m)) => {
-            oslayer::errln!("tfmd key: {}", m);
+            oslayer::errln!("wmv key: {}", m);
             return c;
         }
     };
@@ -1527,7 +1527,7 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
     let server = began.get("restart") == Some(&Json::Bool(true));
     if installed && (was_up || server) {
         if let Err(m) = restart_unit() {
-            oslayer::errln!("tfmd key: {}: the rotation is journaled and waits; `tfmd key rotate --resume` goes on (type the new recovery key when asked)", m);
+            oslayer::errln!("wmv key: {}: the rotation is journaled and waits; `wmv key rotate --resume` goes on (type the new recovery key when asked)", m);
             return 2;
         }
     }
@@ -1538,26 +1538,26 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
         Ok(Some(j)) => j,
         Ok(None) => {
             let gone = if installed { remove_installed_next(&data, false) } else { rotation::remove_incoming(&data, &f, &next, false) };
-            oslayer::errln!("tfmd key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was {}", if gone { "removed" } else { "NOT removed (see above)" });
+            oslayer::errln!("wmv key: the rotation was abandoned before any key file was re-sealed: nothing changed, and the new key was {}", if gone { "removed" } else { "NOT removed (see above)" });
             return 2;
         }
         Err(m) => {
-            oslayer::errln!("tfmd key: {}", m);
+            oslayer::errln!("wmv key: {}", m);
             return 2;
         }
     };
     // 4/5. the kit's secret sealed under the new system root and handed over, then the old master leaves the machine
     if st.get("active").and_then(|r| r.str("state")) == Some("kit") {
         if let Err(m) = theft_handoff(a, &new, &kit) {
-            oslayer::errln!("tfmd key: the new recovery key could not be handed over ({}): the rotation is journaled and waits; `tfmd key rotate --resume` goes on (type the new recovery key when asked)", m);
+            oslayer::errln!("wmv key: the new recovery key could not be handed over ({}): the rotation is journaled and waits; `wmv key rotate --resume` goes on (type the new recovery key when asked)", m);
             return 2;
         }
         if let Err(m) = theft_credential_finish(a, installed, &new_id) {
-            oslayer::errln!("tfmd key: {}: the old key is not taken away and the rotation waits: it is journaled; `tfmd key rotate --resume` goes on", m);
+            oslayer::errln!("wmv key: {}: the old key is not taken away and the rotation waits: it is journaled; `wmv key rotate --resume` goes on", m);
             return 2;
         }
         if let Err(m) = note(a, "credential-done", &[]) {
-            oslayer::errln!("tfmd key: {}", m);
+            oslayer::errln!("wmv key: {}", m);
             return 2;
         }
     }
@@ -1565,7 +1565,7 @@ fn run_after_theft(a: &Args, json: bool, installed: bool) -> i32 {
     theft_run_to_end(a, json, kit.proved, kit.written.is_some())
 }
 
-/// `tfmd key rotate --resume`: a routine rotation that stopped is finished; an after-theft is gone on with from where it stands - at `kit` the
+/// `wmv key rotate --resume`: a routine rotation that stopped is finished; an after-theft is gone on with from where it stands - at `kit` the
 /// new kit is handed over (the recovery key typed again) and the credential finished, a waiting one is let go on, then the long phases run.
 fn resume_run(a: &Args, json: bool, installed: bool) -> i32 {
     let st = match note(a, "status", &[]) {
@@ -1579,7 +1579,7 @@ fn resume_run(a: &Args, json: bool, installed: bool) -> i32 {
         let none_active = matches!(st.get("active"), None | Some(Json::Null));
         let leftover = if installed { std::fs::symlink_metadata(credential_path(true)).is_ok() } else { next_key_path(&key_file_path(a)).exists() };
         if none_active && latest.str("kind") == Some("after_theft") && latest.str("state") == Some("finished") && !leftover {
-            return fail("key", "no rotation is waiting: the last after-theft rotation has finished, nothing was made (`tfmd key status` says where it stands)");
+            return fail("key", "no rotation is waiting: the last after-theft rotation has finished, nothing was made (`wmv key status` says where it stands)");
         }
         return finish_run(a, json, installed, None, None);
     };
@@ -1613,11 +1613,11 @@ fn resume_run(a: &Args, json: bool, installed: bool) -> i32 {
             }
         }
         if let Err(m) = theft_credential_finish(a, installed, &key_id) {
-            oslayer::errln!("tfmd key: {}: the old key is not taken away and the rotation waits: it is journaled; `tfmd key rotate --resume` goes on", m);
+            oslayer::errln!("wmv key: {}: the old key is not taken away and the rotation waits: it is journaled; `wmv key rotate --resume` goes on", m);
             return 2;
         }
         if let Err(m) = note(a, "credential-done", &[]) {
-            oslayer::errln!("tfmd key: {}", m);
+            oslayer::errln!("wmv key: {}", m);
             return 2;
         }
     }
@@ -1635,8 +1635,8 @@ mod tests {
 
     #[test]
     fn the_installed_credential_has_two_fixed_names_never_one_per_generation() {
-        assert_eq!(credential_name(false), "tfmd.master");
-        assert_eq!(credential_name(true), "tfmd.master.next");
+        assert_eq!(credential_name(false), "wmv.master");
+        assert_eq!(credential_name(true), "wmv.master.next");
     }
 
     /// R2b fix 3 item 4 (section 13 item 12): `DATA/recovery.lock`, made by root's `--after-theft`, is given to the data directory's owner
@@ -1678,7 +1678,7 @@ mod tests {
     fn the_installed_form_seals_the_new_credential_through_systemd_creds_reads_it_back_and_restarts_the_unit() {
         use std::os::unix::fs::PermissionsExt;
         let _seams = kitcli::SEAM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("tfmd-rotcli-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wmv-rotcli-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let script = |name: &str, body: &str| {
@@ -1691,22 +1691,22 @@ mod tests {
         let creds = script("creds.sh", "case \"$1\" in encrypt) shift; for a; do out=\"$a\"; done; cat > \"$out\" ;; decrypt) shift; for a; do case \"$a\" in --name=*|-) ;; *) in=\"$a\" ;; esac; done; cat \"$in\" ;; esac");
         // a stand-in for `systemctl`: every call is logged, `show` answers what `show.out` holds
         let systemctl = script("systemctl.sh", &format!("echo \"$@\" >> {d}/systemctl.args; if [ \"$1\" = show ] && [ -f {d}/show.out ]; then cat {d}/show.out; fi", d = dir.display()));
-        std::env::set_var("TFMD_SYSTEMD_CREDS", &creds);
-        std::env::set_var("TFMD_SYSTEMCTL", &systemctl);
-        std::env::set_var("TFMD_INSTALL_ROOT", &dir);
+        std::env::set_var("WMV_SYSTEMD_CREDS", &creds);
+        std::env::set_var("WMV_SYSTEMCTL", &systemctl);
+        std::env::set_var("WMV_INSTALL_ROOT", &dir);
         let hex = |k: &SecretKey| format!("{}\n", crypto::to_hex(k.as_bytes()));
         let key = SecretKey::generate();
         seal_credential(&key, true).unwrap();
         let made = std::path::PathBuf::from(credential_path(true));
-        assert!(made.ends_with("etc/credstore.encrypted/tfmd.master.next"), "{}", made.display());
+        assert!(made.ends_with("etc/credstore.encrypted/wmv.master.next"), "{}", made.display());
         assert_eq!(std::fs::read_to_string(&made).unwrap(), hex(&key), "what the stand-in sealed reads back as the key");
         assert!(!std::path::Path::new(&format!("{}.new", made.display())).exists(), "no .new is left");
-        assert!(credential_path(false).ends_with("etc/credstore.encrypted/tfmd.master"));
+        assert!(credential_path(false).ends_with("etc/credstore.encrypted/wmv.master"));
         // item 6: reset-failed comes before restart
         restart_unit().unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("systemctl.args")).unwrap(), "reset-failed tfmd\nrestart tfmd\n");
+        assert_eq!(std::fs::read_to_string(dir.join("systemctl.args")).unwrap(), "reset-failed wmv\nrestart wmv\n");
 
-        // item 3: the finish seals `.next` again as `tfmd.master`, then removes it; a wrong key finishes nothing
+        // item 3: the finish seals `.next` again as `wmv.master`, then removes it; a wrong key finishes nothing
         let (old, new) = (SecretKey::generate(), SecretKey::generate());
         let (cur, nxt) = (std::path::PathBuf::from(credential_path(false)), std::path::PathBuf::from(credential_path(true)));
         std::fs::write(&cur, hex(&old)).unwrap();
@@ -1720,7 +1720,7 @@ mod tests {
         std::fs::write(&nxt, hex(&new)).unwrap();
         finish_installed(&rotation::id_text(&new)).unwrap();
         assert!(!nxt.exists() && std::fs::read_to_string(&cur).unwrap() == hex(&new));
-        // already finished: `tfmd.master` is the new key, `.next` absent
+        // already finished: `wmv.master` is the new key, `.next` absent
         finish_installed(&rotation::id_text(&new)).unwrap();
         assert!(finish_installed(&rotation::id_text(&old)).is_err());
 
@@ -1742,25 +1742,25 @@ mod tests {
         assert!(!remove_installed_next(&data, true) && nxt.exists(), "an active record keeps it");
         let _ = std::fs::remove_file(&nxt);
 
-        // item 5: a unit that does not import `tfmd.master.next` refuses the rotation, naming the two lines
-        let unit = dir.join("etc/systemd/system/tfmd.service");
+        // item 5: a unit that does not import `wmv.master.next` refuses the rotation, naming the two lines
+        let unit = dir.join("etc/systemd/system/wmv.service");
         std::fs::create_dir_all(unit.parent().unwrap()).unwrap();
-        std::fs::write(&unit, "[Service]\nLoadCredentialEncrypted=tfmd.master:/etc/credstore.encrypted/tfmd.master\n").unwrap();
+        std::fs::write(&unit, "[Service]\nLoadCredentialEncrypted=wmv.master:/etc/credstore.encrypted/wmv.master\n").unwrap();
         let refused = check_unit_imports_next().unwrap_err();
-        assert!(refused.contains("ImportCredential=tfmd.master") && refused.contains("ImportCredential=tfmd.master.next") && refused.contains("daemon-reload"), "{}", refused);
-        std::fs::write(&unit, "[Service]\nImportCredential=tfmd.master\nImportCredential=tfmd.master.next\n").unwrap();
+        assert!(refused.contains("ImportCredential=wmv.master") && refused.contains("ImportCredential=wmv.master.next") && refused.contains("daemon-reload"), "{}", refused);
+        std::fs::write(&unit, "[Service]\nImportCredential=wmv.master\nImportCredential=wmv.master.next\n").unwrap();
         check_unit_imports_next().unwrap();
         std::fs::write(&unit, "[Service]\n").unwrap();
-        std::fs::write(dir.join("show.out"), "ImportCredential=tfmd.master tfmd.master.next\n").unwrap();
+        std::fs::write(dir.join("show.out"), "ImportCredential=wmv.master wmv.master.next\n").unwrap();
         check_unit_imports_next().unwrap();
 
-        for v in ["TFMD_SYSTEMD_CREDS", "TFMD_SYSTEMCTL", "TFMD_INSTALL_ROOT"] {
+        for v in ["WMV_SYSTEMD_CREDS", "WMV_SYSTEMCTL", "WMV_INSTALL_ROOT"] {
             std::env::remove_var(v);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Section 13 item 13, installed: `tfmd.master.next.new` and `tfmd.master.new` are tidied through the guard.
+    /// Section 13 item 13, installed: `wmv.master.next.new` and `wmv.master.new` are tidied through the guard.
     #[cfg(debug_assertions)]
     #[test]
     fn the_installed_temporary_credentials_are_tidied_through_the_guard_after_twenty_seconds() {
@@ -1772,8 +1772,8 @@ mod tests {
         let creds = dir.join("creds.sh");
         std::fs::write(&creds, "#!/bin/sh\nfor a; do case \"$a\" in decrypt|--name=*|-) ;; *) in=\"$a\" ;; esac; done\ncat \"$in\"\n").unwrap();
         std::fs::set_permissions(&creds, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::env::set_var("TFMD_SYSTEMD_CREDS", &creds);
-        std::env::set_var("TFMD_INSTALL_ROOT", &dir);
+        std::env::set_var("WMV_SYSTEMD_CREDS", &creds);
+        std::env::set_var("WMV_INSTALL_ROOT", &dir);
         let hex = |k: &SecretKey| format!("{}\n", crypto::to_hex(k.as_bytes()));
         let age = |p: &std::path::Path, secs: u64| {
             let f = std::fs::OpenOptions::new().write(true).open(p).unwrap();
@@ -1799,25 +1799,25 @@ mod tests {
         // ... unless another credential holds the same key (a finish killed after the rename): removed
         std::fs::write(&cur, hex(&m)).unwrap();
         assert!(tidy_installed_new(&data, false) && !nxt_new.exists());
-        // `tfmd.master.new` likewise; a damaged one is kept
+        // `wmv.master.new` likewise; a damaged one is kept
         std::fs::write(&cur_new, "damaged\n").unwrap();
         age(&cur_new, 30);
         assert!(!tidy_installed_new(&data, false) && cur_new.exists());
         std::fs::write(&cur_new, hex(&SecretKey::generate())).unwrap();
         age(&cur_new, 30);
         assert!(tidy_installed_new(&data, false) && !cur_new.exists());
-        for v in ["TFMD_SYSTEMD_CREDS", "TFMD_INSTALL_ROOT"] {
+        for v in ["WMV_SYSTEMD_CREDS", "WMV_INSTALL_ROOT"] {
             std::env::remove_var(v);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Section 12 item 2: a second `tfmd key rotate` (or `--resume`) is refused at once, nothing made, the first one's `F.next` untouched.
+    /// Section 12 item 2: a second `wmv key rotate` (or `--resume`) is refused at once, nothing made, the first one's `F.next` untouched.
     #[test]
     fn a_second_rotate_is_refused_at_once_while_the_first_holds_the_lock_and_makes_nothing() {
         use std::collections::{HashMap, HashSet};
         let _seams = kitcli::SEAM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let root = std::env::temp_dir().join(format!("tfmd-rotlock-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("wmv-rotlock-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (data, keys) = (root.join("data"), root.join("keys"));
         std::fs::create_dir_all(&data).unwrap();
@@ -1839,13 +1839,13 @@ mod tests {
         // the first one holds the lock (it is waiting at its word)
         let held = take_rotate_lock(&data).unwrap().expect("the first takes it");
         let again = take_rotate_lock(&data);
-        assert!(again.as_ref().is_err_and(|m| m.contains("another `tfmd key rotate` is running")), "{:?}", again);
+        assert!(again.as_ref().is_err_and(|m| m.contains("another `wmv key rotate` is running")), "{:?}", again);
         for resume in [false, true] {
             oslayer::capture::begin(Vec::new(), "test");
             let code = run_rotate(&args(resume));
             let (out, err) = oslayer::capture::end();
             assert_eq!(code, 1, "{}", String::from_utf8_lossy(&err));
-            assert!(out.is_empty() && String::from_utf8_lossy(&err).contains("another `tfmd key rotate` is running"), "{}", String::from_utf8_lossy(&err));
+            assert!(out.is_empty() && String::from_utf8_lossy(&err).contains("another `wmv key rotate` is running"), "{}", String::from_utf8_lossy(&err));
         }
         assert_eq!(std::fs::read(&next).unwrap(), mine, "the first one's F.next is untouched");
         let mut names: Vec<String> = std::fs::read_dir(&data).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();

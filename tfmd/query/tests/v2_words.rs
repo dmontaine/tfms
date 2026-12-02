@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -162,7 +162,7 @@ fn the_converter_without_a_catalog_says_what_needs_one_and_a_trees_bare_group_co
         assert_eq!((c.sentence.as_str(), c.notes.len()), (s, 0), "{}", s);
     }
     // a saved query's TREE has its bare group column qualified, and the rest of the file is as it was
-    let tree = r#"{"tfmd":1,"title":"t","tree":{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["STATUS"]}},{"expr":{"path":["QTY"]}}],"where":{"test":{"quant":"any","expr":{"path":["QTY"]},"op":">","value":2}},"values_where":[{"test":{"quant":"any","expr":{"path":["QTY"]},"op":">","value":1}}]}}"#;
+    let tree = r#"{"webmv":1,"title":"t","tree":{"verb":"list","file":"ORDERS","columns":[{"expr":{"path":["STATUS"]}},{"expr":{"path":["QTY"]}}],"where":{"test":{"quant":"any","expr":{"path":["QTY"]},"op":">","value":2}},"values_where":[{"test":{"quant":"any","expr":{"path":["QTY"]},"op":">","value":1}}]}}"#;
     let (new, notes) = query::queryfile::convert_query_file(tree, Some(&st)).unwrap();
     assert_eq!(new.matches("[\"LINES\", \"QTY\"]").count(), 2, "{}", new);
     assert!(new.contains("\"values_where\":[{\"test\":{\"quant\":\"any\",\"expr\":{\"path\":[\"QTY\"]}"), "WHEN keeps bare names: {}", new);
@@ -202,17 +202,17 @@ fn conditions_are_stored_explicitly() {
 
 #[test]
 fn saved_query_files_keep_their_bytes_unless_something_is_old() {
-    let new = "{\n  \"tfmd\": 1,\n  \"title\": \"Open\",\n  \"sentence\": \"LIST ORDERS WHERE STATUS = \\\"OPEN\\\"\"\n}\n";
+    let new = "{\n  \"webmv\": 1,\n  \"title\": \"Open\",\n  \"sentence\": \"LIST ORDERS WHERE STATUS = \\\"OPEN\\\"\"\n}\n";
     let (t, notes) = query::queryfile::convert_query_file(new, None).unwrap();
     assert_eq!(t, new);
     assert!(notes.is_empty());
-    let old = "{\n  \"tfmd\": 1,\n  \"title\": \"Open\",\n  \"sentence\": \"LIST ORDERS WITH STATUS = \\\"OPEN\\\" BY.DSND AMOUNT\"\n}\n";
+    let old = "{\n  \"webmv\": 1,\n  \"title\": \"Open\",\n  \"sentence\": \"LIST ORDERS WITH STATUS = \\\"OPEN\\\" BY.DSND AMOUNT\"\n}\n";
     let (t, notes) = query::queryfile::convert_query_file(old, None).unwrap();
-    assert_eq!(t, "{\n  \"tfmd\": 1,\n  \"title\": \"Open\",\n  \"sentence\": \"LIST ORDERS WHERE STATUS = \\\"OPEN\\\" BY AMOUNT DESC\"\n}\n");
+    assert_eq!(t, "{\n  \"webmv\": 1,\n  \"title\": \"Open\",\n  \"sentence\": \"LIST ORDERS WHERE STATUS = \\\"OPEN\\\" BY AMOUNT DESC\"\n}\n");
     assert!(!notes.is_empty());
-    let tree = "{\"tfmd\":1,\"tree\":{\"verb\":\"sort\",\"file\":\"ORDERS\",\"when\":[],\"det_supp\":false,\"id_supp\":true,\"sample\":null,\"save\":false,\"limit\":null}}";
+    let tree = "{\"webmv\":1,\"tree\":{\"verb\":\"sort\",\"file\":\"ORDERS\",\"when\":[],\"det_supp\":false,\"id_supp\":true,\"sample\":null,\"save\":false,\"limit\":null}}";
     let (t, _) = query::queryfile::convert_query_file(tree, None).unwrap();
-    assert_eq!(t, "{\"tfmd\":1,\"tree\":{\"verb\":\"list\",\"file\":\"ORDERS\",\"values_where\":[],\"no_detail\":false,\"no_id\":true,\"limit\":null}}");
+    assert_eq!(t, "{\"webmv\":1,\"tree\":{\"verb\":\"list\",\"file\":\"ORDERS\",\"values_where\":[],\"no_detail\":false,\"no_id\":true,\"limit\":null}}");
     // the new tree reads, the old one is refused naming the new member
     let j = text::json::parse(&t).unwrap();
     assert!(query::Query::from_json(auth_get(&j, "tree")).is_ok());

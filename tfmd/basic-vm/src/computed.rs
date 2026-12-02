@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -153,7 +153,7 @@ impl Evaluator for VmEvaluator {
     }
 }
 
-/// `install` with no programs to call (what every `tfmd` process starts with).
+/// `install` with no programs to call (what every `wmv` process starts with).
 pub fn install_default() -> Arc<VmEvaluator> {
     install(Deployment::new())
 }

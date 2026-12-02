@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The system database: `<data dir>/system.tfmd` with its key, audit journal and archive. It
+//! The system database: `<data dir>/system.wmv` with its key, audit journal and archive. It
 //! holds the users, their grants, the API tokens and the settings; every change goes through the
 //! transaction layer (so it is journaled like any write) and the security events (sign-ins,
 //! failures, lock-outs, token and grant changes) are audit entries of their own.
@@ -254,8 +254,17 @@ impl System {
     /// configuration is for repair): nothing is ever silently mapped.
     pub fn open(dir: &Path, master: &SecretKey, cfg: Config) -> Result<System, String> {
         let base = base_path(dir, crate::SYSTEM_NAME);
+        // a system database still under the product's first name (`system.tfmd`) is renamed by this open; the move is audited once,
+        // here, in the system journal (the other databases' renames are audited by the directory pass, `db::adopt_dir`)
+        let adopting = {
+            let p = db::Paths::of(&base);
+            std::fs::symlink_metadata(&p.data).is_err() && std::fs::symlink_metadata(p.old_data()).is_ok()
+        };
         let db = Database::open(&base, master).map_err(|e| format!("system database: {}", e))?;
         let sys = System::assemble(db, dir, master, cfg)?;
+        if adopting {
+            sys.audit_data_file_renamed(crate::SYSTEM_NAME, "wmv (start)")?;
+        }
         sys.register_recovery_k();
         if !sys.cfg.repair {
             sys.verify_stored()?;
@@ -298,7 +307,8 @@ impl System {
     }
 
     pub fn exists(dir: &Path) -> bool {
-        db::Paths::of(&base_path(dir, crate::SYSTEM_NAME)).data.exists()
+        // a system database made under the product's first name (`system.tfmd`) is there; the open renames it once
+        db::Paths::of_existing(&base_path(dir, crate::SYSTEM_NAME)).data.exists()
     }
 
     pub fn open_or_create(dir: &Path, master: &SecretKey, cfg: Config) -> Result<System, String> {
@@ -717,7 +727,7 @@ impl System {
                     // A service user is enabled again only under an owner who is themself enabled.
                     let owner_ok = u.owner.as_deref().and_then(|o| self.user(o).ok().flatten()).is_some_and(|o| System::is_active_person(&o));
                     if !owner_ok {
-                        return Err(format!("The owner of {} is locked or removed. Hand it to another person first with `tfmd user owner {} PERSON`, then unlock it.", name, name));
+                        return Err(format!("The owner of {} is locked or removed. Hand it to another person first with `wmv user owner {} PERSON`, then unlock it.", name, name));
                     }
                 }
                 if u.state == State::Locked {
@@ -798,7 +808,7 @@ impl System {
         self.put_lock_state(ks::ELEVATE_STATE, LockKind::Elevate, name, &Lock { failures: count, locked_until: until })
     }
 
-    /// Forgets a person's failed sign-ins and ends a lock-out (`tfmd user unlock`, a sign-in that succeeded).
+    /// Forgets a person's failed sign-ins and ends a lock-out (`wmv user unlock`, a sign-in that succeeded).
     fn clear_signin_failures(&self, name: &str) -> Result<(), String> {
         let _g = self.state_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.put_lock_state(ks::SIGNIN_STATE, LockKind::Signin, name, &Lock::default())
@@ -1175,7 +1185,7 @@ impl System {
         s.write(TOKENS_KS, id.as_bytes(), t.to_json().to_text().as_bytes()).map_err(|e| e.to_string())?;
         let note = Note::new("token.created", format!("token created for {} on {} as {} with scopes {}", user, db_name, role.name(), t.scopes.join(","))).s("user", user).s("db", db_name).s("role", role.name()).s("scopes", &t.scopes.join(","));
         self.audit_note(actor, client, Action::PermissionChange, Outcome::Success, &id, &note)?;
-        Ok((t, format!("tfmd_{}_{}", id, secret)))
+        Ok((t, format!("wmv_{}_{}", id, secret)))
     }
 
     /// Whether a token of `u` in `db_name` may be made and used: the user's `api` flag and the
@@ -1197,10 +1207,11 @@ impl System {
 
     /// The token a presented text stands for, when it is genuine, not revoked and not expired.
     pub fn token_from_text(&self, text: &str) -> Option<Token> {
-        // `tfmd_` is an ordinary token, `tfmda_` an access token an app got by signing a person in: each prefix names its own kind of row
-        let (rest, oauth) = match text.strip_prefix("tfmd_") {
+        // `wmv_` is an ordinary token, `wmva_` an access token an app got by signing a person in: each prefix names its own kind of row.
+        // The old prefixes `tfmd_` and `tfmda_` (from before the rename) are still accepted: the token is found by its id and hash.
+        let (rest, oauth) = match text.strip_prefix("wmv_").or_else(|| text.strip_prefix("tfmd_")) {
             Some(r) => (r, false),
-            None => (text.strip_prefix("tfmda_")?, true),
+            None => (text.strip_prefix("wmva_").or_else(|| text.strip_prefix("tfmda_"))?, true),
         };
         let (id, secret) = rest.split_once('_')?;
         if id.len() != 12 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -1220,7 +1231,7 @@ impl System {
             again.key_gen = self.token_gen;
             if self.token(id).ok().flatten().is_some_and(|now| now.hash == t.hash && now.key_gen == t.key_gen) {
                 let mut s = self.db.session();
-                s.set_identity("tfmd (token key)", "local");
+                s.set_identity("wmv (token key)", "local");
                 if s.write(TOKENS_KS, id.as_bytes(), again.to_json().to_text().as_bytes()).is_ok() {
                     t = again;
                 }
@@ -1442,7 +1453,7 @@ impl System {
 
     /// The value of a system setting now: its override, else the delivered one.  The settings that
     /// run the server read this at every use; a record that does not read gives the delivered value
-    /// here, and `tfmd settings list` says the record is damaged.
+    /// here, and `wmv settings list` says the record is damaged.
     pub fn system_value(&self, name: &str) -> Value {
         let def = settings::find(name).filter(|d| d.scope == Scope::System).unwrap_or_else(|| panic!("{} is not a system setting of the registry", name));
         self.system_overrides().map(|o| o.value(def)).unwrap_or_else(|_| def.default_value())
@@ -1484,11 +1495,11 @@ impl System {
         if old == v {
             return Ok(None);
         }
-        // signing in for apps is built on the address people reach tfmd at: it is never on without one
+        // signing in for apps is built on the address people reach WebMV at: it is never on without one
         let url_of = |o: &Overrides| o.value(settings::find("public_url").expect("registry")).as_text().unwrap_or("").to_string();
         let on_of = |o: &Overrides| o.value(settings::find("oauth_enabled").expect("registry")).as_bool().unwrap_or(false);
         if def.name == "oauth_enabled" && v.as_bool() == Some(true) && url_of(&o).is_empty() {
-            return Err("Signing in for apps needs the address people reach tfmd at. Set public_url first (for example `tfmd settings set public_url https://tfmd.example.com`), then turn oauth_enabled on.".to_string());
+            return Err("Signing in for apps needs the address people reach WebMV at. Set public_url first (for example `wmv settings set public_url https://wmv.example.com`), then turn oauth_enabled on.".to_string());
         }
         if def.name == "public_url" && v.as_text() == Some("") && on_of(&o) {
             return Err("public_url cannot be emptied while oauth_enabled is on: it is the issuer of every sign-in for apps. Turn oauth_enabled off first.".to_string());
@@ -1533,7 +1544,7 @@ impl System {
         let mut v: Vec<String> = std::fs::read_dir(&self.dir)
             .map(|rd| {
                 rd.filter_map(|e| e.ok())
-                    .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".tfmd")).map(str::to_string))
+                    .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".wmv")).map(str::to_string))
                     .filter(|n| n != crate::SYSTEM_NAME && crate::valid_name(n))
                     .collect()
             })

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -36,7 +36,9 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 pub(crate) const MAGIC_V1: &[u8; 8] = b"TFMDKEY\x01";
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 pub(crate) const MAGIC_V2: &[u8; 8] = b"TFMDKEY\x02";
 /// The generation of the master key there is today (rotation, built later, raises it).
 pub const MASTER_GEN: u32 = 1;
@@ -87,6 +89,7 @@ impl SystemKeys {
     /// second-factor secret and a provider's key sealed under them still open.
     pub fn derived(master: &SecretKey) -> SystemKeys {
         let d = |label: &[u8]| Slots::first(SecretKey::from_bytes(&crypto::keyed_hash(master, label)));
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         SystemKeys { token: d(b"tfmd token hash key v1"), totp: d(b"tfmd totp seal key v1"), ai: d(b"tfmd ai provider key seal v1") }
     }
 
@@ -151,6 +154,7 @@ pub struct KeyFile {
 
 /// The fingerprint of a master key: 16 bytes of a keyed hash of a fixed text (it shows nothing of the key).
 pub fn fingerprint(master: &SecretKey) -> [u8; 16] {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let h = crypto::keyed_hash(master, b"tfmd master key fingerprint v1");
     <[u8; 16]>::try_from(&h[..16]).expect("16 bytes")
 }
@@ -161,6 +165,7 @@ pub fn fingerprint_text(fp: &[u8; 16]) -> String {
 }
 
 fn seal_key(master: &SecretKey) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     SecretKey::from_bytes(&crypto::keyed_hash(master, b"tfmd key file v2 seal"))
 }
 
@@ -491,7 +496,7 @@ pub fn read_v2(paths: &Paths, master: &SecretKey) -> Result<KeyFile> {
     match read_any(paths, master)? {
         Read::V2(k) => Ok(*k),
         Read::V1 { .. } => Err(Error::KeyFile(format!(
-            "{} is a version 1 key file: the database is not moved to the current storage format yet (`tfmd db migrate {}`)",
+            "{} is a version 1 key file: the database is not moved to the current storage format yet (`wmv db migrate {}`)",
             paths.key.display(),
             paths.base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
         ))),

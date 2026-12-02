@@ -7,8 +7,8 @@ sentence is turned into one JSON **query tree**, which programs and AI assistant
 (`POST /dbs/{db}/query` with `"tree"`; the tree is described in [query-tree.md](query-tree.md), and every API answer to a sentence
 carries the tree the program built from it).
 
-**One owner.** `tfmd query` opens the database, so it is refused while `tfmd serve` has that database
-(`main is in use by another tfmd process (pid N, tfmd serve): use the API, or stop that process`). With the server running, send the
+**One owner.** `wmv query` opens the database, so it is refused while `wmv serve` has that database
+(`main is in use by another wmv process (pid N, wmv serve): use the API, or stop that process`). With the server running, send the
 same sentence to `POST /dbs/{db}/query`; with the server stopped, use the command line. The examples below show the command-line form with the
 server stopped; the API gives the same rows.
 
@@ -30,12 +30,12 @@ C1003  Blue Fox      CA     2026-03-02       O3  C1003     2026-04-10   75.25  O
 Run a query:
 
 ```
-tfmd query run "sentence" [--format text|json|csv] [--width N] [--param NAME=TEXT]... [--param-json NAME=JSON]... --db DB
+wmv query run "sentence" [--format text|json|csv] [--width N] [--param NAME=TEXT]... [--param-json NAME=JSON]... --db DB
                          [--tree FILE] [--explain] [--no-index] [--data-dir DIR] [--key-file FILE]
-tfmd query convert "sentence"          (rewrites an old sentence; opens no database - see below)
+wmv query convert "sentence"          (rewrites an old sentence; opens no database - see below)
 ```
 
-`DB` is a database name in the data folder, or the path of a `.tfmd` file. Over HTTP: `POST /dbs/{db}/query` with
+`DB` is a database name in the data folder, or the path of a `.wmv` file. Over HTTP: `POST /dbs/{db}/query` with
 `{"sentence": "...", "params": {...}, "format": "json|csv|text", "page_size": N}` ([api.md](api.md)). Exit status 0 for success,
 1 for a query error.
 
@@ -61,7 +61,7 @@ sentence (the samples write them in upper case only to stand out).  What is insi
 | `SELECT file WHERE ... TO name` | makes a named list of ids (below) |
 
 ```
-tfmd query run 'LIST CUSTOMERS NAME STATE' --db main
+wmv query run 'LIST CUSTOMERS NAME STATE' --db main
 ```
 
 ```
@@ -80,7 +80,7 @@ Names resolve in the **base file only** (the file named after the verb), as a fi
 the nearest ones (below).
 
 ```
-tfmd query run 'LIST CUSTOMERS COMPANY WHERE STATE = "ca"' --db main
+wmv query run 'LIST CUSTOMERS COMPANY WHERE STATE = "ca"' --db main
 ```
 
 ```
@@ -98,7 +98,7 @@ C1003  Blue Fox
 A relationship is declared once in the catalog. A query walks it with the dot (`customer.name`), in either direction, with no join:
 
 ```
-tfmd query run 'LIST ORDERS CUSTOMER.NAME AMOUNT WHERE AMOUNT > 80 BY AMOUNT DESC' --db main
+wmv query run 'LIST ORDERS CUSTOMER.NAME AMOUNT WHERE AMOUNT > 80 BY AMOUNT DESC' --db main
 ```
 
 ```
@@ -113,7 +113,7 @@ O1    Zürich Bikes  100.00
 (`LINES.PRODUCT.SUPPLIER.COUNTRY`) and may be used in conditions, sorting and grouping:
 
 ```
-tfmd query run 'LIST ORDERS CUSTOMER.NAME WHERE CUSTOMER.STATE = "CA" AND AMOUNT > 80' --db main
+wmv query run 'LIST ORDERS CUSTOMER.NAME WHERE CUSTOMER.STATE = "CA" AND AMOUNT > 80' --db main
 ```
 
 ```
@@ -130,7 +130,7 @@ A row is always **one record of the base file**. A path that can give several va
 the cell, never extra rows:
 
 ```
-tfmd query run 'LIST CUSTOMERS NAME ORDERS_PLACED.AMOUNT' --db main
+wmv query run 'LIST CUSTOMERS NAME ORDERS_PLACED.AMOUNT' --db main
 ```
 
 ```
@@ -145,7 +145,7 @@ C1003  Blue Fox               75.25
 An aggregate over such a path is computed **per record**:
 
 ```
-tfmd query run 'LIST CUSTOMERS NAME SUM(ORDERS_PLACED.AMOUNT) WHERE SUM(ORDERS_PLACED.AMOUNT) > 100' --db main
+wmv query run 'LIST CUSTOMERS NAME SUM(ORDERS_PLACED.AMOUNT) WHERE SUM(ORDERS_PLACED.AMOUNT) > 100' --db main
 ```
 
 ```
@@ -161,7 +161,7 @@ Aggregates: `COUNT`, `SUM`, `AVERAGE`, `MIN`, `MAX`.
 it is an error that shows the two correct forms:
 
 ```
-tfmd query run 'SUM ORDERS AMOUNT PER CUSTOMER.ORDERS_PLACED.AMOUNT' --db main
+wmv query run 'SUM ORDERS AMOUNT PER CUSTOMER.ORDERS_PLACED.AMOUNT' --db main
 ```
 
 ```
@@ -190,7 +190,7 @@ AND  OR  NOT  ( )
 
 Dates and times are written in quotes as ISO text (`"2026-04-05"`; the stored digits, `"20260405"`, mean the same) or with `TODAY` and
 date arithmetic, or as a named period (below); numbers are typed by the field. A query shows its date, time and datetime columns as ISO
-text (`tfmd query ... --view raw` shows the stored digits: [catalog.md](catalog.md)).
+text (`wmv query ... --view raw` shows the stored digits: [catalog.md](catalog.md)).
 
 ### A field on its own
 
@@ -198,7 +198,7 @@ A field name with no comparison is a test **only for a boolean field**: `WHERE P
 an error that names the two forms that say what you mean, because a bare field used to mean "has a value", and a `0` or a `false` has one:
 
 ```
-tfmd query run 'LIST ORDERS WHERE AMOUNT' --db main
+wmv query run 'LIST ORDERS WHERE AMOUNT' --db main
 ```
 
 ```
@@ -216,7 +216,7 @@ For this release a bare boolean (`WHERE PAID`) carries a warning that says it no
 `PAID = TRUE` and the warning goes.
 
 ```
-tfmd query run 'LIST ORDERS WHERE ORDER_DATE BETWEEN "2026-04-01" AND "2026-04-09"' --db main
+wmv query run 'LIST ORDERS WHERE ORDER_DATE BETWEEN "2026-04-01" AND "2026-04-09"' --db main
 ```
 
 ```
@@ -229,14 +229,14 @@ O2    C1001     2026-04-09  250.50  PAID
 
 ### `AND` and `OR` must not be mixed without parentheses
 
-Older systems read `a OR b AND c` strictly left to right; most programmers expect `AND` to bind tighter. tfmd will not choose for you:
+Older systems read `a OR b AND c` strictly left to right; most programmers expect `AND` to bind tighter. WebMV will not choose for you:
 
 ```
-tfmd query run 'LIST ORDERS WHERE STATUS = "OPEN" OR AMOUNT > 200 AND CUSTOMER = "C1001"' --db main
+wmv query run 'LIST ORDERS WHERE STATUS = "OPEN" OR AMOUNT > 200 AND CUSTOMER = "C1001"' --db main
 ```
 
 ```
-query.mixed_and_or: AND and OR are mixed without parentheses: tfmd will not choose an order for you
+query.mixed_and_or: AND and OR are mixed without parentheses: wmv will not choose an order for you
   LIST ORDERS WHERE STATUS = "OPEN" OR AMOUNT > 200 AND CUSTOMER = "C1001"
                                                    ^^^
   suggestion: (a AND b) OR c
@@ -246,7 +246,7 @@ query.mixed_and_or: AND and OR are mixed without parentheses: tfmd will not choo
 Say what you mean:
 
 ```
-tfmd query run 'LIST ORDERS WHERE (STATUS = "OPEN" OR AMOUNT > 200) AND CUSTOMER = "C1001"' --db main
+wmv query run 'LIST ORDERS WHERE (STATUS = "OPEN" OR AMOUNT > 200) AND CUSTOMER = "C1001"' --db main
 ```
 
 ```
@@ -297,7 +297,7 @@ so it is true for a record with no value, a missing target or an invalid value; 
 `WHERE EVERY f ...` needs a value: "every line shipped" does not pick an order with no lines.
 
 ```
-tfmd query run 'LIST CUSTOMERS WHERE NO ORDERS_PLACED' --db main
+wmv query run 'LIST CUSTOMERS WHERE NO ORDERS_PLACED' --db main
 ```
 
 ```
@@ -312,7 +312,7 @@ them, put them in one `any(... for x in rel)` (`every(...)` and `no(...)` are th
 group of the file, `any(line.qty > 1 and line.price < 5 for line in lines)`, where both tests hold for the same row):
 
 ```
-tfmd query run 'LIST CUSTOMERS WHERE any(X.AMOUNT > 100 AND X.STATUS = "PAID" for X in ORDERS_PLACED)' --db main
+wmv query run 'LIST CUSTOMERS WHERE any(X.AMOUNT > 100 AND X.STATUS = "PAID" for X in ORDERS_PLACED)' --db main
 ```
 
 ```
@@ -326,8 +326,8 @@ C1001  Zürich Bikes  CA     2026-01-15
 path. With an order `O6` whose `CUSTOMER` is `C9999` (there is no such customer), both of these find it:
 
 ```
-tfmd query run 'LIST ORDERS WHERE CUSTOMER IS EMPTY' --db main
-tfmd query run 'LIST ORDERS WHERE CUSTOMER.NAME IS EMPTY' --db main
+wmv query run 'LIST ORDERS WHERE CUSTOMER IS EMPTY' --db main
+wmv query run 'LIST ORDERS WHERE CUSTOMER.NAME IS EMPTY' --db main
 ```
 
 ```
@@ -366,7 +366,7 @@ bulk plan and the MCP tools.
 
 ### Dates: arithmetic and named periods
 
-Everything about "today" is worked out in the **database's time zone** (`tfmd catalog timezone`), for a date field and a datetime field
+Everything about "today" is worked out in the **database's time zone** (`wmv catalog timezone`), for a date field and a datetime field
 alike (a datetime is compared from the start of its local day).
 
 ```
@@ -387,9 +387,9 @@ written the same way. A month keeps the day of the month, or the last day of a s
 | `IN YEAR 2026` | that calendar year |
 
 ```
-tfmd query run 'COUNT ORDERS WHERE ORDER_DATE IN LAST MONTH' --db main
-tfmd query run 'COUNT ORDERS WHERE ORDER_DATE IN MONTH "2026-04"' --db main
-tfmd query run 'COUNT ORDERS WHERE ORDER_DATE IN LAST 90 DAYS AND STATUS = "OPEN"' --db main
+wmv query run 'COUNT ORDERS WHERE ORDER_DATE IN LAST MONTH' --db main
+wmv query run 'COUNT ORDERS WHERE ORDER_DATE IN MONTH "2026-04"' --db main
+wmv query run 'COUNT ORDERS WHERE ORDER_DATE IN LAST 90 DAYS AND STATUS = "OPEN"' --db main
 ```
 
 `LAST MONTH` is the previous calendar month; `LAST 1 MONTH` is the month that ends today (a different thing, after `TODAY - 1 MONTH`).
@@ -403,7 +403,7 @@ The month and the year may be parameters (`IN MONTH :m`). A period works on a da
 collation, below). `LIMIT n` keeps the first n in the requested order and says so; `LIMIT n` takes the first n and says "Sample":
 
 ```
-tfmd query run 'LIST ORDERS AMOUNT BY AMOUNT LIMIT 2' --db main
+wmv query run 'LIST ORDERS AMOUNT BY AMOUNT LIMIT 2' --db main
 ```
 
 ```
@@ -453,21 +453,21 @@ LIST rooms NAME BY NAME NATURAL DESC    file100  file20  file10  File3  file2  f
 - Texts equal under all that are told apart so the order is total: fewer leading zeros first (`x7`, `x07`, `x007`), then the plain
   collation (`a1` before `A1`). With `ci` the text is folded first, as everywhere.
 - `BY field NATURAL` orders for this sentence only; it does not use the field's index unless the field is `natural` itself. For a
-  field marked `natural` (`tfmd catalog field FILE NAME --natural`, or `tfmd catalog natural FILE FIELD on`) **every order is
+  field marked `natural` (`wmv catalog field FILE NAME --natural`, or `wmv catalog natural FILE FIELD on`) **every order is
   natural, as one order serves everything**: `BY`, the `<`, `>`, `<=`, `>=` and `BETWEEN` tests of `WHERE` (`WHERE NAME >= "file2"`
   returns `file2`, `File3`, `file10`, ...), and its index. `=` is unchanged: `file02` is not `file2`. Switching a field rebuilds
   its index at once and says so in one line; an index is never read in the other order.
 
 **Upgrading.** Text indexes built by an earlier version were in character-code order. When a database is opened by this version it
-rebuilds them, once, and logs a line such as `tfmd: this database's text indexes were built in the old key format (byte order);
-rebuilt 3 in the Unicode collation order: CUSTOMERS.NAME, ...`. An index is never read in the old order: `tfmd catalog
+rebuilds them, once, and logs a line such as `wmv: this database's text indexes were built in the old key format (byte order);
+rebuilt 3 in the Unicode collation order: CUSTOMERS.NAME, ...`. An index is never read in the old order: `wmv catalog
 verify-indexes` also names an old-format index. An index on an encrypted field is rebuilt by the server (which holds the field keys);
 until then it is switched off and queries scan.
 
 **Record ids are NFC.** An id typed with a separate accent (`e` + U+0301) is stored and found as the single character (`é`): both
 spellings name one record, in the API, in BASIC `READ` / `WRITE` / `DELETE`, in a query's id list and in imports. A database that
 already holds an id in the other (NFD) spelling is not changed: that record is still found by either spelling.
-`tfmd db check-ids NAME` lists such ids (and ids that break the id rules); `tfmd catalog rename-id` renames one.
+`wmv db check-ids NAME` lists such ids (and ids that break the id rules); `wmv catalog rename-id` renames one.
 
 **Columns are measured in display width.** The text output pads and wraps by columns on screen: a Chinese, Japanese or Korean
 character takes two, an accent that combines with the letter before it takes none, so tables line up.
@@ -475,9 +475,9 @@ character takes two, an accent that combines with the letter before it takes non
 ## Totals, groups and averages
 
 ```
-tfmd query run 'COUNT ORDERS WHERE STATUS = "OPEN"' --db main
-tfmd query run 'AVERAGE ORDERS AMOUNT' --db main
-tfmd query run 'COUNT DISTINCT ORDERS CUSTOMER' --db main
+wmv query run 'COUNT ORDERS WHERE STATUS = "OPEN"' --db main
+wmv query run 'AVERAGE ORDERS AMOUNT' --db main
+wmv query run 'COUNT DISTINCT ORDERS CUSTOMER' --db main
 ```
 
 ```
@@ -498,8 +498,8 @@ COUNT DISTINCT(CUSTOMER)
 YEAR; the month prints as `2026-04`):
 
 ```
-tfmd query run 'SUM ORDERS AMOUNT PER CUSTOMER.STATE' --db main
-tfmd query run 'SUM ORDERS AMOUNT PER MONTH(ORDER_DATE)' --db main
+wmv query run 'SUM ORDERS AMOUNT PER CUSTOMER.STATE' --db main
+wmv query run 'SUM ORDERS AMOUNT PER MONTH(ORDER_DATE)' --db main
 ```
 
 ```
@@ -517,8 +517,8 @@ MONTH(ORDER_DATE)  SUM(AMOUNT)
 after each group of equal values (sort the groups first with `BY` when you want them together):
 
 ```
-tfmd query run 'LIST ORDERS TOTAL AMOUNT' --db main
-tfmd query run 'LIST ORDERS BREAK ON STATUS TOTAL AMOUNT' --db main
+wmv query run 'LIST ORDERS TOTAL AMOUNT' --db main
+wmv query run 'LIST ORDERS BREAK ON STATUS TOTAL AMOUNT' --db main
 ```
 
 ```
@@ -548,7 +548,7 @@ TOTAL       425.75
 Write `:name` and pass the value separately. A value is only ever a value, so a quote or a keyword inside it cannot change the query:
 
 ```
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = :s' --param s=OPEN --db main
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = :s' --param s=OPEN --db main
 ```
 
 ```
@@ -567,7 +567,7 @@ this rather than build sentences by joining strings.
 ## Lists of ids: `SELECT ... TO`
 
 ```
-tfmd query run 'SELECT ORDERS WHERE STATUS = "OPEN" TO open.orders' --db main
+wmv query run 'SELECT ORDERS WHERE STATUS = "OPEN" TO open.orders' --db main
 ```
 
 ```
@@ -575,20 +575,20 @@ tfmd query run 'SELECT ORDERS WHERE STATUS = "OPEN" TO open.orders' --db main
 ```
 
 then `LIST ORDERS AMOUNT USING open.orders`. A list is bound to its file, kept by the **server** for 24 hours, and belongs to the user
-who made it. Through the HTTP API this works (the `USING` query returned O1 and O3). From the command line each `tfmd query` is a
+who made it. Through the HTTP API this works (the `USING` query returned O1 and O3). From the command line each `wmv query` is a
 separate process, so the list is gone by the next command (`query.list_missing: there is no select list open.orders (it may have
 expired)`); use the API for lists. Lists that are kept permanently (**saved lists**) are **planned**.
 
-## Sentences written before the query round: `tfmd query convert`
+## Sentences written before the query round: `wmv query convert`
 
 Three forms changed meaning (the bare field, `<>` over several values, `EVERY` over none). Each says so when it runs: the bare field over
 a field that is not boolean is the error `query.bare_field`, and the others, and a bare boolean, add a **warning** that names the new
-form. `tfmd query convert` rewrites a saved sentence so that it gives **the same records as before**; it changes nothing else, never
+form. `wmv query convert` rewrites a saved sentence so that it gives **the same records as before**; it changes nothing else, never
 guesses what was meant, and prints a note for each change with the plain form that has the new meaning. It opens no database, so it needs
 no catalog and holds for every type of field:
 
 ```
-tfmd query convert 'LIST ORDERS WHERE STATUS <> "OPEN" AND PAID AND EVERY QTY > 1'
+wmv query convert 'LIST ORDERS WHERE STATUS <> "OPEN" AND PAID AND EVERY QTY > 1'
 ```
 
 ```
@@ -636,11 +636,11 @@ The other codes: `query.bare_field`, `query.wildcard_in_equals`, `query.type`, `
 `query.snapshot_expired`, `query.tree`, `query.audit`, `query.number`, `query.store`, `query.too_deep` (nested past 128 levels). SD's old terminal and printer words (page
 prompts, `BOXED`, `LPTR`, labels, `NEW.PAGE`, margins) are errors that name what replaced them.
 
-**A wildcard inside `=` is a warning, not an error.** In SD, `WHERE NAME = "Z*"` meant "starts with Z". In tfmd `=` compares exactly,
+**A wildcard inside `=` is a warning, not an error.** In SD, `WHERE NAME = "Z*"` meant "starts with Z". In WebMV `=` compares exactly,
 so `*` and `?` are ordinary characters; the query runs, finds nothing, and tells you why and what to write instead:
 
 ```
-tfmd query run 'LIST CUSTOMERS NAME WHERE NAME = "Z*"' --db main
+wmv query run 'LIST CUSTOMERS NAME WHERE NAME = "Z*"' --db main
 ```
 
 ```
@@ -661,7 +661,7 @@ a fixed order - an equality on an indexed field, then the narrowest indexed rang
 of 5000), then a relationship index, else a scan. Every candidate from an index is re-checked.
 
 ```
-tfmd query run 'LIST ORDERS AMOUNT WHERE ORDER_DATE > "2026-04-05"' --explain --db main
+wmv query run 'LIST ORDERS AMOUNT WHERE ORDER_DATE > "2026-04-05"' --explain --db main
 ```
 
 ```
@@ -677,7 +677,7 @@ same answer with or without an index, so this is how to check one.
 `--format text` (the default), `csv`, or `json`.
 
 ```
-tfmd query run 'LIST ORDERS ID AMOUNT WHERE STATUS = "OPEN"' --as csv --db main
+wmv query run 'LIST ORDERS ID AMOUNT WHERE STATUS = "OPEN"' --as csv --db main
 ```
 
 ```
@@ -689,7 +689,7 @@ O3,75.25
 In CSV a date, time and datetime are in ISO 8601 (`2026-04-09`), and a boolean is `true` or `false`.
 
 ```
-tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --format json --db main
+wmv query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --format json --db main
 ```
 
 ```

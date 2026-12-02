@@ -1,4 +1,4 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 #
@@ -21,7 +21,7 @@ for f in sorted(os.listdir(meta_dir)):
         name = "/".join(rest[:2]) if rest[0].startswith("@") else rest[0]
         pkgs.setdefault(name, set()).add(f)
 
-lines = ["Third-party software bundled into the tfmd studio's vendor files (thirdparty/dist/).", ""]
+lines = ["Third-party software bundled into the WebMV studio's vendor files (thirdparty/dist/).", ""]
 missing = []
 for name in sorted(pkgs):
     d = os.path.join(nm, name)

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use text::json::{self, Json};
 
 /// Where the pinned schema lives (read only) and the digest it must have.
-// Relative to this crate (tfmd/server), so the project can move (it moved to ~/TFMDProject/tfmd on 23 Nov 2026).
+// Relative to this crate (tfmd/server; the folder keeps its working name), so the project can move (it moved to ~/TFMDProject/tfmd on 23 Nov 2026).
 pub const SCHEMA_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../thirdparty/mcp/schema.json");
 pub const SCHEMA_SHA256: &str = "907dcebce6aaeb16c21421ffef8c207093d88b9442fee340658a99cacb06b551";
 

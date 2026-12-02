@@ -2,7 +2,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # The built-in AI helper
 
-The helper is **inside** tfmd: the server calls an AI provider itself. Nothing is installed on a person's machine and no agent is
+The helper is **inside** WebMV: the server calls an AI provider itself. Nothing is installed on a person's machine and no agent is
 involved (outside agents are in [agents.md](agents.md)). It is **off as delivered**: no provider exists, no database uses one, and a
 person needs the `ai` flag. It can ask the data in plain words, explain, and draft BASIC. It **never changes data, runs nothing the model
 returned, and saves nothing**. This page says what it does, what is sent where, and how an administrator sets it up.
@@ -16,7 +16,7 @@ page (the helper is its own page, linked from the bar on every page, and opens o
 
 - **Ask the data**: "how many open orders over 500?" becomes a **query tree** ([query-tree.md](query-tree.md)), shown as its sentence
   (`COUNT ORDERS WHERE ...`). It does not run. The studio's **Run** sends the tree to `POST /dbs/{db}/query` as the person, a separate
-  request under their grants; anything else may do the same. tfmd checks the tree with the same name resolution as a run (which reads no
+  request under their grants; anything else may do the same. WebMV checks the tree with the same name resolution as a run (which reads no
   data) and sends the reason back to the model for a bounded number of rounds (the limit `check_rounds`); if it still fails the answer says
   `valid: false` and why.
 - **Explain** an error code, a refusal, a query plan, a sentence or a field, from the catalog's descriptions. The answer is text.
@@ -24,7 +24,7 @@ page (the helper is its own page, linked from the bar on every page, and opens o
   `check_rounds` calls. The answer holds the code, the findings, whether it is clean, the rounds used and a line diff against the program
   you gave. **Saved: never.** You copy it and deploy it yourself.
 
-A **preview** (`"preview": true`) shows exactly what would be sent - tfmd's instruction with the files and fields you may read, and your
+A **preview** (`"preview": true`) shows exactly what would be sent - WebMV's instruction with the files and fields you may read, and your
 words as typed - and the size. It sends nothing.
 
 The helper acts **as the person**: it describes only the files and fields they may read (a field they may not decrypt is named, nothing
@@ -33,7 +33,7 @@ for BASIC.
 
 ## What is sent, and what never is
 
-Sent, in this order: the system's **standing text**, the database's standing text, tfmd's instruction for the feature with its context
+Sent, in this order: the system's **standing text**, the database's standing text, WebMV's instruction for the feature with its context
 (the catalog's descriptions of what you may read; for BASIC, the program you gave), then your question exactly as typed. For a repair
 round, the model's own earlier answer and the checker's findings follow.
 
@@ -43,11 +43,11 @@ everything the provider received.
 
 ## The standing text
 
-An administrator edits a **standing text**: a preface sent **first with every request**, before tfmd's own instruction and the question,
+An administrator edits a **standing text**: a preface sent **first with every request**, before WebMV's own instruction and the question,
 and **never shown to the people who ask** - not in the preview, not in the answer, not in the audit trail. The preview counts it in the
 size. Two levels: the system's, and optionally one per database, sent after it.
 
-- tfmd ships a default (what tfmd is, its query language and BASIC, that changes go through approval, answer for tfmd only). The
+- WebMV ships a default (what WebMV is, its query language and BASIC, that changes go through approval, answer for WebMV only). The
   administrator's text replaces it; "back to the default" restores it; the page says which is in use. An empty database text sends nothing.
 - At most **4,000 characters**, in any language.
 - **Refused when saved** if it holds anything shaped like a secret: an API key, token or private key, or a password assignment
@@ -69,9 +69,9 @@ An elevated admin adds a provider: a name, a **kind**, an address, a model, a ke
 | `anthropic` | the Anthropic Messages API (`x-api-key`) | `https://api.anthropic.com` |
 | `ollama` | Ollama's chat endpoint, a model on this machine or network | `http://127.0.0.1:11434` |
 
-tfmd fills in the two statements for DeepSeek, Anthropic, OpenAI and for a model on this machine or network; for any other service the
+WebMV fills in the two statements for DeepSeek, Anthropic, OpenAI and for a model on this machine or network; for any other service the
 admin must write them (a provider is refused without them). DeepSeek's reads: processed and stored in the People's Republic of China,
-may be used for training unless you opt out, not for health data, no business associate agreement. tfmd does not forbid it: it tells the
+may be used for training unless you opt out, not for health data, no business associate agreement. WebMV does not forbid it: it tells the
 admin plainly and the admin chooses.
 
 Where the data goes is also a **scope** worked out from the address: `machine` (loopback), `network` (a private address or a `.local`
@@ -84,10 +84,10 @@ provider deletes its key; a provider a database names cannot be removed.
 
 ### Reaching an https provider: the Caddy route
 
-tfmd has no TLS of its own. A provider whose address is `https://` is reached **through the local Caddy**: tfmd speaks plain HTTP to a
+WebMV has no TLS of its own. A provider whose address is `https://` is reached **through the local Caddy**: WebMV speaks plain HTTP to a
 **loopback-only listener** (the setting `egress_base`, delivered `http://127.0.0.1:8180`; it must be a plain http address on this machine
 with no path) and Caddy makes the HTTPS connection with certificate checks. There is **one route per provider address**, a path that
-names the provider's host: tfmd sends `POST {egress_base}/{host}{address path}{endpoint}` and Caddy strips `/{host}` and forwards. The
+names the provider's host: WebMV sends `POST {egress_base}/{host}{address path}{endpoint}` and Caddy strips `/{host}` and forwards. The
 provider's page shows the exact route; for `https://api.deepseek.com`:
 
 ```
@@ -104,7 +104,7 @@ provider's page shows the exact route; for `https://api.deepseek.com`:
 
 (The listener block is written once; each provider adds its `handle_path` block, with `host:port` in the path when the port is not 443.)
 This is what the installer would write. **The installer does not write it yet**: until it does, add the route to the Caddyfile by hand
-and reload Caddy. The key travels from tfmd to Caddy over the loopback only. A provider on this machine or network is reached directly.
+and reload Caddy. The key travels from webmv to Caddy over the loopback only. A provider on this machine or network is reached directly.
 
 ## Who may use it, and where
 

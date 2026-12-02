@@ -11,7 +11,7 @@ How to get and send one:
 - Every API answer to a sentence (`POST /dbs/{db}/query`, or `POST /dbs/{db}/query/explain`) carries the `tree` the program built. Run
   your sentence once, copy the tree, change the parts you need.
 - Send a tree instead of a sentence: `POST /dbs/{db}/query` with `{"tree": {...}, "params": {...}, "format": "json"}`.
-- From the command line (server stopped): `tfmd query main --tree FILE` where `FILE` holds the tree.
+- From the command line (server stopped): `wmv query main --tree FILE` where `FILE` holds the tree.
 
 ```
 cat open.json
@@ -22,7 +22,7 @@ cat open.json
 ```
 
 ```
-tfmd query main --tree open.json
+wmv query main --tree open.json
 ```
 
 ```
@@ -209,7 +209,7 @@ most are `query.tree` (the tree itself is malformed), `query.unknown_word`, `que
 
 ## The plan (`--explain`)
 
-`tfmd query run 'sentence' --explain --db DB` and `POST /dbs/{db}/query/explain` give the plan instead of running the query:
+`wmv query run 'sentence' --explain --db DB` and `POST /dbs/{db}/query/explain` give the plan instead of running the query:
 
 ```
 {"file":"ORDERS","strategy":"index","candidates":[{"kind":"equality","field":"STATUS","probe":2,"probe_capped":false,"chosen":true,"note":""}],"base_file_probe":5,"base_file_probe_capped":false,"every_candidate_rechecked":true,"materialised_sort":false,"notes":["equality on STATUS gave 2 candidate(s)"]}
@@ -221,7 +221,7 @@ costs more than that.
 ## Changing the catalog is also data
 
 The catalog accepts one change at a time as a small JSON document - `POST /dbs/{db}/catalog/changes`, the same operations
-`tfmd catalog` runs ([catalog.md](catalog.md), [api.md](api.md)): `create_file`, `describe_file`, `define_field`, `alter_field`,
+`wmv catalog` runs ([catalog.md](catalog.md), [api.md](api.md)): `create_file`, `describe_file`, `define_field`, `alter_field`,
 `retype_field`, `drop_field`, `set_checked`, `index`, `build_index`, `rename_id`, `timezone`. Each is one
 audited transaction. Administrators only: `set_checked`, `drop_field`, `rename_id`, `timezone`, `retype_field` with
 `apply`, and `index` with `on: false`.

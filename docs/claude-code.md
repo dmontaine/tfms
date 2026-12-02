@@ -2,56 +2,56 @@
 Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 -->
 
-# Claude Code and tfmd
+# Claude Code and WebMV
 
-Claude Code, Anthropic's coding agent for the terminal, is tfmd's preferred agent front end. It reads your database through the MCP tools ([agents.md](agents.md)), writes the files of a project
+Claude Code, Anthropic's coding agent for the terminal, is WebMV's preferred agent front end. It reads your database through the MCP tools ([agents.md](agents.md)), writes the files of a project
 (BASIC programs, forms, apps and saved queries: [api.md](api.md)), checks them with the server's own checker, and asks for them to be deployed. **It can only ask. You decide, in the studio.** It never
 promotes a version, never administers, never sees an encrypted value.
 
-This page is for the developer who wants to work with Claude Code on a tfmd system. It covers connecting it, the plugin that teaches it tfmd, the token's scopes, the approvals, and one worked session.
+This page is for the developer who wants to work with Claude Code on a WebMV system. It covers connecting it, the plugin that teaches it WebMV, the token's scopes, the approvals, and one worked session.
 
 ## Connect it
 
-AI access is off as delivered, in two places, and an administrator turns both on ([agents.md](agents.md)): your person's `ai` flag (`tfmd user ai YOU on`) and the database's `ai_enabled` (`tfmd db ai main on`). You need the
+AI access is off as delivered, in two places, and an administrator turns both on ([agents.md](agents.md)): your person's `ai` flag (`wmv user ai YOU on`) and the database's `ai_enabled` (`wmv db ai main on`). You need the
 `developer` role in the database. Then make yourself a token (below) and put it, and the server's address, in your environment:
 
 ```
-export TFMD_URL=https://YOUR-DOMAIN        # no trailing /mcp
-export TFMD_TOKEN=tfmd_...
+export WMV_URL=https://YOUR-DOMAIN        # no trailing /mcp
+export WMV_TOKEN=wmv_...
 ```
 
 **With the plugin** (recommended; it connects the server and adds the skills):
 
 ```
-claude --plugin-dir /path/to/tfmd/claude-plugin
+claude --plugin-dir /path/to/webmv/claude-plugin
 ```
 
-The plugin's MCP definition reads `TFMD_URL` (default `http://127.0.0.1:8080`) and `TFMD_TOKEN` from the environment: no token is stored in any file. Inside Claude Code `/mcp` shows `plugin:tfmd:tfmd` as connected.
+The plugin's MCP definition reads `WMV_URL` (default `http://127.0.0.1:8080`) and `WMV_TOKEN` from the environment: no token is stored in any file. Inside Claude Code `/mcp` shows `plugin:webmv:webmv` as connected.
 
 **Without the plugin**, over HTTP:
 
 ```
-claude mcp add --transport http tfmd "$TFMD_URL/mcp" --header "Authorization: Bearer $TFMD_TOKEN"
+claude mcp add --transport http wmv "$WMV_URL/mcp" --header "Authorization: Bearer $WMV_TOKEN"
 ```
 
 or over standard input and output when Claude Code runs on the server's own machine:
 
 ```
-claude mcp add tfmd --env TFMD_TOKEN=tfmd_... -- tfmd mcp --stdio
+claude mcp add wmv --env WMV_TOKEN=wmv_... -- wmv mcp --stdio
 ```
 
 `claude mcp add` stores the entry, token included, in a Claude Code configuration file: keep it private. With the plugin the token stays in your environment.
 
 ## The plugin
 
-The plugin (`claude-plugin/` in the tfmd source) is four skills and the MCP connection. Claude Code loads a skill when your request matches it:
+The plugin (`claude-plugin/` in the WebMV source) is four skills and the MCP connection. Claude Code loads a skill when your request matches it:
 
 | Skill | When it loads | What it teaches |
 |---|---|---|
-| `tfmd-basic` | you ask for a BASIC program, port old BASIC, or paste a `B0xxx` diagnostic | tfmd BASIC as the compiler knows it (the statement and function lists are generated from the compiler), API subroutines with typed parameters, catalog-aware access `REC<FILE::FIELD>`, what the old dialects had that tfmd refuses and what replaces it, the lint and its fixes, `tfmd basic test` |
-| `tfmd-project` | you ask for a form, an app, a report, a check or a deploy | the project layout, the formats `form/1`, `app/1` and `query/1` with minimal and full examples, the check -> deploy candidate -> approve -> promote cycle, what an agent can never do |
-| `tfmd-query` | you ask for a count, a filter, totals or a saved query | the query sentence and the JSON tree, relationships by the dot, `WHERE` and `WHEN`, parameters, the loud errors, saved queries with `params` and `where_fixed` |
-| `tfmd-data` | you ask what is in a file, or to correct or delete a record | the read tools, masked fields, `put_record` and `delete_record` as requests, wording a change so you can approve it with confidence |
+| `wmv-basic` | you ask for a BASIC program, port old BASIC, or paste a `B0xxx` diagnostic | WebMV BASIC as the compiler knows it (the statement and function lists are generated from the compiler), API subroutines with typed parameters, catalog-aware access `REC<FILE::FIELD>`, what the old dialects had that WebMV refuses and what replaces it, the lint and its fixes, `wmv basic test` |
+| `webmv-project` | you ask for a form, an app, a report, a check or a deploy | the project layout, the formats `form/1`, `app/1` and `query/1` with minimal and full examples, the check -> deploy candidate -> approve -> promote cycle, what an agent can never do |
+| `webmv-query` | you ask for a count, a filter, totals or a saved query | the query sentence and the JSON tree, relationships by the dot, `WHERE` and `WHEN`, parameters, the loud errors, saved queries with `params` and `where_fixed` |
+| `webmv-data` | you ask what is in a file, or to correct or delete a record | the read tools, masked fields, `put_record` and `delete_record` as requests, wording a change so you can approve it with confidence |
 
 The plugin adds no power. Claude Code acts as **you**: your grants, your masking, your rate limit, your audit entries (marked "via mcp", with Claude Code's own name as an *unverified* client).
 
@@ -68,7 +68,7 @@ A token carries scopes, chosen when you make it. `read` is always there and is t
 | `run` | `call_subroutine` | |
 
 ```
-tfmd token create --user YOU --db main --role developer --name claude-code --scopes read,deploy --days 30
+wmv token create --user YOU --db main --role developer --name claude-code --scopes read,deploy --days 30
 ```
 
 (While the server runs, make the token in the studio or with `POST /api/v1/system/tokens`, see [api.md](api.md).) The token text is shown once. A good default for building an application is `read,deploy`; add `create` and `update` (and `delete`) only for a session in which
@@ -76,7 +76,7 @@ you want Claude to propose record changes, and `run` rarely. Every use of a scop
 
 ## Approvals: how a change happens
 
-`put_record`, `delete_record`, `deploy_candidate` and `call_subroutine` **do nothing themselves**. Each makes a *pending approval*: tfmd builds a plain-text description from the real request (for a record, each field before -> after; for a delete, what the
+`put_record`, `delete_record`, `deploy_candidate` and `call_subroutine` **do nothing themselves**. Each makes a *pending approval*: WebMV builds a plain-text description from the real request (for a record, each field before -> after; for a delete, what the
 record holds; for a deploy, the version it would be and what is added, changed or unchanged per file; for a call, what runs and as whom) and the agent receives only an approval id.
 
 You see it on the studio's **Approvals** page ([studio.md](studio.md)): a count in the bar and a notice on your home page appear the moment it is made. Read the description (it is shown as text, whatever it contains), look at the time left (15 minutes)
@@ -93,18 +93,18 @@ descriptions are the server's own words (shown here for a project of three files
 
 ```
 cd shop
-claude --plugin-dir /path/to/tfmd/claude-plugin
+claude --plugin-dir /path/to/webmv/claude-plugin
 ```
 
 **1. Ask for a form and a report.**
 
 > Make a form for ORDERS where I can add and change orders (not delete), with the customer's name shown, and a saved query "open-orders" that lists open orders above a minimum amount, biggest first. Put them in a Sales app. Check everything against main.
 
-Claude loads `tfmd-project` and `tfmd-query`, calls `get_catalog` for `main`, and writes:
+Claude loads `webmv-project` and `webmv-query`, calls `get_catalog` for `main`, and writes:
 
 `forms/orders.form.json`
 ```
-{ "tfmd": 1, "title": "Orders", "file": "ORDERS", "allow": ["read", "create", "update"],
+{ "webmv": 1, "title": "Orders", "file": "ORDERS", "allow": ["read", "create", "update"],
   "list": { "columns": ["CUSTOMER", "ORDER_DATE", "AMOUNT", "STATUS"], "sort": [{ "field": "ORDER_DATE", "desc": true }], "filters": ["STATUS"] },
   "sections": [ { "title": "Order", "fields": [
       { "field": "CUSTOMER", "widget": "lookup", "label": "Customer" },
@@ -116,14 +116,14 @@ Claude loads `tfmd-project` and `tfmd-query`, calls `get_catalog` for `main`, an
 
 `queries/open-orders.query.json`
 ```
-{ "tfmd": 1, "title": "Open orders over a minimum",
+{ "webmv": 1, "title": "Open orders over a minimum",
   "sentence": "LIST ORDERS CUSTOMER.NAME ORDER_DATE AMOUNT WHERE STATUS = \"OPEN\" AND AMOUNT >= :min BY ... DESC AMOUNT",
   "params": [ { "name": "min", "type": "number", "required": true, "label": "Smallest amount" } ] }
 ```
 
 `apps/sales.app.json`
 ```
-{ "tfmd": 1, "title": "Sales", "menu": [ { "label": "Orders", "form": "orders" }, { "label": "Open orders", "query": "open-orders" } ] }
+{ "webmv": 1, "title": "Sales", "menu": [ { "label": "Orders", "form": "orders" }, { "label": "Open orders", "query": "open-orders" } ] }
 ```
 
 **2. It checks.** Claude calls `check` with `db: "main"` and the text of the three files:
@@ -163,7 +163,7 @@ This approval is only good while the live version stays the one named above.
 Claude's next `get_approval` shows `done` and the new version; it says so.
 
 **5. Try it, then promote.** A candidate runs for nobody. You may try it as yourself (`?version=1` on `POST /api/v1/dbs/main/call/NAME`, `GET /api/v1/dbs/main/programs`). When you are satisfied, **you** promote: an administrator in admin mode calls
-`POST /api/v1/dbs/main/deployments/1/promote` or runs `tfmd deployment promote 1 --db main` on the server; where the database allows it (`developers_promote`, off as delivered) a developer may promote from a signed-in studio session.
+`POST /api/v1/dbs/main/deployments/1/promote` or runs `wmv deployment promote 1 --db main` on the server; where the database allows it (`developers_promote`, off as delivered) a developer may promote from a signed-in studio session.
 The answer names what changes, including the apps whose reach changes. An administrator then chooses who sees the Sales app. Rollback is promoting an older kept version.
 
 If you ask Claude to promote, it will tell you plainly that it cannot and what you do instead.
@@ -179,7 +179,7 @@ If you ask Claude to promote, it will tell you plainly that it cannot and what y
 
 | You see | Cause |
 |---|---|
-| `/mcp` shows the server failing | `TFMD_TOKEN` unset in the shell that started Claude Code, wrong `TFMD_URL`, or the server is not running |
+| `/mcp` shows the server failing | `WMV_TOKEN` unset in the shell that started Claude Code, wrong `WMV_URL`, or the server is not running |
 | every call refused, mentioning `ai` | your `ai` flag or the database's `ai_enabled` is off; an administrator sets them |
 | a tool Claude wants is not there | the token lacks the scope (`create`, `update`, `delete`, `deploy`, `run`); make a new token with it |
 | an approval is `expired` | 15 minutes passed; ask again |

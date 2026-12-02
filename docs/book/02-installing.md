@@ -2,31 +2,31 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Chapter 2. Installing and your first database
 
-**Status: outline only.** This chapter is written after `tfmd install` has been tested on a real machine; the installer has been
+**Status: outline only.** This chapter is written after `wmv install` has been tested on a real machine; the installer has been
 rehearsed into a scratch directory only ([getting-started](../getting-started.md)). No command below has been run for the book, and
 none is shown. Each heading lists what the section will say.
 
-**Goal.** You have tfmd running, you can sign in to the studio with a second factor, and you know what the three roles are.
+**Goal.** You have WebMV running, you can sign in to the studio with a second factor, and you know what the three roles are.
 
 **What you need.** A machine to install on, `sudo`, and a web browser. The server runs on **Ubuntu 26.04 LTS or later, and on nothing
-else**: there is no Debian or other Linux version. It is installed with `sudo tfmd install`. A package from tfmd's own apt repository
-is planned but not yet published; until it is, you get the `tfmd` program by building it ([getting-started](../getting-started.md)).
+else**: there is no Debian or other Linux version. It is installed with `sudo wmv install`. A package from webmv's own apt repository
+is planned but not yet published; until it is, you get the `wmv` program by building it ([getting-started](../getting-started.md)).
 
 ## 2.1 What you are about to install
 
-- One program, `tfmd`, and what `tfmd install` makes around it: a system user, a sealed master key, a hardened service, and Caddy for
+- One program, `wmv`, and what `wmv install` makes around it: a system user, a sealed master key, a hardened service, and Caddy for
   the certificates.
-- Why a web server sits in front (TLS and certificates are Caddy's job) and that tfmd itself listens only on this machine.
-- A first picture: the files a database is made of (`main.tfmd`, its key, its audit journal, its commit archive) and which of them
+- Why a web server sits in front (TLS and certificates are Caddy's job) and that WebMV itself listens only on this machine.
+- A first picture: the files a database is made of (`main.wmv`, its key, its audit journal, its commit archive) and which of them
   you must never lose (the master key).
 
 ## 2.2 A first look without installing
 
-- Build or get the program; `tfmd` with no arguments lists the subcommands.
-- Make a scratch database in a private folder with `tfmd db create`, and say plainly that the master key beside the data is a
+- Build or get the program; `wmv` with no arguments lists the subcommands.
+- Make a scratch database in a private folder with `wmv db create`, and say plainly that the master key beside the data is a
   convenience for trying things out, not for a real machine.
-- Add the first user (`tfmd user add --admin --generate-password`) and show that the one-time password is shown once.
-- Start the server for this machine only (`tfmd serve --no-socket --port 8080`) and check `/health`.
+- Add the first user (`wmv user add --admin --generate-password`) and show that the one-time password is shown once.
+- Start the server for this machine only (`wmv serve --no-socket --port 8080`) and check `/health`.
 - **Try it:** the scratch database is the one used until the installer chapter part is tested.
 
 ## 2.3 The one-owner rule
@@ -37,11 +37,11 @@ is planned but not yet published; until it is, you get the `tfmd` program by bui
 
 ## 2.4 Installing for real
 
-- `sudo tfmd install` as yourself, on Ubuntu 26.04 LTS or later: you become the first administrator (the installer reads
+- `sudo wmv install` as yourself, on Ubuntu 26.04 LTS or later: you become the first administrator (the installer reads
   `$SUDO_USER`; never `root`).
 - The installer does not use Ubuntu's own `caddy` package, which is old; it adds Caddy's repository and checks its signing key.
 - What the installer asks and what it does to the machine; what it will not overwrite; Caddy's own repository and its checked key.
-- What `tfmd uninstall` keeps, and `--purge`.
+- What `wmv uninstall` keeps, and `--purge`.
 - *To be run and shown on a real machine; not yet.*
 
 ## 2.5 Signing in to the studio

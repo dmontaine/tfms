@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -238,7 +238,7 @@ pub struct Out {
 impl Out {
     pub fn new(name: &str, what: &str, sources: &[&Loaded], licence: &Rc<Loaded>) -> Out {
         let mut t = String::new();
-        t.push_str("// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.\n");
+        t.push_str("// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.\n");
         t.push_str("// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.\n");
         t.push_str("// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.\n");
         t.push_str("//\n");

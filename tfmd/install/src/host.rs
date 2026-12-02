@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -9,9 +9,9 @@
 //! - `RealHost`: root `/`, commands really run (`useradd`, `systemd-creds`, `systemctl`, `caddy`).
 //! - `RehearsalHost`: files are really written, but under a scratch root directory; commands are
 //!   NOT run: they are logged and a few are simulated. Used by the tests and by
-//!   `tfmd install --root DIR`, so nothing outside DIR can change.
+//!   `wmv install --root DIR`, so nothing outside DIR can change.
 //!
-//! Paths given to a `Host` are LOGICAL (`/etc/systemd/system/tfmd.service`); the host maps them
+//! Paths given to a `Host` are LOGICAL (`/etc/systemd/system/wmv.service`); the host maps them
 //! under its root.
 
 use std::collections::BTreeSet;
@@ -132,7 +132,7 @@ impl Fs {
         let dest = self.path(logical);
         self.make_parents(&dest)?;
         let mut tmp = dest.clone().into_os_string();
-        tmp.push(".tfmd-new");
+        tmp.push(".wmv-new");
         let tmp = PathBuf::from(tmp);
         let _ = std::fs::remove_file(&tmp);
         let r = (|| {
@@ -448,7 +448,7 @@ impl Host for RehearsalHost {
     fn install_self(&mut self, logical: &str) -> std::io::Result<()> {
         self.note(format!("install_self {}", logical));
         // A stand-in: the scratch root gets a marker, not a copy of this (large) program.
-        self.fs.write_file(logical, b"tfmd program (rehearsal stand-in)\n", 0o755, &Owner::root())
+        self.fs.write_file(logical, b"wmv program (rehearsal stand-in)\n", 0o755, &Owner::root())
     }
     fn run(&mut self, cmd: &str, args: &[&str], stdin: Option<&[u8]>) -> std::io::Result<Output> {
         let text = if args.is_empty() { cmd.to_string() } else { format!("{} {}", cmd, args.join(" ")) };
@@ -534,7 +534,7 @@ impl Host for RehearsalHost {
                 );
                 Output { stdout: text.into_bytes(), ..ok }
             }
-            ("journalctl", _) =>Output { stdout: b"tfmd serve: simulated journal line\n".to_vec(), ..ok },
+            ("journalctl", _) =>Output { stdout: b"wmv serve: simulated journal line\n".to_vec(), ..ok },
             _ => ok,
         })
     }

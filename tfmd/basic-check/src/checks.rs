@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -65,7 +65,7 @@ pub fn old_sentence_form(sentence: &str) -> Option<String> {
         None
     } else {
         // every retired word, each with its new form
-        Some(format!("{} (`tfmd basic convert` rewrites it)", found.join("; ")))
+        Some(format!("{} (`wmv basic convert` rewrites it)", found.join("; ")))
     }
 }
 
@@ -194,9 +194,9 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
             "execute" => out.push(mk(file, s.span, "B0101", Severity::Error, "$EXECUTE (compile-time commands) is removed: run the command before compiling, or use EXECUTE at run time")),
             "nocase.strings" => out.push(mk(file, s.span, "B0102", Severity::Error, "$NOCASE.STRINGS is removed: compare with the ~= operator, or UPCASE() / DOWNCASE() where the comparison is made")),
             "mode" if args.to_ascii_lowercase().split(|c: char| c == ',' || c.is_whitespace()).any(|w| w == "uv.locate") => {
-                out.push(mk(file, s.span, "B0103", Severity::Error, "$MODE UV.LOCATE is removed: LOCATE has one grammar in tfmd"))
+                out.push(mk(file, s.span, "B0103", Severity::Error, "$MODE UV.LOCATE is removed: LOCATE has one grammar in WebMV"))
             }
-            "debug" => out.push(mk(file, s.span, "B0107", Severity::Error, "$DEBUG: the debugging objects are removed; use `tfmd basic test` and the structured run-time errors")),
+            "debug" => out.push(mk(file, s.span, "B0107", Severity::Error, "$DEBUG: the debugging objects are removed; use `wmv basic test` and the structured run-time errors")),
             "internal" | "flags" | "recursive" | "explist" => {
                 out.push(mk(file, s.span, "B0108", Severity::Error, format!("${} is for system programs only", name.to_uppercase())))
             }
@@ -204,7 +204,7 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
         },
         StmtKind::Generic { verb, .. } => match verb.as_str() {
             "ttyset" => out.push(mk(file, s.span, "B0104", Severity::Error, "TTYSET is removed: terminal modes belong to the browser terminal")),
-            "debug" | "pdump" => out.push(mk(file, s.span, "B0107", Severity::Error, "the debugging statements are removed; use `tfmd basic test` and the structured run-time errors")),
+            "debug" | "pdump" => out.push(mk(file, s.span, "B0107", Severity::Error, "the debugging statements are removed; use `wmv basic test` and the structured run-time errors")),
             "printer.pass" => out.push(mk(file, s.span, "B0105", Severity::Error, "printer pass-through is removed: produce a document (PDF or text) instead")),
             "assert" if !is_test => out.push(mk(file, s.span, "B0164", Severity::Error, "ASSERT belongs in a TEST program (start the file with TEST name)")),
             _ => {}

@@ -1,12 +1,12 @@
 {
   "mcpServers": {
-    "tfmd": {
+    "webmv": {
       "type": "stdio",
-      "command": "tfmd",
+      "command": "wmv",
       "args": ["mcp", "--stdio"],
       "env": {
-        "TFMD_TOKEN": "${TFMD_TOKEN}",
-        "TFMD_SOCKET": "${TFMD_SOCKET:-/run/tfmd/tfmd.sock}"
+        "WMV_TOKEN": "${WMV_TOKEN}",
+        "WMV_SOCKET": "${WMV_SOCKET:-/run/wmv/wmv.sock}"
       }
     }
   }

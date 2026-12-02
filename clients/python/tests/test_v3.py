@@ -1,4 +1,4 @@
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -11,7 +11,7 @@ import itertools
 import unittest
 
 from tests import _server
-from tfmd import (
+from webmv import (
     ChangesGap,
     Client,
     Conflict,
@@ -30,7 +30,7 @@ _counter = itertools.count(1)
 PROGRAM = "subroutine v3_price(a as number, b as number, total as number out) api\ntotal = a + b\nreturn\nend\n"
 
 
-@unittest.skipUnless(_server.binary(), "no tfmd binary (build it or set TFMD_BIN)")
+@unittest.skipUnless(_server.binary(), "no wmv binary (build it or set WMV_BIN)")
 class V3Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -129,7 +129,7 @@ class V3Tests(unittest.TestCase):
 
     def test_a_since_older_than_the_feed_keeps_is_a_gap(self):
         # an administrator makes the feed keep only the newest ten changes (a setting of the database)
-        self.server._tfmd("settings", "set", "changes_keep", "10", "--db", DB)
+        self.server._wmv("settings", "set", "changes_keep", "10", "--db", DB)
         f = self.newfile()
         self.rw.batch(DB, [Put(f, f"r{i}", {"A": "v"}) for i in range(15)])
         with self.assertRaises(ChangesGap):

@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! A fake CUPS on the loopback, for trying `tfmd report print` without a printer: `cargo run -p report --example fake_cups`.
+//! A fake CUPS on the loopback, for trying `wmv report print` without a printer: `cargo run -p report --example fake_cups`.
 //! It prints its address, keeps the documents it is sent in memory (nothing reaches a printer or the disk) and answers
 //! the three IPP operations the client uses.  A job shows as printing on the first status question and done on the second.
 //! Stop it with Ctrl-C.

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -107,7 +107,7 @@ pub fn parse_with(src: &str, legacy_dots: bool) -> Parsed {
             late_errors.push(ParseError { code: "B0240", span: sp, message: bare_msg(&word) });
         }
         // every program is read in the current language: a bare `end` that closes a block is refused whatever else it shows
-        // (`tfmd basic convert` writes the closers of an old program).  It is a late error: the checker reports it, but the
+        // (`wmv basic convert` writes the closers of an old program).  It is a late error: the checker reports it, but the
         // program is still read and formatted (the formatter writes the `end` as it stands; the converter writes the closer)
         for (sp, word) in std::mem::take(&mut p.bare_ends) {
             late_errors.push(ParseError { code: "B0240", span: sp, message: bare_msg(&word) });
@@ -1679,7 +1679,7 @@ impl<'a> Parser<'a> {
         self.removed.push(Removed {
             code,
             span,
-            message: format!("{} is removed: write `{}` {}; `tfmd basic convert` rewrites it", old, new, why),
+            message: format!("{} is removed: write `{}` {}; `wmv basic convert` rewrites it", old, new, why),
             edits: vec![TextEdit { start: span.start, end: span.end, replacement: rep }],
             why_not: None,
             warning: false,
@@ -1938,7 +1938,7 @@ impl<'a> Parser<'a> {
             }
         }
         let text = |e: &Expr| self.src.get(e.span().start..e.span().end).unwrap_or("").to_string();
-        let message = "~= (compare ignoring case) is removed: write `upcase(a) = upcase(b)`, or a compare function; `tfmd basic convert` rewrites it when both sides are plain values".to_string();
+        let message = "~= (compare ignoring case) is removed: write `upcase(a) = upcase(b)`, or a compare function; `wmv basic convert` rewrites it when both sides are plain values".to_string();
         if plain(l) && plain(r) {
             Removed {
                 code: "B0181",
@@ -2041,7 +2041,7 @@ impl<'a> Parser<'a> {
             self.removed.push(Removed {
                 code: "B0182",
                 span: sp,
-                message: "a value followed by a format (`x 'R2'`) is removed: write format(x, decimals = 2, width = 8) (the options replace the mask); `tfmd basic convert` rewrites it".into(),
+                message: "a value followed by a format (`x 'R2'`) is removed: write format(x, decimals = 2, width = 8) (the options replace the mask); `wmv basic convert` rewrites it".into(),
                 edits,
                 why_not,
                 warning: false,

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -191,7 +191,7 @@ fn a_settings_file_round_trips_and_every_problem_in_it_is_told() {
     let text = export::to_text(&e);
     assert_eq!(
         text,
-        "{\n  \"tfmd\": \"settings/1\",\n  \"system\": {\n    \"elevate_window_seconds\": 600\n  },\n  \"databases\": {\n    \"main\": {\n      \"apps_enabled\": true,\n      \"time_zone\": \"+02:00\",\n      \"users_read_raw\": true\n    }\n  }\n}\n"
+        "{\n  \"webmv\": \"settings/1\",\n  \"system\": {\n    \"elevate_window_seconds\": 600\n  },\n  \"databases\": {\n    \"main\": {\n      \"apps_enabled\": true,\n      \"time_zone\": \"+02:00\",\n      \"users_read_raw\": true\n    }\n  }\n}\n"
     );
     assert_eq!(export::parse(&text), Ok(e));
     // a document with nothing in it
@@ -208,8 +208,17 @@ fn a_settings_file_round_trips_and_every_problem_in_it_is_told() {
     assert!(all.contains("\"extra\""), "{}", all);
     // not this format
     assert!(export::parse(r#"{"tfmd":"settings/2"}"#).unwrap_err()[0].contains("this build reads settings/1"));
-    assert!(export::parse(r#"{"system":{}}"#).unwrap_err().join(" ").contains("no \"tfmd\""));
+    assert!(export::parse(r#"{"system":{}}"#).unwrap_err().join(" ").contains("no \"webmv\""));
     assert!(export::parse("not json").unwrap_err()[0].contains("not JSON"));
+}
+
+#[test]
+fn an_export_kept_from_before_the_rename_is_still_read() {
+    // RN15: the file is written with the key "webmv"; one written with the old key "tfmd" is still imported, and means the same
+    let new = export::parse(r#"{"webmv":"settings/1","system":{"elevate_window_seconds":600}}"#);
+    let old = export::parse(r#"{"tfmd":"settings/1","system":{"elevate_window_seconds":600}}"#);
+    assert!(new.is_ok(), "{:?}", new);
+    assert_eq!(new, old);
 }
 
 #[test]

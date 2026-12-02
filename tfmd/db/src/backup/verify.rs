@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -195,6 +195,7 @@ fn check_inner(dir: &Path, name: &str, expect_stamp: &str, source: KeySource<'_>
         return Check::Wrong("the backup's key file names another database than the manifest".into());
     }
     let db_key = kf.db_key.key().clone();
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     if man.db_key_id != manifest::key_id(&db_key, "tfmd database key id v1") {
         return Check::Wrong("the manifest names another database key than the backup's key file holds".into());
     }

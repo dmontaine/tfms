@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -130,7 +130,7 @@ impl DbHandle {
     }
 
     /// The catalog as it stands now: read again when a file record was made or changed behind
-    /// its back (`tfmd conv` writes them too).
+    /// its back (`wmv conv` writes them too).
     pub fn catalog_state(&self) -> ApiResult<Arc<catalog::State>> {
         let st = self.catalog.state();
         let version = catalog::state::read_version(self.db.store().as_ref())?;
@@ -346,7 +346,7 @@ impl Databases {
         let mut v: Vec<String> = std::fs::read_dir(&self.dir)
             .map(|rd| {
                 rd.filter_map(|e| e.ok())
-                    .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".tfmd")).map(str::to_string))
+                    .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".wmv")).map(str::to_string))
                     .filter(|n| n != auth::SYSTEM_NAME && auth::valid_name(n))
                     .collect()
             })

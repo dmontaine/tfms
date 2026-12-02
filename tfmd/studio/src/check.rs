@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -264,7 +264,7 @@ pub fn declared_schema(files: &[ProjectFile], catalog: Option<&State>) -> basic_
     cat
 }
 
-/// `formulas/FILE.bas`: the formula blocks of the file FILE, read as `tfmd basic check` reads them.
+/// `formulas/FILE.bas`: the formula blocks of the file FILE, read as `wmv basic check` reads them.
 fn check_formulas(f: &ProjectFile, path: &str, inp: &Input, diags: &mut Vec<Diag>) {
     let cat = declared_schema(inp.files, inp.catalog);
     let opts = basic_check::Options { catalog: Some(cat), project: basic_check::Project::from_sources(std::sync::Arc::new(inp.sources.clone())), ..Default::default() };

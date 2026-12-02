@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 #
 # resolve.py - walk the npm registry (no npm) from root packages through dependencies and non-optional peer dependencies,

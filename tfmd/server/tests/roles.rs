@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -274,6 +274,7 @@ fn the_settings_api_is_made_from_the_registry_and_refuses_what_does_not_read_cha
     {
         use store::Reader;
         let rec = env.sys().open_database("main").unwrap().unwrap().store().get(store::ks::DB_SETTINGS, settings::KEY).unwrap().expect("main's own settings record");
+        // historical identifier (the project was "tfmd"); kept: the stored settings record's marker is inside every existing database
         assert_eq!(String::from_utf8(rec).unwrap(), r#"{"tfmd":"settings/1","scope":"database","overrides":{"apps_enabled":true,"time_zone":"+02:00"}}"#);
         assert!(env.sys().database().store().get(store::ks::SYS_SETTINGS, settings::KEY).unwrap().is_some());
         assert_eq!(env.sys().open_database("other").unwrap().unwrap().store().get(store::ks::DB_SETTINGS, settings::KEY).unwrap(), None, "another database is not touched");
@@ -409,7 +410,7 @@ fn a_token_never_carries_admin_rights_cannot_be_elevated_and_an_admin_mints_none
 
 #[test]
 fn the_old_role_names_are_refused_loudly_in_a_stored_system_database_and_nothing_is_mapped() {
-    let dir = std::path::PathBuf::from(format!("/tmp/tfmd-roles-{}", std::process::id()));
+    let dir = std::path::PathBuf::from(format!("/tmp/wmv-roles-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let master = crypto::SecretKey::generate();
     {
@@ -542,8 +543,8 @@ fn users_read_raw_is_off_as_delivered_and_only_an_admin_in_admin_mode_turns_it_o
 fn the_first_sign_in_of_a_new_admin_goes_password_then_second_factor_then_admin_password() {
     let env = Env::new();
     // As the installer leaves the first admin: the role, a one-time password, developer of main.
-    env.sys().add_user("nina", "", "one-time-secret", true, true, "tfmd install").unwrap();
-    env.sys().set_grant("nina", "main", Some(Grant::new(Level::Developer)), "tfmd install").unwrap();
+    env.sys().add_user("nina", "", "one-time-secret", true, true, "wmv install").unwrap();
+    env.sys().set_grant("nina", "main", Some(Grant::new(Level::Developer)), "wmv install").unwrap();
     let mut c = env.client();
     let r = c.sign_in("nina", "one-time-secret");
     assert_eq!(r.status, 200, "{}", r.text());

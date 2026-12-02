@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd backup drill` on the real binary: the answer and its exit codes (0 ok, 1 failed or refused, 2 skipped or not a
+//! `wmv backup drill` on the real binary: the answer and its exit codes (0 ok, 1 failed or refused, 2 skipped or not a
 //! command), the damage cases, the space skip, prune's hold, and the text form of `backup status` and `backup schedule`.
 //! Every test works in a scratch directory.
 
@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use text::json::Json;
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
 struct Env {
     root: PathBuf,
@@ -150,7 +150,7 @@ fn a_drill_is_asked_for_by_name_and_takes_no_other_option() {
     assert_eq!(e.run(&["drill", "main"]).0, 2);
     // the usage names the verb and the setting
     let (_, out, err) = e.run(&["backup", "--help"]);
-    assert!(format!("{}{}", out, err).contains("tfmd backup drill DB... | --all") && format!("{}{}", out, err).contains("backup_drill_enabled"));
+    assert!(format!("{}{}", out, err).contains("wmv backup drill DB... | --all") && format!("{}{}", out, err).contains("backup_drill_enabled"));
 }
 
 #[test]
@@ -161,13 +161,13 @@ fn a_damaged_backup_fails_the_drill_holds_prune_and_ends_with_the_next_ok_drill(
     std::thread::sleep(std::time::Duration::from_millis(1100));
     assert_eq!(e.run(&["backup", "now", "main"]).0, 0);
     assert_eq!(e.backups("main").len(), 3);
-    e.flip("main.tfmd");
+    e.flip("main.wmv");
     let (c, out, err) = e.run(&["backup", "drill", "main", "--format", "json"]);
     assert_eq!(c, 1, "{}{}", out, err);
     let it = items(&out);
     assert_eq!(g(&it[0], "state"), "failed");
-    assert!(g(&it[0], "detail").contains("main.tfmd") && g(&it[0], "detail").contains("sha256"), "{}", out);
-    assert!(err.contains("main.tfmd"), "the message says what was wrong: {}", err);
+    assert!(g(&it[0], "detail").contains("main.wmv") && g(&it[0], "detail").contains("sha256"), "{}", out);
+    assert!(err.contains("main.wmv"), "the message says what was wrong: {}", err);
     assert!(matches!(auth::jx::Get::get(&it[0], "damaged"), Some(Json::Arr(a)) if a.len() == 1));
     // nothing was renamed, nothing is left behind
     assert!(e.backups("main").iter().all(|n| !n.starts_with("FAILED-") && !n.ends_with(".using")), "{:?}", e.backups("main"));
@@ -182,7 +182,7 @@ fn a_damaged_backup_fails_the_drill_holds_prune_and_ends_with_the_next_ok_drill(
         _ => panic!(),
     };
     let h = health.iter().find(|h| g(h, "code") == "drill_failed").expect("drill_failed");
-    assert!(g(h, "detail").contains("main.tfmd") && g(h, "remedy").contains("tfmd backup verify main"), "{}", out);
+    assert!(g(h, "detail").contains("main.wmv") && g(h, "remedy").contains("wmv backup verify main"), "{}", out);
     // text form carries the last drill and the health entry
     let (_, text, _) = e.run(&["backup", "status"]);
     assert!(text.contains("last drill: failed at ") && text.contains("drill_failed: "), "{}", text);
@@ -196,7 +196,7 @@ fn a_damaged_backup_fails_the_drill_holds_prune_and_ends_with_the_next_ok_drill(
     assert_eq!(c, 0);
     assert_eq!(e.backups("main").len(), 3, "nothing was removed while the failed drill stands");
     // the byte put back, at the same path: the backup verifies, and the next drill is ok and ends the hold
-    e.flip("main.tfmd");
+    e.flip("main.wmv");
     assert_eq!(e.run(&["backup", "verify", "main"]).0, 0);
     assert_eq!(e.run(&["backup", "drill", "main"]).0, 0);
     let (_, out, _) = e.run(&["backup", "status", "--format", "json"]);
@@ -210,7 +210,7 @@ fn a_damaged_backup_fails_the_drill_holds_prune_and_ends_with_the_next_ok_drill(
 #[test]
 fn a_drill_short_of_space_is_skipped_exit_2_and_clears_nothing() {
     let e = Env::new();
-    let o = e.cmd(&["backup", "drill", "main", "--format", "json"]).env("TFMD_BACKUP_FREE_BYTES", "1000").output().unwrap();
+    let o = e.cmd(&["backup", "drill", "main", "--format", "json"]).env("WMV_BACKUP_FREE_BYTES", "1000").output().unwrap();
     assert_eq!(o.status.code(), Some(2), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     let it = items(&String::from_utf8_lossy(&o.stdout));
     assert_eq!(g(&it[0], "state"), "skipped");
@@ -237,7 +237,7 @@ fn a_database_with_no_verified_backup_fails_its_drill_and_says_what_to_run() {
     assert_eq!(c, 1, "{}{}", out, err);
     let it = items(&out);
     assert_eq!((g(&it[0], "state"), auth::jx::Get::get(&it[0], "stamp")), ("failed", Some(&Json::Null)));
-    assert!(g(&it[0], "detail").contains("tfmd backup now main"), "{}", out);
+    assert!(g(&it[0], "detail").contains("wmv backup now main"), "{}", out);
     let (_, out, _) = e.run(&["backup", "status", "--format", "json"]);
     assert_eq!(auth::jx::Get::boolean(auth::jx::Get::get(&main_of(&obj(&out)), "last_drill").unwrap(), "ok"), Some(false));
 }
@@ -266,21 +266,21 @@ fn the_text_of_the_schedule_and_the_setting_that_switches_the_weekly_drill() {
     // an unknown setting no longer names the retired `settings list`
     let (c, _, err) = e.run(&["settings", "show", "no_such_setting_at_all"]);
     assert_eq!(c, 1);
-    assert!(err.contains("tfmd settings show") && !err.contains("settings list"), "{}", err);
+    assert!(err.contains("wmv settings show") && !err.contains("settings list"), "{}", err);
 }
 
 #[test]
-fn a_serving_tfmd_removes_what_a_killed_drill_left_and_carries_out_the_drill_itself() {
+fn a_serving_wmv_removes_what_a_killed_drill_left_and_carries_out_the_drill_itself() {
     let e = Env::new();
     // what a killed drill leaves: a scratch folder with a file in it, and a marker beside a backup
     let left = e.data().join("backups/.drill-deadbeefdeadbeefdeadbeefdeadbeef");
     std::fs::create_dir(&left).unwrap();
     std::fs::set_permissions(&left, std::fs::Permissions::from_mode(0o700)).unwrap();
-    std::fs::write(left.join("main.tfmd"), b"half a copy").unwrap();
+    std::fs::write(left.join("main.wmv"), b"half a copy").unwrap();
     let stamp = e.backups("main")[0].clone();
     let marker = e.data().join("backups/main").join(format!("{}.using", stamp));
     std::fs::write(&marker, b"").unwrap();
-    let sock = e.root.join("tfmd.sock");
+    let sock = e.root.join("wmv.sock");
     let mut child = Command::new(BIN)
         .args(["serve", "--port", "0", "--socket"])
         .arg(&sock)
@@ -298,7 +298,7 @@ fn a_serving_tfmd_removes_what_a_killed_drill_left_and_carries_out_the_drill_its
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
             let _ = child.kill();
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;

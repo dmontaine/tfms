@@ -8,8 +8,8 @@ rust-version = "1.93"
 path = "src/lib.rs"
 
 [[bin]]
-name = "tfmd-basic-lsp"
-path = "src/bin/tfmd-basic-lsp.rs"
+name = "wmv-basic-lsp"
+path = "src/bin/wmv-basic-lsp.rs"
 
 [dependencies]
 basic-syntax = { path = "../basic-syntax" }

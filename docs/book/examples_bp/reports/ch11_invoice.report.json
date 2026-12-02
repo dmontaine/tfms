@@ -1,5 +1,5 @@
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Invoice",
 "data": {"query": "ch11_one_order"},
 "params": [{"name": "order", "type": "text", "required": true, "label": "Order number"}],

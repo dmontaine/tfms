@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -30,7 +30,7 @@ pub const STATEMENTS: &[Entry] = &[
     e!("delete", "delete file, id", "Deletes a record.", "delete customer, 'c1'\n"),
     e!("call", "call name(args)", "Calls a subroutine: one of the file or a program of the project.  An argument written `name = value` is a named argument.", "subroutine hello(who)\n   print 'hi ':who\nend subroutine\ncall hello('you')\n"),
     e!("return", "return [value]", "Returns from a subroutine or function (a function gives the value back, on every path).", "function twice(n) as number\n   return n * 2\nend function\nx = twice(4)\nprint x\n"),
-    e!("throw", "throw 'code', 'message'", "Raises the error with the code (the project's own word: `shop.oops`, never `sys.` or a code tfmd uses); a try ... catch 'code' as err takes it.", "try\n   throw 'shop.oops', 'no stock'\ncatch 'shop.oops' as err\n   print err.message\nend try\n"),
+    e!("throw", "throw 'code', 'message'", "Raises the error with the code (the project's own word: `shop.oops`, never `sys.` or a code WebMV uses); a try ... catch 'code' as err takes it.", "try\n   throw 'shop.oops', 'no stock'\ncatch 'shop.oops' as err\n   print err.message\nend try\n"),
     e!("stop", "stop ['message']", "Ends the run, with a message when there is one.", "stop 'done'\n"),
     e!("null", "null", "Does nothing (the empty branch).", "x = 1\nif x = 1 then null else print 'other'\n"),
     e!("sleep", "sleep seconds", "Waits.", "sleep 1\n"),
@@ -95,7 +95,7 @@ pub const FUNCTIONS: &[Entry] = &[
     e!("count", "count(x [, mark])", "How many ELEMENTS a collection, a list or a dynamic array holds (0 for empty text).  A text is split at the mark fm, vm, sm or tm; with no mark at fm and vm.  The old count(s, part) is occurrences(s, part).", "x = count('a' : vm : 'b' : vm : 'c', vm)\nprint x\n"),
     e!("occurrences", "occurrences(s, part)", "How many times part occurs in s (not overlapping); it was the two-argument count.", "x = occurrences('banana', 'a')\nprint x\n"),
     e!("is.null", "is_null(x)", "1 when x is a JSON null read from a collection or list (null is kept distinct from the empty text), otherwise 0.", "c = parse('{\"a\": null}', 'json')\nprint is_null(c{'a'})\n"),
-    e!("env", "env(name)", "A variable of the tfmd process (only TZ, LANG and LC_ALL).", "x = env('TZ')\nprint x\n"),
+    e!("env", "env(name)", "A variable of the WebMV process (only TZ, LANG and LC_ALL).", "x = env('TZ')\nprint x\n"),
     e!("space", "space(n)", "n spaces.", "x = space(3)\nprint x\n"),
     e!("char", "char(n)", "The character with the code n.", "x = char(65)\nprint x\n"),
     e!("seq", "seq(c)", "The code of the character c.", "x = seq('A')\nprint x\n"),

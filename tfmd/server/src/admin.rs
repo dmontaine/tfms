@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The command-line subcommands: `tfmd serve`, `tfmd user ...`, `tfmd token ...`, `tfmd db create`.
-//! They work on the data directory (`--data-dir`, default `/var/lib/tfmd`) with the master key
-//! from `--key-file`, `TFMD_MASTER_KEY_FILE`, or - when systemd started the process with the
-//! credential `tfmd.master` (the installed unit's `ImportCredential=`) - the file of that
+//! The command-line subcommands: `wmv serve`, `wmv user ...`, `wmv token ...`, `wmv db create`.
+//! They work on the data directory (`--data-dir`, default `/var/lib/wmv`) with the master key
+//! from `--key-file`, `WMV_MASTER_KEY_FILE`, or - when systemd started the process with the
+//! credential `wmv.master` (the installed unit's `ImportCredential=`) - the file of that
 //! name in `$CREDENTIALS_DIRECTORY`, as `conv` does for the first two.
 
 use crate::{ServerConfig, DEFAULT_DATA_DIR, DEFAULT_SOCKET};
@@ -20,67 +20,67 @@ use std::sync::Arc;
 /// Who audit entries name for what the command line does; "local administration, uid N" when the
 /// running server carries the command out for a client.
 pub fn actor() -> String {
-    oslayer::capture::actor("tfmd (command line)")
+    oslayer::capture::actor("wmv (command line)")
 }
 
 const SERVE_USAGE: &str = "Usage:
-  tfmd serve [--data-dir DIR] [--key-file FILE] [--socket PATH] [--socket-group GROUP] [--port N] [--no-socket] [--admin-socket PATH] [--i18n-dir DIR]
-Serves the API on a Unix socket (default /run/tfmd/tfmd.sock, mode 0660) and, with --port, on 127.0.0.1.
+  wmv serve [--data-dir DIR] [--key-file FILE] [--socket PATH] [--socket-group GROUP] [--port N] [--no-socket] [--admin-socket PATH] [--i18n-dir DIR]
+Serves the API on a Unix socket (default /run/wmv/wmv.sock, mode 0660) and, with --port, on 127.0.0.1.
 The administration socket (default admin.sock beside the main socket, mode 0600) takes the command-line
-tools: while the server runs, `tfmd user`, `token`, `db`, `catalog`, `query`, `lists`, `audit`, `dump`,
-`deploy`, `trust` and `job` run inside it for root and the tfmd user.
+tools: while the server runs, `wmv user`, `token`, `db`, `catalog`, `query`, `lists`, `audit`, `dump`,
+`deploy`, `trust` and `job` run inside it for root and the wmv user.
 --i18n-dir names a directory of interface catalogs (`<lang>.json`) the studio offers besides English.";
 
 const USER_USAGE: &str = "Usage:
-  tfmd user add NAME [--admin] [--display TEXT] (--generate-password | --password-file FILE | --password-stdin) [--must-change]
-  tfmd user add NAME --service --owner PERSON [--display TEXT]   (a service user: no password, never signs in, tokens only)
-  tfmd user owner NAME PERSON   (hands a service user to another person; unlock it afterwards if it was disabled)
-  tfmd user passwd NAME (--generate-password | --password-file FILE | --password-stdin) [--must-change]
-  tfmd user lock NAME | unlock NAME | totp NAME | list
+  wmv user add NAME [--admin] [--display TEXT] (--generate-password | --password-file FILE | --password-stdin) [--must-change]
+  wmv user add NAME --service --owner PERSON [--display TEXT]   (a service user: no password, never signs in, tokens only)
+  wmv user owner NAME PERSON   (hands a service user to another person; unlock it afterwards if it was disabled)
+  wmv user passwd NAME (--generate-password | --password-file FILE | --password-stdin) [--must-change]
+  wmv user lock NAME | unlock NAME | totp NAME | list
   (unlock also clears a sign-in lock-out and an admin-mode (elevation) lock)
-  tfmd user remove NAME     (deactivates: deletes password, second factor, grants and tokens; the record stays for the audit trail)
-  tfmd user role NAME admin|none   (the admin role: system-wide rights, used only in admin mode; `none` also forgets the admin password)
-  tfmd user role NAME developer|user --db DB   (the role in one database; keeps the files, encrypted fields and os of an existing grant)
-  tfmd user admin-password-reset NAME   (forgets the admin password; the person sets a new one at the next sign-in)
-  tfmd user grant NAME --db DB [--file FILE=read,create,update,...]... [--decrypt FILE=FIELD,FIELD...]... [--os]
+  wmv user remove NAME     (deactivates: deletes password, second factor, grants and tokens; the record stays for the audit trail)
+  wmv user role NAME admin|none   (the admin role: system-wide rights, used only in admin mode; `none` also forgets the admin password)
+  wmv user role NAME developer|user --db DB   (the role in one database; keeps the files, encrypted fields and os of an existing grant)
+  wmv user admin-password-reset NAME   (forgets the admin password; the person sets a new one at the next sign-in)
+  wmv user grant NAME --db DB [--file FILE=read,create,update,...]... [--decrypt FILE=FIELD,FIELD...]... [--os]
         (narrows the role the person has in DB - refused if there is none; the rights are read, create, update, delete and run;
          a grant that names a file reaches only the files it names)
-  tfmd user revoke NAME --db DB
-  tfmd user ai NAME on|off
-  tfmd user api NAME on|off   (may hold API tokens; off as delivered; the database's `tfmd db api` switch is also needed)
+  wmv user revoke NAME --db DB
+  wmv user ai NAME on|off
+  wmv user api NAME on|off   (may hold API tokens; off as delivered; the database's `wmv db api` switch is also needed)
 Locking or removing a person also disables the service users they own, unless they were handed to someone else first.
 Every subcommand takes [--data-dir DIR] [--key-file FILE]. There are three roles: admin (the whole system, by elevation),
 developer and user (per database). The roles reader, owner and per-database admin no longer exist.
-These commands are local administration (root or the tfmd user): they need no admin mode.";
+These commands are local administration (root or the wmv user): they need no admin mode.";
 
 const TOKEN_USAGE: &str = "Usage:
-  tfmd token create --user NAME --db DB --role ROLE [--scopes read,create,update,delete,run,deploy] [--name TEXT] [--days N]
-  tfmd token revoke ID | list
+  wmv token create --user NAME --db DB --role ROLE [--scopes read,create,update,delete,run,deploy] [--name TEXT] [--days N]
+  wmv token revoke ID | list
 A token has the scope `read` unless more are named: a read token changes nothing, whatever it is told to.
 (The scopes `write` and `call` do not exist any more: `write` is create, update and delete; `call` is run.)
-Making or using a token needs the person's api flag (`tfmd user api NAME on`) and the database's switch (`tfmd db api DB on`);
+Making or using a token needs the person's api flag (`wmv user api NAME on`) and the database's switch (`wmv db api DB on`);
 both are off as delivered. A person's token lasts at most 365 days, a service user's at most 730.
 Every subcommand takes [--data-dir DIR] [--key-file FILE].";
 
 const DB_USAGE: &str = "Usage:
-  tfmd db create NAME [--data-dir DIR] [--key-file FILE]
-  tfmd db ai NAME on|off [--data-dir DIR] [--key-file FILE]   (AI agents through MCP in this database; off as delivered;
-                                                              a person also needs `tfmd user ai NAME on`)
-  tfmd db api NAME on|off [--data-dir DIR] [--key-file FILE]   (API tokens in this database, made and used; off as delivered;
-                                                              a person also needs `tfmd user api NAME on`; off stops its tokens at once)
-  tfmd db check-ids NAME [--data-dir DIR] [--key-file FILE]    (lists record ids that are not in NFC form or break the id rules;
+  wmv db create NAME [--data-dir DIR] [--key-file FILE]
+  wmv db ai NAME on|off [--data-dir DIR] [--key-file FILE]   (AI agents through MCP in this database; off as delivered;
+                                                              a person also needs `wmv user ai NAME on`)
+  wmv db api NAME on|off [--data-dir DIR] [--key-file FILE]   (API tokens in this database, made and used; off as delivered;
+                                                              a person also needs `wmv user api NAME on`; off stops its tokens at once)
+  wmv db check-ids NAME [--data-dir DIR] [--key-file FILE]    (lists record ids that are not in NFC form or break the id rules;
                                                               renames nothing: either spelling finds the record; exit 1 if any)
-  tfmd db migrate [--dry-run] NAME | --all [--data-dir DIR] [--key-file FILE]   (moves a database made by an older build to the current
+  wmv db migrate [--dry-run] NAME | --all [--data-dir DIR] [--key-file FILE]   (moves a database made by an older build to the current
                                                               storage format (format 1 or 2 to 3: the key file becomes version 2 and the
                                                               archive starts a new file); NAME may be `system`, --all moves every database
                                                               and the system database last; --dry-run changes nothing and lists what
                                                               the move would do and what would refuse it, exit 1 if it would refuse;
                                                               the old files are kept in NAME.format1 (or NAME.format2) under their names;
                                                               any command that opens an older database does the move first)
-  tfmd db migrate --list-steps                                 (the names of the steps of the move, one per line)
-  tfmd db undo-migrate NAME --from DIR [--out FILE] [--data-dir DIR] [--key-file FILE]   (rebuilds a moved database's data file from the four old files
+  wmv db migrate --list-steps                                 (the names of the steps of the move, one per line)
+  wmv db undo-migrate NAME --from DIR [--out FILE] [--data-dir DIR] [--key-file FILE]   (rebuilds a moved database's data file from the four old files
                                                               the move kept in DIR - `NAME.format1` or `NAME.format2` - and the live archive, into FILE (default
-                                                              NAME.restored.tfmd in the data directory), and compares it with the live data file
+                                                              NAME.restored.wmv in the data directory), and compares it with the live data file
                                                               row by row; nothing live is written; exit 1 if they differ)";
 
 pub(crate) struct Args {
@@ -130,9 +130,9 @@ impl Args {
 }
 
 /// The name of the credential the installed unit hands the service (E3c).
-pub const CREDENTIAL_NAME: &str = "tfmd.master";
+pub const CREDENTIAL_NAME: &str = "wmv.master";
 
-/// The master key file systemd's credential directory holds: `<dir>/tfmd.master`. `dir` is the
+/// The master key file systemd's credential directory holds: `<dir>/wmv.master`. `dir` is the
 /// value of `$CREDENTIALS_DIRECTORY`; unset or empty means the process was not started with
 /// credentials. The path is returned even when the file is missing, so a unit that lost its
 /// credential fails with the file's name instead of quietly using another key.
@@ -142,9 +142,9 @@ pub fn credential_key_file(dir: Option<std::ffi::OsString>) -> Option<PathBuf> {
 }
 
 /// The key file for this run when none was named with `--key-file`: the credential, unless
-/// `TFMD_MASTER_KEY_FILE` is set (which `master::resolve` then honours).
+/// `WMV_MASTER_KEY_FILE` is set (which `master::resolve` then honours).
 fn default_key_file() -> Option<PathBuf> {
-    if std::env::var_os(master::ENV_KEY_FILE).is_some_and(|v| !v.is_empty()) {
+    if text::wmvenv::var_os(master::ENV_KEY_FILE).is_some_and(|v| !v.is_empty()) {
         return None;
     }
     credential_key_file(std::env::var_os("CREDENTIALS_DIRECTORY"))
@@ -213,7 +213,7 @@ fn installed_master() -> Option<Result<(SecretKey, Source), master::Unusable>> {
 }
 
 /// Section 13 item 12: whom the files a command makes in `data_dir` must belong to: the data directory's owner and group, when this
-/// process is root and the directory belongs to someone else (the installed form: user `tfmd`).  None otherwise.
+/// process is root and the directory belongs to someone else (the installed form: user `wmv`).  None otherwise.
 fn data_owner_to_give(data_dir: &Path, euid: Option<u32>) -> Option<(u32, u32)> {
     use std::os::unix::fs::MetadataExt;
     if euid != Some(0) {
@@ -288,7 +288,7 @@ fn resolve_installed(root: bool) -> Result<(SecretKey, Source), master::Unusable
     crate::rotcli::open_credential(false).map(|k| (k, Source::Option(PathBuf::new()))).map_err(|reason| master::Unusable { path: p, reason, named: true, made: false })
 }
 
-/// Section 13 item 9: the installed form's incoming key `tfmd.master.next`, unsealed, when this is root on an installed machine and it exists.
+/// Section 13 item 9: the installed form's incoming key `wmv.master.next`, unsealed, when this is root on an installed machine and it exists.
 fn installed_next() -> Option<SecretKey> {
     if !crate::kitcli::installed_form_for(None) || !crate::kitcli::may_seal() || std::fs::symlink_metadata(crate::rotcli::credential_path(true)).is_err() {
         return None;
@@ -298,13 +298,13 @@ fn installed_next() -> Option<SecretKey> {
 
 /// A well-formed command the system refuses (a duplicate, a missing person or database, a bad value, a switch that is off): exit 1.
 pub(crate) fn fail(tool: &str, msg: &str) -> i32 {
-    oslayer::errln!("tfmd {}: {}", tool, msg);
+    oslayer::errln!("wmv {}: {}", tool, msg);
     1
 }
 
 /// A command that is not one (an unknown word or flag, a missing argument, a bad --format, an old form of a command): exit 2.
 pub(crate) fn usage(tool: &str, msg: &str) -> i32 {
-    oslayer::errln!("tfmd {}: {}", tool, msg);
+    oslayer::errln!("wmv {}: {}", tool, msg);
     2
 }
 
@@ -364,11 +364,21 @@ fn open_system_with(a: &Args, create: bool, repair: bool) -> Result<(Arc<System>
         // one its header names, and a rotation that was interrupted is finished (or abandoned) before anything else opens the data
         let (key, masters) = masters_for(&dir, &source, key);
         let sys = System::open(&dir, &key, cfg.clone())?;
+        // databases made under the product's first name (`NAME.tfmd`) become `NAME.wmv` once; the system database did it (and
+        // audited it) when it was opened, the others are said here AND audited in the system journal (a database opened under
+        // the old name audits its own rename in its own journal as well)
+        let adopted = db::adopt_dir(&dir);
+        for line in &adopted.said {
+            oslayer::errln!("wmv: {}", line);
+        }
+        for name in &adopted.renamed {
+            sys.audit_data_file_renamed(name, "wmv (start)")?;
+        }
         let driven = match auth::rotation::drive(&dir, sys, key.clone(), &masters, &cfg) {
             Ok(d) => d,
             Err(m) => {
                 // a rotation that cannot go on is WAITING (its record says where); the system still opens, so a server is never left down by it
-                oslayer::errln!("tfmd: a master key rotation could not go on and is waiting ({}): the next start finishes it", m);
+                oslayer::errln!("wmv: a master key rotation could not go on and is waiting ({}): the next start finishes it", m);
                 db::share::forget_dir(&dir);
                 let (key, _) = masters_for(&dir, &source, key);
                 let sys = System::open(&dir, &key, cfg)?;
@@ -399,7 +409,7 @@ fn open_system_with(a: &Args, create: bool, repair: bool) -> Result<(Arc<System>
         let sys = System::create(&dir, &key, cfg)?;
         return Ok((Arc::new(sys), key));
     }
-    Err(format!("{} holds no system database; make one with `tfmd user add NAME --admin`", dir.display()))
+    Err(format!("{} holds no system database; make one with `wmv user add NAME --admin`", dir.display()))
 }
 
 /// Where the development form keeps the incoming master key of a rotation: `F.next` beside the key file `F`.
@@ -410,7 +420,7 @@ pub(crate) fn next_key_path(f: &Path) -> PathBuf {
 }
 
 /// Every master key loadable now: the one `resolve_master` found, the development form's `F.next` and the credentials of the unit
-/// (`$CREDENTIALS_DIRECTORY/tfmd.master` and, during a rotation, `tfmd.master.next`).  The first returned is the one whose fingerprint the system key file's
+/// (`$CREDENTIALS_DIRECTORY/wmv.master` and, during a rotation, `wmv.master.next`).  The first returned is the one whose fingerprint the system key file's
 /// header names (else the one found first); the list holds all of them.
 fn masters_for(dir: &Path, source: &Source, first: SecretKey) -> (SecretKey, Vec<SecretKey>) {
     let mut all = vec![first.clone()];
@@ -423,7 +433,7 @@ fn masters_for(dir: &Path, source: &Source, first: SecretKey) -> (SecretKey, Vec
         Source::Option(p) | Source::Environment(p) | Source::Generated(p) | Source::NextToDatabase(p) => Some(p.clone()),
     };
     if file.as_ref().is_some_and(|p| p.as_os_str().is_empty()) {
-        // an empty path is the installed form read by root (or the running server's own key): `tfmd.master.next` joins when there is one
+        // an empty path is the installed form read by root (or the running server's own key): `wmv.master.next` joins when there is one
         if let Some(k) = installed_next() {
             add(k);
         }
@@ -437,8 +447,8 @@ fn masters_for(dir: &Path, source: &Source, first: SecretKey) -> (SecretKey, Vec
             if let Ok(rd) = std::fs::read_dir(parent) {
                 for e in rd.flatten() {
                     let n = e.file_name().to_string_lossy().into_owned();
-                    // section 13: the installed form's incoming key is the one fixed name `tfmd.master.next` (the unit imports it when present)
-                    if n == "tfmd.master.next" && std::env::var_os("CREDENTIALS_DIRECTORY").is_some_and(|d| Path::new(&d) == parent) {
+                    // section 13: the installed form's incoming key is the one fixed name `wmv.master.next` (the unit imports it when present)
+                    if n == "wmv.master.next" && std::env::var_os("CREDENTIALS_DIRECTORY").is_some_and(|d| Path::new(&d) == parent) {
                         if let Ok(k) = load_credential(&e.path()) {
                             add(k);
                         }
@@ -478,7 +488,7 @@ fn tidy_next(dir: &Path, source: &Source, sys: &System) -> Option<(PathBuf, Path
                 }
             }
             if auth::rotation::key_file_is(p, &r.key_id) {
-                let _ = sys.rotation_finish("tfmd (start)", "local");
+                let _ = sys.rotation_finish("wmv (start)", "local");
             }
         }
         Some(_) => {}
@@ -537,7 +547,7 @@ fn look_again_at_next(dir: &Path, f: &Path, next: &Path, sys: &System) {
 /// the database open.
 fn look_again_later(dir: PathBuf, young: Option<(PathBuf, PathBuf, u64)>, sys: std::sync::Weak<System>) {
     if let Some((f, next, secs)) = young {
-        let _ = std::thread::Builder::new().name("tfmd-young-next".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("wmv-young-next".into()).spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(secs));
             if let Some(sys) = sys.upgrade() {
                 look_again_at_next(&dir, &f, &next, &sys);
@@ -631,7 +641,7 @@ fn serve_once(a: &Args) -> Result<bool, String> {
             Err(_) => return Err("--port must be a number from 0 to 65535".to_string()),
         }
     }
-    // The system settings (the registry's: `tfmd settings list`) are what the server runs with; no
+    // The system settings (the registry's: `wmv settings list`) are what the server runs with; no
     // setting is needed to run (each is delivered with a value).
     cfg.api.idle = std::time::Duration::from_secs(sys.system_num("session_idle_seconds"));
     cfg.api.absolute = std::time::Duration::from_secs(sys.system_num("session_absolute_seconds"));
@@ -653,12 +663,12 @@ fn serve_once(a: &Args) -> Result<bool, String> {
     // A record is held to the request body limit and never above what the storage engine holds in one value.
     cfg.api.max_record = cfg.limits.max_body.min(limits::ENGINE_VALUE_BYTES as usize);
     cfg.api.log = Some(Arc::new(|line: &str| oslayer::errln!("{}", line)));
-    // `os` features run in this very program started as `tfmd os-helper`.
+    // `os` features run in this very program started as `wmv os-helper`.
     cfg.api.os_helper = std::env::current_exe().ok();
     crate::serve_until_signal_or_restart(cfg, sys, key)
 }
 
-/// `tfmd db migrate [--dry-run] NAME` and `tfmd db migrate --list-steps`.
+/// `wmv db migrate [--dry-run] NAME` and `wmv db migrate --list-steps`.
 fn run_db_migrate(a: &Args) -> i32 {
     if a.flag("list-steps") {
         for (name, _) in db::migrate::STEPS {
@@ -686,7 +696,7 @@ fn run_db_migrate(a: &Args) -> i32 {
                 Ok(c) => worst = worst.max(c),
                 // one database that cannot be moved does not stop the others; the exit status says so
                 Err(m) if names.len() > 1 => {
-                    oslayer::errln!("tfmd db: {}: {}", name, m);
+                    oslayer::errln!("wmv db: {}: {}", name, m);
                     worst = worst.max(1);
                 }
                 Err(m) => return Err(m),
@@ -700,18 +710,22 @@ fn run_db_migrate(a: &Args) -> i32 {
     }
 }
 
-/// The names of the databases in `dir` (a data file `NAME.tfmd` beside its key file), the system database
+/// The names of the databases in `dir` (a data file `NAME.wmv`, or `NAME.tfmd` not yet renamed, beside its key file), the system database
 /// last when `system_last` (the system database holds what the others' moves take from it, and is moved after them).
 fn databases_in(dir: &std::path::Path, system_last: bool) -> Result<Vec<String>, String> {
     let rd = std::fs::read_dir(dir).map_err(|e| format!("{}: {}", dir.display(), master::reason(&e)))?;
     let mut names: Vec<String> = rd
         .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".tfmd").map(str::to_string))
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            n.strip_suffix(".wmv").or_else(|| n.strip_suffix(db::OLD_DATA_EXT)).map(str::to_string)
+        })
         .filter(|n| n != auth::SYSTEM_NAME && auth::valid_name(n))
         .filter(|n| dir.join(format!("{}.key", n)).exists())
         .collect();
     names.sort();
-    if dir.join(format!("{}.tfmd", auth::SYSTEM_NAME)).exists() {
+    names.dedup();
+    if db::Paths::of(&dir.join(auth::SYSTEM_NAME)).any_exists() {
         if system_last {
             names.push(auth::SYSTEM_NAME.to_string());
         } else {
@@ -721,7 +735,7 @@ fn databases_in(dir: &std::path::Path, system_last: bool) -> Result<Vec<String>,
     Ok(names)
 }
 
-/// `tfmd db migrate [--dry-run] NAME` for one database: its outcome is printed and its exit status given.
+/// `wmv db migrate [--dry-run] NAME` for one database: its outcome is printed and its exit status given.
 fn migrate_one(a: &Args, dir: &std::path::Path, name: &str) -> Result<i32, String> {
     let paths = db::Paths::of(&dir.join(name));
     // Inside the running server a database that is open is in the current format already.
@@ -729,7 +743,8 @@ fn migrate_one(a: &Args, dir: &std::path::Path, name: &str) -> Result<i32, Strin
         oslayer::outln!("{} is open in this process, so it is in the current storage format ({}): there is nothing to move", name, store::FORMAT);
         return Ok(0);
     }
-    if !paths.data.exists() {
+    // a database still under its first name (`NAME.tfmd`) is there: the migration adopts it (renames it once) as it opens it
+    if !db::Paths::of_existing(&paths.base).data.exists() {
         return Err(format!("there is no database {} in {}", name, dir.display()));
     }
     let key = match resolve_master(a.opt("key-file"), &paths.base, false) {
@@ -756,7 +771,7 @@ fn migrate_one(a: &Args, dir: &std::path::Path, name: &str) -> Result<i32, Strin
     }
 }
 
-/// `tfmd db undo-migrate NAME --from DIR [--out FILE]`.
+/// `wmv db undo-migrate NAME --from DIR [--out FILE]`.
 fn run_db_restore(a: &Args) -> i32 {
     let r = (|| -> Result<i32, String> {
         let name = a.pos.get(1).ok_or("name the database")?;
@@ -775,7 +790,7 @@ fn run_db_restore(a: &Args) -> i32 {
         };
         let out = match a.opt("out") {
             Some(o) => std::path::PathBuf::from(o),
-            None => dir.join(format!("{}.restored.tfmd", name)),
+            None => dir.join(format!("{}.restored.wmv", name)),
         };
         let r = db::migrate::restore(&base, std::path::Path::new(from), &key, &out).map_err(|e| e.to_string())?;
         oslayer::outln!("restored {} into {}: {} row(s) after replaying {} batch(es) of the live archive", name, r.file.display(), r.rows, r.batches);
@@ -819,34 +834,34 @@ fn derived_entry<'d>(d: &'d api::capacity::Derived, name: &str) -> Option<&'d ap
 }
 
 const SETTINGS_USAGE: &str = "Usage:
-  tfmd settings show [NAME] [--db DATABASE] [--data-dir DIR] [--key-file FILE]
+  wmv settings show [NAME] [--db DATABASE] [--data-dir DIR] [--key-file FILE]
                                                                    every setting, its value, and the value it is delivered with; or one
                                                                    setting's value (a database setting names its database)
-  tfmd settings set NAME VALUE [--db DATABASE]                     change one; a name that is not a setting, a value that does not read
+  wmv settings set NAME VALUE [--db DATABASE]                     change one; a name that is not a setting, a value that does not read
                                                                    and a value out of range are refused, and the delivered value removes
                                                                    the override; audited with the old and the new value
-  tfmd settings reset NAME [--db DATABASE]                         back to the delivered value
-  tfmd settings table                                              the registry as a Markdown table (what the documentation shows)
-  tfmd settings export [--out FILE]                                the overrides of the system and of each database, as a settings/1 JSON
+  wmv settings reset NAME [--db DATABASE]                         back to the delivered value
+  wmv settings table                                              the registry as a Markdown table (what the documentation shows)
+  wmv settings export [--out FILE]                                the overrides of the system and of each database, as a settings/1 JSON
                                                                    document (to standard output, or to FILE, which must not exist)
-  tfmd settings apply FILE [--apply]                               the plan of making the system as FILE says (each change, called tighter or
+  wmv settings apply FILE [--apply]                               the plan of making the system as FILE says (each change, called tighter or
                                                                    looser); with --apply it is applied, audited; a scope the file names is made
                                                                    exactly as listed, a scope it does not name is left alone";
 
 const LIMITS_USAGE: &str = "Usage:
-  tfmd limits [--format json]    every limit of the system - what it bounds, its value, where the number comes from, whether an administrator
+  wmv limits [--format json]    every limit of the system - what it bounds, its value, where the number comes from, whether an administrator
                                  can change it and what happens at the limit; as text, or as JSON (the same as GET /api/v1/system/limits)
-  tfmd limits table              the limits as the Markdown tables of docs/limits.md (the registry is the one source of both)
+  wmv limits table              the limits as the Markdown tables of docs/limits.md (the registry is the one source of both)
 It reads no database and needs no data directory.";
 
 const CAPACITY_USAGE: &str = "Usage:
-  tfmd capacity [--explain] [--format json|text]    what the machine is, the values tfmd works out from it (and the rule of each), and how many
+  wmv capacity [--explain] [--format json|text]    what the machine is, the values WebMV works out from it (and the rule of each), and how many
                                                     people can work at once; read only.  Of the running server's machine when a server runs, else
                                                     of this shell's (it says so)
-  tfmd capacity measure                             measure this machine (a durable write, a BASIC run at its limit; about a minute at most) and
+  wmv capacity measure                             measure this machine (a durable write, a BASIC run at its limit; about a minute at most) and
                                                     keep the result beside the data";
 
-/// `tfmd capacity ...`: the machine, what is derived from it and the estimate; `measure` measures it.
+/// `wmv capacity ...`: the machine, what is derived from it and the estimate; `measure` measures it.
 pub fn run_capacity(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(raw, &["format", "data-dir", "key-file"], &["explain", "help"]) {
         Ok(a) => a,
@@ -864,7 +879,7 @@ pub fn run_capacity(raw: &[Vec<u8>]) -> i32 {
             Some("measure") if a.pos.len() == 1 => {
                 // in the running server it takes a heavy slot (measuring never overcommits the machine it measures)
                 let _slot = match api::current_api() {
-                    Some(api) => Some(api.heavy_slot("tfmd", api::heavy::Class::Job).map_err(|e| e.detail)?),
+                    Some(api) => Some(api.heavy_slot("wmv", api::heavy::Class::Job).map_err(|e| e.detail)?),
                     None => None,
                 };
                 let p = api::capacity::measure(&dir)?;
@@ -911,7 +926,7 @@ pub fn run_capacity(raw: &[Vec<u8>]) -> i32 {
     }
 }
 
-/// `tfmd limits ...`: the limits registry on the command line (`limits`).
+/// `wmv limits ...`: the limits registry on the command line (`limits`).
 pub fn run_limits(raw: &[Vec<u8>]) -> i32 {
     // (the global flags every command takes: `limits` reads no database, so they say nothing here)
     let a = match Args::parse(raw, &["format", "data-dir", "key-file"], &["help"]) {
@@ -944,7 +959,7 @@ pub fn run_limits(raw: &[Vec<u8>]) -> i32 {
     0
 }
 
-/// `tfmd settings ...`: the settings registry on the command line (`settings`).
+/// `wmv settings ...`: the settings registry on the command line (`settings`).
 pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(raw, &["data-dir", "key-file", "db", "out", "format"], &["apply", "help"]) {
         Ok(a) => a,
@@ -956,7 +971,7 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
     }
     let cmd = a.pos.first().map(String::as_str).unwrap_or("");
     if cmd == "list" || cmd == "get" {
-        return usage("settings", &format!("`settings {}` is retired: it is `tfmd settings show{}`", cmd, if cmd == "get" { " NAME" } else { "" }));
+        return usage("settings", &format!("`settings {}` is retired: it is `wmv settings show{}`", cmd, if cmd == "get" { " NAME" } else { "" }));
     }
     let cmd = if cmd == "show" { if a.pos.len() > 1 { "get" } else { "list" } } else { cmd };
     let r = (|| -> Result<i32, String> {
@@ -1076,7 +1091,7 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
                     settings::docs_default(d).replace("(none)", "")
                 } else {
                     if a.pos.len() != 3 {
-                        return Err(format!("say the value: tfmd settings set {} VALUE", name));
+                        return Err(format!("say the value: wmv settings set {} VALUE", name));
                     }
                     a.pos[2].clone()
                 };
@@ -1091,7 +1106,7 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
                 match change {
                     Some(c) if c.def.name == "backup_security" => {
                         oslayer::outln!("{}", c.line());
-                        oslayer::outln!("The next backups are sealed. The open backups already made stay readable by anyone who has a copy until they age out: `tfmd backup prune --open` removes them early.");
+                        oslayer::outln!("The next backups are sealed. The open backups already made stay readable by anyone who has a copy until they age out: `wmv backup prune --open` removes them early.");
                     }
                     Some(c) if matches!(c.def.name, "http_workers" | "http_wait_queue") => oslayer::outln!("{} - takes effect at restart", c.line()),
                     Some(c) => oslayer::outln!("{}", c.line()),
@@ -1140,7 +1155,7 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
                     oslayer::outln!("no change: the system already has the settings {} lists", file);
                     return Ok(0);
                 }
-                oslayer::outln!("the plan ({} change(s); tighter = narrows what tfmd allows, looser = opens something):", plan.len());
+                oslayer::outln!("the plan ({} change(s); tighter = narrows what WebMV allows, looser = opens something):", plan.len());
                 for c in &plan {
                     oslayer::outln!("  {}", c.line());
                 }
@@ -1176,7 +1191,7 @@ pub fn run_db(raw: &[Vec<u8>]) -> i32 {
         return run_db_restore(&a);
     }
     if a.pos.first().map(String::as_str) == Some("restore") {
-        oslayer::errln!("tfmd db: `db restore` is now `tfmd db undo-migrate NAME --from DIR`");
+        oslayer::errln!("wmv db: `db restore` is now `wmv db undo-migrate NAME --from DIR`");
         return 2;
     }
     if a.flag("dry-run") || a.flag("list-steps") || a.flag("all") {
@@ -1253,7 +1268,7 @@ pub fn run_db(raw: &[Vec<u8>]) -> i32 {
             for p in &problems {
                 oslayer::outln!("{}", p);
             }
-            oslayer::outln!("{} id(s) to look at; none was renamed (a record is found by either spelling; `tfmd catalog rename-id` renames one)", problems.len());
+            oslayer::outln!("{} id(s) to look at; none was renamed (a record is found by either spelling; `wmv catalog rename-id` renames one)", problems.len());
             Ok(1)
         })();
         return match r {
@@ -1266,7 +1281,7 @@ pub fn run_db(raw: &[Vec<u8>]) -> i32 {
         return 2;
     };
     if a.pos.len() != 2 || !auth::valid_name(name) || name == auth::SYSTEM_NAME || !db::backup::names::valid_new_db_name(name) {
-        return fail("db", "a database name has 1 to 64 characters: lower-case letters, digits, '_', '-' and '.'; `system` is taken, and a name cannot end in .prepared or hold .before-restore- (tfmd makes folders by those names beside a database)");
+        return fail("db", "a database name has 1 to 64 characters: lower-case letters, digits, '_', '-' and '.'; `system` is taken, and a name cannot end in .prepared or hold .before-restore- (WebMV makes folders by those names beside a database)");
     }
     let dir = a.data_dir();
     if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -1312,7 +1327,7 @@ fn first_backup(a: &Args, d: &db::Database) {
     }
     match sys.backup_handle(d, &actor(), "local") {
         Ok(m) => oslayer::outln!("first backup of {}: {} (verified)", m.db, m.stamp),
-        Err(e) => oslayer::errln!("tfmd db: the first backup of {} was not made: {} (`tfmd backup status` says what to do)", d.name(), e),
+        Err(e) => oslayer::errln!("wmv db: the first backup of {} was not made: {} (`wmv backup status` says what to do)", d.name(), e),
     }
 }
 
@@ -1336,13 +1351,13 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
             let (sys, _) = open_system(a, true)?;
             sys.add_service_user(name, a.opt("display").unwrap_or(""), owner, &actor())?;
             oslayer::outln!("created service user {} owned by {}; it has no password and never signs in", name, owner);
-            oslayer::outln!("next: give it a grant (`tfmd user grant`), turn on its api flag (`tfmd user api {} on`), then make its token (`tfmd token create --user {} ...`)", name, name);
+            oslayer::outln!("next: give it a grant (`wmv user grant`), turn on its api flag (`wmv user api {} on`), then make its token (`wmv token create --user {} ...`)", name, name);
         }
         "owner" => {
             let owner = a.pos.get(2).ok_or("name the new owner")?;
             let (sys, _) = open_system(a, false)?;
             sys.set_owner(name, owner, &actor(), "local")?;
-            oslayer::outln!("{} is now owned by {}; if it was disabled, unlock it (`tfmd user unlock {}`)", name, owner, name);
+            oslayer::outln!("{} is now owned by {}; if it was disabled, unlock it (`wmv user unlock {}`)", name, owner, name);
         }
         "api" => {
             let on = match a.pos.get(2).map(String::as_str) {
@@ -1377,15 +1392,15 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
                 oslayer::outln!("one-time password: {}", pw);
             }
         }
-        "tier" => return Err(uerr("`user tier` is retired: it is `tfmd user role NAME developer|user --db DB` (the role in one database) or `tfmd user role NAME admin|none`")),
-        "role" if a.pos.len() >= 4 => return Err(uerr(format!("the form `user role NAME DB ROLE` is retired: write `tfmd user role {} {} --db {}`", name, a.pos[3], a.pos[2]))),
+        "tier" => return Err(uerr("`user tier` is retired: it is `wmv user role NAME developer|user --db DB` (the role in one database) or `wmv user role NAME admin|none`")),
+        "role" if a.pos.len() >= 4 => return Err(uerr(format!("the form `user role NAME DB ROLE` is retired: write `wmv user role {} {} --db {}`", name, a.pos[3], a.pos[2]))),
         "role" if a.opt("db").is_some() => {
-            // The role in one database, `tfmd user role NAME developer|user --db DB`: an existing grant keeps its files, encrypted
+            // The role in one database, `wmv user role NAME developer|user --db DB`: an existing grant keeps its files, encrypted
             // fields and os; with none, the grant is the role alone.
             let db_name = a.opt("db").unwrap_or("");
             let role = a.pos.get(2).ok_or_else(|| uerr("name the role: developer or user"))?;
             if role == "none" || role == "admin" || !matches!(role.as_str(), "developer" | "user") {
-                return Err(format!("\"{}\" is not a role in a database. A database is given developer or user: `tfmd user role {} developer|user --db {}` ({}).", role, name, db_name, auth::ROLES));
+                return Err(format!("\"{}\" is not a role in a database. A database is given developer or user: `wmv user role {} developer|user --db {}` ({}).", role, name, db_name, auth::ROLES));
             }
             let (sys, _) = open_system_with(a, false, true)?;
             let level = Level::check_role(role)?;
@@ -1403,8 +1418,8 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
             let admin = match a.pos.get(2).map(String::as_str) {
                 Some("admin") => true,
                 Some("none") => false,
-                Some(other) => return Err(format!("\"{}\" is not a role to give to a person as a whole. Say `admin` or `none`; for the role in one database say `tfmd user role NAME developer|user --db DB`. {}", other, auth::ROLES)),
-                None => return Err(uerr("Say `admin` or `none`, or a role in a database: `tfmd user role NAME developer|user --db DB`.")),
+                Some(other) => return Err(format!("\"{}\" is not a role to give to a person as a whole. Say `admin` or `none`; for the role in one database say `wmv user role NAME developer|user --db DB`. {}", other, auth::ROLES)),
+                None => return Err(uerr("Say `admin` or `none`, or a role in a database: `wmv user role NAME developer|user --db DB`.")),
             };
             sys.set_admin_role(name, admin, &actor())?;
             if admin {
@@ -1424,7 +1439,7 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
             let n = sys.remove_user(name, &actor(), "local")?;
             oslayer::outln!("removed {} ({} tokens revoked); the record stays so the audit trail still names it", name, n);
             for s in owned {
-                oslayer::outln!("service user {} (owned by {}) is disabled with it; hand it to another person (`tfmd user owner {} PERSON`) and unlock it to use it again", s, name, s);
+                oslayer::outln!("service user {} (owned by {}) is disabled with it; hand it to another person (`wmv user owner {} PERSON`) and unlock it to use it again", s, name, s);
             }
         }
         "lock" | "unlock" => {
@@ -1433,7 +1448,7 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
             oslayer::outln!("{}ed {}", cmd, name);
             if cmd == "lock" {
                 for s in sys.service_users_of(name)? {
-                    oslayer::outln!("service user {} (owned by {}) is disabled with it; hand it to another person (`tfmd user owner {} PERSON`) and unlock it to use it again", s, name, s);
+                    oslayer::outln!("service user {} (owned by {}) is disabled with it; hand it to another person (`wmv user owner {} PERSON`) and unlock it to use it again", s, name, s);
                 }
             }
         }
@@ -1443,7 +1458,7 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
             let secret = System::new_totp_secret();
             let b32 = sys.set_totp(name, &secret, &actor())?;
             oslayer::outln!("secret: {}", b32);
-            oslayer::outln!("uri: otpauth://totp/tfmd:{}?secret={}&issuer=tfmd&algorithm=SHA1&digits=6&period=30", name, b32);
+            oslayer::outln!("uri: otpauth://totp/WebMV:{}?secret={}&issuer=WebMV&algorithm=SHA1&digits=6&period=30", name, b32);
         }
         "ai" => {
             let on = match a.pos.get(2).map(String::as_str) {
@@ -1457,7 +1472,7 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
         }
         "grant" => {
             if a.pos.len() >= 3 {
-                return Err(uerr(format!("the form `user grant NAME DB ROLE` is retired: give the role with `tfmd user role {} ROLE --db {}`, then narrow it with `tfmd user grant {} --db {} --file FILE=read,...`", name, a.pos[2], name, a.pos[2])));
+                return Err(uerr(format!("the form `user grant NAME DB ROLE` is retired: give the role with `wmv user role {} ROLE --db {}`, then narrow it with `wmv user grant {} --db {} --file FILE=read,...`", name, a.pos[2], name, a.pos[2])));
             }
             let db_name = a.opt("db").ok_or_else(|| uerr("name the database with --db DB"))?;
             let (sys, _) = open_system_with(a, false, true)?;
@@ -1467,7 +1482,7 @@ fn run_user_inner(a: &Args) -> Result<(), String> {
             // a grant narrows the role the person has in the database: with none there is nothing to narrow
             let user = sys.user(name)?.ok_or_else(|| format!("There is no user {}. Name an existing user.", name))?;
             let Some(existing) = user.grants.get(db_name).cloned() else {
-                return Err(format!("{} has no role in {}: give one first with `tfmd user role {} developer|user --db {}`", name, db_name, name, db_name));
+                return Err(format!("{} has no role in {}: give one first with `wmv user role {} developer|user --db {}`", name, db_name, name, db_name));
             };
             let level = existing.role;
             let role = level.name();
@@ -1651,10 +1666,10 @@ mod installed_master_tests {
         let creds = dir.join("creds.sh");
         std::fs::write(&creds, "#!/bin/sh\nfor a; do case \"$a\" in decrypt|--name=*|-) ;; *) in=\"$a\" ;; esac; done\ncat \"$in\"\n").unwrap();
         std::fs::set_permissions(&creds, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::env::set_var("TFMD_SYSTEMD_CREDS", &creds);
-        std::env::set_var("TFMD_INSTALL_ROOT", &dir);
+        std::env::set_var("WMV_SYSTEMD_CREDS", &creds);
+        std::env::set_var("WMV_INSTALL_ROOT", &dir);
         let hex = |k: &SecretKey| format!("{}\n", crypto::to_hex(k.as_bytes()));
-        let (cur, nxt) = (dir.join("etc/credstore.encrypted/tfmd.master"), dir.join("etc/credstore.encrypted/tfmd.master.next"));
+        let (cur, nxt) = (dir.join("etc/credstore.encrypted/wmv.master"), dir.join("etc/credstore.encrypted/wmv.master.next"));
         let (m1, m2) = (SecretKey::generate(), SecretKey::generate());
         let data = dir.join("data");
         let base = data.join(auth::SYSTEM_NAME);
@@ -1664,14 +1679,14 @@ mod installed_master_tests {
         assert!(resolve_master(None, &base, false).is_err());
 
         // the installed form: the credential's key, found with no file path
-        std::fs::write(dir.join("etc/systemd/system/tfmd.service"), "[Service]\n").unwrap();
+        std::fs::write(dir.join("etc/systemd/system/wmv.service"), "[Service]\n").unwrap();
         let (k, source) = resolve_master(None, &base, false).unwrap();
         assert!(crypto::ct_eq(k.as_bytes(), m1.as_bytes()));
         assert!(matches!(&source, Source::Option(p) if p.as_os_str().is_empty()), "no file holds it: nothing is tidied through it");
         let (_, all) = masters_for(&data, &source, k.clone());
         assert_eq!(all.len(), 1, "no incoming key yet");
 
-        // `tfmd.master.next` joins the masters when present
+        // `wmv.master.next` joins the masters when present
         std::fs::write(&nxt, hex(&m2)).unwrap();
         let (_, all) = masters_for(&data, &source, k.clone());
         assert_eq!(all.len(), 2);
@@ -1692,13 +1707,13 @@ mod installed_master_tests {
         assert!(named.path.ends_with("r1f5-none/key"));
 
         // nothing was written in the clear beside the credentials
-        assert!(!dir.join("data").join("tfmd.master").exists());
+        assert!(!dir.join("data").join("wmv.master").exists());
 
         // a non-root caller is refused, naming sudo, and nothing is opened
         let refused = resolve_installed(false).err().expect("refused");
-        assert!(refused.reason.contains("sudo") && refused.path.ends_with("tfmd.master"), "{}", refused.reason);
+        assert!(refused.reason.contains("sudo") && refused.path.ends_with("wmv.master"), "{}", refused.reason);
 
-        for v in ["TFMD_SYSTEMD_CREDS", "TFMD_INSTALL_ROOT"] {
+        for v in ["WMV_SYSTEMD_CREDS", "WMV_INSTALL_ROOT"] {
             std::env::remove_var(v);
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -1717,7 +1732,7 @@ mod ownership_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("backups/main/20261130-000000")).unwrap();
         std::fs::write(dir.join("backups/main/20261130-000000/MANIFEST"), "x").unwrap();
-        std::fs::write(dir.join("rold.tfmd"), "x").unwrap();
+        std::fs::write(dir.join("rold.wmv"), "x").unwrap();
         let m = std::fs::metadata(&dir).unwrap();
         // not root: nothing to give; root with the directory owned by root (a development run): nothing either
         assert_eq!(data_owner_to_give(&dir, Some(m.uid().max(1))), None);
@@ -1730,10 +1745,10 @@ mod ownership_tests {
         assert_eq!(give_tree_to(&dir, m.uid(), m.gid()), 0);
         // running as root, a file root made (here: another owner) is given to the directory's owner
         if oslayer::effective_uid() == Some(0) {
-            std::os::unix::fs::lchown(dir.join("rold.tfmd"), Some(0), Some(0)).unwrap();
+            std::os::unix::fs::lchown(dir.join("rold.wmv"), Some(0), Some(0)).unwrap();
             std::os::unix::fs::lchown(dir.join("backups/main"), Some(0), Some(0)).unwrap();
             assert_eq!(give_tree_to(&dir, 4242, 4242), 6);
-            assert_eq!(std::fs::metadata(dir.join("rold.tfmd")).unwrap().uid(), 4242);
+            assert_eq!(std::fs::metadata(dir.join("rold.wmv")).unwrap().uid(), 4242);
         }
         // the data directory a command line names
         let a = |v: &[&str]| v.iter().map(|s| s.as_bytes().to_vec()).collect::<Vec<_>>();
@@ -1772,7 +1787,7 @@ mod next_key_tests {
 
     /// An installation under `m1` (a `main` database too); the key folder is made, `F` and `F.next` are the caller's.
     fn installation(tag: &str) -> (PathBuf, PathBuf, SecretKey) {
-        let root = std::env::temp_dir().join(format!("tfmd-nk-{}-{}", tag, std::process::id()));
+        let root = std::env::temp_dir().join(format!("wmv-nk-{}-{}", tag, std::process::id()));
         let _ = db::backup::make::remove_tree(&root);
         let (dir, keys) = (root.join("data"), root.join("keys"));
         std::fs::create_dir_all(&keys).unwrap();
@@ -1866,7 +1881,7 @@ mod next_key_tests {
         drop(opened);
         assert_eq!(std::fs::read(&next).unwrap(), before, "F.next survives byte for byte");
         let said = String::from_utf8_lossy(&err).to_string();
-        assert!(said.contains("master.key.next") && said.contains("tfmd key status"), "{}", said);
+        assert!(said.contains("master.key.next") && said.contains("wmv key status"), "{}", said);
         let _ = db::backup::make::remove_tree(dir.parent().unwrap());
     }
 

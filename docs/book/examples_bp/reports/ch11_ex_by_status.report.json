@@ -1,5 +1,5 @@
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders by status",
 "data": {"query": "ch11_orders"},
 "params": [{"name": "min", "type": "number", "default": 0, "label": "Smallest order"}],

@@ -1,5 +1,5 @@
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders of at least an amount",
 "params": [{"name": "min", "type": "number", "label": "Smallest order"}],
 "tree": {

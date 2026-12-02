@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! The first batch of language enhancements (`cleanroom/shared/basic-enhancements.md`): BYVAL / BYREF,
@@ -289,7 +289,7 @@ fn interpolation_doubled_braces_are_literal_braces() {
 #[test]
 fn interpolation_expressions_may_hold_brackets_quotes_and_collections() {
     assert_eq!(out("a = 'one':@fm:'two'\nprint $'second: {a<2>} first char: {a[1,1]}'\nprint $\"it's {'a' : 'b'}\"\n"), "second: two first char: o\nit's ab\n");
-    assert_eq!(out("c = collection { name: 'tfmd' }\nprint $'name={c{\"name\"}}'\n"), "name=tfmd\n");
+    assert_eq!(out("c = collection { name: 'webmv' }\nprint $'name={c{\"name\"}}'\n"), "name=webmv\n");
 }
 
 #[test]
@@ -543,8 +543,8 @@ fn date_functions_year_month_day_weekday_add_months_and_format() {
 
 #[test]
 fn for_each_key_value_walks_a_collection_and_a_list() {
-    let src = "c = collection { name: 'tfmd', size: 3, ok: true, tags: ['a', 'b'] }\nfor each k, v in c\n   print k:'=':v\nnext k\nfor each i, item in ['x', 'y']\n   print i:'.':item\nnext i\n";
-    assert_eq!(out(src), "name=tfmd\nsize=3\nok=1\ntags=[\"a\",\"b\"]\n1.x\n2.y\n");
+    let src = "c = collection { name: 'webmv', size: 3, ok: true, tags: ['a', 'b'] }\nfor each k, v in c\n   print k:'=':v\nnext k\nfor each i, item in ['x', 'y']\n   print i:'.':item\nnext i\n";
+    assert_eq!(out(src), "name=webmv\nsize=3\nok=1\ntags=[\"a\",\"b\"]\n1.x\n2.y\n");
     // an empty collection does not run the body
     assert_eq!(out("for each k, v in collection()\n   print 'never'\nnext k\nprint 'done'\n"), "done\n");
     // the single-variable form is as it was
@@ -583,10 +583,10 @@ fn exit_for_outside_a_for_is_a_compile_error_and_plain_exit_is_as_before() {
 
 #[test]
 fn a_collection_literal_is_json_and_round_trips() {
-    let src = "cfg = collection { name: 'tfmd', tags: ['a', 'b'], size: 3, on: true, ratio: 1.50, nothing: collection {}, 'Odd Key': 'x' }\nprint cfg\nback = jparse(cfg)\nprint back = cfg\nprint jparse('{ \"b\": [1, 2.50], \"a\": null }')\n";
+    let src = "cfg = collection { name: 'webmv', tags: ['a', 'b'], size: 3, on: true, ratio: 1.50, nothing: collection {}, 'Odd Key': 'x' }\nprint cfg\nback = jparse(cfg)\nprint back = cfg\nprint jparse('{ \"b\": [1, 2.50], \"a\": null }')\n";
     let o = out(src);
     let lines: Vec<&str> = o.lines().collect();
-    assert_eq!(lines[0], "{\"name\":\"tfmd\",\"tags\":[\"a\",\"b\"],\"size\":3,\"on\":true,\"ratio\":1.5,\"nothing\":{},\"Odd Key\":\"x\"}");
+    assert_eq!(lines[0], "{\"name\":\"webmv\",\"tags\":[\"a\",\"b\"],\"size\":3,\"on\":true,\"ratio\":1.5,\"nothing\":{},\"Odd Key\":\"x\"}");
     assert_eq!(lines[1], "1");
     assert_eq!(lines[2], "{\"b\":[1,2.50],\"a\":null}");
 }
@@ -598,7 +598,7 @@ fn a_quoted_number_stays_text_and_a_bare_one_is_a_number() {
 
 #[test]
 fn collection_elements_are_read_and_set_with_braces_and_checked_with_has_keys_count() {
-    let src = "cfg = collection { name: 'tfmd', size: 3, tags: ['a', 'b'] }\nprint cfg{'size'}\ncfg{'size'} = cfg{'size'} + 1\nprint cfg{'size'}\ncfg{'extra'} = 'new'\nprint keys(cfg)\nprint count(cfg):' ':has(cfg, 'name'):' ':has(cfg, 'nope')\nprint cfg{'tags'}[2]\ncfg{'tags'}[1] = 'A'\nprint cfg{'tags'}\ncfg{'tags'}[3] = 'c'\nprint count(cfg{'tags'})\n";
+    let src = "cfg = collection { name: 'webmv', size: 3, tags: ['a', 'b'] }\nprint cfg{'size'}\ncfg{'size'} = cfg{'size'} + 1\nprint cfg{'size'}\ncfg{'extra'} = 'new'\nprint keys(cfg)\nprint count(cfg):' ':has(cfg, 'name'):' ':has(cfg, 'nope')\nprint cfg{'tags'}[2]\ncfg{'tags'}[1] = 'A'\nprint cfg{'tags'}\ncfg{'tags'}[3] = 'c'\nprint count(cfg{'tags'})\n";
     let o = out(src);
     assert_eq!(o, "3\n4\nname\u{1d}size\u{1d}tags\u{1d}extra\n4 1 0\nb\n[\"A\",\"b\"]\n3\n");
 }
@@ -685,7 +685,7 @@ enum status
    open, paid = 5
 end enum
 local n as integer = 3, label = 'x'
-local tags = [1, 2], cfg = collection { name: 'tfmd', tags: tags }
+local tags = [1, 2], cfg = collection { name: 'webmv', tags: tags }
 add tags, 3
 begin case n
    case 1 to 4, 7
@@ -712,5 +712,5 @@ local subroutine ship(id, speed = 'STANDARD', insured = false)
    return
 end
 "#;
-    assert_eq!(out(src), "low 3\nname=tfmd\na+b\n1+2+3\n232x20265\nA1 STANDARD 1\n");
+    assert_eq!(out(src), "low 3\nname=webmv\na+b\n1+2+3\n232x20265\nA1 STANDARD 1\n");
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+# WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 # Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 # Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 #
@@ -75,10 +75,10 @@ def files_ok(case, base="t", mode_checked=True):
     is encrypted (not plain SQLite), no directory of the target's name, key and archive 0600."""
     t = tree(case)
     names = ls(t)
-    for ext in (".tfmd", ".key", ".audit", ".wal-archive"):
+    for ext in (".wmv", ".key", ".audit", ".wal-archive"):
         expect(case, "%s%s missing" % (base, ext), base + ext in names)
     expect(case, "%s must not be a directory" % base, not os.path.isdir(os.path.join(t, base)))
-    d = rd(os.path.join(t, base + ".tfmd"))
+    d = rd(os.path.join(t, base + ".wmv"))
     expect(case, "data file is plain SQLite", not d.startswith(b"SQLite format 3"))
     for ext in (".key", ".wal-archive"):
         try:
@@ -88,11 +88,11 @@ def files_ok(case, base="t", mode_checked=True):
         expect(case, "%s%s mode %o" % (base, ext, m), m == 0o600)
 
 
-cu = (b"usage: tfmd conv [--from utf8|latin1] [--key-file FILE] <source> <target>\n"  # (ruling E4b: the second line)
-      b"       tfmd conv [--from utf8|latin1] [--key-file FILE] [--data-dir DIR] <source> --into <database> [--file NAME] [--dict <dictionary>]\n")
-du = (b"usage: tfmd dump [--key-file FILE] [--file NAME] <database>\n"
-      b"       tfmd dump --catalog [--key-file FILE] <database>\n"
-      b"       tfmd dump --sd [--from utf8|latin1] <file>\n")
+cu = (b"usage: wmv conv [--from utf8|latin1] [--key-file FILE] <source> <target>\n"  # (ruling E4b: the second line)
+      b"       wmv conv [--from utf8|latin1] [--key-file FILE] [--data-dir DIR] <source> --into <database> [--file NAME] [--dict <dictionary>]\n")
+du = (b"usage: wmv dump [--key-file FILE] [--file NAME] <database>\n"
+      b"       wmv dump --catalog [--key-file FILE] <database>\n"
+      b"       wmv dump --sd [--from utf8|latin1] <file>\n")
 
 
 def lines(b):
@@ -106,7 +106,7 @@ def kcase(case, exp_file, conv_out, conv_status=0, conv_err=b"", runs=3):
     expect(case, "conv status %d" % st, st == conv_status)
     e = want(exp_file)
     d1, e1, s1 = run(case, 2)
-    expect(case, "dump tfmd output differs", d1 == e and e1 == b"" and s1 == 0)
+    expect(case, "dump wmv output differs", d1 == e and e1 == b"" and s1 == 0)
     if runs == 3:
         d2, e2, s2 = run(case, 3)
         expect(case, "dump --sd output differs", d2 == e and s2 == conv_status and e2 == conv_err)
@@ -129,24 +129,24 @@ for _c in ("K07", "K08"):
     so, se, st = run(_c, 1)
     expect(_c, "conv usage %r" % se, so == b"" and st == 2 and se == cu)
     so, se, st = run(_c, 2)
-    expect(_c, "dump %r" % se, so == b"" and st == 2 and se == ("cannot open %s/t.tfmd: No such file or directory\n" % OUT).encode())
+    expect(_c, "dump %r" % se, so == b"" and st == 2 and se == ("cannot open %s/t.wmv: No such file or directory\n" % OUT).encode())
     expect(_c, "nothing made", not [x for x in ls(tree(_c)) if x.startswith("t")])
 kcase("K09", "dict.jsonl",
-      b"compiled code dropped from 2 I-type record(s): tfmd compiles them again\nread 8, written 8, skipped 0\n")
-err10 = (b"skipped m\\x1a3: the id holds byte 0x1a, which tfmd uses as a mark\n"
-         b"skipped m2: the record holds byte 0x1c, which tfmd uses as a mark\n"
-         b"skipped m4: the record holds byte 0x1f, which tfmd uses as a mark\n")
+      b"compiled code dropped from 2 I-type record(s): WebMV compiles them again\nread 8, written 8, skipped 0\n")
+err10 = (b"skipped m\\x1a3: the id holds byte 0x1a, which WebMV uses as a mark\n"
+         b"skipped m2: the record holds byte 0x1c, which WebMV uses as a mark\n"
+         b"skipped m4: the record holds byte 0x1f, which WebMV uses as a mark\n")
 kcase("K10", "marks.jsonl", b"read 5, written 2, skipped 3\n", conv_status=1, conv_err=err10)
 kcase("K11", "utf8-latin1.jsonl", b"read 4, written 4, skipped 0\n", runs=2)
 kcase("K12", "plain.jsonl",
-      b"2 index subfile(s) not converted: build the indices again in tfmd\nread 13, written 13, skipped 0\n", runs=2)
+      b"2 index subfile(s) not converted: build the indices again in WebMV\nread 13, written 13, skipped 0\n", runs=2)
 kcase("K13", "plain.jsonl",
-      b"trigger t_audit kept: it runs once a program of that name exists in tfmd\nread 13, written 13, skipped 0\n",
+      b"trigger t_audit kept: it runs once a program of that name exists in WebMV\nread 13, written 13, skipped 0\n",
       runs=2)
 kcase("K14", "grow.jsonl", b"read 520, written 520, skipped 0\n", runs=2)
 # K15 replacement: two conversions of one source give the same records (the files differ: fresh keys)
 d = tree("K15")
-expect("K15", "a and b both made", all(os.path.exists(os.path.join(d, n)) for n in ("a.tfmd", "b.tfmd")))
+expect("K15", "a and b both made", all(os.path.exists(os.path.join(d, n)) for n in ("a.wmv", "b.wmv")))
 expect("K15", "keys differ", rd(os.path.join(d, "a.key")) != rd(os.path.join(d, "b.key")))
 applied.append("K15")
 
@@ -154,24 +154,24 @@ applied.append("K15")
 for n in (1, 2):
     so, se, st = run("R01", n)
     expect("R01", "run %d" % n, so == b"" and st == 2 and se == (CASES + "/prog holds compiled programs (record addup): "
-           "recompile them from their source in tfmd; nothing was converted\n").encode())
+           "recompile them from their source in WebMV; nothing was converted\n").encode())
 expect("R01", "nothing made", not [x for x in ls(tree("R01")) if x.startswith("t")])
 # R02
 for n, t in ((1, "t"), (2, "f"), (3, "l")):
     so, se, st = run("R02", n)
     expect("R02", "run %d %r" % (n, se), se == ("%s/%s already exists\n" % (OUT, t)).encode() and st == 2 and so == b"")
 expect("R02", "t still empty", ls(os.path.join(tree("R02"), "t")) == [])
-expect("R02", "no database files made", not [x for x in ls(tree("R02")) if x.endswith((".tfmd", ".key"))])
+expect("R02", "no database files made", not [x for x in ls(tree("R02")) if x.endswith((".wmv", ".key"))])
 # R03 (run 5: the source is a database, not an SD file)
 want3 = [("cannot open %s/nosuch/%%0: No such file or directory" % OUT, 2),
          ("cannot open %s/e/%%0: No such file or directory" % OUT, 2),
          ("%s/o is not an SD hashed file" % OUT, 2), (None, 0),
-         ("%s/t4 is already a tfmd database" % OUT, 2)]
+         ("%s/t4 is already a WebMV database" % OUT, 2)]
 for n, (m, s) in enumerate(want3, 1):
     so, se, st = run("R03", n)
     expect("R03", "run %d %r %d" % (n, se, st), st == s and (m is None and se == b"" or se == (m + "\n").encode()))
 tr = ls(tree("R03"))
-expect("R03", "targets %r" % tr, not any(x.startswith(("t1", "t2", "t3", "t5")) for x in tr) and "t4.tfmd" in tr)
+expect("R03", "targets %r" % tr, not any(x.startswith(("t1", "t2", "t3", "t5")) for x in tr) and "t4.wmv" in tr)
 # R04
 for n in (1, 2):
     so, se, st = run("R04", n)
@@ -179,9 +179,9 @@ for n in (1, 2):
     expect("R04", "run %d %r" % (n, se), st == 2 and se == ("%s/%s was left half-converted by an old converter and "
            "cannot be read\n" % (OUT, src)).encode())
 so, se, st = run("R05", 1)
-expect("R05", repr(se), st == 2 and se == ("%s/s has file version 3, which tfmd cannot read\n" % OUT).encode())
+expect("R05", repr(se), st == 2 and se == ("%s/s has file version 3, which WebMV cannot read\n" % OUT).encode())
 so, se, st = run("R07", 1)
-expect("R07", repr(se), st == 2 and se == ("%s/s uses hash type 1, which tfmd cannot read\n" % OUT).encode())
+expect("R07", repr(se), st == 2 and se == ("%s/s uses hash type 1, which WebMV cannot read\n" % OUT).encode())
 for n, src in ((1, "s"), (2, "m")):
     so, se, st = run("R06", n)
     pre = ("%s/%s is damaged, nothing was converted: " % (OUT, src)).encode()
@@ -195,7 +195,7 @@ expect("R08", "conv", st == 0 and se == b"")
 for n, nm in ((2, "plain"), (3, "plainbe")):
     so, se, st = run("R08", n)
     expect("R08", "run %d %r" % (n, se), st == 2 and so == b"" and se == (
-        "%s/%s is an SD hashed file: read it with tfmd dump --sd, or import it with tfmd conv\n" % (CASES, nm)).encode())
+        "%s/%s is an SD hashed file: read it with wmv dump --sd, or import it with wmv conv\n" % (CASES, nm)).encode())
 applied.append("R01-R08 (R08 runs 1-3)")
 # R10, R11, R12
 so, se, st = run("R10", 1)
@@ -218,7 +218,7 @@ expect("U04", repr(se), st == 2 and se == b"unknown text encoding UTF8: use utf8
 for n in (1, 2, 3):
     so, se, st = run("U05", n)
     expect("U05", "run %d" % n, st == 2 and so == b"" and se == cu)
-outs = [b"TFMD CONV 0.1.0   Copyright (c) Donald Montaine\n", b"TFMD DUMP 0.1.0   Copyright (c) Donald Montaine\n", cu, du]
+outs = [b"WebMV CONV 0.1.0   Copyright (c) Donald Montaine\n", b"WebMV DUMP 0.1.0   Copyright (c) Donald Montaine\n", cu, du]
 for n, o in enumerate(outs, 1):
     so, se, st = run("U06", n)
     expect("U06", "run %d %r" % (n, so), st == 0 and so == o and se == b"")

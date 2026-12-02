@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -39,7 +39,7 @@ fn a_token_and_a_second_factor_made_before_the_move_work_after_it() {
         eprintln!("the format-2 fixture is not at {}: skipped", src.display());
         return;
     }
-    let root = std::env::temp_dir().join(format!("tfmd-moved-keys-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("wmv-moved-keys-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     copy_tree(&src.join("data"), &root.join("data"));
     std::fs::copy(src.join("master.hex"), root.join("master.hex")).unwrap();
@@ -74,6 +74,7 @@ fn a_token_and_a_second_factor_made_before_the_move_work_after_it() {
     }
     assert!(expired || found >= 3, "{} tokens authenticated", found);
     // a wrong secret is not accepted
+    assert!(sys.token_from_text("wmv_90b295c4e945_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").is_none());
     assert!(sys.token_from_text("tfmd_90b295c4e945_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").is_none());
 
     // the second factor: tom's secret opens under the TOTP seal key, and a code made from it is accepted

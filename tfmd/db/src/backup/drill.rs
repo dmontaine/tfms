@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -210,7 +210,7 @@ fn inner(root: &Path, data_dir: &Path, live: &Database, master: &SecretKey, mast
     let entries = list::of_database(root, &name, Some(master));
     let retained: Vec<&Entry> = entries.iter().filter(|e| e.state == State::Verified && !e.abandoned).collect();
     let Some(newest) = retained.first().copied() else {
-        out.fail(format!("there is no verified backup of {} to drill: run `tfmd backup now {}`", name, name));
+        out.fail(format!("there is no verified backup of {} to drill: run `wmv backup now {}`", name, name));
         return Ok(());
     };
     out.stamp = Some(newest.stamp.clone());
@@ -232,7 +232,7 @@ fn inner(root: &Path, data_dir: &Path, live: &Database, master: &SecretKey, mast
     }
     if out.damaged.iter().any(|s| *s == newest.stamp) {
         // the base itself is damaged: nothing is replayed from it
-        out.fail(format!("{}; nothing was replayed (`tfmd backup verify {}` makes the damaged copy FAILED-)", reasons.join("; "), name));
+        out.fail(format!("{}; nothing was replayed (`wmv backup verify {}` makes the damaged copy FAILED-)", reasons.join("; "), name));
         return Ok(());
     }
     // the live position and count, pinned once: a writer keeps writing during the drill
@@ -296,10 +296,10 @@ mod tests {
 
     #[test]
     fn a_start_removes_scratch_folders_and_markers_and_nothing_else() {
-        let root = std::env::temp_dir().join(format!("tfmd-drill-tidy-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("wmv-drill-tidy-{}", std::process::id()));
         let _ = super::super::make::remove_tree(&root);
         std::fs::create_dir_all(root.join(".drill-0123456789abcdef0123456789abcdef")).unwrap();
-        std::fs::write(root.join(".drill-0123456789abcdef0123456789abcdef").join("main.tfmd"), b"x").unwrap();
+        std::fs::write(root.join(".drill-0123456789abcdef0123456789abcdef").join("main.wmv"), b"x").unwrap();
         std::fs::create_dir_all(root.join("main").join("20251125-030000")).unwrap();
         std::fs::write(root.join("main").join("20251125-030000.using"), b"").unwrap();
         std::fs::create_dir_all(root.join(".locks")).unwrap();

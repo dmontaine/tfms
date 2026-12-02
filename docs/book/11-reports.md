@@ -6,7 +6,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 print one order as an invoice with its lines under it; ask the report a question when it runs; write the same report as a web page,
 plain text, a CSV file or a PDF; and know how a report reaches a printer, and why it does not until an administrator says so.
 
-**What you need.** A built `tfmd` on your path, and the folder `docs/book/examples_bp/` ([its README](examples_bp/README.md)). The
+**What you need.** A built `wmv` on your path, and the folder `docs/book/examples_bp/` ([its README](examples_bp/README.md)). The
 chapter makes its own small `shop` database in the first section, so nothing from earlier chapters is needed, but it helps to have read
 [chapter 5](05-asking-questions.md) (queries) first: a report is made from a query. Every command below is typed in the folder
 `examples_bp`. The reference page for this chapter is [reports.md](../reports.md).
@@ -22,21 +22,21 @@ a database `shop` with two files, `CUSTOMERS` and `ORDERS`. An order holds a ref
 fields, `ITEM`, `QTY` and `PRICE`: the lines of the order are kept inside the order. (The password is made up. A real one is
 chosen by the person, never put in a book.)
 
-```tfmd-run
-tfmd db create shop --data-dir data
-tfmd catalog define CUSTOMERS --data-dir data --db shop
-tfmd catalog field CUSTOMERS NAME --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS REGION --type text --data-dir data --db shop
-tfmd catalog define ORDERS --data-dir data --db shop
-tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --data-dir data --db shop
-tfmd catalog field ORDERS ORDER_DATE --type date --data-dir data --db shop
-tfmd catalog field ORDERS STATUS --type text --data-dir data --db shop
-tfmd catalog field ORDERS AMOUNT --type 'number(2)' --data-dir data --db shop
-tfmd catalog field ORDERS ITEM --type text --shape multi --group LINES --data-dir data --db shop
-tfmd catalog field ORDERS QTY --type integer --shape multi --group LINES --data-dir data --db shop
-tfmd catalog field ORDERS PRICE --type 'number(2)' --shape multi --group LINES --data-dir data --db shop
-echo 'made-up-password-17' | tfmd user add alice --admin --password-stdin --data-dir data
-tfmd user role alice developer --db shop --data-dir data
+```wmv-run
+wmv db create shop --data-dir data
+wmv catalog define CUSTOMERS --data-dir data --db shop
+wmv catalog field CUSTOMERS NAME --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS REGION --type text --data-dir data --db shop
+wmv catalog define ORDERS --data-dir data --db shop
+wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --data-dir data --db shop
+wmv catalog field ORDERS ORDER_DATE --type date --data-dir data --db shop
+wmv catalog field ORDERS STATUS --type text --data-dir data --db shop
+wmv catalog field ORDERS AMOUNT --type 'number(2)' --data-dir data --db shop
+wmv catalog field ORDERS ITEM --type text --shape multi --group LINES --data-dir data --db shop
+wmv catalog field ORDERS QTY --type integer --shape multi --group LINES --data-dir data --db shop
+wmv catalog field ORDERS PRICE --type 'number(2)' --shape multi --group LINES --data-dir data --db shop
+echo 'made-up-password-17' | wmv user add alice --admin --password-stdin --data-dir data
+wmv user role alice developer --db shop --data-dir data
 ```
 
 ```output
@@ -61,7 +61,7 @@ Now the records. This program writes three customers and five orders. A record i
 customer, its date, its status, its amount and then the lines: the items of the order joined by `vm` (the mark between values), then
 the quantities, then the prices.
 
-```tfmd-basic file=ch11_load_orders.bas
+```wmv-basic file=ch11_load_orders.bas
 // Chapter 11, section 11.1: Load the shop's customers and orders
 
 write 'Acme Tools':fm:'West' to customers, 'c1'
@@ -78,8 +78,8 @@ print 'loaded 3 customers and 5 orders'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch11_load_orders.bas --db shop --data-dir data --key-file data/system.master
+```wmv-run
+wmv basic run programs/ch11_load_orders.bas --db shop --data-dir data --key-file data/system.master
 ```
 
 ```output
@@ -91,8 +91,8 @@ stored; a report shows them as people write them.
 
 Now the report you did not design:
 
-```tfmd-run
-tfmd report run --db shop --default CUSTOMERS --as text --width 60 --data-dir data
+```wmv-run
+wmv report run --db shop --default CUSTOMERS --as text --width 60 --data-dir data
 ```
 
 ```output
@@ -107,13 +107,13 @@ c3                  Cyan Co             West
 
 Four things to notice.
 
-- `tfmd report run` works on a database, so it needs `--db shop` and, as in chapter 2, `--data-dir data` to say where the data is.
+- `wmv report run` works on a database, so it needs `--db shop` and, as in chapter 2, `--data-dir data` to say where the data is.
 - `--default CUSTOMERS` asks for the generated report of that file. A report you wrote yourself is named without `--default`.
 - `--as text --width 60` writes plain text 60 characters wide for a terminal. Other formats come in section 11.7.
 - The report has a heading row, a rule, the records, a count and `Page 1 of 1`. Everything else in this chapter is that, made to
   measure.
 
-Like the other commands that open a database, `tfmd report` is refused while `tfmd serve` has the database open. Stop the server first,
+Like the other commands that open a database, `wmv report` is refused while `wmv serve` has the database open. Stop the server first,
 or use the API ([api.md](../api.md#reports)).
 
 **Try it.** Run the default report for `ORDERS` in place of `CUSTOMERS`. It has more columns, so a value that does not fit is wrapped
@@ -135,7 +135,7 @@ form, which a program writes more easily than a sentence.
 
 ```json
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders of at least an amount",
 "params": [{"name": "min", "type": "number", "label": "Smallest order"}],
 "tree": {
@@ -159,15 +159,15 @@ What the report can use is the **columns** the query gives, by the name the quer
 `CUSTOMER`, `DATE`, `STATUS`, `AMOUNT`, and so on. `CUSTOMER.NAME` followed the reference from the order to the customer, and the
 query called the result `CUSTOMER`.
 
-A file in a project is checked and stored with `tfmd project deploy` (chapter 15). To keep this chapter's project small, make a folder `shop`
+A file in a project is checked and stored with `wmv project deploy` (chapter 15). To keep this chapter's project small, make a folder `shop`
 and copy into it the files of this chapter:
 
-```tfmd-run
+```wmv-run
 mkdir -p shop/queries shop/reports
 cp queries/ch11_*.json shop/queries/
 cp reports/ch11_*.json shop/reports/
-tfmd project check shop --db shop --data-dir data
-tfmd project deploy shop --db shop --promote --data-dir data
+wmv project check shop --db shop --data-dir data
+wmv project deploy shop --db shop --promote --data-dir data
 ```
 
 ```output
@@ -175,8 +175,8 @@ tfmd project deploy shop --db shop --promote --data-dir data
 deployed version 1 and made it live (it replaces version 0): 0 programs, 5 files
 ```
 
-`tfmd project check` reads the files of a project, the reports among them, and tells you what is wrong with them, without storing anything (section 11.9).
-`tfmd project deploy ... --promote` stores the files and makes them the live version; `tfmd report run` always runs the live version. The
+`wmv project check` reads the files of a project, the reports among them, and tells you what is wrong with them, without storing anything (section 11.9).
+`wmv project deploy ... --promote` stores the files and makes them the live version; `wmv report run` always runs the live version. The
 folder holds two queries and three reports; this section uses one of each.
 
 **Try it.** Open `queries/ch11_orders.query.json` in an editor and find the `"where"` line. Which part of it is the parameter?
@@ -188,7 +188,7 @@ of things printed at one place on the page.
 
 ```json
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders by customer",
 "data": {"query": "ch11_orders"},
 "params": [{"name": "min", "type": "number", "default": 0, "label": "Smallest order"}],
@@ -221,8 +221,8 @@ of things printed at one place on the page.
 
 Run it:
 
-```tfmd-run
-tfmd report run --db shop ch11_orders_by_customer --as text --width 78 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_orders_by_customer --as text --width 78 --data-dir data
 ```
 
 ```output
@@ -274,7 +274,7 @@ Notice what the report does for you.
 A band with no `detail` is a **summary** report: only the headers and footers print. That is the first exercise.
 
 **Try it.** In `shop/reports/ch11_orders_by_customer.report.json`, change `"Subtotal {CUSTOMER}"` to `"Total for {CUSTOMER}"`. Deploy
-again with the same `tfmd project deploy` command and run the report again. (The deploy makes version 2; the report you run is always the live
+again with the same `wmv project deploy` command and run the report again. (The deploy makes version 2; the report you run is always the live
 version.)
 
 ## 11.4 Asking the report a question
@@ -282,8 +282,8 @@ version.)
 The report has a **parameter**, `min`, declared in its `params` list with a type (`number`), a label and a default (`0`). The person who
 runs the report gives a value with `--param`:
 
-```tfmd-run
-tfmd report run --db shop ch11_orders_by_customer --param min=100 --as text --width 78 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_orders_by_customer --param min=100 --as text --width 78 --data-dir data
 ```
 
 ```output
@@ -304,20 +304,20 @@ The query gave only the orders of 100 or more, so every total followed. Blue Fox
 A parameter is **typed**. A value of the wrong kind is refused in words before the query runs, and so is a name the report does not
 have:
 
-```tfmd-run
-tfmd report run --db shop ch11_orders_by_customer --param min=lots --data-dir data
+```wmv-run
+wmv report run --db shop ch11_orders_by_customer --param min=lots --data-dir data
 ```
 
 ```output exit=1
-tfmd report: parameter min: "lots" is not a number
+wmv report: parameter min: "lots" is not a number
 ```
 
-```tfmd-run
-tfmd report run --db shop ch11_orders_by_customer --param nope=1 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_orders_by_customer --param nope=1 --data-dir data
 ```
 
 ```output exit=1
-tfmd report: the report has no parameter nope (its parameters: min)
+wmv report: the report has no parameter nope (its parameters: min)
 ```
 
 This matters for safety. A parameter's value is never put into the text of the query, so nothing a person types can change what the
@@ -336,7 +336,7 @@ The query that feeds it, `queries/ch11_one_order.query.json`, takes the order nu
 
 ```json
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "One order with its customer and lines",
 "params": [{"name": "order", "type": "text", "label": "Order number"}],
 "tree": {
@@ -359,7 +359,7 @@ And the report, `reports/ch11_invoice.report.json`:
 
 ```json
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Invoice",
 "data": {"query": "ch11_one_order"},
 "params": [{"name": "order", "type": "text", "required": true, "label": "Order number"}],
@@ -396,8 +396,8 @@ Three new things.
 - A parameter marked `"required": true`, such as `order` here, has to be given: the report does not guess. Without it the run stops
   and says which one is missing.
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o2 --as text --width 60 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o2 --as text --width 60 --data-dir data
 ```
 
 ```output
@@ -416,8 +416,8 @@ The lines are `10 x 1.50` and `3 x 78.50`, so the amount due is `15.00 + 235.50`
 
 An order with no lines is not an error. The group is empty, nothing prints under the header, and the total is `0.00`:
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o4 --as text --width 60 --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o4 --as text --width 60 --data-dir data
 ```
 
 ```output
@@ -435,22 +435,22 @@ Thank you for your order.
 
 A parameter that is marked `required` and is not given stops the run, and the message says which one:
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --as text --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --as text --data-dir data
 ```
 
 ```output exit=1
-tfmd report: parameter order is required: Order number (--param order=VALUE)
+wmv report: parameter order is required: Order number (--param order=VALUE)
 ```
 
 Notice where each decision lives. The **query** decides which records and which columns the report can have: it follows the reference
 to the customer, it takes the order number from the parameter, and it returns the columns of the lines. The **report** decides only how
-those columns are laid out. A report cannot use a column the query does not return, and `tfmd project check` says so before the report
+those columns are laid out. A report cannot use a column the query does not return, and `wmv project check` says so before the report
 goes live (section 11.9). If you want the customer's region on the invoice, you add it to the query first; the query of this chapter
 already returns it as `REGION`.
 
 **Try it.** In a copy of the invoice, change the `CUSTOMER` element of the `detail` band to `"width": 30` and add
-`{"field": "REGION", "width": 20}` after it, so that the first row adds up to 100. Run `tfmd project check` on it. Then make the row add
+`{"field": "REGION", "width": 20}` after it, so that the first row adds up to 100. Run `wmv project check` on it. Then make the row add
 up to more than 100 and read what it says.
 
 ## 11.7 One report, four outputs
@@ -463,8 +463,8 @@ up to more than 100 and read what it says.
 with a nested band, one row for each line. Headings, groups and totals are layout, so they are not in it, and display formats are not
 applied. A date is written as ISO 8601 (`2026-04-09`), as the API shows it, so a spreadsheet reads it as a date:
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o2 --as csv --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o2 --as csv --data-dir data
 ```
 
 ```output
@@ -476,8 +476,8 @@ Acme Tools,2026-04-09,Panel,3,78.50,235.50
 An order with two lines gives two rows, with the order's own columns repeated. An order with no lines gives one row with the line
 columns empty, so it does not vanish from the file:
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o4 --as csv --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o4 --as csv --data-dir data
 ```
 
 ```output
@@ -489,8 +489,8 @@ Blue Fox,2026-04-12,,,,
 goes to the screen. The page keeps the report's paper size and puts a value in as text, so a value that looks like markup is shown as
 the characters it is made of and never runs:
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o2 --as html --out invoice.html --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o2 --as html --out invoice.html --data-dir data
 grep -o 'Acme Tools' invoice.html
 grep -c '<script' invoice.html || true
 ```
@@ -503,22 +503,22 @@ Acme Tools
 
 **PDF** is made by the server itself and looks the same everywhere. A PDF is not text for a terminal, so `--out` is required:
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o2 --as pdf --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o2 --as pdf --data-dir data
 ```
 
 ```output exit=1
-tfmd report: --as pdf needs --out FILE (a PDF is not text for a terminal)
+wmv report: --as pdf needs --out FILE (a PDF is not text for a terminal)
 ```
 
-```tfmd-run
-tfmd report run --db shop ch11_invoice --param order=o2 --as pdf --out invoice.pdf --data-dir data
+```wmv-run
+wmv report run --db shop ch11_invoice --param order=o2 --as pdf --out invoice.pdf --data-dir data
 pdfinfo invoice.pdf | grep -E 'Title|Pages|Page size'
 pdftotext -layout invoice.pdf - | tr -d '\f'
 ```
 
 ```output
-wrote invoice.pdf (1 record(s), 1 page(s), 22652 bytes)
+wrote invoice.pdf (1 record(s), 1 page(s), 22668 bytes)
 Title:           Invoice
 Pages:           1
 Page size:       595.28 x 841.89 pts (A4)
@@ -555,46 +555,46 @@ that runs it as PDF and shows the pages, with **Print** (the browser's print box
 
 To print on paper, the report goes to the print system of the machine. On a Linux machine that is nearly always **CUPS**. CUPS is a
 program that is already running on the machine: you give it a document, it knows the printers that are connected, and it sends the
-document to the one you name. tfmd has no printer drivers. It makes the PDF, hands it to CUPS and asks CUPS how the job is going.
+document to the one you name. WebMV has no printer drivers. It makes the PDF, hands it to CUPS and asks CUPS how the job is going.
 
 Two rules keep this safe.
 
-1. **Only the CUPS on the same machine.** tfmd talks to CUPS on the loopback address (`127.0.0.1`, `::1` or `localhost`). Any other
+1. **Only the CUPS on the same machine.** WebMV talks to CUPS on the loopback address (`127.0.0.1`, `::1` or `localhost`). Any other
    address is refused before a connection is made:
 
-   ```tfmd-run
-   tfmd report print --db shop ch11_invoice --param order=o2 --printer office --cups 192.168.1.20 --data-dir data
+   ```wmv-run
+   wmv report print --db shop ch11_invoice --param order=o2 --printer office --cups 192.168.1.20 --data-dir data
    ```
 
    ```output exit=1
-   tfmd report: printing reaches CUPS on the loopback only (127.0.0.1, ::1 or localhost), not "192.168.1.20"
+   wmv report: printing reaches CUPS on the loopback only (127.0.0.1, ::1 or localhost), not "192.168.1.20"
    ```
 
 2. **Printing is off until an administrator names a printer.** A database has a list of the printers it may use, and the list is empty
    as delivered. With no printer named, nothing prints, and the refusal says what to do:
 
-   ```tfmd-run
-   tfmd report printers --db shop --data-dir data
+   ```wmv-run
+   wmv report printers --db shop --data-dir data
    ```
 
    ```output
    shop has no printer: printing is off (name one with --add QUEUE --name TEXT)
    ```
 
-   ```tfmd-run
-   tfmd report print --db shop ch11_invoice --param order=o2 --printer office --data-dir data
+   ```wmv-run
+   wmv report print --db shop ch11_invoice --param order=o2 --printer office --data-dir data
    ```
 
    ```output exit=1
-   tfmd report: printing is off for shop: no printer is named for it (an administrator names one with `tfmd report printers --db shop --add QUEUE --name TEXT`)
+   wmv report: printing is off for shop: no printer is named for it (an administrator names one with `wmv report printers --db shop --add QUEUE --name TEXT`)
    ```
 
 **Naming a printer** is an administrator's decision, and only the administrator of the machine can make it (it is changed on the
 machine, not through a report or an app). A printer has two names: the **queue** name CUPS knows (`Office_Laser`) and a **display name**
 people use (`office`). The command writes the setting and prints the list; it does not connect to any printer:
 
-```tfmd-run
-tfmd report printers --db shop --add Office_Laser --name office --data-dir data
+```wmv-run
+wmv report printers --db shop --add Office_Laser --name office --data-dir data
 ```
 
 ```output
@@ -605,26 +605,26 @@ printers of shop:
 
 A name that is not on the list is refused, whatever CUPS has:
 
-```tfmd-run
-tfmd report print --db shop ch11_invoice --param order=o2 --printer front --data-dir data
+```wmv-run
+wmv report print --db shop ch11_invoice --param order=o2 --printer front --data-dir data
 ```
 
 ```output exit=1
-tfmd report: shop has no printer front (its printers: office)
+wmv report: shop has no printer front (its printers: office)
 ```
 
 This book does not print to a real printer, so what follows is the command and what it does, not a run. With a printer on the list:
 
 ```
-tfmd report print --db shop ch11_invoice --param order=o2 --printer office --copies 2 --duplex --wait 5 --data-dir data
-tfmd report status --db shop --printer office 41 --data-dir data
+wmv report print --db shop ch11_invoice --param order=o2 --printer office --copies 2 --duplex --wait 5 --data-dir data
+wmv report status --db shop --printer office 41 --data-dir data
 ```
 
-`tfmd report print` works the report out as `run` does (it takes the same `--param`), makes the PDF, asks the queue what it can do, and
+`wmv report print` works the report out as `run` does (it takes the same `--param`), makes the PDF, asks the queue what it can do, and
 **refuses before it sends anything** when the request does not fit: the queue is not accepting jobs, it does not take PDF, it cannot
 make that many `--copies`, or `--duplex` (both sides of the paper) is asked and the printer has no such mode. Then it sends the job and
 shows its **state**: `queued`, `printing`, `done` or `failed`, with the printer's own reason after a colon. `--wait SECONDS` follows the
-job for up to that long. `tfmd report status` asks again later, with the job number `print` gave. The command ends with status 1 when
+job for up to that long. `wmv report status` asks again later, with the job number `print` gave. The command ends with status 1 when
 the job failed or anything was refused, so a script can tell.
 
 Every print is written to the audit trail: who printed, which report, the printer, the pages, the copies and the job number. Never the
@@ -635,9 +635,9 @@ a person who may only use the app) takes `{"printer": "office", "copies": 2, "du
 report as the person who asks and sends its PDF to the same printer list; an administrator in admin mode keeps that list with
 `PUT /api/v1/dbs/shop/admin/printers`. The console's report page has the same **Print on a server printer** box once a printer is named, and
 shows the job's state. What is **not built yet**: printing from a scheduled job or from BASIC, and cancelling a job. A real CUPS and a
-real printer have not been tried with tfmd; the printing code was tried against a pretend CUPS only.
+real printer have not been tried with WebMV; the printing code was tried against a pretend CUPS only.
 
-**Try it.** Run `tfmd report printers --db shop --remove Office_Laser --data-dir data`, then the list command again. Printing is off
+**Try it.** Run `wmv report printers --db shop --remove Office_Laser --data-dir data`, then the list command again. Printing is off
 again.
 
 ## 11.9 A mistake is caught before it runs
@@ -648,7 +648,7 @@ wrongly, gives a date the options of a number, and writes a number's format as a
 
 ```json
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders with a mistake",
 "data": {"query": "ch11_orders"},
 "breaks": [{"field": "CUSTOMER", "footer": [{"aggregate": {"fn": "sum", "field": "AMOUNT"}}]}],
@@ -656,11 +656,11 @@ wrongly, gives a date the options of a number, and writes a number's format as a
 }
 ```
 
-```tfmd-run
+```wmv-run
 mkdir -p bad/queries bad/reports
 cp queries/ch11_orders.query.json bad/queries/
 cp examples_bp_errors/reports/ch11_typo.report.json bad/reports/
-tfmd project check bad --db shop --data-dir data
+wmv project check bad --db shop --data-dir data
 ```
 
 ```output exit=1
@@ -698,7 +698,7 @@ is not closed (write `{{` for a brace you want to see).
 >   clear shows `***`, in a total as well, and a read of a sensitive file is audited. A report does not run with the rights of whoever
 >   wrote it.
 > - **No spooler, no hold file, no `SP-ASSIGN`.** Printing is a PDF handed to the machine's own CUPS over IPP on the loopback, to a
->   printer an administrator has named; the default is no printer at all, so a report cannot print to a place nobody chose. tfmd never
+>   printer an administrator has named; the default is no printer at all, so a report cannot print to a place nobody chose. WebMV never
 >   runs a shell command to print.
 > - **A value is never put in the query's text.** A parameter is typed and checked before the query runs, so what a person types into a
 >   report's question cannot change the question.
@@ -706,7 +706,7 @@ is not closed (write `{{` for a brace you want to see).
 ## Summary
 
 - A report lays out the answer of a **saved query**: headings, breaks, details, totals and page numbers.
-- Every described file has a **default report** (`tfmd report run --default FILE`).
+- Every described file has a **default report** (`wmv report run --default FILE`).
 - A report is a JSON file `NAME.report.json` in `reports/`. Its parts are **bands**: page header, report header, break header and footer, detail,
   nested detail, report footer, page footer.
 - A **break** makes a group of records with the same value; an **aggregate** (`sum`, `count`, `mean`, `min`, `max`, `running`) works over

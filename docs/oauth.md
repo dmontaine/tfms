@@ -2,8 +2,8 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Signing in for apps (OAuth)
 
-A desktop or phone app, a spreadsheet add-in, a browser app or an AI agent should never ask a person for their tfmd password, and a
-person should not have to copy a token by hand. With **signing in for apps** the app sends the person to **tfmd's own sign-in page**;
+A desktop or phone app, a spreadsheet add-in, a browser app or an AI agent should never ask a person for their WebMV password, and a
+person should not have to copy a token by hand. With **signing in for apps** the app sends the person to **WebMV's own sign-in page**;
 the person signs in there, sees which app is asking and what it would get, ticks what they agree to, and the app receives a token
 for exactly that. The app never sees the password.
 
@@ -15,28 +15,28 @@ kept short here; every "never" below is something a test holds.
 
 ## Turning it on
 
-Signing in for apps needs the address people reach tfmd at, because every address tfmd puts in a document, a redirect or a page is
+Signing in for apps needs the address people reach WebMV at, because every address WebMV puts in a document, a redirect or a page is
 built from it - never from what a browser or a proxy says (`Host`, `X-Forwarded-*`).
 
 ```
-tfmd settings set public_url https://tfmd.example.com
-tfmd oauth on
+wmv settings set public_url https://webmv.example.com
+wmv oauth on
 ```
 
 `public_url` is `https://HOST` or `https://HOST:PORT`, no path. On a machine of your own, plain `http://127.0.0.1:PORT`
-(or `[::1]`, or `localhost`) is accepted too: nothing leaves the machine. `tfmd oauth on` is refused, naming `public_url`, until it
-is set; `tfmd oauth off` stops every app's token at once (`403`, `gate: "oauth_enabled"`) and `tfmd oauth on` brings them back
-within their lifetimes. `tfmd oauth status` says which. Both are audited.
+(or `[::1]`, or `localhost`) is accepted too: nothing leaves the machine. `wmv oauth on` is refused, naming `public_url`, until it
+is set; `wmv oauth off` stops every app's token at once (`403`, `gate: "oauth_enabled"`) and `wmv oauth on` brings them back
+within their lifetimes. `wmv oauth status` says which. Both are audited.
 
 ## Registering an app (a client)
 
-Only an administrator registers apps (`tfmd oauth client ...` on the machine, or `/api/v1/system/oauth/clients` in admin mode);
-there is no dynamic registration, and tfmd fetches nothing from outside. A client has:
+Only an administrator registers apps (`wmv oauth client ...` on the machine, or `/api/v1/system/oauth/clients` in admin mode);
+there is no dynamic registration, and WebMV fetches nothing from outside. A client has:
 
 | Property | Meaning |
 |---|---|
-| `client_id` | made by tfmd: `tfmdc_` and 22 characters. It is public. |
-| authentication | `none` - a **public** client (a desktop or phone app, a browser app, an add-in, an MCP client) - or `secret` - a server-side application whose secret (`tfmds_...`) is shown **once**, stored hashed, and sent as `client_secret_basic` or `client_secret_post` (never in a query string) |
+| `client_id` | made by WebMV: `wmvc_` and 22 characters. It is public. |
+| authentication | `none` - a **public** client (a desktop or phone app, a browser app, an add-in, an MCP client) - or `secret` - a server-side application whose secret (`wmvs_...`) is shown **once**, stored hashed, and sent as `client_secret_basic` or `client_secret_post` (never in a query string) |
 | flows | `code` (the browser flow with PKCE), `device` (for a device with no browser), or both |
 | redirect URIs | for `code`: see below |
 | databases, audiences | the databases it may ask for, and `api` and / or `mcp` |
@@ -45,10 +45,10 @@ there is no dynamic registration, and tfmd fetches nothing from outside. A clien
 | people | optionally, the only people who may use it (default: anyone with a role in one of its databases) |
 
 ```
-tfmd oauth client add "Sheet add-in" --auth none --flows code --redirect https://addin.example.com/cb --db shop --audience api --scopes read,update
-tfmd oauth client add "Terminal" --auth none --flows device --db shop
-tfmd oauth client list | show NAME | update NAME ... | disable NAME | enable NAME | remove NAME
-tfmd oauth client rotate-secret NAME [--overlap HOURS]
+wmv oauth client add "Sheet add-in" --auth none --flows code --redirect https://addin.example.com/cb --db shop --audience api --scopes read,update
+wmv oauth client add "Terminal" --auth none --flows device --db shop
+wmv oauth client list | show NAME | update NAME ... | disable NAME | enable NAME | remove NAME
+wmv oauth client rotate-secret NAME [--overlap HOURS]
 ```
 
 A **public client with the device flow** prints a warning: anyone can start a device sign-in with its id, so people must only enter
@@ -76,7 +76,7 @@ A redirect URI is registered whole, in one of these forms, and **never** with us
 
 1. The app opens `GET {public_url}/oauth/authorize?response_type=code&client_id=...&redirect_uri=...&code_challenge=...&code_challenge_method=S256&state=...&scope=...&resource=...`.
    PKCE with `S256` is required; `plain` and a request without it are refused.
-2. tfmd checks before it shows anything. An unknown or disabled client, a client without the `code` flow, or a redirect URI that does
+2. WebMV checks before it shows anything. An unknown or disabled client, a client without the `code` flow, or a redirect URI that does
    not match is an **error page - never a redirect**. Every later fault is a redirect to the registered address carrying `error`,
    `state` and `iss` (RFC 9207): `invalid_request` (no or bad PKCE), `unsupported_response_type`, `invalid_scope` (an unknown word),
    `invalid_target` (a resource the client may not ask for). A known scope beyond the client's ceiling is **dropped**, not refused;
@@ -84,7 +84,7 @@ A redirect URI is registered whole, in one of these forms, and **never** with us
 3. `resource` is `{public_url}/api/v1/dbs/{db}` (the API of one database) or `{public_url}/mcp` (the agent door), compared after
    removing one trailing `/`. Left out, it means the client's one audience; the database is the one in the address or, for `mcp` or
    a client with several, the one the person picks.
-4. The person signs in **on tfmd's own page** (password and, if they have one, the second factor, with the studio's lock-outs). A
+4. The person signs in **on WebMV's own page** (password and, if they have one, the second factor, with the studio's lock-outs). A
    studio session already open is used through the page's "Continue" link, so the studio's cookie (which is `SameSite=Strict` and
    never changes) is sent. A session in **admin mode** is refused: leave admin mode first. When the person's own sign-in is older than
    an hour (`oauth_recent_signin_seconds`) and the app would get more than `read`, the password is asked again.
@@ -95,7 +95,7 @@ A redirect URI is registered whole, in one of these forms, and **never** with us
    Allow**. The form carries the session's CSRF value and a hash of the exact request; the answer must come with an `Origin` that is
    `public_url` and the same session and person, and the whole request is checked again - so another tab, another person or a
    changed request is refused (`403`, no code).
-6. On Allow, a `303` to the redirect URI with `code`, `state` and `iss`. The code (`tfmdo_...`) lives **60 seconds** and is used
+6. On Allow, a `303` to the redirect URI with `code`, `state` and `iss`. The code (`wmvo_...`) lives **60 seconds** and is used
    **once**.
 7. The app posts `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier` to `POST /oauth/token`
    (a secret client authenticates). The gates are checked again. A wrong verifier **uses the code up** once the client has
@@ -107,7 +107,7 @@ granted (often less than asked) and `db` the database, which the person may have
 ## The device flow (a device with no browser)
 
 1. The device posts `client_id` (and `scope`, `resource`) to `POST /oauth/device_authorization` and gets `device_code`
-   (`tfmdv_...`), `user_code` (eight consonants, shown `WDJB-MJHT`), `verification_uri` (`{public_url}/device`),
+   (`wmvv_...`), `user_code` (eight consonants, shown `WDJB-MJHT`), `verification_uri` (`{public_url}/device`),
    `verification_uri_complete`, `expires_in` 600 and `interval` 5. Ten requests a minute per address and 1,000 waiting codes per
    client; beyond them `429` / `slow_down`.
 2. The person opens `/device`, signs in, and **types the code** (case and dash do not matter). `verification_uri_complete` only
@@ -122,7 +122,7 @@ granted (often less than asked) and `db` the database, which the person may have
 
 ## What an access token is, and what it may do
 
-An access token (`tfmda_...`) is tfmd's ordinary opaque token with an **audience** added; there is no JWT.
+An access token (`wmva_...`) is WebMV's ordinary opaque token with an **audience** added; there is no JWT.
 
 - **Audience.** `api` works on `/api/v1/dbs/{database}/...` for **its one database** and under `/api/v1/system/...` only on `whoami`;
   `mcp` works on `/mcp` for its database (and answers `GET /api/v1/whoami` too, with `audience: "mcp"` and its `db` - that is how an app learns which database was picked). An `mcp` token on the API, an `api` token on `/mcp`, or either on another database is
@@ -144,7 +144,7 @@ Unattended scripts belong with **service users** and their tokens, not refresh t
 
 ### Refresh tokens
 
-A refresh token (`tfmdr_...`) is used once and **rotated**. Idle for `oauth_refresh_idle_seconds` (7 days) or past
+A refresh token (`wmvr_...`) is used once and **rotated**. Idle for `oauth_refresh_idle_seconds` (7 days) or past
 `oauth_authorization_max_seconds` (30 days from consent; 7 for a device) and the person agrees again. A refresh may ask for the same
 `resource` and a **narrower** `scope`; a wider one is `invalid_scope`, another resource `invalid_target`.
 
@@ -160,7 +160,7 @@ gives nothing.
 
 | Event | Effect |
 |---|---|
-| `tfmd oauth off` | **stops** every app's token (`403`); `on` brings them back |
+| `wmv oauth off` | **stops** every app's token (`403`); `on` brings them back |
 | client disabled | **stops** its tokens (`403`, `gate: "client"`); enabled brings them back |
 | client removed | **revokes** and deletes its authorizations |
 | the automatic sign-in lock-out (wrong passwords) | **nothing**: anyone who knows a name could cause it, so it never touches a person's apps |
@@ -182,7 +182,7 @@ gives nothing.
 | authorization server metadata (RFC 8414) | `GET /.well-known/oauth-authorization-server` |
 | protected resource metadata (RFC 9728), path-inserted | `GET /.well-known/oauth-protected-resource/mcp` and `.../api/v1/dbs/{db}` (the same document for a database that does not exist, so names cannot be probed) |
 | authorization, token, revocation, device | `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/device_authorization`, and the page `/device` |
-| administration | `tfmd oauth ...`, `/api/v1/system/oauth/clients`, `/api/v1/system/oauth/authorizations` (admin mode) |
+| administration | `wmv oauth ...`, `/api/v1/system/oauth/clients`, `/api/v1/system/oauth/authorizations` (admin mode) |
 | the person's own | `GET /api/v1/system/session/authorizations`, `DELETE .../{id}` (a signed-in session, never a token) |
 
 The metadata, the pages and the endpoints answer `404` while signing in for apps is off. Every OAuth answer and page is
@@ -210,7 +210,7 @@ The endpoints outside `/api/v1` answer with **RFC 6749's JSON** - `error`, `erro
 
 ## CORS: none as delivered
 
-A browser app on another origin cannot call tfmd as delivered (no CORS headers at all). An administrator in admin mode may set
+A browser app on another origin cannot call WebMV as delivered (no CORS headers at all). An administrator in admin mode may set
 `cors_origins`, a JSON list of **exact** origins (`["https://shop.example.com"]`; no wildcard, no `null`). Then those origins
 only are answered - on `/api/v1/dbs/...`, `/mcp`, `/oauth/token`, `/oauth/revoke` and the metadata documents, not
 `/oauth/device_authorization` - with `Access-Control-Allow-Origin` of that origin, `Vary: Origin` on every answer of those routes,

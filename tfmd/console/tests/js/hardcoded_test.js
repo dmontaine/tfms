@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -14,7 +14,7 @@ import { assetNames, assetText, literals } from './scan.js';
 
 /** Literals that are not a person's words: the exact text, and why. */
 const NOT_TEXT = new Map([
-  ['tfmd', 'the product name'],
+  ['WebMV', 'the product name'],
   ['English', 'the name of a language in that language (a catalog\'s own meta.name), shown before any catalog is loaded'],
   ['card access-section', 'a class list (a class used by script and tests, not styled)'],
   ['small help-toggle', 'a class list (a class used by script and tests, not styled)'],
@@ -125,7 +125,7 @@ Deno.test('the HTML files hold no text for a person but the product name and the
   const NOSCRIPT = new Set(['The console needs JavaScript.', 'The sheet needs JavaScript.']);
   const found = [];
   for (const f of assetNames().filter((n) => n.endsWith('.html'))) {
-    for (const s of htmlTexts(assetText(f))) if (s !== 'tfmd' && !NOSCRIPT.has(s)) found.push(`${f}: ${s}`);
+    for (const s of htmlTexts(assetText(f))) if (s !== 'WebMV' && !NOSCRIPT.has(s)) found.push(`${f}: ${s}`);
   }
   assertEquals(found, []);
 });

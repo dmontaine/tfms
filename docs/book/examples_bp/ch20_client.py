@@ -1,10 +1,10 @@
 # Chapter 20, section 20.10: the Python client reads, changes and queries a record
-# Run:  TFMD_SOCKET=./tfmd.sock TFMD_TOKEN=tfmd_... PYTHONPATH=/path/to/tfmd/clients/python python3 ch20_client.py
+# Run:  WMV_SOCKET=./wmv.sock WMV_TOKEN=wmv_... PYTHONPATH=/path/to/webmv/clients/python python3 ch20_client.py
 import os
 
-from tfmd import Client, Conflict
+from webmv import Client, Conflict
 
-db = Client(os.environ["TFMD_SOCKET"], token=os.environ["TFMD_TOKEN"])
+db = Client(os.environ["WMV_SOCKET"], token=os.environ["WMV_TOKEN"])
 
 rec = db.get_record("shop", "CUSTOMERS", "C1002")
 print("read:", rec.id, rec.get("NAME"), rec.get("STATE"))

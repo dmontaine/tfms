@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,7 +18,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn temp(tag: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("tfmd-conv-{}-{}", tag, std::process::id()));
+    let p = std::env::temp_dir().join(format!("wmv-conv-{}-{}", tag, std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).unwrap();
     p
@@ -55,7 +55,7 @@ fn an_import_becomes_a_keyspace_a_catalog_row_and_journal_entries() {
     assert_eq!(frames.len(), 1);
     assert_eq!(db.verify_audit().unwrap().entries, 1 + 13 + 1 + 1, "creation event, 13 records, the catalog row, the archive anchor");
     let e = db.journals().audit.entries(1, 1).unwrap();
-    assert_eq!(e[0].1.actor, "tfmd conv");
+    assert_eq!(e[0].1.actor, "wmv conv");
     drop(db);
     // reopen with the master key: the same rows
     let db = Database::open(&base, &master()).unwrap();
@@ -119,13 +119,13 @@ fn a_restore_from_the_archive_equals_the_import() {
     let base = dir.join("g");
     let db = Database::create(&base, &master()).unwrap();
     drop(db);
-    std::fs::copy(db::Paths::of(&base).data, dir.join("base.tfmd")).unwrap();
+    std::fs::copy(db::Paths::of(&base).data, dir.join("base.wmv")).unwrap();
     let db = Database::open(&base, &master()).unwrap();
     write_database(&db, b"grow", &imp).unwrap();
     let db_key = db::keyfile::read_any(&db::Paths::of(&base), &master()).unwrap().db_key().clone();
     drop(db);
-    let restored = dir.join("restored.tfmd");
-    std::fs::copy(dir.join("base.tfmd"), &restored).unwrap();
+    let restored = dir.join("restored.wmv");
+    std::fs::copy(dir.join("base.wmv"), &restored).unwrap();
     let a = journal::archive::replay(&restored, &db_key, &db::Paths::of(&base).archive, journal::archive::Until::End).unwrap();
     assert_eq!(a.batches, 1);
     let s = store::SqlStore::open(&restored, Some(&db_key)).unwrap();

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -8,7 +8,7 @@ use crate::order::*;
 
 pub const HEADER_LEN: usize = 462;
 
-/// Magic numbers of the SD files tfmd reads.
+/// Magic numbers of the SD files WebMV reads.
 pub const SD_PRIMARY: u16 = 0x209A;
 pub const SD_OVERFLOW: u16 = 0x209B;
 pub const SD_CONVERTING: u16 = 0x209D;

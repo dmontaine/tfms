@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -22,7 +22,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> TempDir {
-        let p = std::env::temp_dir().join(format!("tfmd-bk-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let p = std::env::temp_dir().join(format!("wmv-bk-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&p).unwrap();
         TempDir(p)
     }
@@ -70,7 +70,7 @@ fn a_backup_holds_exactly_its_files_is_read_only_and_verifies() {
     let made = backup_now(&d.backups(), &db, &master(), &Options { now_ms: Some(at(3)), ..Options::default() }).unwrap();
     assert_eq!(made.stamp, "20251125-030000");
     assert_eq!(made.dir, d.backups().join("crm").join("20251125-030000"));
-    assert_eq!(names_in(&made.dir), vec!["MANIFEST", "SHA256SUMS", "crm.audit", "crm.key", "crm.tfmd", "crm.wal-archive"]);
+    assert_eq!(names_in(&made.dir), vec!["MANIFEST", "SHA256SUMS", "crm.audit", "crm.key", "crm.wal-archive", "crm.wmv"]);
     // 0500 folder, 0400 files
     assert_eq!(std::fs::metadata(&made.dir).unwrap().permissions().mode() & 0o777, 0o500);
     for n in names_in(&made.dir) {
@@ -150,7 +150,7 @@ fn what_is_wrong_is_renamed_failed_and_gets_its_name_back_when_it_verifies_again
     let db = Database::create(&d.base("w"), &master()).unwrap();
     write(&db, 1, "a");
     let made = backup_now(&d.backups(), &db, &master(), &Options { now_ms: Some(at(1)), ..Options::default() }).unwrap();
-    let data = made.dir.join("w.tfmd");
+    let data = made.dir.join("w.wmv");
     // change one byte of the data file (the folder and the file are made writable first)
     std::fs::set_permissions(&made.dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -159,7 +159,7 @@ fn what_is_wrong_is_renamed_failed_and_gets_its_name_back_when_it_verifies_again
     b[at_byte] ^= 0xff;
     std::fs::write(&data, &b).unwrap();
     match verify::verify_folder(&d.backups(), "w", &made.stamp, &master(), 1).unwrap() {
-        Outcome::Failed { why, .. } => assert!(why.contains("w.tfmd"), "{}", why),
+        Outcome::Failed { why, .. } => assert!(why.contains("w.wmv"), "{}", why),
         o => panic!("{:?}", o),
     }
     let failed = d.backups().join("w").join("FAILED-20251125-010000");
@@ -167,7 +167,7 @@ fn what_is_wrong_is_renamed_failed_and_gets_its_name_back_when_it_verifies_again
     let l = list::of_database(&d.backups(), "w", Some(&master()));
     assert_eq!(l[0].state, State::Failed);
     // put the byte back: it verifies and has its name again
-    let data = failed.join("w.tfmd");
+    let data = failed.join("w.wmv");
     b[at_byte] ^= 0xff;
     std::fs::write(&data, &b).unwrap();
     match verify::verify_folder(&d.backups(), "w", &made.stamp, &master(), 1).unwrap() {
@@ -311,7 +311,7 @@ fn a_prune_removes_nothing_when_no_backup_verifies() {
     let made = backup_now(&d.backups(), &db, &master(), &Options { now_ms: Some(at(1)), ..Options::default() }).unwrap();
     // an old FAILED folder and nothing else that verifies: the one verified backup is damaged
     std::fs::set_permissions(&made.dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let data = made.dir.join("p.tfmd");
+    let data = made.dir.join("p.wmv");
     std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o600)).unwrap();
     let mut b = std::fs::read(&data).unwrap();
     let at_byte = b.len() / 3;

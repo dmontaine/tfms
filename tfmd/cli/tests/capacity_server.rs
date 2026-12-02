@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd capacity` with a server running (`cleanroom/shared/selfconfig-names.md` rows 1, 14, 40; fix round 1 items 1-4): the command goes through
+//! `wmv capacity` with a server running (`cleanroom/shared/selfconfig-names.md` rows 1, 14, 40; fix round 1 items 1-4): the command goes through
 //! the administration socket and prints the SERVER's document (`source` `server`), with the same derived values as `GET /system/capacity`;
 //! `capacity measure` stores the commit times as seconds (never rounded to 0); a pin above what memory allows is held to what memory allows,
 //! worked out from the inputs the document shows; the text form says what limits the people at once.
@@ -14,9 +14,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use text::json::{self, Json};
 
-fn tfmd() -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_tfmd"));
-    c.env_remove("TFMD_MASTER_KEY_FILE").env_remove("CREDENTIALS_DIRECTORY");
+fn wmv() -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_wmv"));
+    c.env_remove("WMV_MASTER_KEY_FILE").env_remove("CREDENTIALS_DIRECTORY");
     c
 }
 
@@ -47,22 +47,22 @@ impl Fx {
         f.write_all(format!("{}\n", "ab".repeat(32)).as_bytes()).unwrap();
         drop(f);
         let fx = Fx { data: dir.join("data"), key, dir, server: None };
-        let o = tfmd().args(["db", "create", "main"]).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap();
+        let o = wmv().args(["db", "create", "main"]).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap();
         assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-        let o = tfmd().args(["user", "add", "admin1", "--admin", "--generate-password"]).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap();
+        let o = wmv().args(["user", "add", "admin1", "--admin", "--generate-password"]).arg("--data-dir").arg(&fx.data).arg("--key-file").arg(&fx.key).output().unwrap();
         assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
         fx
     }
 
     fn start(&mut self) {
-        let sock = self.dir.join("tfmd.sock");
-        let mut child = tfmd().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        let sock = self.dir.join("wmv.sock");
+        let mut child = wmv().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(&self.data).arg("--key-file").arg(&self.key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
         let mut err = BufReader::new(child.stderr.take().unwrap());
         let t0 = Instant::now();
         loop {
             let mut l = String::new();
             if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(30) {
-                panic!("tfmd serve did not start");
+                panic!("wmv serve did not start");
             }
             if l.contains("\"msg\":\"listening\"") {
                 break;
@@ -74,7 +74,7 @@ impl Fx {
 
     /// With NO key file: only a running server can answer.
     fn running(&self, args: &[&str]) -> (i32, String, String) {
-        let o = tfmd().args(args).arg("--data-dir").arg(&self.data).output().unwrap();
+        let o = wmv().args(args).arg("--data-dir").arg(&self.data).output().unwrap();
         (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
     }
 

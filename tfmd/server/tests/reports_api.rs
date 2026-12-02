@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -32,12 +32,12 @@ fn change(dev: &Client, body: &str) {
     assert_eq!(r.status, 200, "{} -> {}", body, r.text());
 }
 
-const QUERY: &str = r#"{"tfmd":1,"title":"Orders by status","sentence":"LIST ORDERS STATUS QTY OWNER SECRET WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true}]}"#;
-const REPORT: &str = r#"{"tfmd":1,"title":"Orders","data":{"query":"orders"},"params":[{"name":"status","type":"text","default":"open","label":"Status"}],
+const QUERY: &str = r#"{"webmv":1,"title":"Orders by status","sentence":"LIST ORDERS STATUS QTY OWNER SECRET WHERE STATUS = :status","params":[{"name":"status","type":"text","required":true}]}"#;
+const REPORT: &str = r#"{"webmv":1,"title":"Orders","data":{"query":"orders"},"params":[{"name":"status","type":"text","default":"open","label":"Status"}],
 "detail":[{"field":"ID","width":16},{"field":"STATUS","width":20},{"field":"QTY","width":16},{"field":"OWNER","width":20},{"field":"SECRET","width":28}],
 "report_footer":[{"text":"{count} order(s)"}]}"#;
-const FORM: &str = r#"{"tfmd":1,"file":"ORDERS","where":"OWNER = :me","sections":[{"fields":["status","owner"]}]}"#;
-const APP_JSON: &str = r#"{"tfmd":1,"title":"Reports","menu":[{"label":"Orders","form":"mine"},{"label":"My orders","report":"orders","scope_form":"mine"},{"label":"All orders","report":"orders_all"}]}"#;
+const FORM: &str = r#"{"webmv":1,"file":"ORDERS","where":"OWNER = :me","sections":[{"fields":["status","owner"]}]}"#;
+const APP_JSON: &str = r#"{"webmv":1,"title":"Reports","menu":[{"label":"Orders","form":"mine"},{"label":"My orders","report":"orders","scope_form":"mine"},{"label":"All orders","report":"orders_all"}]}"#;
 
 struct Fx {
     env: Env,
@@ -120,7 +120,7 @@ fn a_developer_lists_reads_and_runs_a_report_in_each_format_under_their_own_gran
         _ => panic!("{}", one.to_text()),
     };
     assert_eq!((p[0].str("name"), p[0].str("type"), p[0].str("label")), (Some("status"), Some("text"), Some("Status")), "{}", one.to_text());
-    assert_eq!(one.get("file").unwrap().get("tfmd"), Some(&Json::Num("1".into())));
+    assert_eq!(one.get("file").unwrap().get("webmv"), Some(&Json::Num("1".into())));
     assert_eq!(fx.dev.get(&format!("{}/reports/ghost", DB)).code(), "report.not_found");
 
     let rp = format!("{}/reports/orders/run", DB);
@@ -190,7 +190,7 @@ fn a_designer_checks_a_report_before_deploying_it() {
     };
     assert!(probs[0].str("message").unwrap().contains("OWNR") && probs[0].str("where").unwrap().contains("detail"), "{}", r.to_text());
     // a file that is not a report is a problem too, not a server error
-    let r = run(&fx.dev, &check, r#"{"kind":"report","report":{"tfmd":1}}"#);
+    let r = run(&fx.dev, &check, r#"{"kind":"report","report":{"webmv":1}}"#);
     assert_eq!(r.status, 200, "{}", r.text());
     assert_eq!(r.json().get("ok"), Some(&Json::Bool(false)));
     assert_eq!(run(&fx.dev, &check, r#"{"kind":"report","report":7}"#).status, 400);
@@ -292,7 +292,7 @@ fn a_report_is_printed_on_a_server_printer_an_admin_named_under_the_callers_gran
     assert_eq!(fx.user.get(&format!("{}/admin/printers", DB)).status, 403);
     // a pretend CUPS on the loopback
     let cups = fake_ipp::Fake::start(fake_ipp::Config::default());
-    std::env::set_var("TFMD_CUPS", cups.addr());
+    std::env::set_var("WMV_CUPS", cups.addr());
     // the developer prints: two copies, both sides; the job is the report's PDF as the developer sees it
     let r = run(&fx.dev, &print, r#"{"printer":"OFFICE","copies":2,"duplex":true}"#);
     assert_eq!(r.status, 200, "{}", r.text());
@@ -330,14 +330,14 @@ fn a_report_is_printed_on_a_server_printer_an_admin_named_under_the_callers_gran
     assert!(!audit.contains("s-one"), "no content in the trail");
     // a queue that is not accepting jobs is refused before anything is sent, and the refusal is audited too
     let off = fake_ipp::Fake::start(fake_ipp::Config { accepting: false, ..fake_ipp::Config::default() });
-    std::env::set_var("TFMD_CUPS", off.addr());
+    std::env::set_var("WMV_CUPS", off.addr());
     let r = run(&fx.dev, &print, r#"{"printer":"office"}"#);
     assert!(matches!((r.status, r.code().as_str()), (422, "report.invalid") | (502, "report.print_failed")), "a queue that does not accept jobs is refused: {}", r.text());
     assert!(off.requests().iter().all(|q| q.op != 0x0002), "nothing was sent");
     assert!(admin.get(&format!("{}/audit?page_size=1000", DB)).text().contains("failed"));
     // a non-loopback address is never used
-    std::env::set_var("TFMD_CUPS", "192.168.1.20");
+    std::env::set_var("WMV_CUPS", "192.168.1.20");
     let r = run(&fx.dev, &print, r#"{"printer":"office"}"#);
     assert_eq!((r.status, r.code().as_str()), (500, "server.internal"), "{}", r.text());
-    std::env::remove_var("TFMD_CUPS");
+    std::env::remove_var("WMV_CUPS");
 }

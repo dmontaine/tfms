@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -15,7 +15,7 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(tag: &str) -> Scratch {
-        let p = std::env::temp_dir().join(format!("tfmd-install-{}-{}", std::process::id(), tag));
+        let p = std::env::temp_dir().join(format!("wmv-install-{}-{}", std::process::id(), tag));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         Scratch(p)
@@ -75,23 +75,23 @@ fn unit_has_every_hardening_directive() {
     let u = unit(BINARY);
     // The directives of design section 5, spelled out here so the list in the code cannot shrink unseen.
     for want in [
-        "User=tfmd",
+        "User=wmv",
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
         "ProtectHome=yes",
         "PrivateTmp=yes",
-        "ReadWritePaths=/var/lib/tfmd",
+        "ReadWritePaths=/var/lib/wmv",
         "CapabilityBoundingSet=\n",
         "LimitMEMLOCK=infinity",
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
         "SystemCallFilter=@system-service",
         "MemoryDenyWriteExecute=yes",
-        "ImportCredential=tfmd.master",
-        "ImportCredential=tfmd.master.next",
-        "RuntimeDirectory=tfmd",
+        "ImportCredential=wmv.master",
+        "ImportCredential=wmv.master.next",
+        "RuntimeDirectory=wmv",
         "MemoryHigh=1536M",
         "MemoryMax=2G",
-        "ExecStart=/usr/local/bin/tfmd serve --data-dir /var/lib/tfmd --socket /run/tfmd/tfmd.sock --socket-group caddy",
+        "ExecStart=/usr/local/bin/wmv serve --data-dir /var/lib/wmv --socket /run/wmv/wmv.sock --socket-group caddy",
         "SupplementaryGroups=caddy",
         "WantedBy=multi-user.target",
     ] {
@@ -116,7 +116,7 @@ fn unit_passes_systemd_analyze_verify_when_present() {
     let s = Scratch::new("verify");
     // ExecStart must name an existing executable for `verify`; the test program itself will do.
     let exe = std::env::current_exe().unwrap();
-    let unit_path = s.0.join("tfmd.service");
+    let unit_path = s.0.join("wmv.service");
     std::fs::write(&unit_path, unit(exe.to_str().unwrap())).unwrap();
     let o = std::process::Command::new(analyze).arg("verify").arg(&unit_path).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
@@ -124,8 +124,8 @@ fn unit_passes_systemd_analyze_verify_when_present() {
     let real: Vec<&str> = text
         .lines()
         .filter(|l| !l.trim().is_empty())
-        .filter(|l| !l.contains("tfmd") || l.contains("Unknown") || l.contains("not understood") || l.contains("Invalid"))
-        .filter(|l| !l.contains("Failed to resolve") && !l.contains("Unit tfmd.service") && !l.contains("Cannot resolve"))
+        .filter(|l| !l.contains("wmv") || l.contains("Unknown") || l.contains("not understood") || l.contains("Invalid"))
+        .filter(|l| !l.contains("Failed to resolve") && !l.contains("Unit wmv.service") && !l.contains("Cannot resolve"))
         .collect();
     assert!(real.is_empty(), "systemd-analyze verify: {:?}\nfull output:\n{}", real, text);
     for bad in ["Unknown key", "Unknown lvalue", "Unknown assignment", "Failed to parse", "Invalid"] {
@@ -138,12 +138,12 @@ fn unit_passes_systemd_analyze_verify_when_present() {
 #[test]
 fn caddy_snippet_text() {
     let s = caddy_snippet(&domain());
-    let want = "db.example.com {\n\theader {\n\t\tStrict-Transport-Security \"max-age=31536000; includeSubDomains\"\n\t\tX-Content-Type-Options \"nosniff\"\n\t\tReferrer-Policy \"no-referrer\"\n\t\tX-Frame-Options \"DENY\"\n\t\t?Content-Security-Policy \"frame-ancestors 'none'\"\n\t\t-Server\n\t}\n\treverse_proxy unix//run/tfmd/tfmd.sock\n}\n";
+    let want = "db.example.com {\n\theader {\n\t\tStrict-Transport-Security \"max-age=31536000; includeSubDomains\"\n\t\tX-Content-Type-Options \"nosniff\"\n\t\tReferrer-Policy \"no-referrer\"\n\t\tX-Frame-Options \"DENY\"\n\t\t?Content-Security-Policy \"frame-ancestors 'none'\"\n\t\t-Server\n\t}\n\treverse_proxy unix//run/wmv/wmv.sock\n}\n";
     assert!(s.ends_with(want), "{}", s);
     let l = caddy_snippet(&Target::Local);
     assert!(l.contains("\nlocalhost {\n"));
     assert!(!l.contains("Strict-Transport-Security"), "no HSTS on localhost");
-    assert!(l.contains("reverse_proxy unix//run/tfmd/tfmd.sock"));
+    assert!(l.contains("reverse_proxy unix//run/wmv/wmv.sock"));
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn install_writes_snippet_and_import_and_keeps_the_existing_site() {
     let main = std::fs::read_to_string(s.0.join("etc/caddy/Caddyfile")).unwrap();
     assert!(main.starts_with(":80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n"), "{}", main);
     assert!(main.contains(IMPORT_LINE));
-    let snip = std::fs::read_to_string(s.0.join("etc/caddy/tfmd.caddy")).unwrap();
+    let snip = std::fs::read_to_string(s.0.join("etc/caddy/wmv.caddy")).unwrap();
     assert_eq!(snip, caddy_snippet(&domain()));
     assert!(h.log.iter().any(|l| l == "run caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile"));
 }
@@ -201,23 +201,23 @@ fn a_caddy_that_refuses_stops_the_install_before_anything_is_made() {
     let e = run_install(&mut h, &domain()).unwrap_err();
     assert!(e.contains("Caddy would refuse") && e.contains("nothing was changed"), "{}", e);
     // Nothing was made: no user, no key, no data, no unit, no snippet, no temporary copy.
-    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || (l.starts_with("mkdir ") && !l.contains("tfmd-gpg-")) || l.contains("systemd-creds") || l.contains("systemctl") || l.contains("install_self")), "{}", h.log.join("\n"));
+    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || (l.starts_with("mkdir ") && !l.contains("wmv-gpg-")) || l.contains("systemd-creds") || l.contains("systemctl") || l.contains("install_self")), "{}", h.log.join("\n"));
     assert_eq!(std::fs::read(s.0.join("etc/caddy/Caddyfile")).unwrap(), before);
     let mut files = Vec::new();
     all_files(&s.0, &mut files);
     let mut names: Vec<String> = files.iter().map(|f| f.strip_prefix(&s.0).unwrap().display().to_string()).collect();
     names.sort();
     assert_eq!(names, ["etc/caddy/Caddyfile", "etc/group", "etc/os-release"], "only what the test put there remains");
-    assert!(!h.users.contains("tfmd"));
+    assert!(!h.users.contains("wmv"));
     // The Caddyfile that was validated held our import, pointing at the temporary snippet.
-    let main_write = h.log.iter().find(|l| l.contains(".tfmd-check-") && l.contains("Caddyfile")).unwrap();
-    assert!(main_write.starts_with("write /etc/caddy/.tfmd-check-"), "{}", main_write);
+    let main_write = h.log.iter().find(|l| l.contains(".wmv-check-") && l.contains("Caddyfile")).unwrap();
+    assert!(main_write.starts_with("write /etc/caddy/.wmv-check-"), "{}", main_write);
 }
 
 #[test]
 fn the_caddyfile_it_validates_first_is_the_real_one_plus_our_snippet() {
     let (s, mut h) = debian("checkcopy");
-    // A Caddyfile Caddy would not accept even without tfmd: the user hears it before anything happens.
+    // A Caddyfile Caddy would not accept even without WebMV: the user hears it before anything happens.
     put(&s.0, "/etc/caddy/Caddyfile", ":80 {\n");
     h.fail.push(("caddy validate".into(), 1));
     let e = run_install(&mut h, &domain()).unwrap_err();
@@ -236,7 +236,7 @@ fn a_late_validate_failure_still_restores_caddy() {
     assert!(e.contains("Caddy refused"), "{}", e);
     assert!(e.contains("uninstall --purge"), "{}", e);
     assert_eq!(std::fs::read(s.0.join("etc/caddy/Caddyfile")).unwrap(), before);
-    assert!(!s.0.join("etc/caddy/tfmd.caddy").exists());
+    assert!(!s.0.join("etc/caddy/wmv.caddy").exists());
     assert!(!h.log.iter().any(|l| l.contains("enable --now")), "the service must not be started after a refused config");
 }
 
@@ -252,28 +252,28 @@ fn steps_run_in_the_order_of_the_design() {
         at("run curl "),
         at("--show-keys --with-colons"),
         at("--batch --dearmor"),
-        at("run caddy validate --config /etc/caddy/.tfmd-check-"),
+        at("run caddy validate --config /etc/caddy/.wmv-check-"),
         at("write /usr/share/keyrings/caddy-stable-archive-keyring.gpg mode=644 owner=root:root"),
         at("write /etc/apt/sources.list.d/caddy-stable.sources mode=644 owner=root:root"),
         at("run apt-get update"),
         at("run apt-get install -y"),
         at("run apt-cache policy caddy"),
         at("run useradd"),
-        at("mkdir /var/lib/tfmd mode=700 owner=tfmd:tfmd"),
-        at("install_self /usr/local/bin/tfmd"),
+        at("mkdir /var/lib/wmv mode=700 owner=wmv:wmv"),
+        at("install_self /usr/local/bin/wmv"),
         at("mkdir /etc/credstore.encrypted mode=700"),
-        at("run systemd-creds encrypt --with-key=auto --name=tfmd.master - /etc/credstore.encrypted/tfmd.master"),
-        at("chmod /etc/credstore.encrypted/tfmd.master 600"),
+        at("run systemd-creds encrypt --with-key=auto --name=wmv.master - /etc/credstore.encrypted/wmv.master"),
+        at("chmod /etc/credstore.encrypted/wmv.master 600"),
         at("run systemd-creds decrypt"),
-        at("chown_tree /var/lib/tfmd owner=tfmd:tfmd"),
-        at("write /etc/systemd/system/tfmd.service mode=644"),
+        at("chown_tree /var/lib/wmv owner=wmv:wmv"),
+        at("write /etc/systemd/system/wmv.service mode=644"),
         at("run systemctl daemon-reload"),
-        at("write /etc/caddy/tfmd.caddy"),
+        at("write /etc/caddy/wmv.caddy"),
         at("run caddy validate --config /etc/caddy/Caddyfile"),
-        at("run systemctl enable --now tfmd.service"),
+        at("run systemctl enable --now wmv.service"),
         at("run systemctl enable caddy.service"),
         at("run systemctl reload-or-restart caddy.service"),
-        at("health /run/tfmd/tfmd.sock"),
+        at("health /run/wmv/wmv.sock"),
     ];
     for w in order.windows(2) {
         assert!(w[0] < w[1], "steps out of order: {:?}\n{}", order, h.log.join("\n"));
@@ -299,11 +299,11 @@ fn the_master_key_goes_through_standard_input_and_never_lies_in_clear() {
         let b = std::fs::read(&f).unwrap();
         assert!(!contains(&b, hex.as_bytes()), "the master key is in clear in {}", f.display());
     }
-    let sealed = std::fs::read(s.0.join("etc/credstore.encrypted/tfmd.master")).unwrap();
+    let sealed = std::fs::read(s.0.join("etc/credstore.encrypted/wmv.master")).unwrap();
     assert!(!sealed.is_empty());
     use std::os::unix::fs::PermissionsExt;
-    assert_eq!(std::fs::metadata(s.0.join("etc/credstore.encrypted/tfmd.master")).unwrap().permissions().mode() & 0o777, 0o600);
-    assert_eq!(std::fs::metadata(s.0.join("var/lib/tfmd")).unwrap().permissions().mode() & 0o777, 0o700);
+    assert_eq!(std::fs::metadata(s.0.join("etc/credstore.encrypted/wmv.master")).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::metadata(s.0.join("var/lib/wmv")).unwrap().permissions().mode() & 0o777, 0o700);
 }
 
 #[test]
@@ -312,8 +312,8 @@ fn a_seal_that_does_not_open_again_stops_the_install_before_the_data() {
     h.corrupt_seal = true;
     let e = run_install(&mut h, &domain()).unwrap_err();
     assert!(e.contains("could not be opened again"), "{}", e);
-    assert!(!s.0.join("var/lib/tfmd/system.tfmd").exists());
-    assert!(!s.0.join("etc/systemd/system/tfmd.service").exists());
+    assert!(!s.0.join("var/lib/wmv/system.wmv").exists());
+    assert!(!s.0.join("etc/systemd/system/wmv.service").exists());
 }
 
 // ---- the first admin and the one-time password ------------------------------------------------------
@@ -345,7 +345,7 @@ fn an_install_for_root_is_refused_before_anything_changes() {
     let mut out = Vec::new();
     let e = install(&mut h, &domain(), "root", &mut out).unwrap_err();
     assert_untouched(&h, &e, "cannot be root");
-    assert!(!s.0.join("var/lib/tfmd/system.tfmd").exists());
+    assert!(!s.0.join("var/lib/wmv/system.wmv").exists());
 }
 
 #[test]
@@ -372,7 +372,7 @@ fn the_one_time_password_is_shown_once_and_stored_only_hashed() {
         raw[i] = u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap();
     }
     let key = crypto::SecretKey::from_bytes(&raw);
-    let sys = auth::System::open(&s.0.join("var/lib/tfmd"), &key, auth::Config::default()).unwrap();
+    let sys = auth::System::open(&s.0.join("var/lib/wmv"), &key, auth::Config::default()).unwrap();
     // The first admin is the person who ran the install: the admin role and developer of `main`; no account is called owner.
     assert!(sys.user("owner").unwrap().is_none(), "no account is called owner any more");
     let u = sys.user("alice").unwrap().expect("the first admin exists");
@@ -387,7 +387,7 @@ fn the_one_time_password_is_shown_once_and_stored_only_hashed() {
     assert!(u.hash.starts_with("$argon2id$"), "{}", u.hash);
     assert!(!u.hash.contains(&pw));
     assert!(crypto::password_verify(&u.hash, pw.as_bytes()));
-    assert!(db::Paths::of(&s.0.join("var/lib/tfmd/main")).data.exists(), "the first database exists");
+    assert!(db::Paths::of(&s.0.join("var/lib/wmv/main")).data.exists(), "the first database exists");
 }
 
 // ---- refusals ---------------------------------------------------------------------------------------
@@ -456,12 +456,12 @@ fn a_missing_caddy_group_after_the_package_stops_the_install_after_the_repositor
     put(&s.0, "/etc/group", "root:x:0:\n");
     let e = run_install(&mut h, &domain()).unwrap_err();
     assert!(e.contains("the group caddy does not exist"), "{}", e);
-    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || l.starts_with("mkdir /var/lib/tfmd")), "{}", h.log.join("\n"));
+    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || l.starts_with("mkdir /var/lib/wmv")), "{}", h.log.join("\n"));
 }
 
 #[test]
 fn refuses_an_existing_installation_whatever_part_exists() {
-    for part in ["/etc/systemd/system/tfmd.service", "/etc/credstore.encrypted/tfmd.master", "/etc/caddy/tfmd.caddy", "/var/lib/tfmd/system.tfmd"] {
+    for part in ["/etc/systemd/system/wmv.service", "/etc/credstore.encrypted/wmv.master", "/etc/caddy/wmv.caddy", "/var/lib/wmv/system.wmv"] {
         let (s, mut h) = debian("existing");
         put(&s.0, part, "x");
         let e = run_install(&mut h, &domain()).unwrap_err();
@@ -469,6 +469,23 @@ fn refuses_an_existing_installation_whatever_part_exists() {
         assert!(e.contains("uninstall --purge"), "{}", e);
         assert_eq!(std::fs::read_to_string(s.0.join(part.trim_start_matches('/'))).unwrap(), "x", "never touched");
     }
+}
+
+#[test]
+fn an_installation_made_under_the_first_name_is_refused_and_named() {
+    for (part, named) in [("/etc/systemd/system/tfmd.service", "/etc/systemd/system/tfmd.service"), ("/var/lib/tfmd/system.tfmd", "/var/lib/tfmd")] {
+        let (s, mut h) = debian("oldname");
+        put(&s.0, part, "x");
+        let e = run_install(&mut h, &domain()).unwrap_err();
+        assert_untouched(&h, &e, "first name (tfmd)");
+        assert!(e.contains(named), "the refusal names {}: {}", named, e);
+        assert_eq!(std::fs::read_to_string(s.0.join(part.trim_start_matches('/'))).unwrap(), "x", "never touched");
+    }
+}
+
+#[test]
+fn the_unit_carries_the_tagline_as_its_description() {
+    assert!(install::text::unit("/usr/local/bin/wmv").contains("\nDescription=WebMV - Web Multi-value Database\n"));
 }
 
 #[test]
@@ -494,15 +511,15 @@ fn never_overwrites_an_existing_site() {
 #[test]
 fn an_existing_user_and_directories_are_reused() {
     let (s, mut h) = debian("reuse");
-    h.users.insert("tfmd".into());
-    std::fs::create_dir_all(s.0.join("var/lib/tfmd")).unwrap();
+    h.users.insert("wmv".into());
+    std::fs::create_dir_all(s.0.join("var/lib/wmv")).unwrap();
     std::fs::create_dir_all(s.0.join("etc/credstore.encrypted")).unwrap();
     run_install(&mut h, &domain()).unwrap();
     assert!(!h.log.iter().any(|l| l.starts_with("run useradd")), "the user exists: no useradd");
     // And the safe steps can be repeated: the directory and user steps again change nothing.
     h.log.clear();
-    assert!(!h.create_user("tfmd").unwrap());
-    h.make_dir(DATA_DIR, 0o700, &install::host::Owner::new("tfmd", "tfmd")).unwrap();
+    assert!(!h.create_user("wmv").unwrap());
+    h.make_dir(DATA_DIR, 0o700, &install::host::Owner::new("wmv", "wmv")).unwrap();
     h.make_dir(CRED_DIR, 0o700, &install::host::Owner::root()).unwrap();
     assert!(!h.log.iter().any(|l| l.starts_with("run useradd")));
 }
@@ -514,7 +531,7 @@ fn a_service_that_does_not_answer_fails_the_install_with_the_journal() {
     let e = run_install(&mut h, &domain()).unwrap_err();
     assert!(e.contains("did not answer /health"), "{}", e);
     assert!(e.contains("simulated journal line"), "the last journal lines are shown: {}", e);
-    assert!(h.log.iter().any(|l| l == "run journalctl -u tfmd.service -n 20 --no-pager"));
+    assert!(h.log.iter().any(|l| l == "run journalctl -u wmv.service -n 20 --no-pager"));
     // Through the binary's entry point the exit status is non-zero too (see cli tests); here no password is returned.
 }
 
@@ -534,7 +551,7 @@ fn a_failed_command_stops_with_the_command_named() {
     let (_s, mut h) = debian("fail");
     h.fail.push(("systemctl enable --now".into(), 1));
     let e = run_install(&mut h, &domain()).unwrap_err();
-    assert!(e.contains("systemctl enable --now tfmd.service"), "{}", e);
+    assert!(e.contains("systemctl enable --now wmv.service"), "{}", e);
     assert!(e.contains("uninstall --purge"));
 }
 
@@ -560,16 +577,16 @@ fn uninstall_keeps_the_data_and_the_sealed_key() {
     let before = std::fs::read_to_string(s.0.join("etc/caddy/Caddyfile")).unwrap();
     assert!(before.contains(IMPORT_LINE));
     let text = run_uninstall(&mut h, false, "").unwrap();
-    assert!(!s.0.join("etc/systemd/system/tfmd.service").exists());
-    assert!(!s.0.join("etc/caddy/tfmd.caddy").exists());
+    assert!(!s.0.join("etc/systemd/system/wmv.service").exists());
+    assert!(!s.0.join("etc/caddy/wmv.caddy").exists());
     assert_eq!(std::fs::read_to_string(s.0.join("etc/caddy/Caddyfile")).unwrap(), ":80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n");
-    assert!(s.0.join("var/lib/tfmd/system.tfmd").exists());
-    assert!(s.0.join("var/lib/tfmd/main.tfmd").exists());
-    assert!(s.0.join("etc/credstore.encrypted/tfmd.master").exists());
+    assert!(s.0.join("var/lib/wmv/system.wmv").exists());
+    assert!(s.0.join("var/lib/wmv/main.wmv").exists());
+    assert!(s.0.join("etc/credstore.encrypted/wmv.master").exists());
     assert!(text.contains("are kept"), "{}", text);
-    assert!(h.log.iter().any(|l| l == "run systemctl disable --now tfmd.service"));
+    assert!(h.log.iter().any(|l| l == "run systemctl disable --now wmv.service"));
     let stop = h.log.iter().position(|l| l.contains("disable --now")).unwrap();
-    let rm = h.log.iter().position(|l| l == "remove /etc/systemd/system/tfmd.service").unwrap();
+    let rm = h.log.iter().position(|l| l == "remove /etc/systemd/system/wmv.service").unwrap();
     assert!(stop < rm, "stop before removing the unit");
     assert!(!h.log.iter().any(|l| l.contains("userdel")), "no purge: the user stays");
 }
@@ -589,8 +606,8 @@ fn purge_refuses_without_the_exact_phrase_and_changes_nothing() {
         let e = run_uninstall(&mut h, true, typed).unwrap_err();
         assert!(e.contains("nothing was changed"), "{}", e);
         assert!(h.log.is_empty(), "typed {:?}: did {:?}", typed, h.log);
-        assert!(s.0.join("var/lib/tfmd/system.tfmd").exists());
-        assert!(s.0.join("etc/systemd/system/tfmd.service").exists(), "not even the unit goes without the phrase");
+        assert!(s.0.join("var/lib/wmv/system.wmv").exists());
+        assert!(s.0.join("etc/systemd/system/wmv.service").exists(), "not even the unit goes without the phrase");
     }
 }
 
@@ -602,12 +619,12 @@ fn purge_with_the_phrase_deletes_what_it_named() {
     uninstall(&mut h, true, &mut Cursor::new(format!("{}\n", phrase).into_bytes()), &mut out).unwrap();
     let said = String::from_utf8(out).unwrap();
     assert!(said.contains(&phrase), "the phrase is printed");
-    assert!(said.contains("/var/lib/tfmd") && said.contains("/etc/credstore.encrypted/tfmd.master"), "{}", said);
-    assert!(!s.0.join("var/lib/tfmd").exists());
-    assert!(!s.0.join("etc/credstore.encrypted/tfmd.master").exists());
-    assert!(!s.0.join("etc/systemd/system/tfmd.service").exists());
-    assert!(!s.0.join("usr/local/bin/tfmd").exists());
-    assert!(h.log.iter().any(|l| l == "run userdel tfmd"));
+    assert!(said.contains("/var/lib/wmv") && said.contains("/etc/credstore.encrypted/wmv.master"), "{}", said);
+    assert!(!s.0.join("var/lib/wmv").exists());
+    assert!(!s.0.join("etc/credstore.encrypted/wmv.master").exists());
+    assert!(!s.0.join("etc/systemd/system/wmv.service").exists());
+    assert!(!s.0.join("usr/local/bin/wmv").exists());
+    assert!(h.log.iter().any(|l| l == "run userdel wmv"));
     // With CRLF line ends too, and a second purge has nothing to do.
     let text = run_uninstall(&mut h, true, &format!("{}\r\n", phrase)).unwrap();
     assert!(text.contains("not installed"), "{}", text);
@@ -619,8 +636,8 @@ fn uninstall_after_a_half_install_works() {
     h.fail.push(("systemctl enable --now".into(), 1));
     assert!(run_install(&mut h, &domain()).is_err());
     run_uninstall(&mut h, true, &format!("{}\n", purge_phrase())).unwrap();
-    assert!(!s.0.join("var/lib/tfmd").exists());
-    assert!(!s.0.join("etc/caddy/tfmd.caddy").exists());
+    assert!(!s.0.join("var/lib/wmv").exists());
+    assert!(!s.0.join("etc/caddy/wmv.caddy").exists());
     // ... and after that an install goes through.
     h.fail.clear();
     run_install(&mut h, &domain()).unwrap();
@@ -653,7 +670,7 @@ fn assert_nothing_created(s: &Scratch, h: &RehearsalHost) {
     let mut names: Vec<String> = files.iter().map(|f| f.strip_prefix(&s.0).unwrap().display().to_string()).collect();
     names.sort();
     assert_eq!(names, ["etc/caddy/Caddyfile", "etc/group", "etc/os-release"], "only what the test put there remains");
-    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || l.starts_with("run apt-get") || (l.starts_with("mkdir ") && !l.contains("tfmd-gpg-")) || l.starts_with("write ")), "{}", h.log.join("\n"));
+    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || l.starts_with("run apt-get") || (l.starts_with("mkdir ") && !l.contains("wmv-gpg-")) || l.starts_with("write ")), "{}", h.log.join("\n"));
 }
 
 /// Every gpg call carries `--homedir` of one directory that is gone again when install returns.
@@ -669,7 +686,7 @@ fn assert_gpg_home_gone(s: &Scratch, h: &RehearsalHost) {
     }
     assert_eq!(homes.len(), 1, "{:?}", homes);
     let home = homes.into_iter().next().unwrap();
-    assert!(home.starts_with(s.0.to_str().unwrap()) && home.contains("tfmd-gpg-"), "{}", home);
+    assert!(home.starts_with(s.0.to_str().unwrap()) && home.contains("wmv-gpg-"), "{}", home);
     assert!(!Path::new(&home).exists(), "gpg home left behind: {}", home);
 }
 
@@ -704,9 +721,9 @@ fn repository_good_key_writes_the_files_with_exact_contents_and_modes() {
     assert!(curl.ends_with("https://dl.cloudsmith.io/public/caddy/stable/gpg.key") && curl.contains("--proto =https"), "{}", curl);
     let mut files = Vec::new();
     all_files(&s.0, &mut files);
-    assert!(!files.iter().any(|f| f.to_string_lossy().contains("tfmd-caddy-key")), "temporary key file left behind");
-    // The record of what tfmd wrote.
-    let state = std::fs::read_to_string(s.0.join("etc/tfmd/caddy-repository")).unwrap();
+    assert!(!files.iter().any(|f| f.to_string_lossy().contains("wmv-caddy-key")), "temporary key file left behind");
+    // The record of what WebMV wrote.
+    let state = std::fs::read_to_string(s.0.join("etc/wmv/caddy-repository")).unwrap();
     assert_eq!(parse_repo_state(&state), (true, true));
     // The package is installed with one apt command, after an update.
     let upd = h.log.iter().position(|l| l == "run apt-get update").unwrap();
@@ -752,8 +769,8 @@ fn repository_files_that_match_are_reused() {
     put(&s.0, "/etc/apt/sources.list.d/caddy-stable.sources", &caddy_source());
     run_install(&mut h, &domain()).unwrap();
     assert!(!h.log.iter().any(|l| l.starts_with("write ") && (l.contains("caddy-stable"))), "matching files are not rewritten:\n{}", h.log.join("\n"));
-    // They were not tfmd's, so they are not in its record and a purge leaves them.
-    assert!(!s.0.join("etc/tfmd/caddy-repository").exists() || parse_repo_state(&std::fs::read_to_string(s.0.join("etc/tfmd/caddy-repository")).unwrap()) == (false, false));
+    // They were not WebMV's, so they are not in its record and a purge leaves them.
+    assert!(!s.0.join("etc/wmv/caddy-repository").exists() || parse_repo_state(&std::fs::read_to_string(s.0.join("etc/wmv/caddy-repository")).unwrap()) == (false, false));
     run_uninstall(&mut h, true, &format!("{}\n", purge_phrase())).unwrap();
     assert!(s.0.join(KEYRING).exists() && s.0.join(SOURCE).exists());
 }
@@ -776,8 +793,8 @@ fn a_caddy_package_not_from_the_repository_is_refused() {
     h.policy_from_repository = false;
     let e = run_install(&mut h, &domain()).unwrap_err();
     assert!(e.contains("not the one from dl.cloudsmith.io"), "{}", e);
-    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || l.starts_with("mkdir /var/lib/tfmd")), "{}", h.log.join("\n"));
-    assert!(!s.0.join("etc/caddy/tfmd.caddy").exists());
+    assert!(!h.log.iter().any(|l| l.starts_with("run useradd") || l.starts_with("mkdir /var/lib/wmv")), "{}", h.log.join("\n"));
+    assert!(!s.0.join("etc/caddy/wmv.caddy").exists());
 }
 
 #[test]
@@ -791,23 +808,23 @@ fn the_policy_reader_looks_at_the_installed_version_only() {
 }
 
 #[test]
-fn uninstall_keeps_caddy_and_its_repository_and_purge_removes_only_what_tfmd_wrote() {
+fn uninstall_keeps_caddy_and_its_repository_and_purge_removes_only_what_wmv_wrote() {
     // Plain uninstall keeps both files and the record.
     let (s, mut h) = installed("repokeep");
     let out = run_uninstall(&mut h, false, "").unwrap();
-    assert!(s.0.join(KEYRING).exists() && s.0.join(SOURCE).exists() && s.0.join("etc/tfmd/caddy-repository").exists());
+    assert!(s.0.join(KEYRING).exists() && s.0.join(SOURCE).exists() && s.0.join("etc/wmv/caddy-repository").exists());
     assert!(out.contains("Caddy and its apt repository stay installed"), "{}", out);
     assert!(!h.log.iter().any(|l| l.starts_with("run apt-get")), "uninstall never removes the package");
-    // Purge removes both (tfmd wrote them) and says the package stays.
+    // Purge removes both (WebMV wrote them) and says the package stays.
     let out = run_uninstall(&mut h, true, &format!("{}\n", purge_phrase())).unwrap();
-    assert!(!s.0.join(KEYRING).exists() && !s.0.join(SOURCE).exists() && !s.0.join("etc/tfmd").exists());
+    assert!(!s.0.join(KEYRING).exists() && !s.0.join(SOURCE).exists() && !s.0.join("etc/wmv").exists());
     assert!(out.contains("caddy package stays installed"), "{}", out);
     assert!(!h.log.iter().any(|l| l.starts_with("run apt-get")), "purge never removes the package");
 
-    // Purge leaves a source file that was changed after tfmd wrote it, and a keyring tfmd did not write.
+    // Purge leaves a source file that was changed after WebMV wrote it, and a keyring WebMV did not write.
     let (s, mut h) = installed("repopartial");
     std::fs::write(s.0.join(SOURCE), "Types: deb\nURIs: https://mirror.example/changed\n").unwrap();
-    put(&s.0, "/etc/tfmd/caddy-repository", &repo_state_text(true, false));
+    put(&s.0, "/etc/wmv/caddy-repository", &repo_state_text(true, false));
     let out = run_uninstall(&mut h, true, &format!("{}\n", purge_phrase())).unwrap();
     assert!(s.0.join(SOURCE).exists(), "{}", out);
     assert!(s.0.join(KEYRING).exists(), "a keyring not in the record stays");

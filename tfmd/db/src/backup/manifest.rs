@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -10,7 +10,7 @@
 use crypto::SecretKey;
 use text::json::{self, Json};
 
-/// The value of the `tfmd` member.
+/// The value of the `tfmd` member (a historical identifier - the project was "tfmd"; kept: it is inside every existing backup).
 pub const FORMAT: &str = "backup/1";
 
 /// One file of a backup folder: its size and SHA-256 (hex), as read back from disk.
@@ -82,6 +82,7 @@ fn opt(v: Option<u64>) -> Json {
 /// The key a manifest's MAC is made under: derived from the database key, so only whoever can open the database's
 /// files can make or check it (an open backup carries that key: its MAC is then an integrity check only).
 pub fn mac_key(db_key: &SecretKey) -> SecretKey {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     SecretKey::from_bytes(&crypto::keyed_hash(db_key, b"tfmd backup manifest mac key v1"))
 }
 
@@ -101,6 +102,7 @@ impl Manifest {
     pub fn members(&self) -> Vec<(String, Json)> {
         let cipher = Json::Obj(self.cipher.iter().map(|(k, v)| (k.clone(), s(v))).collect());
         let files = Json::Obj(self.files.iter().map(|f| (f.name.clone(), Json::Obj(vec![("size".into(), n(f.size)), ("sha256".into(), s(&f.sha256))]))).collect());
+        // historical identifier (the project was "tfmd"); kept: the manifest's `tfmd` and `tfmd_version` members are inside every existing backup
         let mut m: Vec<(String, Json)> = vec![
             ("tfmd".into(), s(FORMAT)),
             ("db".into(), s(&self.db)),
@@ -198,6 +200,7 @@ pub fn parse(text: &str) -> Result<Read, String> {
         }
     };
     let field = |o: &Vec<(String, Json)>, k: &str| o.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     let tfmd = st("tfmd")?;
     if tfmd != FORMAT {
         return Err(format!("the manifest is of form {}, which this build does not read", tfmd));
@@ -311,7 +314,7 @@ mod tests {
             kind: "full".into(),
             base: String::new(),
             security: "sealed".into(),
-            files: vec![FileEntry { name: "main.tfmd".into(), size: 4096, sha256: "12".repeat(32) }],
+            files: vec![FileEntry { name: "main.wmv".into(), size: 4096, sha256: "12".repeat(32) }],
             erasure_ledger: None,
             recovery: None,
             extra: Vec::new(),

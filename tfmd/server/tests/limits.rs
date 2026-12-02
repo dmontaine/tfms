@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The limits of the API at the boundary: a value AT the limit is accepted and one PAST it is refused with the
 //! code the limits registry names (`limits::ALL`, `docs/limits.md`).  Also the answer of `GET /system/limits`
-//! and of `tfmd limits --format json`, which are the registry's.  The numbers are the registry's constants.
+//! and of `wmv limits --format json`, which are the registry's.  The numbers are the registry's constants.
 
 mod common;
 
@@ -199,7 +199,7 @@ fn the_http_head_limits_at_and_past_the_boundary() {
     let env = Env::new();
     let get = |head_len: usize| {
         // the request line and headers together are head_len bytes (the blank line that ends them is not counted)
-        let first = "GET /health HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\nX-Pad: ";
+        let first = "GET /health HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\nX-Pad: ";
         let pad = "a".repeat(head_len - first.len());
         raw(&env.sock, format!("{}{}\r\n\r\n", first, pad).as_bytes())
     };
@@ -209,7 +209,7 @@ fn the_http_head_limits_at_and_past_the_boundary() {
     // the request line
     let line = |len: usize| {
         let path = format!("/{}", "a".repeat(len - "GET / HTTP/1.1".len()));
-        raw(&env.sock, format!("GET {} HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\n\r\n", path).as_bytes())
+        raw(&env.sock, format!("GET {} HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\n\r\n", path).as_bytes())
     };
     assert_eq!(line(limits::HTTP_REQUEST_LINE_BYTES).status, 404, "a request line of exactly the limit is read (and there is no such path)");
     refused(&line(limits::HTTP_REQUEST_LINE_BYTES + 1), 414, "http.uri_too_long");
@@ -217,7 +217,7 @@ fn the_http_head_limits_at_and_past_the_boundary() {
     let headers = |n: usize| {
         // Host and Connection are two of the n headers
         let h: String = (0..n - 2).map(|i| format!("X-H{}: v\r\n", i)).collect();
-        raw(&env.sock, format!("GET /health HTTP/1.1\r\nHost: tfmd\r\nConnection: close\r\n{}\r\n", h).as_bytes())
+        raw(&env.sock, format!("GET /health HTTP/1.1\r\nHost: wmv\r\nConnection: close\r\n{}\r\n", h).as_bytes())
     };
     assert_eq!(headers(limits::HTTP_HEADERS).status, 200);
     refused(&headers(limits::HTTP_HEADERS + 1), 431, "http.headers_too_large");

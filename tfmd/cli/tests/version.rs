@@ -1,15 +1,15 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd --version`, `-V` and `version` print one line `tfmd X.Y.Z`, open nothing and exit 0; an extra argument is a usage error.
+//! `wmv --version`, `-V` and `version` print one line `wmv X.Y.Z`, open nothing and exit 0; an extra argument is a usage error.
 
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
 fn is_version_line(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("tfmd ") else { return false };
+    let Some(rest) = s.strip_prefix("wmv ") else { return false };
     let mut parts = rest.split(|c: char| !c.is_ascii_digit()).take(3);
     (0..3).all(|_| parts.next().is_some_and(|p| !p.is_empty()))
 }
@@ -24,7 +24,7 @@ fn each_form_prints_one_version_line_and_nothing_else() {
         assert_eq!(out.lines().count(), 1, "{form}: {out:?}");
         assert!(out.ends_with('\n'), "{form}");
         assert!(is_version_line(out.trim_end()), "{form}: {out:?}");
-        assert_eq!(out.trim_end(), format!("tfmd {}", env!("CARGO_PKG_VERSION")), "{form}");
+        assert_eq!(out.trim_end(), format!("wmv {}", env!("CARGO_PKG_VERSION")), "{form}");
     }
 }
 

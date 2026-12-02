@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-// A QR code generator written for tfmd (ISO/IEC 18004): byte mode, error correction level M,
+// A QR code generator written for WebMV (ISO/IEC 18004): byte mode, error correction level M,
 // versions 1 to 10 (up to 213 bytes), all eight masks tried. It is here so that the TOTP
 // enrolment can show the otpauth URI as a code without any third-party script.
 

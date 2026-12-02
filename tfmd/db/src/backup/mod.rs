@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Backups of an installed tfmd (`cleanroom/shared/backup-design.md`, stages 1 and 2).
+//! Backups of an installed WebMV (`cleanroom/shared/backup-design.md`, stages 1 and 2).
 //!
 //! A backup is a folder `DATA/backups/NAME/STAMP/` that holds the database's four files as they were at ONE moment
-//! (`NAME.tfmd`, `NAME.key`, `NAME.audit`, and `NAME.wal-archive`, which is the SEGMENT of the archive since the
+//! (`NAME.wmv`, `NAME.key`, `NAME.audit`, and `NAME.wal-archive`, which is the SEGMENT of the archive since the
 //! previous backup), a `MANIFEST` of form `backup/1` and a `SHA256SUMS` (and, for an open backup, a `KEY`).  It is
 //! made in `NAME/STAMP.partial/` and renamed when whole; it is `verified` only when its manifest is there, its MAC
 //! holds and the folder's name is the manifest's stamp.
@@ -51,7 +51,7 @@ pub const SUMS_FILE: &str = "SHA256SUMS";
 /// next success).
 pub const LAST_FAILURE: &str = "LAST-FAILURE";
 /// The test hook that LOWERS the free space the check sees (never raises it).
-pub const FREE_BYTES_ENV: &str = "TFMD_BACKUP_FREE_BYTES";
+pub const FREE_BYTES_ENV: &str = "WMV_BACKUP_FREE_BYTES";
 
 /// The backups folder of a data directory.
 pub fn root_of(data_dir: &Path) -> PathBuf {
@@ -218,9 +218,10 @@ pub fn db_dir(root: &Path, name: &str) -> PathBuf {
     root.join(name)
 }
 
-/// The paths of a backup folder's four database files (`dir/NAME.tfmd` ...).
+/// The paths of a backup folder's four database files (`dir/NAME.wmv` ...).  A backup made before the product was renamed holds
+/// its data file as `NAME.tfmd` (clarification (f)): when `NAME.wmv` is not there and `NAME.tfmd` is, that is the data file.
 pub fn paths_in(dir: &Path, name: &str) -> crate::Paths {
-    crate::Paths::of(&dir.join(name))
+    crate::Paths::of_existing(&dir.join(name))
 }
 
 /// True when `base` names a file inside a backup: its folder holds a `MANIFEST`, or it is a backup folder

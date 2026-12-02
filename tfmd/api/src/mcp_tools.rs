@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -162,7 +162,7 @@ pub(crate) fn dbp(db: &str, rest: &str) -> String {
 /// (the request id of the MCP request) and the problem's own members.
 pub(crate) fn problem_json(status: u16, code: &str, detail: &str, req_id: &str, members: Vec<(String, Json)>) -> Json {
     let mut items = vec![
-        ("type".to_string(), jx::s(&format!("urn:tfmd:problem:{}", code))),
+        ("type".to_string(), jx::s(&format!("urn:webmv:problem:{}", code))),
         ("title".to_string(), jx::s(http::reason(status))),
         ("status".to_string(), jx::n(status as u64)),
         ("code".to_string(), jx::s(code)),
@@ -769,7 +769,7 @@ mod tests {
         let o = with_instance(refused("mcp.invalid_arguments", "The argument db is missing or not valid."), "req_0123456789abcdef");
         assert!(o.is_error);
         let j = json::parse(&o.text).unwrap();
-        assert_eq!(j.str("type"), Some("urn:tfmd:problem:mcp.invalid_arguments"));
+        assert_eq!(j.str("type"), Some("urn:webmv:problem:mcp.invalid_arguments"));
         assert_eq!(j.str("title"), Some("Bad Request"));
         assert_eq!(j.num("status"), Some(400));
         assert_eq!(j.str("code"), Some("mcp.invalid_arguments"));
@@ -778,7 +778,7 @@ mod tests {
 
     #[test]
     fn a_routes_problem_keeps_its_members_and_takes_the_request_of_the_agent() {
-        let route = r#"{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"No.","instance":"req_inner","reason":"scope"}"#;
+        let route = r#"{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"No.","instance":"req_inner","reason":"scope"}"#;
         let o = with_instance(outcome_of(403, route.to_string()), "req_outer");
         let j = json::parse(&o.text).unwrap();
         assert_eq!(j.str("instance"), Some("req_outer"));

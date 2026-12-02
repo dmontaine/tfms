@@ -1,15 +1,15 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The settings registry (`cleanroom/shared/settings-design.md`): ONE table in code that says what
-//! every setting of tfmd is - its name, its scope (`system` or `database`), its type, the value it is
+//! every setting of WebMV is - its name, its scope (`system` or `database`), its type, the value it is
 //! delivered with, the values it may take, the direction that is TIGHTER, whether an audit entry may
 //! show its value, and what it means - and the one record each scope keeps of the values that differ
 //! from the delivered ones.
 //!
 //! Everything that names a setting is made from this table: the studio's Settings page, the API (and
-//! its OpenAPI), `tfmd settings`, the audit entry of a change, the export and apply files
+//! its OpenAPI), `wmv settings`, the audit entry of a change, the export and apply files
 //! (`settings/1`, `export`), the move from storage format 1 (`legacy`) and the table in the
 //! documentation (`docs_table`).  A name that is not here is refused, with the nearest name; a value
 //! that does not parse or lies outside its range is refused - never a silent default.
@@ -18,6 +18,7 @@
 //!
 //! - `SYS_SETTINGS` (system database), key `settings`: `{"tfmd":"settings/1","scope":"system","overrides":{...}}`
 //! - `DB_SETTINGS` (every database), key `settings`: `{"tfmd":"settings/1","scope":"database","overrides":{...}}`
+//!   (the key `"tfmd"` is a historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable)
 //!
 //! A record holds only the values that differ from the delivered ones: setting a setting to its
 //! delivered value removes it.  The state of the sign-in lock-out, of elevation and of the
@@ -59,7 +60,7 @@ pub enum Check {
     EgressBase,
     /// A JSON list of `{"queue":..,"name":..}` printers.
     Printers,
-    /// The address people reach tfmd at: `https://HOST[:PORT]` (or plain `http://` to a loopback address), no path; empty for none.
+    /// The address people reach WebMV at: `https://HOST[:PORT]` (or plain `http://` to a loopback address), no path; empty for none.
     PublicUrl,
     /// A JSON list of exact origins (`https://shop.example.com`), no wildcard, no `null`.
     Origins,
@@ -68,7 +69,7 @@ pub enum Check {
     /// `all`, or a comma-separated list of database names (the system database is always backed up, last).
     BackupScope,
     /// An absolute path (the folder an off-site copy is made in), or empty for none; whether it is a folder made ready by
-    /// `tfmd backup offsite init` is the system's to check.
+    /// `wmv backup offsite init` is the system's to check.
     OffsiteFolder,
 }
 
@@ -77,7 +78,7 @@ pub enum Check {
 pub enum Ty {
     Seconds { min: u64, max: u64 },
     Count { min: u64, max: u64 },
-    /// A whole number in the range, or the word `auto` (the delivered value: tfmd works the number out from the machine).
+    /// A whole number in the range, or the word `auto` (the delivered value: WebMV works the number out from the machine).
     /// `auto` is `Value::Text("auto")`; a pin is `Value::Num`.
     CountAuto { min: u64, max: u64 },
     Bytes { min: u64, max: u64 },
@@ -103,7 +104,7 @@ impl Ty {
     }
 }
 
-/// Which direction is the TIGHTER one: a change that way narrows what tfmd allows; the other way
+/// Which direction is the TIGHTER one: a change that way narrows what WebMV allows; the other way
 /// loosens it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tighter {
@@ -193,7 +194,7 @@ impl Value {
     }
 }
 
-/// How a change reads against what tfmd was delivered to allow.
+/// How a change reads against what WebMV was delivered to allow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Tighter,
@@ -265,7 +266,7 @@ impl Def {
                 Check::Origins => "a JSON list of exact origins such as [\"https://shop.example.com\"] (no wildcard, no null), or [] for none".to_string(),
                 Check::TimeOfDay => "a time of day as HH:MM, 00:00 to 23:59, in the server's time zone".to_string(),
                 Check::BackupScope => "all, or database names separated by commas (the system database is always included)".to_string(),
-                Check::OffsiteFolder => "the full path of a folder made ready by `tfmd backup offsite init`, or empty for off".to_string(),
+                Check::OffsiteFolder => "the full path of a folder made ready by `wmv backup offsite init`, or empty for off".to_string(),
                 Check::None => format!("text of at most {} characters", max),
             },
         }
@@ -355,7 +356,7 @@ impl Def {
                         if text.is_empty() || (text.starts_with('/') && !text.contains('\0') && !text.contains('\n')) {
                             Ok(Value::Text(text.to_string()))
                         } else {
-                            Err(format!("{} is the full path of a folder made ready by `tfmd backup offsite init` (it starts with /), or empty for off", self.name))
+                            Err(format!("{} is the full path of a folder made ready by `wmv backup offsite init` (it starts with /), or empty for off", self.name))
                         }
                     }
                     Check::BackupScope => {
@@ -584,8 +585,8 @@ pub const ALL: &[Def] = &[
     def("ai_max_answer_tokens", SYS, Ty::Count { min: 16, max: 32_768 }, Dflt::Num(limits::AI_ANSWER_TOKENS), Tighter::Lower, "tokens", "", "The longest answer the AI helper asks a provider for."),
     def("ai_check_rounds", SYS, Ty::Count { min: 1, max: 6 }, Dflt::Num(limits::AI_CHECK_ROUNDS), Tighter::Lower, "calls", "", "The most model calls one BASIC draft or query makes while it is being checked."),
     def("ai_egress_base", SYS, Ty::Text { max: 300, check: Check::EgressBase }, Dflt::Text("http://127.0.0.1:8180"), Tighter::Neither, "", "", "The loopback listener an https AI provider is reached through."),
-    def("public_url", SYS, Ty::Text { max: 200, check: Check::PublicUrl }, Dflt::Text(""), Tighter::Neither, "", "", "The address people reach tfmd at (https://HOST[:PORT], no path): the issuer of signing in for apps, and the base of every address tfmd puts in its metadata, redirects and pages."),
-    def("oauth_enabled", SYS, Ty::Bool, Dflt::Bool(false), Tighter::Off, "", "Apps, add-ins and AI agents registered by an administrator may send a person to tfmd's own sign-in page and receive a token for the database and the rights the person agrees to.", "Signing in for apps (OAuth) is on."),
+    def("public_url", SYS, Ty::Text { max: 200, check: Check::PublicUrl }, Dflt::Text(""), Tighter::Neither, "", "", "The address people reach WebMV at (https://HOST[:PORT], no path): the issuer of signing in for apps, and the base of every address WebMV puts in its metadata, redirects and pages."),
+    def("oauth_enabled", SYS, Ty::Bool, Dflt::Bool(false), Tighter::Off, "", "Apps, add-ins and AI agents registered by an administrator may send a person to WebMV's own sign-in page and receive a token for the database and the rights the person agrees to.", "Signing in for apps (OAuth) is on."),
     def("oauth_access_seconds", SYS, Ty::Seconds { min: 300, max: 86_400 }, Dflt::Num(limits::OAUTH_ACCESS_SECS), Tighter::Lower, "seconds", "", "How long an app's access token lasts (its refresh token gets a new one)."),
     def("oauth_refresh_idle_seconds", SYS, Ty::Seconds { min: 1, max: limits::OAUTH_REFRESH_IDLE_SECS }, Dflt::Num(limits::OAUTH_REFRESH_IDLE_SECS), Tighter::Lower, "seconds", "", "How long an app may go without refreshing before it must ask the person again (it may only be lowered)."),
     def("oauth_authorization_max_seconds", SYS, Ty::Seconds { min: 1, max: 7_776_000 }, Dflt::Num(limits::OAUTH_AUTHORIZATION_MAX_SECS), Tighter::Lower, "seconds", "", "The longest an app's sign-in lasts from the person's consent (90 days at most; a device sign-in lasts 7 days at most)."),
@@ -600,8 +601,8 @@ pub const ALL: &[Def] = &[
     def("backup_scope", SYS, Ty::Text { max: 4000, check: Check::BackupScope }, Dflt::Text("all"), Tighter::Neither, "", "", "Which databases the nightly backup covers: all, or a list of names (the system database is always covered, last)."),
     def("backup_security", SYS, Ty::Choice(&["sealed", "open"]), Dflt::Text("sealed"), Tighter::Neither, "", "Each backup also holds its database's key in the clear, so anyone who gets a copy of a backup can read everything in it, encrypted fields included. It can be set only at the machine's terminal.", "How backups are protected: sealed (they restore only with the machine's key or its recovery kit) or open (for learning and hobbies: they restore anywhere)."),
     def("backup_kit_proof", SYS, Ty::Choice(&["open", "stick", "passphrase", "paper"]), Dflt::Text("stick"), Tighter::Later, "", "A lower level asks less to prove the recovery kit kept. stick: the kit may be kept on the same stick as the backups, so whoever holds the stick reads every backup, and nothing reminds you to make a kit (backups are sealed, so a lost machine with no kit leaves backups that can never be read). open: the backups carry their own keys, so whoever has a backup reads its database. The tighter alternative is the next level up; paper is the tightest: only the key typed back from the paper counts. Open can be set only at the machine's terminal.", "How the recovery kit must be proven kept, loosest to tightest: open (the backups are open: no kit is needed), stick (delivered: the kit may be kept with the backups), passphrase (a key typed from paper, or a sealed kit file opened with its passphrase at a terminal) or paper (only the key typed from the paper)."),
-    def("backup_offsite_folder", SYS, Ty::Text { max: 1024, check: Check::OffsiteFolder }, Dflt::Text(""), Tighter::Empty, "", "Every verified backup is copied into the folder as it is made; sealed copies cannot be read without the master key, open ones can be read by anyone who reaches the folder. Database names, sizes and times are readable by whoever reaches the folder, and with open backups everything is (the key travels with them, to a cloud provider too).", "The folder off-site copies of the backups are made in (empty = off as delivered): the full path of a folder made ready by `tfmd backup offsite init`."),
-    def("cors_origins", SYS, Ty::Text { max: 4000, check: Check::Origins }, Dflt::Text("[]"), Tighter::Empty, "", "Web pages of the origins listed may call the API, the MCP door and the sign-in endpoints from a browser (never with cookies).", "The exact origins whose browser pages may call tfmd (a JSON list); none as delivered."),
+    def("backup_offsite_folder", SYS, Ty::Text { max: 1024, check: Check::OffsiteFolder }, Dflt::Text(""), Tighter::Empty, "", "Every verified backup is copied into the folder as it is made; sealed copies cannot be read without the master key, open ones can be read by anyone who reaches the folder. Database names, sizes and times are readable by whoever reaches the folder, and with open backups everything is (the key travels with them, to a cloud provider too).", "The folder off-site copies of the backups are made in (empty = off as delivered): the full path of a folder made ready by `wmv backup offsite init`."),
+    def("cors_origins", SYS, Ty::Text { max: 4000, check: Check::Origins }, Dflt::Text("[]"), Tighter::Empty, "", "Web pages of the origins listed may call the API, the MCP door and the sign-in endpoints from a browser (never with cookies).", "The exact origins whose browser pages may call WebMV (a JSON list); none as delivered."),
     def("heavy_slots", SYS, Ty::CountAuto { min: 1, max: 256 }, Dflt::Text("auto"), Tighter::Neither, "requests", "", "How many heavy requests (program runs, and handlers and computed fields marked heavy) run at once; the rest wait their turn. auto works it out from the machine's CPUs and memory."),
     def("http_workers", SYS, Ty::CountAuto { min: 4, max: 1024 }, Dflt::Text("auto"), Tighter::Neither, "threads", "", "How many worker threads serve requests; takes effect at the next start. auto works it out from the machine's CPUs."),
     def("http_wait_queue", SYS, Ty::CountAuto { min: 16, max: 65536 }, Dflt::Text("auto"), Tighter::Neither, "connections", "", "How many connections may wait for a worker before the server answers busy; takes effect at the next start. auto is four times the workers."),
@@ -688,7 +689,7 @@ pub fn unknown(name: &str, scope: Scope) -> String {
     }
     match nearest(name, Some(scope)) {
         Some(n) => format!("{} is not a {} setting: did you mean {}?", name, scope.word(), n),
-        None => format!("{} is not a {} setting (`tfmd settings show` names them)", name, scope.word()),
+        None => format!("{} is not a {} setting (`wmv settings show` names them)", name, scope.word()),
     }
 }
 
@@ -707,6 +708,7 @@ pub const KEY: &[u8] = b"settings";
 
 /// The start of the stored record of `scope` (the keyspace's check).
 pub fn record_prefix(scope: Scope) -> String {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     format!("{{\"tfmd\":\"settings/1\",\"scope\":\"{}\"", scope.word())
 }
 
@@ -763,6 +765,7 @@ impl Overrides {
     /// The record as it is stored.
     pub fn encode(&self, scope: Scope) -> Vec<u8> {
         let items: Vec<(String, Json)> = self.map.iter().map(|(k, v)| (k.clone(), v.to_json())).collect();
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         Json::Obj(vec![("tfmd".into(), Json::Str("settings/1".into())), ("scope".into(), Json::Str(scope.word().into())), ("overrides".into(), Json::Obj(items))]).to_text().into_bytes()
     }
 
@@ -772,6 +775,7 @@ impl Overrides {
         let damaged = |m: String| Err(format!("the settings record of the {} is damaged: {}", scope.word(), m));
         let Some(Json::Obj(top)) = std::str::from_utf8(bytes).ok().and_then(|t| json::parse(t).ok()) else { return damaged("it is not a JSON object".into()) };
         let get = |k: &str| top.iter().find(|(n, _)| n == k).map(|(_, v)| v);
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         if get("tfmd") != Some(&Json::Str("settings/1".into())) || get("scope") != Some(&Json::Str(scope.word().into())) {
             return damaged(format!("it is not a settings/1 record of the {}", scope.word()));
         }

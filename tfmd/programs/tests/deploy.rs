@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -90,7 +90,7 @@ fn a_test_program_in_a_project_is_refused_naming_the_current_command_to_run_it()
     let p = Registry::prepare(&bundle).unwrap();
     let text: Vec<String> = p.diags.iter().map(|d| format!("{} {}", d.code, d.message)).collect();
     let d = text.iter().find(|t| t.starts_with("D0001")).unwrap_or_else(|| panic!("no D0001 in {:?}", text));
-    assert!(d.contains("`tfmd basic test`") && !d.contains("`tfmd test`"), "{}", d);
+    assert!(d.contains("`wmv basic test`") && !d.contains("`wmv test`"), "{}", d);
 }
 
 #[test]

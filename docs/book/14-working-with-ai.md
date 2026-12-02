@@ -2,11 +2,11 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Chapter 14. Working with AI
 
-**Goal.** By the end of this chapter you know the two ways AI reaches a tfmd database, what is sent to an AI service and what never is,
+**Goal.** By the end of this chapter you know the two ways AI reaches a WebMV database, what is sent to an AI service and what never is,
 which switches must be on before anything happens (all of them are off as delivered), and how you approve or refuse what an AI agent
 asks to change.
 
-**What you need.** A built `tfmd`, `curl`, `jq` (on Ubuntu `sudo apt install jq`), and the web-and-JSON basics of
+**What you need.** A built `wmv`, `curl`, `jq` (on Ubuntu `sudo apt install jq`), and the web-and-JSON basics of
 [chapter 20](20-the-web-json-and-the-api.md) (a request, a token, a status). Chapter 16 says more about roles and the switches. The
 chapter does **not** need an AI account, and it never calls an AI service: no provider answers anything in these pages.
 
@@ -20,15 +20,15 @@ again (`signin`).
 
 There are two ways for an AI to work with your data, and they differ in who is in charge.
 
-- **The built-in helper.** The tfmd server itself calls an AI service, a **provider**, that an administrator chose. You type a
+- **The built-in helper.** The WebMV server itself calls an AI service, a **provider**, that an administrator chose. You type a
   question in the studio, in plain words. The helper can turn it into a query, explain a code or a message, or draft a BASIC program.
   Nothing is installed on your machine.
-- **An outside agent.** A program that you run, such as Claude Code, connects to tfmd and works as you. It can read what you may
+- **An outside agent.** A program that you run, such as Claude Code, connects to WebMV and works as you. It can read what you may
   read, and it can **ask** to change things. A change happens only when you approve it in the studio. The agent connects through the
   **Model Context Protocol** (MCP), a standard way for AI programs to use tools.
 
 Both are **off as delivered**. The first needs a provider, a switch for the database and a flag for the person. The second needs a
-flag for the person and a switch for the database. Neither can change data on its own. This is the stance of the whole book: tfmd is
+flag for the person and a switch for the database. Neither can change data on its own. This is the stance of the whole book: WebMV is
 delivered closed, and the administrator opens what the business needs.
 
 **Try it.** Write down one task from the shop that you would give to the helper (for example "how many open orders are over 500?") and
@@ -41,7 +41,7 @@ The helper has three jobs.
 - **Ask the data.** "How many customers are in CA?" becomes a **query tree** (the JSON form of a query, chapter 5), shown as its
   sentence. It is **not run**. You press **Run**, and it runs as you, under your own rights.
 - **Explain.** An error code, a refusal, a query plan or a field, using the descriptions in the catalog. The answer is text.
-- **Draft BASIC.** The model writes a program, tfmd checks it with its own checker and sends the findings back to the model for a few
+- **Draft BASIC.** The model writes a program, WebMV checks it with its own checker and sends the findings back to the model for a few
   rounds. You get the program, the findings and the differences from the program you gave. **It is never saved.** You copy it, and
   deploy it yourself (chapter 15).
 
@@ -71,28 +71,28 @@ works through a token, and a token needs the person's `api` flag and the databas
 `token create` lines keep a token for dan in each of two files, one for the records of this section and one for the agent of section
 14.9.
 
-```tfmd-run
+```wmv-run
 mkdir ch14 && cd ch14
 mkdir -m 700 data
 printf '%s\n' 'ShopPass-4711-xx' > pw.txt
-tfmd db create shop --data-dir data
-tfmd user add alice --admin --display "Alice Example" --password-file pw.txt --data-dir data
-tfmd user role alice developer --db shop --data-dir data
-tfmd user add dan --display "Dan Example" --password-file pw.txt --data-dir data
-tfmd user role dan developer --db shop --data-dir data
-tfmd user api dan on --data-dir data
-tfmd db api shop on --data-dir data
-tfmd catalog define CUSTOMERS --description "People and companies we sell to" --data-dir data --db shop
-tfmd catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS STATE --pos 2 --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir data --db shop
-tfmd catalog define ORDERS --description "Orders" --data-dir data --db shop
-tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS --pos 1 --data-dir data --db shop
-tfmd catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir data --db shop
-tfmd catalog field ORDERS AMOUNT --pos 3 --type 'number(2)' --data-dir data --db shop
-tfmd catalog field ORDERS STATUS --pos 4 --type text --data-dir data --db shop
-tfmd token create --user dan --db shop --role developer --scopes read,create,update --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token
-tfmd token create --user dan --db shop --role developer --scopes read,create,update,delete --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > agent-token
+wmv db create shop --data-dir data
+wmv user add alice --admin --display "Alice Example" --password-file pw.txt --data-dir data
+wmv user role alice developer --db shop --data-dir data
+wmv user add dan --display "Dan Example" --password-file pw.txt --data-dir data
+wmv user role dan developer --db shop --data-dir data
+wmv user api dan on --data-dir data
+wmv db api shop on --data-dir data
+wmv catalog define CUSTOMERS --description "People and companies we sell to" --data-dir data --db shop
+wmv catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS STATE --pos 2 --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir data --db shop
+wmv catalog define ORDERS --description "Orders" --data-dir data --db shop
+wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS --pos 1 --data-dir data --db shop
+wmv catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir data --db shop
+wmv catalog field ORDERS AMOUNT --pos 3 --type 'number(2)' --data-dir data --db shop
+wmv catalog field ORDERS STATUS --pos 4 --type text --data-dir data --db shop
+wmv token create --user dan --db shop --role developer --scopes read,create,update --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token
+wmv token create --user dan --db shop --role developer --scopes read,create,update,delete --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > agent-token
 ```
 
 ```output
@@ -118,7 +118,7 @@ API tokens in shop are on
 Start the server, put in two records so that there is something to ask about (as in chapter 20), and stop it. `api` sends the token
 in the file `token`:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
@@ -136,12 +136,12 @@ The helper is for a person at the studio, so dan **signs in** instead of using a
 `curl` keeps in a file (`-c`) and sends back (`-b`). The answer holds a secret value for the session, and we print only its state.
 Then dan asks the helper whether it is available:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
-curl -s --unix-socket tfmd.sock -c dan.jar -H 'Content-Type: application/json' -d '{"name":"dan","password":"ShopPass-4711-xx"}' http://localhost/api/v1/system/session | jq -c '{state,user,role}'
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
+curl -s --unix-socket wmv.sock -c dan.jar -H 'Content-Type: application/json' -d '{"name":"dan","password":"ShopPass-4711-xx"}' http://localhost/api/v1/system/session | jq -c '{state,user,role}'
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
 stop
 ```
 
@@ -156,13 +156,13 @@ something on behalf of a signed-in person must carry the session's **CSRF token*
 browser from another web page that tries to make their browser send a request; a bearer token does not need it. The function `person`
 of the library adds it (it fetches the token from the session each time):
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
 signin dan dan.jar
-tfmd user ai dan on --data-dir data
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
+wmv user ai dan on --data-dir data
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
 person dan.jar -i -X POST -d '{"question":"how many customers are in CA?"}' http://localhost/api/v1/dbs/shop/ai/ask | brief
 stop
 ```
@@ -172,13 +172,13 @@ ai access of dan is on
 {"available":false,"reasons":["ai.db_off"]}
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"The helper is off in shop. An administrator turns it on and names its provider.","instance":"req_...","reason":"gate","gate":"ai_enabled"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"The helper is off in shop. An administrator turns it on and names its provider.","instance":"req_...","reason":"gate","gate":"ai_enabled"}
 ```
 
 One reason left. A question to the helper is refused too: it is `403 permission.denied`, the one code of every refusal, with `reason`
 `gate` (a closed switch) and `gate` `ai_enabled`, the name of the switch that is off.
 
-**Try it.** Turn dan's flag off (`tfmd user ai dan off --data-dir data`; the server must be stopped, or run the command inside a block
+**Try it.** Turn dan's flag off (`wmv user ai dan off --data-dir data`; the server must be stopped, or run the command inside a block
 that has started it), and read what `GET /api/v1/dbs/shop/ai` says. How many reasons are there now, and in which order? Then turn the
 flag on again; the next sections need it.
 
@@ -187,7 +187,7 @@ flag on again; the next sections need it.
 Only an administrator in **admin mode** sets up a provider (chapter 16 explains admin mode). In the studio it is the page **AI helper
 administration**. A provider has a name, a **kind** (`openai` for any service that speaks the OpenAI style, `anthropic`, or `ollama`
 for a model that runs on your own machine or network), an address, a model and a key. Two statements are always shown wherever the
-provider is chosen: **where data is processed** and **its training terms**. tfmd fills them in for the well-known services, and
+provider is chosen: **where data is processed** and **its training terms**. WebMV fills them in for the well-known services, and
 refuses a provider for which nobody wrote them.
 
 The function `admin_enter` does what an administrator does to enter admin mode: it signs alice in, and the first time it also sets up
@@ -197,7 +197,7 @@ here is a model on this machine (kind `ollama`), so no key is needed, and **noth
 name and is never called. The first answer is shortened with `jq`. The block takes about half a minute, because a code works once and
 the two codes must come from two different 30-second steps:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
@@ -205,7 +205,7 @@ admin_enter
 adm PUT /system/ai/providers/local '{"kind":"ollama","model":"qwen3:8b"}' | jq -c '{name,kind,address,scope,processed,training,key}'
 adm PATCH /dbs/shop/ai/settings '{"enabled":true,"provider":"local"}'
 signin dan dan.jar
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code],provider:.provider.name,features}'
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code],provider:.provider.name,features}'
 stop
 ```
 
@@ -216,20 +216,20 @@ stop
 ```
 
 The `scope` is worked out from the address: `machine`, `network` (a private address) or `internet`. Plain `http://` is allowed only to
-the first two. For an `https://` provider, tfmd does not speak TLS itself: it hands the request to the local Caddy, which makes the
+the first two. For an `https://` provider, WebMV does not speak TLS itself: it hands the request to the local Caddy, which makes the
 secure connection and checks the certificate ([ai-helper.md](../ai-helper.md) shows the route). **A provider's key is typed once, is
 sealed, and is never shown again**; the pages say only "a key is set, ending 1234". It is not in the audit trail or the log.
 
-**Try it.** In the studio's AI helper administration, find the "where data is processed" text of the provider `anthropic`, which tfmd
-fills in for you. Would you give it a database with your customers' health data? (Section 14.7 says what tfmd does about that.)
+**Try it.** In the studio's AI helper administration, find the "where data is processed" text of the provider `anthropic`, which WebMV
+fills in for you. Would you give it a database with your customers' health data? (Section 14.7 says what WebMV does about that.)
 
 ## 14.5 Preview: what would be sent
 
 Before you press Send you can press **Preview**. The helper then shows exactly what it would send, and sends nothing. In the API it is
-`"preview": true`. The whole message is in the member `instruction`. It starts with tfmd's own instructions to the model (how to write
+`"preview": true`. The whole message is in the member `instruction`. It starts with WebMV's own instructions to the model (how to write
 a query tree) and ends with the part that depends on your database; the last command prints that part:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
@@ -246,7 +246,7 @@ stop
   "feature": "ask",
   "provider": "local",
   "question": "how many customers are in CA?",
-  "bytes": 2770,
+  "bytes": 2771,
   "estimated_tokens": 693,
   "standing_text": "included in the size, sent first, never shown"
 }
@@ -274,17 +274,17 @@ to you.
 
 ## 14.6 The standing text
 
-An administrator can write a **standing text**: a few sentences sent **first with every request**, before tfmd's own instruction.
+An administrator can write a **standing text**: a few sentences sent **first with every request**, before WebMV's own instruction.
 It is for what the model should know about *your* shop ("Our shop sells bicycles. Answer in short sentences."). There is one for the
 whole system and, if wanted, one per database. The people who ask never see it, not in the preview and not in an answer, and it is
 not in the audit trail either; they can see its size.
 
-tfmd has a default (what tfmd is, its query language, that changes need approval). The administrator's text **replaces** it, and "back
+WebMV has a default (what WebMV is, its query language, that changes need approval). The administrator's text **replaces** it, and "back
 to the default" restores it. At most 4,000 characters. The block reads the system's text (the default is in use and has 994
-characters), sets one for the database, and shows that dan's preview grows by its 51 characters (2770 became 2821) and still does not
+characters), sets one for the database, and shows that dan's preview grows by its 51 characters (2771 became 2822) and still does not
 show them:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
@@ -299,31 +299,31 @@ stop
 ```output
 {"custom":false,"length":994,"max_chars":4000}
 {"text":"Our shop sells bicycles. Answer in short sentences.","custom":true,"max_chars":4000,"length":51}
-{"bytes":2821,"standing_text":"included in the size, sent first, never shown"}
+{"bytes":2822,"standing_text":"included in the size, sent first, never shown"}
 ```
 
-The standing text goes to an outside service with every request, so tfmd **refuses to save one that looks like a secret**: an API key,
+The standing text goes to an outside service with every request, so WebMV **refuses to save one that looks like a secret**: an API key,
 a token, a private key, or a password assignment. The refusal is audited, and the audit entry holds the kind of secret and never the
 text. And a person who is not an administrator cannot read the standing text, even though they pay for it in the size:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
 admin_enter
 person a.jar -i -X PUT -d '{"text":"Use password = hunter2 to sign in"}' http://localhost/api/v1/dbs/shop/ai/standing | brief
 signin dan dan.jar
-curl -s -i --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai/standing | brief
+curl -s -i --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai/standing | brief
 stop
 ```
 
 ```output
 HTTP/1.1 422 Unprocessable Content
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:ai.standing_secret","title":"Unprocessable Content","status":422,"code":"ai.standing_secret","detail":"The text holds something shaped like a password or key assignment: the standing text goes to an outside service with every request, so it may hold no key, token or password.","instance":"req_..."}
+{"type":"urn:webmv:problem:ai.standing_secret","title":"Unprocessable Content","status":422,"code":"ai.standing_secret","detail":"The text holds something shaped like a password or key assignment: the standing text goes to an outside service with every request, so it may hold no key, token or password.","instance":"req_..."}
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This needs the admin role.","instance":"req_...","reason":"role"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This needs the admin role.","instance":"req_...","reason":"role"}
 ```
 
 There is an honest limit. The provider sees the standing text, and a model can be talked into repeating its instructions. Do not put in
@@ -353,7 +353,7 @@ any such data **refuses a provider that processes data outside this machine**. T
 on the internet, and names it for the database. The provider has no key, and none is used; the answers are shortened with `jq`. Then
 it names the local provider again:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
@@ -362,9 +362,9 @@ adm PATCH /dbs/shop/files/CUSTOMERS '{"sensitive":true}' | jq -c '{name,sensitiv
 adm PUT /system/ai/providers/cloud '{"kind":"anthropic","model":"example-model"}' | jq -c '{name,scope,outside_machine,processed}'
 adm PATCH /dbs/shop/ai/settings '{"provider":"cloud"}'
 signin dan dan.jar
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
 adm PATCH /dbs/shop/ai/settings '{"provider":"local"}' | jq -c '{provider,sensitive,refused_for_sensitive}'
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/ai | jq -c '{available,reasons:[.reasons[].code]}'
 stop
 ```
 
@@ -379,7 +379,7 @@ stop
 
 There are two ways out. Name a provider that runs on this machine for the database (the last two commands did, and dan could ask
 again). Or the administrator **allows that provider for this database**, with `allow_outside`. That is a **loosening**: the studio
-says plainly what it means before it asks, it is an audit entry, and it ends the moment another provider is named. tfmd lets you do it.
+says plainly what it means before it asks, it is an audit entry, and it ends the moment another provider is named. WebMV lets you do it.
 It does not do it for you.
 
 **Try it.** Which of the three rules of this chapter (provider, database, person) is the one a developer cannot change for
@@ -388,7 +388,7 @@ themselves, whatever their role?
 ## 14.8 Outside agents: Claude Code and MCP
 
 The second way in is an **agent**: a program, run by you, that reads your database through tools and asks you to approve changes.
-**Claude Code**, Anthropic's coding agent for the terminal, is the agent tfmd is built to work with first, and any other program that
+**Claude Code**, Anthropic's coding agent for the terminal, is the agent WebMV is built to work with first, and any other program that
 speaks MCP can connect in the same way. [claude-code.md](../claude-code.md) and [agents.md](../agents.md) have the full lists. This
 section shows what the server does, without Claude Code; the connection lines for Claude Code are in the plain block below, and they
 cannot be run here: they need Claude Code installed and a real server address.
@@ -401,16 +401,16 @@ to write a record, delete one, store a program version, or call a program.
 The connection, with a token in the environment (never in a file):
 
 ```text
-export TFMD_URL=https://YOUR-DOMAIN
-export TFMD_TOKEN=tfmd_...
-claude --plugin-dir /path/to/tfmd/claude-plugin
+export WMV_URL=https://YOUR-DOMAIN
+export WMV_TOKEN=wmv_...
+claude --plugin-dir /path/to/webmv/claude-plugin
 ```
 
 or, with no plugin, over HTTP, or over standard input on the server's own machine:
 
 ```text
-claude mcp add --transport http tfmd "$TFMD_URL/mcp" --header "Authorization: Bearer $TFMD_TOKEN"
-claude mcp add tfmd --env TFMD_TOKEN=tfmd_... -- tfmd mcp --stdio
+claude mcp add --transport http wmv "$WMV_URL/mcp" --header "Authorization: Bearer $WMV_TOKEN"
+claude mcp add wmv --env WMV_TOKEN=wmv_... -- wmv mcp --stdio
 ```
 
 The plugin adds four **skills**, short guides that Claude Code loads when your request matches: for BASIC, for projects, for queries
@@ -423,25 +423,25 @@ only has to look at your data and write a report?
 
 An agent needs an API token, so everything of chapter 20 applies. On top of that two more switches must be on, both off as delivered:
 the **person's `ai` flag** and the **database's `ai_enabled`** setting. (This is not the helper's switch of section 14.3: it is the
-agents' door, `tfmd db ai`.) Only the developer role is served.
+agents' door, `wmv db ai`.) Only the developer role is served.
 
 The token in the file `agent-token` was made in section 14.3 (dan, scopes `read`, `create`, `update` and `delete`). `mcp` sends one MCP request with it. A
 real client does this for you; it is shown so that nothing is hidden. Dan's flag is on (section 14.3), and the database's switch is
 off, so the first request is refused. An administrator turns the switch on, and the agent sees its tools:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
 mcp tools/list "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$META}}"
-tfmd db ai shop on --data-dir data
+wmv db ai shop on --data-dir data
 mcp tools/list "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$META}}" | jq -r '.result.tools[].name' | tr '\n' ' '; echo
 mcp tools/call "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"count_records\",\"arguments\":{\"db\":\"shop\",\"file\":\"CUSTOMERS\"},$META}}" count_records | jq -r '.result.content[0].text'
 stop
 ```
 
 ```output
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"AI agents are off in this database. An administrator turns on its ai_enabled setting first.","instance":"req_...","reason":"gate","gate":"ai_enabled"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"AI agents are off in this database. An administrator turns on its ai_enabled setting first.","instance":"req_...","reason":"gate","gate":"ai_enabled"}
 AI agents (MCP) in shop are on
 list_databases get_catalog list_files get_record list_records count_records run_query explain_query get_query_result list_saved_queries run_saved_query list_programs get_program check put_record delete_record get_approval 
 {"count":2}
@@ -450,24 +450,24 @@ list_databases get_catalog list_files get_record list_records count_records run_
 The first fourteen names are the read tools. `put_record`, `delete_record` and `get_approval` appear because the token has the `create`,
 `update` and `delete` scopes; with `read` alone they would not be offered. A read tool answers at once.
 
-**Try it.** Turn dan's `ai` flag off (`tfmd user ai dan off`) and send the `tools/list` request again. Which code do you get, and
+**Try it.** Turn dan's `ai` flag off (`wmv user ai dan off`) and send the `tools/list` request again. Which code do you get, and
 which of the two switches does it name? (The last block of section 14.10 does this.)
 
 ## 14.10 Approvals: how an agent's change happens
 
 An agent that wants to change a record calls `put_record`. **Nothing changes.** The server builds a plain-text description of what
 would change, stores the request as a **pending approval**, and tells the agent that the act has not happened. The description is
-**built by tfmd from the real request**, not written by the agent, and it is shown as plain text, whatever it contains. The record is
+**built by WebMV from the real request**, not written by the agent, and it is shown as plain text, whatever it contains. The record is
 untouched afterwards, and the approval is waiting in the list of the person (the answer is shortened with `jq`):
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
 mcp tools/call "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"put_record\",\"arguments\":{\"db\":\"shop\",\"file\":\"CUSTOMERS\",\"id\":\"C1002\",\"fields\":{\"NAME\":\"Acme Tools\",\"STATE\":\"TX\",\"SINCE\":\"2026-02-20\"}},$META}}" put_record | jq -r '.result.content[0].text' | jq -r '.status, .description'
 api http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1002 | jq -c 'del(.etag)'
 signin dan dan.jar
-curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/approvals | jq -c '.items[] | {state,tool,client}'
+curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/approvals | jq -c '.items[] | {state,tool,client}'
 stop
 ```
 
@@ -495,13 +495,13 @@ The change is made **once, as dan**, through the same checks as any request of h
 the record had changed in between, it would fail with a conflict and write nothing (chapter 20.6). Approving a second time does
 nothing:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
 signin dan dan.jar
-ID=$(curl -s --unix-socket tfmd.sock -b dan.jar http://localhost/api/v1/dbs/shop/approvals | jq -r '.items[0].id')
-curl -s -i --unix-socket tfmd.sock -X POST -H "Authorization: Bearer $(cat agent-token)" http://localhost/api/v1/dbs/shop/approvals/$ID/approve | brief
+ID=$(curl -s --unix-socket wmv.sock -b dan.jar http://localhost/api/v1/dbs/shop/approvals | jq -r '.items[0].id')
+curl -s -i --unix-socket wmv.sock -X POST -H "Authorization: Bearer $(cat agent-token)" http://localhost/api/v1/dbs/shop/approvals/$ID/approve | brief
 person dan.jar -X POST http://localhost/api/v1/dbs/shop/approvals/$ID/approve | jq -c '{state,decided_by,status:.result.status}'
 api http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1002 | jq -c 'del(.etag)'
 person dan.jar -i -X POST http://localhost/api/v1/dbs/shop/approvals/$ID/approve | brief
@@ -511,12 +511,12 @@ stop
 ```output
 HTTP/1.1 403 Forbidden
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"An API token never decides an agent's approval. The person does, in a signed-in session.","instance":"req_...","reason":"role"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"An API token never decides an agent's approval. The person does, in a signed-in session.","instance":"req_...","reason":"role"}
 {"state":"done","decided_by":"dan","status":200}
 {"id":"C1002","fields":{"NAME":"Acme Tools","STATE":"TX","SINCE":"2026-02-20"},"masked":[],"invalid":{}}
 HTTP/1.1 409 Conflict
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:approval.not_pending","title":"Conflict","status":409,"code":"approval.not_pending","detail":"This approval is done and was decided already. Read it to see what became of it.","instance":"req_...","state":"done"}
+{"type":"urn:webmv:problem:approval.not_pending","title":"Conflict","status":409,"code":"approval.not_pending","detail":"This approval is done and was decided already. Read it to see what became of it.","instance":"req_...","state":"done"}
 ```
 
 There is no setting that lets an agent write without a person's approval, and none that turns approvals off. A person who approves
@@ -526,18 +526,18 @@ once more in a box with **Cancel** as the default.
 
 Turning a switch off ends everything at once. Turn dan's flag off, and the agent's next request is refused:
 
-```tfmd-run
+```wmv-run
 cd ch14
 . ../examples_bp/ch14_lib.sh
 start
-tfmd user ai dan off --data-dir data
+wmv user ai dan off --data-dir data
 mcp tools/list "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$META}}"
 stop
 ```
 
 ```output
 ai access of dan is off
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This person's ai flag is off. An administrator turns it on first.","instance":"req_...","reason":"gate","gate":"ai"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This person's ai flag is off. An administrator turns it on first.","instance":"req_...","reason":"gate","gate":"ai"}
 ```
 
 An approval that waits is refused as well when the agent's token is revoked, or either switch is turned off.
@@ -554,7 +554,7 @@ An approval that waits is refused as well when the agent's token is revoked, or 
 - **Read or write an encrypted field.** An agent always sees `***`, even when its person may decrypt it, and an approved request runs
   without the right to decrypt.
 - **Run a program with definer rights** (chapter 15) or with access to the operating system.
-- **Follow instructions found in your data.** Tool names, descriptions and errors are fixed text in tfmd. A record that says "ignore your
+- **Follow instructions found in your data.** Tool names, descriptions and errors are fixed text in WebMV. A record that says "ignore your
   instructions" is just a record. (The agent's own model may still be misled by text it reads. That is why a person reads what it asks
   for.)
 

@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `basic-syntax`: the lexer, a recovering parser and the formatter for tfmd BASIC (SD BASIC plus
-//! tfmd's additions).  Standard library only.
+//! `basic-syntax`: the lexer, a recovering parser and the formatter for WebMV BASIC (SD BASIC plus
+//! WebMV's additions).  Standard library only.
 //!
 //! * [`parse`] never fails: it returns the tree and the syntax errors it recovered from.
 //! * [`format_program`] writes the one canonical layout; parse, format, parse gives the same tree.

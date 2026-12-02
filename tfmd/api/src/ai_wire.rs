@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! What is sent to a provider and what comes back, for the three kinds: Anthropic (Messages API),
 //! OpenAI-compatible (chat completions: DeepSeek and any server speaking that API) and Ollama (its own
-//! chat endpoint).  The order is one rule for all three: **the standing texts first**, then tfmd's own
+//! chat endpoint).  The order is one rule for all three: **the standing texts first**, then WebMV's own
 //! instruction, then the conversation, whose first turn is the person's question exactly as typed.
 
 use auth::jx::{self, Get};
@@ -31,7 +31,7 @@ impl Turn {
 pub struct Prompt {
     /// The system's standing text, then the database's (an empty one is not sent).
     pub standing: Vec<String>,
-    /// tfmd's own instruction for the feature, with the context it needs.
+    /// WebMV's own instruction for the feature, with the context it needs.
     pub instruction: String,
     /// The conversation: the question first.
     pub turns: Vec<Turn>,

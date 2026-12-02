@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -80,7 +80,7 @@ fn w3_the_token_endpoints_errors_are_400_and_a_device_poll_is_exact() {
     s.flows = vec!["device".to_string()];
     s.redirects = vec![];
     let cid = add_client(&env, s).0.id;
-    let start = Web::new(&env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", &cid), ("resource", "https://tfmd.example.com/api/v1/dbs/main")])));
+    let start = Web::new(&env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", &cid), ("resource", "https://wmv.example.com/api/v1/dbs/main")])));
     let dc = start.json().str("device_code").unwrap().to_string();
     let poll = |p: &[(&str, &str)]| {
         let mut v = vec![("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("client_id", cid.as_str())];
@@ -89,16 +89,16 @@ fn w3_the_token_endpoints_errors_are_400_and_a_device_poll_is_exact() {
     };
     let r = poll(&[]);
     assert_eq!((r.status, r.json().str("error")), (400, Some("invalid_request")), "{}", r.text());
-    assert_eq!(poll(&[("device_code", "tfmdv_nosuch")]).json().str("error"), Some("invalid_grant"));
+    assert_eq!(poll(&[("device_code", "wmvv_nosuch")]).json().str("error"), Some("invalid_grant"));
     assert_eq!(poll(&[("device_code", &dc)]).status, 400);
     // a gate closed at issue is 400 access_denied, and an unknown client 401
     env.sys().set_system_setting("oauth_device_code_seconds", "1", "test", "local").unwrap();
-    let s2 = Web::new(&env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", &cid), ("resource", "https://tfmd.example.com/api/v1/dbs/main")])));
+    let s2 = Web::new(&env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", &cid), ("resource", "https://wmv.example.com/api/v1/dbs/main")])));
     let dc2 = s2.json().str("device_code").unwrap().to_string();
     std::thread::sleep(std::time::Duration::from_millis(1600));
     let r = poll(&[("device_code", &dc2)]);
     assert_eq!((r.status, r.json().str("error")), (400, Some("expired_token")), "{}", r.text());
-    let r = token(&env, &[("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("client_id", "tfmdc_nosuch"), ("device_code", &dc)], &[]);
+    let r = token(&env, &[("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("client_id", "wmvc_nosuch"), ("device_code", &dc)], &[]);
     assert_eq!(r.status, 401);
 }
 
@@ -106,7 +106,7 @@ fn w3_the_token_endpoints_errors_are_400_and_a_device_poll_is_exact() {
 fn w4_a_resource_given_twice_is_the_error_page() {
     let (env, cid) = setup();
     let w = Web::new(&env);
-    let p = format!("{}&resource={}", authorize_path(&cid, OK, &[("resource", "https://tfmd.example.com/api/v1/dbs/main")]), pct("https://tfmd.example.com/api/v1/dbs/main"));
+    let p = format!("{}&resource={}", authorize_path(&cid, OK, &[("resource", "https://wmv.example.com/api/v1/dbs/main")]), pct("https://wmv.example.com/api/v1/dbs/main"));
     let r = w.get(&p);
     assert_eq!(r.status, 400, "{}", r.text());
     assert!(r.header("location").is_none() && r.header("content-type").unwrap_or("").starts_with("text/html"));
@@ -196,7 +196,7 @@ fn w7_a_stale_sign_in_asks_again_only_for_more_than_read() {
 }
 
 fn start_device(env: &Env, cid: &str) -> (String, String) {
-    let j = Web::new(env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", cid), ("resource", "https://tfmd.example.com/api/v1/dbs/main")]))).json();
+    let j = Web::new(env).request("POST", "/oauth/device_authorization", &[], Some(&form(&[("client_id", cid), ("resource", "https://wmv.example.com/api/v1/dbs/main")]))).json();
     (j.str("device_code").unwrap().to_string(), j.str("user_code").unwrap().to_string())
 }
 
@@ -267,7 +267,7 @@ fn w11_a_cross_origin_request_that_carries_the_cookie_is_refused_everywhere() {
         assert!(r.header("access-control-allow-origin").is_none() && !r.text().contains("csrf"), "{}", p);
     }
     // the same request from the site's own origin, or with none, is served
-    assert_eq!(w.request("GET", "/api/v1/system/session", &[("Origin", "http://tfmd.example.com")], None).status, 200);
+    assert_eq!(w.request("GET", "/api/v1/system/session", &[("Origin", "http://wmv.example.com")], None).status, 200);
     assert_eq!(w.get("/api/v1/system/session").status, 200);
     // with a listed origin too
     env.sys().set_system_setting("cors_origins", "[\"https://shop.example.com\"]", "test", "local").unwrap();

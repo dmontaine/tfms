@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -238,7 +238,7 @@ fn a_format_1_archive_is_refused_by_open_and_its_head_is_read_for_the_move() {
     v2.extend_from_slice(&crypto::hash(b"tfmd archive genesis v2"));
     std::fs::write(d.p("v2"), &v2).unwrap();
     let e = Archive::open(&d.p("v2"), &key()).err().expect("refused").to_string();
-    assert!(e.contains("storage format 2") && e.contains("tfmd db migrate"), "{}", e);
+    assert!(e.contains("storage format 2") && e.contains("wmv db migrate"), "{}", e);
     let h = archive::legacy_head(&d.p("v2"), &key()).unwrap();
     assert_eq!((h.last_seq, h.live_seq), (0, 0));
     assert_eq!(

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -27,7 +27,7 @@ fn a_token_is_shown_once_and_only_a_keyed_hash_is_stored() {
     let j = r.json();
     let text = j.str("token").unwrap().to_string();
     let id = j.str("id").unwrap().to_string();
-    assert!(text.starts_with("tfmd_") && text.contains(&id));
+    assert!(text.starts_with("wmv_") && text.contains(&id));
     // It works as a bearer token, in its database.
     let mut t = env.client();
     t.bearer = Some(text.clone());
@@ -115,11 +115,12 @@ fn bad_tokens_are_refused() {
     let mut t = env.client();
     for bad in [
         "garbage".to_string(),
-        "tfmd_".to_string(),
+        "wmv_".to_string(),
+        "wmv_000000000000_abc".to_string(),
         "tfmd_000000000000_abc".to_string(),
         format!("{}x", text),
         text[..text.len() - 3].to_string(),
-        text.replace("tfmd_", "tfmx_"),
+        text.replace("wmv_", "wmx_"),
     ] {
         t.bearer = Some(bad.clone());
         let r = t.get("/api/v1/dbs");

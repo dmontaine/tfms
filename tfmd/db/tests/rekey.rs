@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -140,7 +140,7 @@ fn a_rekey_rebuilds_the_three_files_under_the_new_key_and_closes_the_old_archive
     e.db = Some(p1.db.clone());
     drop(p1.db);
     // the files of the data directory: the closed archive, no `.next`, no intent, no `.key.prev`
-    assert_eq!(e.names(), ["main.audit", "main.key", "main.lock", "main.tfmd", "main.wal-archive", "main.wal-archive.1"], "{:?}", e.names());
+    assert_eq!(e.names(), ["main.audit", "main.key", "main.lock", "main.wal-archive", "main.wal-archive.1", "main.wmv"], "{:?}", e.names());
     assert_eq!(std::fs::metadata(&p1.closed_archive).unwrap().permissions().mode() & 0o777, 0o600);
     // the key file: the new database key current and the old one not kept, the old field root kept for reading, slots promoted not discarded
     let kf = e.db().key_file().clone();
@@ -368,7 +368,7 @@ fn a_retired_value_is_one_the_database_still_holds_not_one_a_reader_took_before_
     assert!(!rekey::live_value_is_of(e.db(), ks, b"A9999", 2, 1));
 }
 
-/// `tfmd key status` reads phase 2 from the data file when no record says a rekey runs: owed after the swap, nothing owed once done.
+/// `wmv key status` reads phase 2 from the data file when no record says a rekey runs: owed after the swap, nothing owed once done.
 #[test]
 fn what_phase_two_owes_is_read_from_the_files_without_opening_the_database() {
     let mut e = Env::new();

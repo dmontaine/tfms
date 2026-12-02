@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! The authorization code flow's browser half (oauth-design.md 3b): `GET /oauth/authorize` checks the request before showing
-//! anything, `POST /oauth/signin` signs a person in on tfmd's own page, `POST /oauth/consent` hears the person's answer and, on Allow,
+//! anything, `POST /oauth/signin` signs a person in on WebMV's own page, `POST /oauth/consent` hears the person's answer and, on Allow,
 //! makes the one-use 60-second code.  A bad client or redirect URI is an HTML page and never a redirect; every later fault is a
 //! redirect carrying `error`, `state` and `iss`.
 
@@ -49,7 +49,7 @@ fn pkce_alphabet(s: &str) -> bool {
     (43..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
 }
 
-/// The audience and database a `resource` names, or None when it names nothing tfmd serves (the URL form of the design 3b step 3).
+/// The audience and database a `resource` names, or None when it names nothing WebMV serves (the URL form of the design 3b step 3).
 pub(crate) fn parse_resource(issuer: &str, resource: &str) -> Option<(String, Option<String>)> {
     let r = resource.strip_suffix('/').unwrap_or(resource);
     if r == format!("{}/mcp", issuer) {
@@ -62,7 +62,7 @@ pub(crate) fn parse_resource(issuer: &str, resource: &str) -> Option<(String, Op
 /// Checks an authorization request (3b steps 2 and 3).
 pub(crate) fn validate(api: &Api, issuer: &str, params: &[(String, String)]) -> Result<AuthReq, Fail> {
     if get(params, "request").is_some() || get(params, "request_uri").is_some() {
-        return Err(Fail::Page(400, "This request uses request objects (request, request_uri), which tfmd does not take.".to_string()));
+        return Err(Fail::Page(400, "This request uses request objects (request, request_uri), which WebMV does not take.".to_string()));
     }
     let Some(cid) = get(params, "client_id").filter(|c| !c.is_empty()) else {
         return Err(Fail::Page(400, "The request names no client (client_id).".to_string()));
@@ -70,13 +70,13 @@ pub(crate) fn validate(api: &Api, issuer: &str, params: &[(String, String)]) -> 
     let client = match api.sys.oauth_client_by_id(cid) {
         Ok(Some(c)) if !c.disabled => c,
         Ok(_) => return Err(Fail::Page(400, "The client is not known here, or an administrator has disabled it.".to_string())),
-        Err(e) => return Err(Fail::Page(500, format!("tfmd could not read its clients: {}", e))),
+        Err(e) => return Err(Fail::Page(500, format!("WebMV could not read its clients: {}", e))),
     };
     if !client.allows_flow("code") {
         return Err(Fail::Page(400, "This client may not use the authorization code flow.".to_string()));
     }
     let Some(redirect) = get(params, "redirect_uri").filter(|r| !r.is_empty()) else {
-        return Err(Fail::Page(400, "The request names no redirect_uri, and tfmd never guesses where to send a person.".to_string()));
+        return Err(Fail::Page(400, "The request names no redirect_uri, and WebMV never guesses where to send a person.".to_string()));
     };
     if !redirect_matches(&client.redirects, redirect, client.allow_localhost) {
         return Err(Fail::Page(400, "The redirect address is not one an administrator registered for this client.".to_string()));
@@ -247,7 +247,7 @@ fn sign_in_page(issuer: &str, r: &AuthReq, note: Option<&str>, reauth: Option<&U
     if let Some(n) = note {
         b.push_str(&format!("<div class=\"err\"><p>{}</p></div>", esc(n)));
     }
-    b.push_str(&format!("<p><strong>{}</strong> asks to sign you in. Sign in here, on tfmd's own page: the app never sees your password.</p>", esc(&r.client.name)));
+    b.push_str(&format!("<p><strong>{}</strong> asks to sign you in. Sign in here, on WebMV's own page: the app never sees your password.</p>", esc(&r.client.name)));
     match reauth {
         Some(u) => b.push_str(&format!("<p>Giving an app more than read access asks for your password again. Signed in as <strong>{}</strong>.</p>", esc(&u.name))),
         None => {}
@@ -258,12 +258,12 @@ fn sign_in_page(issuer: &str, r: &AuthReq, note: Option<&str>, reauth: Option<&U
         None => b.push_str("<label>Name <input type=\"text\" name=\"name\" autocomplete=\"username\" required></label>"),
     }
     b.push_str("<label>Password <input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label><label>Second-factor code (if you use one) <input type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\"></label><button type=\"submit\">Sign in</button></form>");
-    // Arriving from another site the browser withheld the studio's SameSite=Strict cookie, so tfmd cannot tell whether someone is signed
+    // Arriving from another site the browser withheld the studio's SameSite=Strict cookie, so WebMV cannot tell whether someone is signed
     // in here.  "Continue" is a same-site request (a form on this page): it sends the cookie, and leads to the consent page when there is one.
     if reauth.is_none() && cont {
         let mut fields = hidden(&r.raw);
         fields.push_str("<input type=\"hidden\" name=\"continue\" value=\"1\">");
-        b = format!("<p>Already signed in on tfmd in this browser? Continue as that person, and you are not asked for the password again.</p><form method=\"get\" action=\"{}/oauth/authorize\">{}<button type=\"submit\" id=\"continue\">Continue</button></form><h2>Or sign in</h2>{}", esc(issuer), fields.replace("name=\"requested_scope\"", "name=\"scope\""), b);
+        b = format!("<p>Already signed in on WebMV in this browser? Continue as that person, and you are not asked for the password again.</p><form method=\"get\" action=\"{}/oauth/authorize\">{}<button type=\"submit\" id=\"continue\">Continue</button></form><h2>Or sign in</h2>{}", esc(issuer), fields.replace("name=\"requested_scope\"", "name=\"scope\""), b);
     }
     page(200, "Sign in", &b)
 }
@@ -351,14 +351,14 @@ fn consent_page(api: &Api, issuer: &str, r: &AuthReq, session: &ApiSession, u: &
     page(200, "Allow this app?", &b)
 }
 
-/// `POST /oauth/signin`: the person signs in on tfmd's own page (or asks for the password again), then goes back to the request.
+/// `POST /oauth/signin`: the person signs in on WebMV's own page (or asks for the password again), then goes back to the request.
 pub(crate) fn signin(api: &Api, req: &Request, req_id: &str, addr: &str) -> Response {
     let issuer = public_url(api);
     if req.method != "POST" {
         return crate::oauth::method_not_allowed("POST");
     }
     if !origin_ok(req, &issuer) {
-        return page(403, "Refused", "<div class=\"err\"><p>This form was not sent from tfmd's own page, so it was refused.</p></div>");
+        return page(403, "Refused", "<div class=\"err\"><p>This form was not sent from WebMV's own page, so it was refused.</p></div>");
     }
     let Some(body) = crate::oauth_util::form_body(req) else {
         return page(400, "Refused", "<div class=\"err\"><p>The form was not understood.</p></div>");
@@ -385,7 +385,7 @@ pub(crate) fn signin(api: &Api, req: &Request, req_id: &str, addr: &str) -> Resp
     }
 }
 
-/// Signs a person in on tfmd's own page from a form (`name`, `password`, `code`): password and second factor, with the studio's lock-outs
+/// Signs a person in on WebMV's own page from a form (`name`, `password`, `code`): password and second factor, with the studio's lock-outs
 /// and 429s.  Ok(None): the person was signed in here already and their session's sign-in is made new (asked again); Ok(Some(cookie)):
 /// a new session, and the `Set-Cookie` that carries it.  Err(Ok(note)): say this on the page and ask again; Err(Err(response)): answer
 /// this.  A person whose account still owes the studio a step (a new password, a second factor, the admin password) is sent there.
@@ -451,7 +451,7 @@ pub(crate) fn consent(api: &Api, req: &Request, req_id: &str, addr: &str) -> Res
         return crate::oauth::method_not_allowed("POST");
     }
     if !origin_ok(req, &issuer) {
-        return denied_page("This answer was not sent from tfmd's own page (its Origin is not this site's), so it was refused.");
+        return denied_page("This answer was not sent from WebMV's own page (its Origin is not this site's), so it was refused.");
     }
     let Some(body) = crate::oauth_util::form_body(req) else {
         return denied_page("The answer was not understood.");
@@ -518,7 +518,7 @@ pub(crate) fn consent(api: &Api, req: &Request, req_id: &str, addr: &str) -> Res
         return denied_page("Your sign-in is too old to agree to more than read access. Enter your password (and second-factor code) with your answer, or tick read only.");
     }
     let chosen = auth::normalise_scopes(&chosen).unwrap_or_else(|_| vec!["read".to_string()]);
-    let code = format!("tfmdo_{}", crate::oauth_util::random_value(32));
+    let code = format!("wmvo_{}", crate::oauth_util::random_value(32));
     let valid_until = now + 60_000;
     let rec = jx::obj(vec![
         ("kind", jx::s("oauth.code/1")),

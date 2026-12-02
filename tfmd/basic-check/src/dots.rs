@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -689,7 +689,7 @@ impl<'a> Pass<'a> {
                     self.push(
                         target.span(),
                         "B0226",
-                        format!("{} is computed: it is the answer of a formula, so it can be read but never assigned (change the formula with `tfmd catalog computed`, or assign the fields it reads)", self.show(target)),
+                        format!("{} is computed: it is the answer of a formula, so it can be read but never assigned (change the formula with `wmv catalog computed`, or assign the fields it reads)", self.show(target)),
                         None,
                     );
                     return;
@@ -955,7 +955,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis, opts: &Options)
         let target = dn.replace('.', "_");
         let used = p.plain_assigned.contains(&target) || p.a.declared.contains(&target) || p.a.functions.contains(&target) || p.a.reads_all.contains(&target);
         let msg = format!(
-            "{} has a dot in its name: the dot means only \"a member of\" (order.amount, session.user), so names are letters, digits and _ ; write {}; `tfmd basic convert` rewrites it",
+            "{} has a dot in its name: the dot means only \"a member of\" (order.amount, session.user), so names are letters, digits and _ ; write {}; `wmv basic convert` rewrites it",
             dn.to_uppercase(),
             target
         );

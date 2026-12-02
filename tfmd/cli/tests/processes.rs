@@ -1,11 +1,11 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Indexes and integrity rules are live in EVERY process that opens a database: records written
-//! by another process (`tfmd basic run`, then the server's API with command-line processes
-//! reading at the same time, then `tfmd basic run` again) are indexed, so every query gives the same answer with and without
-//! its indexes, and `tfmd catalog verify-indexes` finds no difference.
+//! by another process (`wmv basic run`, then the server's API with command-line processes
+//! reading at the same time, then `wmv basic run` again) are indexed, so every query gives the same answer with and without
+//! its indexes, and `wmv catalog verify-indexes` finds no difference.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 fn run(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
-    let o = tfmd().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
+    let o = wmv().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
@@ -74,7 +74,7 @@ fn program(c0: u32, nc: u32, o0: u32, no: u32) -> String {
 fn bas(dir: &Path, data: &Path, key: &Path, name: &str, src: &str) {
     let prog = dir.join(name);
     std::fs::write(&prog, src).unwrap();
-    let o = tfmd().args(["basic", "run"]).arg(&prog).arg("--db").arg(data.join("main")).arg("--key-file").arg(key).output().unwrap();
+    let o = wmv().args(["basic", "run"]).arg(&prog).arg("--db").arg(data.join("main")).arg("--key-file").arg(key).output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
 
@@ -179,14 +179,14 @@ fn writes_through_the_api_and_a_command_line_process_at_once_stay_indexed() {
     let (c, tok, e) = run(&["token", "create", "--user", "bob", "--db", "main", "--role", "developer", "--scopes", "read,create,update"], &data, &key);
     assert_eq!(c, 0, "{}", e);
     let token = tok.trim().to_string();
-    let sock = dir.join("tfmd.sock");
-    let mut child = tfmd().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let sock = dir.join("wmv.sock");
+    let mut child = wmv().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut err = BufReader::new(child.stderr.take().unwrap());
     let t0 = Instant::now();
     loop {
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;
@@ -235,14 +235,14 @@ fn writes_through_the_api_and_a_command_line_process_at_once_stay_indexed() {
 }
 
 fn spawn_server(dir: &Path, data: &Path, key: &Path) -> (std::process::Child, PathBuf) {
-    let sock = dir.join("tfmd.sock");
-    let mut child = tfmd().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(data).arg("--key-file").arg(key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let sock = dir.join("wmv.sock");
+    let mut child = wmv().args(["serve", "--port", "0", "--socket"]).arg(&sock).arg("--data-dir").arg(data).arg("--key-file").arg(key).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut err = BufReader::new(child.stderr.take().unwrap());
     let t0 = Instant::now();
     loop {
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;
@@ -265,14 +265,14 @@ fn a_database_has_one_owner_and_a_second_process_is_refused() {
     // Processes racing to open: whoever wins works, the rest are refused with the plain message,
     // and what the winners wrote leaves every journal intact.
     let kids: Vec<_> = (0..8)
-        .map(|_| tfmd().args(["query", "run", "COUNT ORDERS", "--db", "main"]).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap())
+        .map(|_| wmv().args(["query", "run", "COUNT ORDERS", "--db", "main"]).arg("--data-dir").arg(&data).arg("--key-file").arg(&key).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap())
         .collect();
     let mut won = 0;
     for k in kids {
         let o = k.wait_with_output().unwrap();
         match o.status.code() {
             Some(0) => won += 1,
-            _ => assert!(String::from_utf8_lossy(&o.stderr).contains("main is in use by another tfmd process"), "{}", String::from_utf8_lossy(&o.stderr)),
+            _ => assert!(String::from_utf8_lossy(&o.stderr).contains("main is in use by another wmv process"), "{}", String::from_utf8_lossy(&o.stderr)),
         }
     }
     assert!(won >= 1);
@@ -292,7 +292,7 @@ fn a_database_has_one_owner_and_a_second_process_is_refused() {
         vec!["basic".into(), "run".into(), prog.to_string_lossy().into_owned(), "--db".into(), data.join("main").to_string_lossy().into_owned(), "--key-file".into(), key.to_string_lossy().into_owned()],
     ];
     for t in &tools {
-        let mut c = tfmd();
+        let mut c = wmv();
         c.args(t);
         match t[0].as_str() {
             "dump" => {
@@ -308,7 +308,7 @@ fn a_database_has_one_owner_and_a_second_process_is_refused() {
         if t[0] == "basic" {
             // A program run directly on the files is still refused: one owner.
             assert_ne!(o.status.code(), Some(0), "{:?} should be refused", t);
-            assert!(e.contains("is in use by another tfmd process (pid") && e.contains("tfmd serve") && e.contains("use the API, or stop that process"), "{:?}: {}", t, e);
+            assert!(e.contains("is in use by another wmv process (pid") && e.contains("wmv serve") && e.contains("use the API, or stop that process"), "{:?}: {}", t, e);
         } else {
             // The administration tools run inside the server, through its administration socket.
             assert_eq!(o.status.code(), Some(0), "{:?} goes through the server: {}", t, e);
@@ -362,7 +362,7 @@ fn conv_into_an_existing_database_then_describe_what_it_holds() {
     let main = data.join("main");
     let src = plain_fixture();
     let conv = |extra: &[&str]| {
-        let o = tfmd().arg("conv").arg(&src).args(extra).arg("--key-file").arg(&key).output().unwrap();
+        let o = wmv().arg("conv").arg(&src).args(extra).arg("--key-file").arg(&key).output().unwrap();
         (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
     };
     let (c, out, e) = conv(&["--into", main.to_str().unwrap()]);
@@ -375,7 +375,7 @@ fn conv_into_an_existing_database_then_describe_what_it_holds() {
     // Another name; a path that is not a database; --file without --into.
     assert_eq!(conv(&["--into", main.to_str().unwrap(), "--file", "plain2"]).0, 0);
     let (c, _, e) = conv(&["--into", dir.join("nope").to_str().unwrap()]);
-    assert_eq!((c, e.contains("is not a tfmd database")), (2, true), "{}", e);
+    assert_eq!((c, e.contains("is not a WebMV database")), (2, true), "{}", e);
     assert_eq!(conv(&["--file", "x"]).0, 2);
     // Two files, two keyspaces; the second took the next one.
     let (_, cat, _) = run(&["catalog", "show", "--db", "main"], &data, &key);
@@ -428,7 +428,7 @@ fn audit_verify_and_errors_that_name_their_file() {
         let (c, _, e) = run(&args, &data, &key);
         assert_ne!(c, 0);
         assert!(e.contains("main.audit"), "{:?}: {}", args, e);
-        assert!(!e.contains("main.tfmd: corrupt"), "{}", e);
+        assert!(!e.contains("main.wmv: corrupt"), "{}", e);
     }
     let (c, _, e) = run(&["audit", "verify", "--db", "main"], &data, &key);
     assert_eq!(c, 1, "a break is exit 1: {}", e);
@@ -443,36 +443,36 @@ fn the_basic_tools_are_subcommands_and_a_program_must_be_a_regular_file() {
     std::fs::create_dir_all(&dir).unwrap();
     let prog = dir.join("a.bas");
     std::fs::write(&prog, "x = a and b or c\nprint x\n").unwrap();
-    let o = tfmd().args(["basic", "check"]).arg(&prog).output().unwrap();
+    let o = wmv().args(["basic", "check"]).arg(&prog).output().unwrap();
     assert_eq!(o.status.code(), Some(1));
     let all = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     assert!(all.contains("B0120"), "{}", all);
-    let o = tfmd().args(["basic", "explain", "B0120"]).output().unwrap();
+    let o = wmv().args(["basic", "explain", "B0120"]).output().unwrap();
     let t = String::from_utf8_lossy(&o.stdout).into_owned();
-    assert!(t.contains("tfmd basic lint --fix") && !t.contains("tfmd-basic"), "{}", t);
-    assert_eq!(tfmd().args(["basic", "describe", "--json"]).output().unwrap().status.code(), Some(0));
-    assert_eq!(tfmd().args(["basic", "lint"]).arg(&prog).output().unwrap().status.code(), Some(1));
-    let o = tfmd().args(["basic", "fmt", "--check"]).arg(&prog).output().unwrap();
+    assert!(t.contains("wmv basic lint --fix") && !t.contains("wmv-basic"), "{}", t);
+    assert_eq!(wmv().args(["basic", "describe", "--json"]).output().unwrap().status.code(), Some(0));
+    assert_eq!(wmv().args(["basic", "lint"]).arg(&prog).output().unwrap().status.code(), Some(1));
+    let o = wmv().args(["basic", "fmt", "--check"]).arg(&prog).output().unwrap();
     assert!(o.status.code().is_some());
-    // The old name still works and says the same.
-    let alias = Path::new(env!("CARGO_BIN_EXE_tfmd")).with_file_name("tfmd-basic");
+    // The alias still works and says the same.
+    let alias = Path::new(env!("CARGO_BIN_EXE_wmv")).with_file_name("wmv-basic");
     if alias.exists() {
         let o = Command::new(&alias).args(["explain", "B0120"]).output().unwrap();
         assert_eq!(o.status.code(), Some(0));
-        assert!(String::from_utf8_lossy(&o.stdout).contains("tfmd basic lint --fix"));
+        assert!(String::from_utf8_lossy(&o.stdout).contains("wmv basic lint --fix"));
     }
     // Running: a device or a directory is refused with a message (no spinning), an empty file is fine.
-    let mut c = tfmd();
+    let mut c = wmv();
     c.args(["basic", "run", "/dev/null"]);
     let t0 = Instant::now();
     let o = c.output().unwrap();
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("is not a regular file"), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(t0.elapsed() < Duration::from_secs(5));
-    let o = tfmd().args(["basic", "run"]).arg(&dir).output().unwrap();
+    let o = wmv().args(["basic", "run"]).arg(&dir).output().unwrap();
     assert_eq!(o.status.code(), Some(2));
     let empty = dir.join("empty.bas");
     std::fs::write(&empty, "").unwrap();
-    assert_eq!(tfmd().args(["basic", "run"]).arg(&empty).output().unwrap().status.code(), Some(0));
+    assert_eq!(wmv().args(["basic", "run"]).arg(&empty).output().unwrap().status.code(), Some(0));
     let _ = std::fs::remove_dir_all(&dir);
 }

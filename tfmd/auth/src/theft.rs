@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd key rotate --after-theft` (`cleanroom/shared/key-rotation-names.md` sections 15 and 16, with `recovery-k2-names.md` K20): what the
+//! `wmv key rotate --after-theft` (`cleanroom/shared/key-rotation-names.md` sections 15 and 16, with `recovery-k2-names.md` K20): what the
 //! system does after the master key and the system database are done (those run inside the one restart: `rotation.rs` `drive`).
 //!
 //! The order of an after-theft (s15):
@@ -19,7 +19,7 @@
 //!    between databases;
 //! 7. `verifying`, `backup` (a verified backup of every database), `removing` (`.key.prev` gone, the old kit void), `finished`.
 //!
-//! The checklist (row 63) is what tfmd then waits to SEE done - never an acknowledgement.
+//! The checklist (row 63) is what WebMV then waits to SEE done - never an acknowledgement.
 
 use crate::jx;
 use crate::rotation::Rotation;
@@ -159,7 +159,7 @@ impl System {
             let Ok(live) = self.backup_target(&name) else { continue };
             backups += list::of_database(&self.backups_root(), &name, Some(&self.master)).iter().filter(|e| prune::is_retired(&live, e)).count() + prune::retired_kept_folders(&live, &name, &self.master).len();
             archives += closed_archives(&live);
-            far += self.offsite_prune_retired(&name, &live, true, "tfmd", "local").len();
+            far += self.offsite_prune_retired(&name, &live, true, "wmv", "local").len();
         }
         (backups, archives, far)
     }
@@ -188,7 +188,7 @@ impl System {
         ])
     }
 
-    /// tfmd SAW a checklist item done (never an acknowledgement): `kind` is `factors`, `passwords` or `providers`, `name` the person or the
+    /// WebMV SAW a checklist item done (never an acknowledgement): `kind` is `factors`, `passwords` or `providers`, `name` the person or the
     /// provider.  A no-op when no after-theft rotation lists it.
     pub fn after_theft_done(&self, kind: &str, name: &str) {
         let Some(mut r) = self.after_theft_latest() else { return };
@@ -210,7 +210,7 @@ impl System {
     }
 
     /// The health entries of rows 63-64 and `after_theft_owed` (the words of row 65: none of `kit`, `open`, `drill`, `fail`, `paus`, `quiet`,
-    /// `restor`, `offsite`, `same_disk`, `copy`).  Each stands until tfmd sees the thing done; none is dismissible.
+    /// `restor`, `offsite`, `same_disk`, `copy`).  Each stands until WebMV sees the thing done; none is dismissible.
     pub(crate) fn after_theft_health(&self, now: u64) -> Vec<Json> {
         let mut g = Vec::new();
         if let Some(r) = self.rotation_active() {
@@ -220,7 +220,7 @@ impl System {
                 g.push(Self::health_entry(
                     "rotation_waiting",
                     format!("a master key rotation to generation {} has been waiting {} day(s) at {}: until it finishes the old keys are still part of what protects the data", r.to, days, r.state),
-                    "`tfmd key rotate --resume`",
+                    "`wmv key rotate --resume`",
                 ));
             }
         }
@@ -228,7 +228,7 @@ impl System {
             g.push(Self::health_entry(
                 "after_theft_owed",
                 "this installation was brought back from backups made under keys that were stolen: whoever holds those keys can still read it".to_string(),
-                "`tfmd key rotate --after-theft`",
+                "`wmv key rotate --after-theft`",
             ));
         }
         let Some(r) = self.after_theft_latest() else { return g };
@@ -250,7 +250,7 @@ impl System {
             g.push(Self::health_entry(
                 "after_theft_old_backups",
                 format!("{} backup(s), {} closed archive(s) and {} far-folder backup(s) are under keys from before the theft: whoever holds the old keys can read them", b, a, f),
-                "`tfmd backup prune --retired` once the new verified backups exist",
+                "`wmv backup prune --retired` once the new verified backups exist",
             ));
         }
         g
@@ -274,10 +274,10 @@ impl System {
         }
         let mut reasons: Vec<String> = Vec::new();
         if let Some(r) = self.rotation_active() {
-            reasons.push(format!("a master key rotation (to generation {}) is {}: `tfmd key status` says where it stands, `tfmd key rotate --resume` finishes it", r.to, r.state));
+            reasons.push(format!("a master key rotation (to generation {}) is {}: `wmv key status` says where it stands, `wmv key rotate --resume` finishes it", r.to, r.state));
         }
         if let Some(r) = self.rekey_active() {
-            reasons.push(format!("a rekey of {} is waiting and could not be finished: `tfmd key rekey {}` goes on with it", r.db, r.db));
+            reasons.push(format!("a rekey of {} is waiting and could not be finished: `wmv key rekey {}` goes on with it", r.db, r.db));
         }
         let root = self.backups_root();
         let mut names_all = self.database_names();
@@ -286,7 +286,7 @@ impl System {
         for name in &names_all {
             let paths = db::Paths::of(&self.dir.join(name));
             if std::fs::read(&paths.key).ok().and_then(|b| keyfile::version_of(&b)) == Some(1) {
-                reasons.push(format!("{} is a database in storage format 1: `tfmd db migrate {}` first", name, name));
+                reasons.push(format!("{} is a database in storage format 1: `wmv db migrate {}` first", name, name));
                 continue;
             }
             for dir in db::rekey::leftover_folders(&paths, &self.dir, name) {
@@ -511,7 +511,7 @@ impl System {
         found.sort();
         found.dedup();
         for n in &found {
-            // under the master in use: made so by `tfmd db create` (it takes the key of the server that runs); one under another master is
+            // under the master in use: made so by `wmv db create` (it takes the key of the server that runs); one under another master is
             // not this rotation's to touch
             let under_new = std::fs::read(db::Paths::of(&self.dir.join(n)).key).ok().and_then(|b| keyfile::header_of(&b)).is_some_and(|(_, _, fp)| keyfile::fingerprint_text(&fp).eq_ignore_ascii_case(&new_fp));
             if !under_new {
@@ -520,7 +520,7 @@ impl System {
         }
         r.databases.extend(found.iter().cloned());
         let note = Note::new("key.rotate_database_joined", format!("{} made while the rotation runs joined it", found.join(", "))).list("databases", &found);
-        let entry = self.rotation_entry("tfmd key rotate", "local", Outcome::Success, &note);
+        let entry = self.rotation_entry("wmv key rotate", "local", Outcome::Success, &note);
         self.rotation_put(r, &[entry])
     }
 

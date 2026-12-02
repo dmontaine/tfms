@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -105,7 +105,7 @@ pub const SYNTAX_CODES: &[CodeInfo] = &[
     c!("B0011", "illegal character", "The character is not part of the language outside a string.", "x = 1 ?\n", "x = 1\n"),
     c!("B0012", "program header misplaced", "PROGRAM, SUBROUTINE, FUNCTION or TEST may appear once, before any executable statement.", "x = 1\nsubroutine s\n", "subroutine s\nx = 1\n"),
     c!("B0013", "name expected", "A name is required here (routine, parameter, member, common block, type).", "subroutine\n", "subroutine s\n"),
-    c!("B0240", "a bare `end` that does not say what it closes", "A block closes with `end` and its opening word: `end if`, `end function`, `end subroutine`, `end try`, `end case`, `end transaction`, `end enum`.  A routine never closes with a bare `end` or with `return`.  (`for ... next` and `loop ... repeat` close as they always did.)  `tfmd basic convert` writes them.", "x = 1\nif x = 1 then\n   print 1\nend if\nif x = 2 then\n   print 2\nend\n", "x = 1\nif x = 1 then\n   print 1\nend if\nif x = 2 then\n   print 2\nend if\n"),
+    c!("B0240", "a bare `end` that does not say what it closes", "A block closes with `end` and its opening word: `end if`, `end function`, `end subroutine`, `end try`, `end case`, `end transaction`, `end enum`.  A routine never closes with a bare `end` or with `return`.  (`for ... next` and `loop ... repeat` close as they always did.)  `wmv basic convert` writes them.", "x = 1\nif x = 1 then\n   print 1\nend if\nif x = 2 then\n   print 2\nend\n", "x = 1\nif x = 1 then\n   print 1\nend if\nif x = 2 then\n   print 2\nend if\n"),
     c!("B0231", "`for each` inside the brackets of sum, any, every, no", "Inside the brackets of `sum(...)`, `any(...)`, `every(...)` and `no(...)` the word is `for`, never `for each`: `sum(line.qty for line in order.lines)`.", "x = sum(a for each a in [1, 2])\n", "x = sum(a for a in [1, 2])\n"),
     c!("B0014", "THEN or ELSE missing in a conditional expression", "IF c THEN a ELSE b needs both words.", "x = if a then 1\n", "x = if a then 1 else 2\n"),
     c!("B0015", "ambiguous '<'", "x<a and b> can be a field reference or two comparisons.  Put spaces around '<' for a comparison, or parenthesise the contents of the field reference.", "x = a<b and c>d\n", "x = a < b and c > d\n"),

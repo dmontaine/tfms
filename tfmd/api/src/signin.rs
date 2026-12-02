@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -158,7 +158,7 @@ pub fn second_factor(ctx: &mut Ctx) -> ApiResult<Response> {
                 (None, _) => {
                     let secret = auth::System::new_totp_secret();
                     let b32 = totp::base32_encode(&secret);
-                    let uri = format!("otpauth://totp/tfmd:{}?secret={}&issuer=tfmd&algorithm=SHA1&digits=6&period=30", user.name, b32);
+                    let uri = format!("otpauth://totp/WebMV:{}?secret={}&issuer=WebMV&algorithm=SHA1&digits=6&period=30", user.name, b32);
                     *mine() = Some(secret);
                     Ok(Response::new(200).json(session_body(&user, &s, vec![("secret", jx::s(&b32)), ("uri", jx::s(&uri))])))
                 }
@@ -193,7 +193,7 @@ pub fn second_factor(ctx: &mut Ctx) -> ApiResult<Response> {
             (None, _) => {
                 let secret = auth::System::new_totp_secret();
                 let b32 = totp::base32_encode(&secret);
-                let uri = format!("otpauth://totp/tfmd:{}?secret={}&issuer=tfmd&algorithm=SHA1&digits=6&period=30", user.name, b32);
+                let uri = format!("otpauth://totp/WebMV:{}?secret={}&issuer=WebMV&algorithm=SHA1&digits=6&period=30", user.name, b32);
                 s.pending.lock().unwrap_or_else(|e| e.into_inner()).mfa = Mfa::Enrol(Some(secret));
                 Ok(Response::new(200).json(session_body(&user, &s, vec![("secret", jx::s(&b32)), ("uri", jx::s(&uri))])))
             }

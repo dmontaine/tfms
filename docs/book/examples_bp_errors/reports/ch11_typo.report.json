@@ -1,5 +1,5 @@
 {
-"tfmd": 1,
+"webmv": 1,
 "title": "Orders with a mistake",
 "data": {"query": "ch11_orders"},
 "breaks": [{"field": "CUSTOMER", "footer": [{"aggregate": {"fn": "sum", "field": "AMOUNT"}}]}],

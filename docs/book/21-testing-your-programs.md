@@ -2,14 +2,14 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Chapter 21. Testing your programs
 
-**Goal.** By the end of this chapter you can write a small program that checks another program, run it with `tfmd basic test`, read what it
+**Goal.** By the end of this chapter you can write a small program that checks another program, run it with `wmv basic test`, read what it
 prints when the check fails, and give the test its own clock, its own records and its own answers for the programs it calls, so that the
 result is the same on every machine and on every day.
 
-**What you need.** A built `tfmd` on your path, and the folder `docs/book/` with `examples_bp/` (the programs) and `examples_bp_tests/`
+**What you need.** A built `wmv` on your path, and the folder `docs/book/` with `examples_bp/` (the programs) and `examples_bp_tests/`
 (the tests). You need [chapter 6](06-basic-from-the-beginning.md): the language. Every command below is typed in the folder
 `docs/book`. No database is needed: a test makes its own, in memory. The reference page for this chapter is the "Tests" section of
-[basic.md](../basic.md#tests-tfmd-test).
+[basic.md](../basic.md#tests-wmv-test).
 
 ## 21.1 Why test, and a first test
 
@@ -20,13 +20,13 @@ A **test** is a small program whose job is to run another program with known inp
 You write it once. Every time you change anything, you run all the tests, and in a few seconds you know whether something that worked has
 broken. This is called **regression testing**; the word means "catching a step backward".
 
-In tfmd a test is a program in the same language, with two differences. Its first line is `test 'a name'`, and it may use the statement
+In WebMV a test is a program in the same language, with two differences. Its first line is `test 'a name'`, and it may use the statement
 `assert`, which says "this must be true".
 
 First a program to test. It is a **subroutine**, a program that is called by other programs with values to work on, and that gives its
 answer back in one of its arguments. This one adds tax to a price:
 
-```tfmd-basic file=ch21_vat_total.bas
+```wmv-basic file=ch21_vat_total.bas
 // Chapter 21, section 21.1: the amount to charge - the net price plus tax
 subroutine ch21_vat_total(net, rate, byref total)
    total = net * (1 + rate)
@@ -50,7 +50,7 @@ end
 Set up a folder for the work. `shop21` is the **project**: the programs under test. `tests21` holds the tests (the exercise tests are
 left out for now):
 
-```tfmd-run
+```wmv-run
 mkdir -p shop21/programs tests21
 cp examples_bp/programs/ch21_*.bas shop21/programs/
 cp examples_bp_tests/programs/ch21_[!e]* tests21/
@@ -81,8 +81,8 @@ ch21_vat_wrong_test.bas
 
 Run the first test. `--project shop21` says where the programs under test are:
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_vat_total_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_vat_total_test.bas
 ```
 
 ```output
@@ -115,8 +115,8 @@ print 'after'
 end
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_vat_wrong_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_vat_wrong_test.bas
 ```
 
 ```output exit=1
@@ -133,14 +133,14 @@ Read it line by line.
 - `ASSERT failed:` shows the **condition** exactly as you wrote it, then your message. You do not have to say in the message what the
   condition says; say why it matters.
 - `at line 5` says where. The line is the line of the `assert` in the test.
-- The last line counts the tests. The **exit status** of `tfmd basic test` is 0 when every test passed and 1 when any failed or erred, so a
+- The last line counts the tests. The **exit status** of `wmv basic test` is 0 when every test passed and 1 when any failed or erred, so a
   script, or a git hook, can stop on a broken test.
 
 The test **stops at the first failed assert**: `after` was never printed. With `--format json` the same result is given as data, with the
 output the test printed and which lines ran (**coverage**). This is the passing test of section 21.1:
 
-```tfmd-run
-tfmd basic test --project shop21 --format json tests21/ch21_vat_total_test.bas
+```wmv-run
+wmv basic test --project shop21 --format json tests21/ch21_vat_total_test.bas
 ```
 
 ```output
@@ -155,12 +155,12 @@ missed. A line that no test ever runs is a line nobody has checked.
 ## 21.3 The frozen clock
 
 A program that asks what day it is gives a different answer tomorrow, so a test of it passes today and fails next week. That is the worst
-kind of test, because the failure is not in the program. So in `tfmd basic test` **the clock is frozen**: `today()` and `now()` give the
+kind of test, because the failure is not in the program. So in `wmv basic test` **the clock is frozen**: `today()` and `now()` give the
 moment the test says, and the same moment on every run.
 
 The program under test charges a fee of 5.00 when an invoice is paid after its due date:
 
-```tfmd-basic file=ch21_late_fee.bas
+```wmv-basic file=ch21_late_fee.bas
 // Chapter 21, section 21.3: a fee of 5.00 when an invoice is paid after its due date
 subroutine ch21_late_fee(due, byref fee)
    fee = 0
@@ -191,8 +191,8 @@ print 'fees checked'
 end
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_late_fee_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_late_fee_test.bas
 ```
 
 ```output
@@ -221,7 +221,7 @@ that reads it can show private data in a test log, and a test that **writes** to
 The program under test counts the open orders and adds up what they come to. It reads the file `orders` in the order of the fields
 `order_date`, `amount`, `status`:
 
-```tfmd-basic file=ch21_open_orders_total.bas
+```wmv-basic file=ch21_open_orders_total.bas
 // Chapter 21, section 21.4: how many orders are open, and what they come to
 subroutine ch21_open_orders_total(byref count, byref total)
    select orders
@@ -271,8 +271,8 @@ print count:' open, worth ':total
 end
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_open_orders_total_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_open_orders_total_test.bas
 ```
 
 ```output
@@ -297,8 +297,8 @@ check that needs no `assert`: the test fails if what it printed is not this text
 }
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_typo_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_typo_test.bas
 ```
 
 ```output exit=1
@@ -307,7 +307,7 @@ ERROR   open orders total, with a misspelt key  (tests21/ch21_typo_test.bas)
 0 passed, 0 failed, 1 errors
 ```
 
-tfmd does not guess: it stops the test as an **ERROR** (section 21.5: the test could not run), names the file and the key, says which key
+WebMV does not guess: it stops the test as an **ERROR** (section 21.5: the test could not run), names the file and the key, says which key
 it thinks you meant, and lists every key a sidecar may have. This chapter uses `clock`, `seed`, `input`, `files`, `fixtures`, `stubs` and
 `expect_output`; it does not teach the others in the list. The lesson is still general: **a test you have never seen fail has not been
 shown to be able to fail.** When a test passes the first time, break it on purpose (change an expected number) and watch it fail, as
@@ -324,7 +324,7 @@ sends a message, one that is slow. The test gives the call a **stub**, a fixed a
 Here the courier's price comes from a subroutine, and the delivery cost adds a handling fee to it. (The real courier subroutine is a
 flat 4.00 for each kilogram; in life it would ask the courier.)
 
-```tfmd-basic file=ch21_courier_quote.bas
+```wmv-basic file=ch21_courier_quote.bas
 // Chapter 21, section 21.5: the courier's price for a parcel (a flat 4.00 for each kilogram)
 subroutine ch21_courier_quote(weight, byref quote)
    quote = weight * 4
@@ -332,7 +332,7 @@ subroutine ch21_courier_quote(weight, byref quote)
 end
 ```
 
-```tfmd-basic file=ch21_delivery_cost.bas
+```wmv-basic file=ch21_delivery_cost.bas
 // Chapter 21, section 21.5: the cost to deliver a parcel - the courier's price plus 2.50 for handling
 subroutine ch21_delivery_cost(weight, byref cost)
    call ch21_courier_quote(weight, quote)
@@ -353,8 +353,8 @@ print 'cost ':cost
 end
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_delivery_real_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_delivery_real_test.bas
 ```
 
 ```output
@@ -380,8 +380,8 @@ print 'cost ':cost
 end
 ```
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/ch21_delivery_cost_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/ch21_delivery_cost_test.bas
 ```
 
 ```output
@@ -395,10 +395,10 @@ the courier's site is down.
 **The third ending: ERROR.** A test **fails** when an `assert` is false. It **errors** when it could not run at all. Here is the first
 test again with a project that lacks `ch21_courier_quote`, and no stub:
 
-```tfmd-run
+```wmv-run
 mkdir -p shop21b/programs
 cp examples_bp/programs/ch21_delivery_cost.bas shop21b/programs/
-tfmd basic test --project shop21b tests21/ch21_delivery_real_test.bas
+wmv basic test --project shop21b tests21/ch21_delivery_real_test.bas
 ```
 
 ```output exit=1
@@ -413,17 +413,17 @@ that something is wrong with the setup or the program, not with an expectation.
 
 The `stubs` key also takes an `execute` stub, a fixed answer for a sentence a program runs, and the sidecar takes `input`, the lines that
 an `input` statement reads, so that a program that asks a question can be tested without a person. This chapter does not show them; the
-reference page ([basic.md](../basic.md#tests-tfmd-test)) lists them.
+reference page ([basic.md](../basic.md#tests-wmv-test)) lists them.
 
 **Try it.** Write a test, `ch21_ex4_test`, that stubs the courier at 10.00 for five kilograms and asserts that the delivery costs 12.50.
 (The answer is in appendix A, and it is also a file.)
 
 ## 21.6 Running all the tests
 
-You rarely run one test. Give `tfmd basic test` a folder and it runs every test program under it, in the order of the names:
+You rarely run one test. Give `wmv basic test` a folder and it runs every test program under it, in the order of the names:
 
-```tfmd-run
-tfmd basic test --project shop21 tests21
+```wmv-run
+wmv basic test --project shop21 tests21
 ```
 
 ```output exit=1
@@ -443,19 +443,19 @@ FAILED  vat on a hundred, with a wrong expectation  (tests21/ch21_vat_wrong_test
 Five tests passed, one failed as written, and one (the misspelt key) could not run. The summary line is the one to watch, and the exit status is 1 because
 at least one test did not pass.
 
-**Tests live beside the project, not in it.** A project is what gets deployed, and a test is never deployed. `tfmd project check`, which checks a
+**Tests live beside the project, not in it.** A project is what gets deployed, and a test is never deployed. `wmv project check`, which checks a
 project the way a deploy would, says so if a test is in it:
 
-```tfmd-run
+```wmv-run
 mkdir -p bad21/programs
 cp tests21/ch21_vat_total_test.bas bad21/programs/
-tfmd project check shop21
-tfmd project check bad21 2>&1 | head -2
+wmv project check shop21
+wmv project check bad21 2>&1 | head -2
 ```
 
 ```output
 5 program(s), 0 file(s) checked: 0 error(s), 0 warning(s)
-error[D0001]: a TEST program is run with `tfmd basic test`; it is not deployed
+error[D0001]: a TEST program is run with `wmv basic test`; it is not deployed
  --> programs/ch21_vat_total_test.bas:1:1
 ```
 
@@ -463,19 +463,19 @@ The programs under test are clean. A test put in the `programs` folder of a proj
 `--project shop21` names the programs and the tests are in `tests21`. (The book's own files follow the same rule: the programs are in `examples_bp`, the tests in
 `examples_bp_tests`.)
 
-**A path that is not there is refused.** A misspelt path runs nothing, and `tfmd basic test` says so and names it:
+**A path that is not there is refused.** A misspelt path runs nothing, and `wmv basic test` says so and names it:
 
-```tfmd-run
-tfmd basic test --project shop21 tests21/nothing_test.bas
+```wmv-run
+wmv basic test --project shop21 tests21/nothing_test.bas
 ```
 
 ```output exit=2
-tfmd basic test: tests21/nothing_test.bas does not exist: nothing was run
+wmv basic test: tests21/nothing_test.bas does not exist: nothing was run
 ```
 
 The exit status is 2, not 0, so a script cannot take a run of no tests for a success.
 
-**Try it.** Run `tfmd basic test` with no path at all. What does it print, and what is its exit status? (The exit status is 2.)
+**Try it.** Run `wmv basic test` with no path at all. What does it print, and what is its exit status? (The exit status is 2.)
 
 ## 21.7 What to test
 
@@ -495,7 +495,7 @@ A test is small and exact. Some habits that make tests worth having:
 
 > **Coming from MV: what changed in this chapter, and why.**
 >
-> - **A test is a program with `test '...'` and `assert`, run by `tfmd basic test`.** In older systems testing a program meant running it in
+> - **A test is a program with `test '...'` and `assert`, run by `wmv basic test`.** In older systems testing a program meant running it in
 >   a live account and looking at the screen, or keeping a "test account" with copies of data. Here nothing needs an account at all.
 > - **A test never touches real data.** The files it reads are made, in memory, from the sidecar, and they disappear with the test. A
 >   program that writes to a file writes to the pretend file. There is no test account to keep in step with the real one.
@@ -506,12 +506,12 @@ A test is small and exact. Some habits that make tests worth having:
 >   under test is checked alone, and a test does not fail because a courier's site is down.
 > - **`assert` says what and where.** It prints the condition as written and the line, and the command's exit status is 1 when any test
 >   failed, so a script can stop.
-> - **Tests are not part of what is deployed.** `tfmd project check` refuses a test inside a project, so a test cannot reach production by
+> - **Tests are not part of what is deployed.** `wmv project check` refuses a test inside a project, so a test cannot reach production by
 >   mistake, and a database never holds code whose only job is to test.
 
 ## Summary
 
-- A **test** is a program whose first line is `test 'name'`, which uses `assert`, and which `tfmd basic test PATH` runs. `--project DIR` says
+- A **test** is a program whose first line is `test 'name'`, which uses `assert`, and which `wmv basic test PATH` runs. `--project DIR` says
   where the programs under test are.
 - A test ends `PASSED`, `FAILED` (an `assert` was false) or `ERROR` (it could not run). The command's exit status is 0 when all passed.
 - A failed `assert` prints the condition, your message and the line; the test stops there. `--format json` gives the result, the output and the

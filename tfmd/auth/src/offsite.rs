@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Off-site copies (backups stage 6; `cleanroom/shared/backup-stage6-names.md` rows 56-114 and 124-128): the system database keeps
-//! (a) one record per folder made ready by `tfmd backup offsite init` (`{folder, id, made_at, made_by}`: the setting accepts a folder
+//! (a) one record per folder made ready by `wmv backup offsite init` (`{folder, id, made_at, made_by}`: the setting accepts a folder
 //! only when its marker's id is a record's), (b) the LEDGER - one record `{db, stamp, SHA-256 of MANIFEST}` per copy made, which is the
 //! only thing retention, `present` and `offsite verify` trust (anything else in the folder is `foreign`: never counted, removed or
 //! drilled), (c) the last run and the per-database failure and damage entries.  The copying itself is `db::backup::offsite`.
@@ -73,7 +73,7 @@ impl System {
         let _ = self.audit_note(actor, client, Action::KeyEvent, if ok { Outcome::Success } else { Outcome::Failed }, subject, &note);
     }
 
-    /// `tfmd backup offsite init` made `folder` ready: the record that the setting checks the marker against, and one audit entry.
+    /// `wmv backup offsite init` made `folder` ready: the record that the setting checks the marker against, and one audit entry.
     pub fn offsite_init_record(&self, folder: &str, id: &str, unit: bool, actor: &str, client: &str) -> Result<(), String> {
         let rec = jx::obj(vec![("folder", jx::s(folder)), ("id", jx::s(id)), ("made_at", jx::s(&names::iso(names::ms_now()))), ("made_by", jx::s(actor))]);
         let note = Note::new("backup.offsite_init", format!("the folder {} was made ready for off-site copies", folder)).s("folder", folder).s("id", id).b("unit", unit);
@@ -92,7 +92,7 @@ impl System {
         let id = far::read_marker(folder)?;
         match self.offsite_record_of(folder) {
             Some(r) if r == id => Ok(()),
-            _ => Err(format!("the off-site folder {} is not mounted (its marker is not the one `tfmd backup offsite init` made for it here)", folder.display())),
+            _ => Err(format!("the off-site folder {} is not mounted (its marker is not the one `wmv backup offsite init` made for it here)", folder.display())),
         }
     }
 
@@ -110,9 +110,9 @@ impl System {
         if !md.is_dir() {
             return Err(format!("backup_offsite_folder: {} is not a folder", value));
         }
-        self.offsite_mounted(p).map_err(|m| format!("backup_offsite_folder: {}. Make it ready with `tfmd backup offsite init {}`", m, value))?;
+        self.offsite_mounted(p).map_err(|m| format!("backup_offsite_folder: {}. Make it ready with `wmv backup offsite init {}`", m, value))?;
         if self.kit_health(names::ms_now()).iter().any(|h| h.str("code") == Some("kit")) {
-            return Err("backup_offsite_folder is refused while the recovery key is not proven kept: copies that leave the machine are of no use on a new machine without it. Make the kit and prove it: `tfmd backup kit --out FILE`, then `tfmd backup kit --verify --mark-kept` (the tighter side is no off-site copy until then)".to_string());
+            return Err("backup_offsite_folder is refused while the recovery key is not proven kept: copies that leave the machine are of no use on a new machine without it. Make the kit and prove it: `wmv backup kit --out FILE`, then `wmv backup kit --verify --mark-kept` (the tighter side is no off-site copy until then)".to_string());
         }
         Ok(())
     }
@@ -153,7 +153,7 @@ impl System {
     }
 
     fn free_hook() -> Option<u64> {
-        std::env::var(db::backup::FREE_BYTES_ENV).ok().and_then(|v| v.trim().parse::<u64>().ok())
+        text::wmvenv::var(db::backup::FREE_BYTES_ENV).and_then(|v| v.trim().parse::<u64>().ok())
     }
 
     /// Copies every verified local backup of `db` that is not yet in the folder (newest first), under the database's one lock.
@@ -249,7 +249,7 @@ impl System {
         if stands {
             None
         } else {
-            Some(format!("no off-site copy of a verified backup of {} under its current keys exists yet: make one with `tfmd backup offsite now {}`", db, db))
+            Some(format!("no off-site copy of a verified backup of {} under its current keys exists yet: make one with `wmv backup offsite now {}`", db, db))
         }
     }
 
@@ -296,7 +296,7 @@ impl System {
     /// `backup offsite now [DB...]`: `{items, next}`, and whether any copy failed.  `Err((status, sentence))`: the setting is off or the
     /// folder is not mounted (exit 1).
     pub fn offsite_now(&self, only: &[String], actor: &str, client: &str) -> Result<(Json, bool), (i32, String)> {
-        let folder = self.offsite_folder().ok_or((1, "off-site copies are off: set backup_offsite_folder to a folder made ready by `tfmd backup offsite init` (`tfmd settings set backup_offsite_folder FOLDER`)".to_string()))?;
+        let folder = self.offsite_folder().ok_or((1, "off-site copies are off: set backup_offsite_folder to a folder made ready by `wmv backup offsite init` (`wmv settings set backup_offsite_folder FOLDER`)".to_string()))?;
         if let Err(m) = self.offsite_mounted(&folder) {
             self.offsite_not_mounted(&folder, &m, actor, client);
             return Err((1, m));
@@ -318,7 +318,7 @@ impl System {
     /// `backup offsite verify [DB...]`: re-checks every copy in the folder (it only reads, and records what it found).  `Err((2, ..))`
     /// when the folder is not mounted (it could not be checked).
     pub fn offsite_verify(&self, only: &[String], actor: &str, client: &str) -> Result<(Json, bool), (i32, String)> {
-        let folder = self.offsite_folder().ok_or((1, "off-site copies are off: set backup_offsite_folder first (`tfmd settings set backup_offsite_folder FOLDER`)".to_string()))?;
+        let folder = self.offsite_folder().ok_or((1, "off-site copies are off: set backup_offsite_folder first (`wmv settings set backup_offsite_folder FOLDER`)".to_string()))?;
         if let Err(m) = self.offsite_mounted(&folder) {
             self.offsite_not_mounted(&folder, &m, actor, client);
             return Err((2, m));
@@ -437,7 +437,7 @@ impl System {
     /// Installation-wide entries: `same_disk` (from the first status) and `offsite_missing` (the folder is not mounted).
     pub(crate) fn offsite_health_global(&self) -> Vec<Json> {
         let mut g = Vec::new();
-        let remedy = "put the copies on another disk or a mounted share: `tfmd backup offsite init FOLDER` there (as root), then `tfmd settings set backup_offsite_folder FOLDER`";
+        let remedy = "put the copies on another disk or a mounted share: `wmv backup offsite init FOLDER` there (as root), then `wmv settings set backup_offsite_folder FOLDER`";
         match self.offsite_folder() {
             None => {
                 let root = self.backups_root();
@@ -451,7 +451,7 @@ impl System {
                     g.push(health("same_disk", "the off-site folder is on the same disk as the data".to_string(), remedy));
                 }
                 if let Err(m) = self.offsite_mounted(&f) {
-                    g.push(health("offsite_missing", format!("{}: nothing is written until it is", m), "mount the disk, then `tfmd backup offsite now`"));
+                    g.push(health("offsite_missing", format!("{}: nothing is written until it is", m), "mount the disk, then `wmv backup offsite now`"));
                 }
             }
         }
@@ -465,10 +465,10 @@ impl System {
             return h;
         }
         if let Some(r) = self.offsite_get(&format!("{}{}", FAILED_PREFIX, db)) {
-            h.push(health("offsite_copy_failed", format!("the last off-site copy of {} did not work: {}", db, r.str("detail").unwrap_or("")), "fix the cause, then `tfmd backup offsite now`"));
+            h.push(health("offsite_copy_failed", format!("the last off-site copy of {} did not work: {}", db, r.str("detail").unwrap_or("")), "fix the cause, then `wmv backup offsite now`"));
         }
         if let Some(r) = self.offsite_get(&format!("{}{}", DAMAGED_PREFIX, db)) {
-            h.push(health("offsite_damaged", r.str("detail").unwrap_or("an off-site copy does not check").to_string(), "make a new copy: `tfmd backup now` then `tfmd backup offsite now`; `tfmd backup offsite verify` clears this once every copy checks"));
+            h.push(health("offsite_damaged", r.str("detail").unwrap_or("an off-site copy does not check").to_string(), "make a new copy: `wmv backup now` then `wmv backup offsite now`; `wmv backup offsite verify` clears this once every copy checks"));
         }
         h
     }

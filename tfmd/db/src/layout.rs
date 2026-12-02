@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -214,7 +214,7 @@ pub struct Layout {
     /// groups), each with the places outside the catalog that name it.
     pub renamed_names: Vec<RenamedName>,
     /// Programs deployed under a name with a dot: they are NOT renamed (their sources and callers
-    /// need `tfmd basic convert`); each is listed.
+    /// need `wmv basic convert`); each is listed.
     pub dotted_programs: Vec<String>,
     /// What the move rewrote inside the catalog for a renamed name (a computed expression, a
     /// column list).
@@ -248,7 +248,7 @@ pub struct Layout {
 /// What the move makes of the settings and the security state of the old file (stage S5): the old
 /// rows are read, once, into the records of format 2 - the settings records, the catalog's and the
 /// journal's state, the sign-in, elevation and second-factor state - and `route` consumes them; a
-/// row no part of tfmd reads is kept whole in `QUARANTINE`.  The system database holds the old
+/// row no part of WebMV reads is kept whole in `QUARANTINE`.  The system database holds the old
 /// switches of every database in `SETTINGS_HOLDING` until that database has moved and pulled its
 /// own (`Options::held`).
 #[derive(Debug, Clone, Default)]
@@ -637,7 +637,7 @@ impl Layout {
                             dbo.set(def, v);
                             sm.handled.insert(id.clone());
                         }
-                        Err(m) => refusals.push(format!("catalog.timezone ({:?}): {}; set the time zone again with the previous build (`tfmd catalog timezone`) and move again", String::from_utf8_lossy(&r.value), m)),
+                        Err(m) => refusals.push(format!("catalog.timezone ({:?}): {}; set the time zone again with the previous build (`wmv catalog timezone`) and move again", String::from_utf8_lossy(&r.value), m)),
                     }
                 }
                 SettingKey::ArchiveSeq => {}
@@ -794,7 +794,7 @@ impl Layout {
                 Some(text) => match legacy::parse_def(&text) {
                     Some((d, a)) => (Some(d), a),
                     None => {
-                        self.refusals.push(format!("{}: its definition cannot be read; the move does not carry what it cannot read (`tfmd dump` of the old file shows it)", name));
+                        self.refusals.push(format!("{}: its definition cannot be read; the move does not carry what it cannot read (`wmv dump` of the old file shows it)", name));
                         (None, Vec::new())
                     }
                 },
@@ -1015,7 +1015,7 @@ impl Layout {
             for (fid, _) in d.indexes.iter() {
                 if *fid > V1_MAX_INDEXED_FIELD_ID {
                     self.refusals.push(format!(
-                        "{}: field id {} has an index, and format 1 kept the indexes of field ids above {} in keyspaces shared with other fields: drop that index (`tfmd catalog index DB {} FIELD --off`) and make it again",
+                        "{}: field id {} has an index, and format 1 kept the indexes of field ids above {} in keyspaces shared with other fields: drop that index (`wmv catalog index DB {} FIELD --off`) and make it again",
                         name, fid, V1_MAX_INDEXED_FIELD_ID, name
                     ));
                 }
@@ -1092,7 +1092,7 @@ impl Layout {
         if !enc.is_empty() && self.keys.is_none() {
             let names: Vec<String> = enc.iter().map(|e| e.name.clone()).collect();
             self.refusals.push(format!(
-                "{}.{}: an encrypted field, and this move holds no master key to open it with, so its values cannot be sealed again (move the database with `tfmd db migrate DATABASE`, which has the master key)",
+                "{}.{}: an encrypted field, and this move holds no master key to open it with, so its values cannot be sealed again (move the database with `wmv db migrate DATABASE`, which has the master key)",
                 name,
                 names.join(", ")
             ));
@@ -1364,7 +1364,7 @@ impl Layout {
                 if self.settings.handled.contains(&id) {
                     Routed::Consumed
                 } else {
-                    quarantine(self.settings.why.get(&id).map_or("a key of the settings keyspace that no part of tfmd reads", |s| s.as_str()))
+                    quarantine(self.settings.why.get(&id).map_or("a key of the settings keyspace that no part of WebMV reads", |s| s.as_str()))
                 }
             }
             V1_LISTS => match split_list_key(&row.key) {
@@ -1395,7 +1395,7 @@ impl Layout {
                     None => quarantine("what a bulk update did, which does not read as a record"),
                 },
                 Some(d) => put(d, row.key.clone(), row.value.clone()),
-                None => quarantine("a key of the programs keyspace that no part of tfmd writes"),
+                None => quarantine("a key of the programs keyspace that no part of WebMV writes"),
             },
             V1_TOKENS if self.system => put(ks::TOKENS, row.key.clone(), row.value.clone()),
             V1_APPROVALS if self.system => put(ks::ACTION_CONFIRMATIONS, row.key.clone(), row.value.clone()),

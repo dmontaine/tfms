@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,7 +18,7 @@ pub enum Level {
 }
 
 /// The sentence every refusal of a retired or unknown role name carries.
-pub const ROLES: &str = "There are three roles: admin (the whole system, in admin mode: give it with `tfmd user role NAME admin`), developer and user (each in one database).";
+pub const ROLES: &str = "There are three roles: admin (the whole system, in admin mode: give it with `wmv user role NAME admin`), developer and user (each in one database).";
 
 impl Level {
     pub fn name(self) -> &'static str {
@@ -364,7 +364,7 @@ impl User {
                     grants.insert(d.clone(), g);
                 }
                 Err(ModelError::Retired(m)) => {
-                    let what = format!("{} has a retired role in database {}. Reassign it with `tfmd user role {} {} developer` or `user`. ({})", name, d, name, d, m);
+                    let what = format!("{} has a retired role in database {}. Reassign it with `wmv user role {} {} developer` or `user`. ({})", name, d, name, d, m);
                     if !repair {
                         return Err(ModelError::Retired(what));
                     }
@@ -375,7 +375,7 @@ impl User {
         }
         // Old records carry `"owner": false` for everyone; only `true` meant something.
         if matches!(j.get("owner"), Some(Json::Bool(true))) {
-            let what = format!("{} is flagged as the retired installation owner, and there is no owner any more. Give the admin role with `tfmd user role {} admin`, or `none`.", name, name);
+            let what = format!("{} is flagged as the retired installation owner, and there is no owner any more. Give the admin role with `wmv user role {} admin`, or `none`.", name, name);
             if !repair {
                 return Err(ModelError::Retired(what));
             }
@@ -559,7 +559,7 @@ impl Token {
         let (role, revoked_by_repair) = match Level::check_role(j.str("role").ok_or_else(inv)?) {
             Ok(l) => (l, false),
             Err(_) if repair => (Level::User, true),
-            Err(m) => return Err(ModelError::Retired(format!("Token {} has a retired role. Revoke it with `tfmd token revoke {}` and make a new one. ({})", id, id, m))),
+            Err(m) => return Err(ModelError::Retired(format!("Token {} has a retired role. Revoke it with `wmv token revoke {}` and make a new one. ({})", id, id, m))),
         };
         let scopes = match j.get("scopes") {
             None => legacy_scopes(),

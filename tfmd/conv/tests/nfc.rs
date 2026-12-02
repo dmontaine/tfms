@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! The LOUD rule for ids that are the same id once written in NFC form (the e2b finding): tfmd keeps
+//! The LOUD rule for ids that are the same id once written in NFC form (the e2b finding): WebMV keeps
 //! ids in NFC form and finds a record by either spelling, so two such source ids would silently
 //! become ONE record. An import reports every such group and is refused unless
 //! `--merge-nfc-equal` is given; then it merges and still reports each merge.
@@ -23,7 +23,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn temp(tag: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("tfmd-nfc-{}-{}", tag, std::process::id()));
+    let p = std::env::temp_dir().join(format!("wmv-nfc-{}-{}", tag, std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).unwrap();
     p

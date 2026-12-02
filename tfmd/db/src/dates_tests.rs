@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -43,7 +43,7 @@ fn rec(fields: &[&[u8]]) -> Vec<u8> {
 
 impl Old {
     fn path(&self) -> std::path::PathBuf {
-        self.dir.join("t.tfmd")
+        self.dir.join("t.wmv")
     }
 
     fn sealed(&self, id: &str, pos: u32, plain: &str) -> Vec<u8> {
@@ -68,7 +68,7 @@ impl Old {
 
 /// A format-1 file with the file T (keyspace 16, field 5 encrypted) and five records.
 fn old_file() -> Old {
-    let dir = std::env::temp_dir().join(format!("tfmd-dates-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("wmv-dates-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).unwrap();
     let o = Old { dir, key: SecretKey::generate(), root: crate::field_root(&SecretKey::generate()) };
     let sql = SqlStore::create(&o.path(), &o.key).unwrap();
@@ -239,7 +239,7 @@ fn the_verification_refuses_a_clear_date_and_a_clear_text_cell_the_transform_got
     let keys = o.keys();
     let mut lay = Layout::read_with(&raw, false, &keys).unwrap();
     lay.audit_entries = 0;
-    let (new_ks, new) = (lay.files[0].new_ks, o.dir.join("new.tfmd"));
+    let (new_ks, new) = (lay.files[0].new_ks, o.dir.join("new.wmv"));
     crate::migrate::build_data(&new, &raw, &o.key, &lay).unwrap();
     drop(raw);
     // as the build made it, it verifies
@@ -271,7 +271,7 @@ const REF_DEF: &str = r#"{"name":"T","fields":[
 
 #[test]
 fn an_encrypted_ref_by_id_that_is_not_in_nfc_is_written_in_nfc_counted_and_verified() {
-    let dir = std::env::temp_dir().join(format!("tfmd-dates-ref-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("wmv-dates-ref-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).unwrap();
     let o = Old { dir, key: SecretKey::generate(), root: crate::field_root(&SecretKey::generate()) };
     let sql = SqlStore::create(&o.path(), &o.key).unwrap();
@@ -296,7 +296,7 @@ fn an_encrypted_ref_by_id_that_is_not_in_nfc_is_written_in_nfc_counted_and_verif
     let plain = record::enc::open_v2(&k, Bound { file_id: &file_id, fid: f.row.key_fid(2) }, b"R1", rec::field_slice(&out, 2)).unwrap();
     assert_eq!(plain, "Caf\u{e9}".as_bytes());
     // and the verification's expectation is the NFC of the old text: the whole move verifies
-    let new = o.dir.join("new.tfmd");
+    let new = o.dir.join("new.wmv");
     crate::migrate::build_data(&new, &raw, &o.key, &lay).unwrap();
     drop(raw);
     crate::migrate::verify(&o.path(), &new, &o.key, false, &o.keys(), 0).unwrap();

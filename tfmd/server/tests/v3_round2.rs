@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -295,8 +295,8 @@ fn d11_to_d21_the_published_description() {
         }
     }
     // D12: codes on the agent door too
-    assert!(op_of(&d, "/llms.txt", "get").arr("x-tfmd-codes").is_some());
-    assert!(op_of(&d, "/mcp", "post").arr("x-tfmd-codes").is_some());
+    assert!(op_of(&d, "/llms.txt", "get").arr("x-webmv-codes").is_some());
+    assert!(op_of(&d, "/mcp", "post").arr("x-webmv-codes").is_some());
     // D13: since is an integer
     let since = op_of(&d, &"/dbs/{db}/changes", "get").arr("parameters").unwrap().iter().find(|p| p.str("name") == Some("since")).unwrap().clone();
     assert_eq!(since.get("schema").unwrap().str("type"), Some("integer"));
@@ -323,7 +323,7 @@ fn d11_to_d21_the_published_description() {
     }
     // D17: the jobs' routes are scope run
     for (p, m) in [("/dbs/{db}/jobs", "get"), ("/dbs/{db}/jobs/{id}", "get"), ("/dbs/{db}/jobs/{id}/runs", "get")] {
-        assert_eq!(op_of(&d, p, m).str("x-tfmd-scope"), Some("run"), "{} {}", m, p);
+        assert_eq!(op_of(&d, p, m).str("x-webmv-scope"), Some("run"), "{} {}", m, p);
     }
     // D18
     assert_eq!(schemas.get("RecordsGet").unwrap().get("properties").unwrap().get("ids").unwrap().num("maxItems"), Some(1000));

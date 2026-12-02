@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd basic convert PATH... [--write] [--format json|text]`: rewrites every old form of batch 2a that has a mechanical
+//! `wmv basic convert PATH... [--write] [--format json|text]`: rewrites every old form of batch 2a that has a mechanical
 //! rewrite, and reports (file, line, why) what it leaves alone.  Without `--write` it prints the edits and
 //! changes nothing.  Each pass applies the rewrites the checker attached to its errors, then checks the result:
 //! a rewrite that makes a program gain a diagnostic of its own (one the program did not have before) is not

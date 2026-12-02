@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -410,7 +410,7 @@ async function boot() {
   redraw();
   try { api.univerAPI.addEvent(api.univerAPI.Event.SheetValueChanged, onValueChanged); } catch (e) { say(t('sheet.no_edit_events', { why: e.message }), true); }
   // A test may hand the page a function to receive its state; nothing is exposed otherwise.
-  const hook = window['__tfmd_test_hook'];
+  const hook = window['__webmv_test_hook'];
   if (typeof hook === 'function') hook({ M, process, readGrid, api });
   document.documentElement.dataset.ready = 'true';
 }

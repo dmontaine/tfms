@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -49,6 +49,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use store::{ks, Batch, Op, SqlStore, Store};
 
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const MAGIC: &[u8; 8] = b"TFMDWAL3";
 const MAGIC_V2: &[u8; 8] = b"TFMDWAL2";
 const MAGIC_V1: &[u8; 8] = b"TFMDWAL1";
@@ -57,6 +58,7 @@ const HEADER_LEN: u64 = 8 + 8 + 32 + 32 + 4;
 /// Storage format 2's header: magic, base frame number, base hash.
 const HEADER_LEN_V2: u64 = 8 + 8 + 32;
 const LEN_BYTES: u64 = 8;
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const AD_TAG: &[u8] = b"tfmd archive frame v3";
 const AD_TAG_V2: &[u8] = b"tfmd archive frame v2";
 const AD_TAG_V1: &[u8] = b"tfmd archive frame v1";
@@ -215,11 +217,13 @@ fn frame_ad(layout: Layout, bind: &Binding, seq: u64, prev: &[u8; 32]) -> Vec<u8
 
 /// The hash a format-1 archive's first frame chains from.
 fn genesis_v1() -> [u8; 32] {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     crypto::hash(b"tfmd archive genesis v1")
 }
 
 /// The base hash of an archive made with its database (no frame before it).
 fn genesis() -> [u8; 32] {
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     crypto::hash(b"tfmd archive genesis v2")
 }
 
@@ -349,12 +353,13 @@ fn scan_file(key: &SecretKey, path: &Path, layout: Layout) -> Result<Scan, Journ
             let (want, header_len) = if layout == Layout::V2 { (MAGIC_V2, HEADER_LEN_V2) } else { (MAGIC, HEADER_LEN) };
             if &magic == MAGIC_V1 || (layout == Layout::V3 && &magic == MAGIC_V2) {
                 return Err(JournalError::Corrupt(format!(
-                    "the transaction archive is in storage format {} ({}): the database has to be moved first (`tfmd db migrate`)",
-                    if &magic == MAGIC_V1 { 1 } else { 2 },
+                    "the transaction archive is in storage format {} ({}): the database has to be moved first (`wmv db migrate`)",
+if &magic == MAGIC_V1 { 1 } else { 2 },
                     String::from_utf8_lossy(&magic)
                 )));
             }
             if &magic != want {
+                // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
                 return Err(if magic.starts_with(b"TFMDWAL") {
                     JournalError::Corrupt("the transaction archive is in a newer storage format than this build understands".into())
                 } else {
@@ -526,13 +531,14 @@ pub fn read_header(path: &Path) -> Result<Header, JournalError> {
     let mut b = vec![0u8; HEADER_LEN as usize];
     let mut f = File::open(path).map_err(io_err)?;
     let n = read_full(&mut f, &mut b).map_err(io_err)?;
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     if n < 8 || !b.starts_with(b"TFMDWAL") {
         return Err(JournalError::Corrupt("not a transaction archive".into()));
     }
     if &b[..8] != MAGIC {
         return Err(JournalError::Corrupt(format!(
-            "the transaction archive is not in the current storage format ({}): the database has to be moved first (`tfmd db migrate`)",
-            String::from_utf8_lossy(&b[..8])
+            "the transaction archive is not in the current storage format ({}): the database has to be moved first (`wmv db migrate`)",
+String::from_utf8_lossy(&b[..8])
         )));
     }
     if n < HEADER_LEN as usize {
@@ -564,6 +570,7 @@ pub fn declared_version(path: &Path) -> Result<u32, JournalError> {
         Ok(2)
     } else if &magic == MAGIC {
         Ok(3)
+    // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
     } else if magic.starts_with(b"TFMDWAL") {
         Err(JournalError::Corrupt("the transaction archive is in a newer storage format than this build understands".into()))
     } else {

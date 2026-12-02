@@ -1,10 +1,10 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Names computed while the program runs (names stage 5, rows 29, 30 and 194).  A written name is checked when the program
 //! compiles; a computed one - `order{f}`, `catalog{fname}`, `form{'qty_' : i}`, a `{...}` in `execute $'LIST {fname}'` - only when
-//! it runs.  The cost is said where it is paid: the language server marks each such place with a hint, and `tfmd basic check`
+//! it runs.  The cost is said where it is paid: the language server marks each such place with a hint, and `wmv basic check`
 //! counts them per program.
 
 use crate::checks::mk;

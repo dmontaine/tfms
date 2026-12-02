@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -686,7 +686,7 @@ impl<'a> Resolver<'a> {
                         continue;
                     }
                     if !last {
-                        return Err(err("query.path", format!("{} is not a ref: -> follows relationships only", f.name), at, len).suggest(format!("declare it with: tfmd catalog ref {} {} <file> --reverse <name>", cur_name, f.name)));
+                        return Err(err("query.path", format!("{} is not a ref: -> follows relationships only", f.name), at, len).suggest(format!("declare it with: wmv catalog ref {} {} <file> --reverse <name>", cur_name, f.name)));
                     }
                     let mut rp = self.path_for_field(&cur, f)?;
                     return self.finish_field(rp.last.clone(), &mut rp, hops, p, &cur);

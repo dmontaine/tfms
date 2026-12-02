@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -34,7 +34,7 @@ struct Browser {
 
 impl Browser {
     fn launch(chrome: &str) -> Browser {
-        let dir = PathBuf::from(format!("/tmp/tfmd-chrome-{}-{}", std::process::id(), http::timefmt::now_ms()));
+        let dir = PathBuf::from(format!("/tmp/wmv-chrome-{}-{}", std::process::id(), http::timefmt::now_ms()));
         std::fs::create_dir_all(&dir).unwrap();
         let (fin, fout) = (dir.join("in"), dir.join("out"));
         for f in [&fin, &fout] {
@@ -374,11 +374,11 @@ fn enrolment_shows_a_valid_qr_code_and_an_admin_uses_audit_users_and_tokens() {
     b.wait_sel("#enrol-secret");
     let secret = b.text("#enrol-secret");
     let uri = b.text("#enrol-uri");
-    assert!(uri.starts_with("otpauth://totp/tfmd:newadmin?secret=") && uri.contains(&secret), "{}", uri);
+    assert!(uri.starts_with("otpauth://totp/WebMV:newadmin?secret=") && uri.contains(&secret), "{}", uri);
     assert_eq!(b.eval_str("document.querySelectorAll('svg.qr path').length + ':' + (document.querySelector('svg.qr path').getAttribute('d').length > 100)"), "1:true");
     // The QR code must be a real one: compare the page's matrix with an independent encoder.
     let rows = b.eval_str("import('/console/qr.js').then(m => JSON.stringify({text: document.getElementById('enrol-uri').textContent, rows: m.encode(document.getElementById('enrol-uri').textContent).map(r => r.map(v => v ? '1' : '0').join(''))}))");
-    let oracle = tfmd_root().join("tests/qr_oracle.py");
+    let oracle = project_root().join("tests/qr_oracle.py");
     let mut py = Command::new("python3").arg("-I").arg(&oracle).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     py.stdin.take().unwrap().write_all(rows.as_bytes()).unwrap();
     let out = py.wait_with_output().unwrap();
@@ -474,7 +474,7 @@ fn enrolment_shows_a_valid_qr_code_and_an_admin_uses_audit_users_and_tokens() {
     b.click("#create-token");
     b.wait_sel("#new-token");
     let token = b.text("#new-token");
-    assert!(token.starts_with("tfmd_"));
+    assert!(token.starts_with("wmv_"));
     let mut t = env.client();
     t.bearer = Some(token);
     assert_eq!(t.get("/api/v1/dbs/main/files").status, 200);
@@ -586,7 +586,7 @@ fn a_described_file_is_edited_by_field_name_saved_as_a_patch_and_a_conflict_offe
     assert!(bad.is_empty(), "the page reported problems: {:?}", bad);
 }
 
-fn tfmd_root() -> PathBuf {
+fn project_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 

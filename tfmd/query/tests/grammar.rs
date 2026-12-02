@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -136,7 +136,7 @@ fn removed_keywords_name_their_replacements() {
         ("LIST ORDERS AMOUNT COL.HDG \"x\"", "AS name"),
         ("LIST ORDERS WHERE STATUS UNLIKE \"x\"", "NOT field LIKE"),
         ("SSELECT ORDERS", "LIST file BY"),
-        ("LIST ORDERS CSV", "tfmd query run --as"),
+        ("LIST ORDERS CSV", "wmv query run --as"),
         ("LIST ORDERS WHERE STATUS = NO.CASE \"x\"", "case-insensitive"),
         ("LIST ORDERS SAMPLED 3", "SAMPLE"),
         ("LIST ORDERS FROM 1", "USING"),

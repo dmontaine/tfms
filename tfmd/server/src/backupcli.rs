@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd backup ...` (backup design 1, 2, 5a, 8): `now`, `list`, `verify`, `prune`, `schedule`, `status`, `security`.
+//! `wmv backup ...` (backup design 1, 2, 5a, 8): `now`, `list`, `verify`, `prune`, `schedule`, `status`, `security`.
 //! The command runs inside the server when one is up (the databases are open there), directly on the files when not.
 
 use crate::admin::{actor, fail, fail_or_usage, items_json, json_format, open_system, uerr, usage, Args};
@@ -15,50 +15,50 @@ use db::backup::{names, BackupError, Kind};
 use text::json::Json;
 
 const BACKUP_USAGE: &str = "Usage:
-  tfmd backup now DB... | --all [--format json|text]      a backup of each database named (the system database is `system`), verified
+  wmv backup now DB... | --all [--format json|text]      a backup of each database named (the system database is `system`), verified
                                                            before it is given its name; --all is every database, the system one last
-  tfmd backup list [--db DB] [--format json|text]         the backups, newest first (state, when, position, records, sealed or open)
-  tfmd backup verify DB [STAMP]                           open the backup(s) the way a restore will; a wrong one is renamed FAILED-STAMP
+  wmv backup list [--db DB] [--format json|text]         the backups, newest first (state, when, position, records, sealed or open)
+  wmv backup verify DB [STAMP]                           open the backup(s) the way a restore will; a wrong one is renamed FAILED-STAMP
                                                            (exit 1), one that cannot be checked is left alone (exit 2), all right is exit 0
-  tfmd backup prune [DB...] [--keep-days N --keep-min M] [--dry-run [--as-of TIME]] [--open | --retired]
+  wmv backup prune [DB...] [--keep-days N --keep-min M] [--dry-run [--as-of TIME]] [--open | --retired]
                                                            remove what the retention rule says (after a verified backup of the database);
                                                            --dry-run shows it without changing anything, --as-of TIME (RFC 3339) as of then;
                                                            --keep-min 0 is refused; --open removes the open backups early
                                                            --retired removes the backups, off-site copies, closed archives and before-restore
                                                            folders of retired keys, only while a verified backup under the current keys stands in
-  tfmd backup schedule [--format json|text]               when the nightly backup runs, the rule for a missed run, retention and scope
-  tfmd backup status [--format json|text]                 per database the newest backup and what needs attention, with its remedy
-  tfmd backup security [sealed|open]                      show, or set, how backups are protected; `open` is asked for at the terminal
-  tfmd backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME] [--from DIR] [--format json|text]
+  wmv backup schedule [--format json|text]               when the nightly backup runs, the rule for a missed run, retention and scope
+  wmv backup status [--format json|text]                 per database the newest backup and what needs attention, with its remedy
+  wmv backup security [sealed|open]                      show, or set, how backups are protected; `open` is asked for at the terminal
+  wmv backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME] [--from DIR] [--format json|text]
                                                            prepare a restore of DB: a copy beside the live database, made from the backup and the
                                                            frames after it, checked, with a restore id (24 hours; one per database; a second
                                                            replaces the first).  --to is RFC 3339 with an offset, or a local time in the database's
                                                            zone (2026-11-26 03:30; refused when the clocks make it ambiguous); --before N stops just
                                                            before transaction N; --latest is everything held.  --as NAME makes a new database NAME
                                                            from the same work instead (--from DIR takes the backups from another folder and needs --as)
-  tfmd backup swap DB RESTORE_ID [--yes] [--exactly]       put the prepared copy in place of DB (the old data kept in DB.before-restore-STAMP); asks
+  wmv backup swap DB RESTORE_ID [--yes] [--exactly]       put the prepared copy in place of DB (the old data kept in DB.before-restore-STAMP); asks
                                                            you to type `swap` at a terminal, or --yes for a script; --exactly leaves the sequences
                                                            as restored (they are raised to the live values otherwise).  The system database
                                                            is prepared and swapped from the machine only: no --yes, no --exactly, no --as
-  tfmd backup drill DB... | --all [--format json|text]    prove the backups can be put back: replay the newest verified backup and the frames since
+  wmv backup drill DB... | --all [--format json|text]    prove the backups can be put back: replay the newest verified backup and the frames since
                                                            it into a scratch folder, compare the records with the live database at that
                                                            position, re-check the sums of every backup kept (it only reads; weekly, Sunday 04:30,
                                                            as delivered); exit 0 all ok, 1 a drill failed or was refused, 2 one was skipped for space
-  tfmd backup kit [--out FILE [--passphrase]] | --verify [--kit-file FILE] [--mark-kept] [--format json|text]
+  wmv backup kit [--out FILE [--passphrase]] | --verify [--kit-file FILE] [--mark-kept] [--format json|text]
                                                            the recovery key: show it on this terminal, write the kit to a new file (--passphrase
                                                            seals it under a passphrase), or type it back (or open a sealed file with --kit-file)
                                                            to prove it is right (--mark-kept records the paper as kept); it runs in its own
-                                                           process and the key is read from standard input only (`tfmd backup kit --help`)
-  tfmd backup offsite init FOLDER                         make an empty FOLDER ready to hold copies (a marker file; root when installed)
-  tfmd backup offsite now [DB...] [--format json|text]    copy each verified backup not yet in the off-site folder, then apply its retention
-  tfmd backup offsite verify [DB...] [--format json|text] re-check every copy in the off-site folder (it only reads)
+                                                           process and the key is read from standard input only (`wmv backup kit --help`)
+  wmv backup offsite init FOLDER                         make an empty FOLDER ready to hold copies (a marker file; root when installed)
+  wmv backup offsite now [DB...] [--format json|text]    copy each verified backup not yet in the off-site folder, then apply its retention
+  wmv backup offsite verify [DB...] [--format json|text] re-check every copy in the off-site folder (it only reads)
 Every subcommand takes [--data-dir DIR] [--key-file FILE].  Settings: backup_enabled, backup_drill_enabled, backup_time,
-backup_keep_days, backup_keep_min, backup_scope, backup_security, backup_offsite_folder (`tfmd settings show`).";
+backup_keep_days, backup_keep_min, backup_scope, backup_security, backup_offsite_folder (`wmv settings show`).";
 
 /// The warning of an open backup (backup design 5a), shown before the word `open` is typed.
 pub const OPEN_WARNING: &str = "With open backups, anyone who gets a copy of a backup can read everything in it, encrypted fields included. Keep backups where only you can reach them. The tighter alternative, sealed backups, needs the recovery kit to restore on another machine.";
 
-/// What the client does before `tfmd backup security open` goes anywhere (the running server or the files): it must be
+/// What the client does before `wmv backup security open` goes anywhere (the running server or the files): it must be
 /// a terminal, the warning is shown, and the word `open` is typed.  Returns the arguments to send on (with the mark that
 /// says it was done here), or the exit status.  Any `--typed-open` the person gave is dropped: only this puts it there.
 pub fn gate_open(rest: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, i32> {
@@ -72,7 +72,7 @@ pub fn gate_open(rest: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, i32> {
         return Ok(args);
     }
     if !oslayer::is_terminal(0) || !oslayer::is_terminal(1) {
-        oslayer::errln!("tfmd backup: open backups are set only at the machine's terminal, by an administrator who reads the warning and types `open`: this is not a terminal. They are never set through the API, the studio or an agent.");
+        oslayer::errln!("wmv backup: open backups are set only at the machine's terminal, by an administrator who reads the warning and types `open`: this is not a terminal. They are never set through the API, the studio or an agent.");
         return Err(2);
     }
     println!("{}", OPEN_WARNING);
@@ -89,7 +89,7 @@ pub fn gate_open(rest: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, i32> {
     Ok(args)
 }
 
-/// What the client does before `tfmd backup swap DB ID` goes anywhere: without `--yes` it must be a terminal, the person is
+/// What the client does before `wmv backup swap DB ID` goes anywhere: without `--yes` it must be a terminal, the person is
 /// shown what the swap loses (asked of the server, which reads it and changes nothing), and types the word `swap`.  The
 /// system database is never swapped with `--yes`: only the typed word.  A hand-typed `--typed-swap` is dropped: only this
 /// puts it there.
@@ -114,14 +114,14 @@ fn gate_swap(rest: &[Vec<u8>], text: &[String]) -> Result<Vec<Vec<u8>>, i32> {
         return Ok(args);
     }
     if yes && db == names::SYSTEM {
-        oslayer::errln!("tfmd backup: --yes is refused for the system database: it holds the people, the tokens and the grants, and the swap can bring some back. Swap it at a terminal and type the word swap.");
+        oslayer::errln!("wmv backup: --yes is refused for the system database: it holds the people, the tokens and the grants, and the swap can bring some back. Swap it at a terminal and type the word swap.");
         return Err(1);
     }
     if yes || db.is_empty() {
         return Ok(args);
     }
     if !oslayer::is_terminal(0) || !oslayer::is_terminal(1) {
-        oslayer::errln!("tfmd backup: a swap is confirmed by typing the word swap at a terminal, and this is not one: use --yes in a script (never for the system database)");
+        oslayer::errln!("wmv backup: a swap is confirmed by typing the word swap at a terminal, and this is not one: use --yes in a script (never for the system database)");
         return Err(1);
     }
     let mut preview = args.clone();
@@ -191,7 +191,7 @@ fn run_inner(a: &Args) -> Result<i32, String> {
     let (sys, _) = match open_system(a, false) {
         Ok(x) => x,
         Err(m) if cmd == "verify" => {
-            oslayer::errln!("tfmd backup: could not be checked: {}", m);
+            oslayer::errln!("wmv backup: could not be checked: {}", m);
             return Ok(2);
         }
         Err(m) => return Err(m),
@@ -233,13 +233,13 @@ fn run_inner(a: &Args) -> Result<i32, String> {
                             }
                         }
                         if let Some(Err(why)) = &copied {
-                            oslayer::errln!("tfmd backup: {}: the backup is kept, but its off-site copy failed: {}", m.db, why);
+                            oslayer::errln!("wmv backup: {}: the backup is kept, but its off-site copy failed: {}", m.db, why);
                             worst = worst.max(1);
                         }
                         items.push(item);
                     }
                     Err(e) => {
-                        oslayer::errln!("tfmd backup: {}: {}", name, e);
+                        oslayer::errln!("wmv backup: {}: {}", name, e);
                         worst = worst.max(code_of(&e));
                     }
                 }
@@ -267,16 +267,16 @@ fn run_inner(a: &Args) -> Result<i32, String> {
             Ok(0)
         }
         "verify" => {
-            let name = a.pos.get(1).ok_or_else(|| uerr("name the database: tfmd backup verify DB [STAMP]"))?;
+            let name = a.pos.get(1).ok_or_else(|| uerr("name the database: wmv backup verify DB [STAMP]"))?;
             if !names::valid_db_name(name) {
                 return Err(pattern_error(name));
             }
             if a.pos.len() > 3 {
-                return Err(uerr("tfmd backup verify DB [STAMP]"));
+                return Err(uerr("wmv backup verify DB [STAMP]"));
             }
             if let Some(s) = a.pos.get(2) {
                 if !names::valid_stamp(s) {
-                    return Err(uerr(format!("{:?} is not a backup stamp: YYYYMMDD-HHMMSS (see `tfmd backup list`)", s)));
+                    return Err(uerr(format!("{:?} is not a backup stamp: YYYYMMDD-HHMMSS (see `wmv backup list`)", s)));
                 }
             }
             let outcomes = match sys.backup_verify(name, a.pos.get(2).map(String::as_str), &who, "local") {
@@ -381,7 +381,7 @@ fn run_inner(a: &Args) -> Result<i32, String> {
                         ]));
                     }
                     Err(e) => {
-                        oslayer::errln!("tfmd backup: {}: {}", t, e);
+                        oslayer::errln!("wmv backup: {}: {}", t, e);
                         worst = worst.max(code_of(&e));
                     }
                 }
@@ -463,7 +463,7 @@ fn run_inner(a: &Args) -> Result<i32, String> {
                 // The terminal, the warning and the typed word were done by the client (`gate_open`); a command that
                 // did not come through it is refused here, whatever else it says.
                 if !a.flag("typed-open") {
-                    oslayer::errln!("tfmd backup: open backups are set only at the machine's terminal, by an administrator who reads the warning and types `open`");
+                    oslayer::errln!("wmv backup: open backups are set only at the machine's terminal, by an administrator who reads the warning and types `open`");
                     return Ok(2);
                 }
                 match sys.set_backup_security_open_at_terminal(&who, "local") {
@@ -471,7 +471,7 @@ fn run_inner(a: &Args) -> Result<i32, String> {
                     Ok(None) => oslayer::outln!("backup_security is open already"),
                     Err(m) => return Err(m),
                 }
-                oslayer::outln!("Every backup made from now on also holds its database's key in the clear. Backups already made stay as they are. `tfmd backup status` lists this as a health entry while it is on.");
+                oslayer::outln!("Every backup made from now on also holds its database's key in the clear. Backups already made stay as they are. `wmv backup status` lists this as a health entry while it is on.");
                 Ok(0)
             }
             Some("sealed") => {
@@ -480,7 +480,7 @@ fn run_inner(a: &Args) -> Result<i32, String> {
                     Ok(None) => oslayer::outln!("backup_security is sealed already"),
                     Err(m) => return Err(m),
                 }
-                oslayer::outln!("The next backups are sealed. The open backups already made stay readable by anyone who has a copy until they age out: `tfmd backup prune --open` removes them early (once a sealed verified backup stands in for them).");
+                oslayer::outln!("The next backups are sealed. The open backups already made stay readable by anyone who has a copy until they age out: `wmv backup prune --open` removes them early (once a sealed verified backup stands in for them).");
                 Ok(0)
             }
             Some(other) => Err(uerr(format!("backup security is sealed or open, not {:?}", other))),
@@ -498,18 +498,18 @@ fn run_inner(a: &Args) -> Result<i32, String> {
     }
 }
 
-/// `tfmd backup drill DB... | --all`: a drill is asked for by name, takes no other option, and always uses the newest verified
+/// `wmv backup drill DB... | --all`: a drill is asked for by name, takes no other option, and always uses the newest verified
 /// backup.  Exit 0 when every drill is `ok`, 1 when one `failed` or was refused (an unknown database, a held lock), 2 when
 /// none failed but one was `skipped` (short of space: nothing was checked).
 fn run_drill(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32, String> {
     for o in ["db", "backup", "as", "from", "keep-days", "keep-min", "as-of", "to", "before"] {
         if a.opt(o).is_some() {
-            return Err(uerr(format!("unknown option --{}: a drill always takes the newest verified backup (tfmd backup drill DB... | --all)", o)));
+            return Err(uerr(format!("unknown option --{}: a drill always takes the newest verified backup (wmv backup drill DB... | --all)", o)));
         }
     }
     for f in ["dry-run", "open", "latest", "swap", "yes", "exactly", "typed-open", "typed-swap", "show-lost"] {
         if a.flag(f) {
-            return Err(uerr(format!("unknown option --{}: a drill always takes the newest verified backup (tfmd backup drill DB... | --all)", f)));
+            return Err(uerr(format!("unknown option --{}: a drill always takes the newest verified backup (wmv backup drill DB... | --all)", f)));
         }
     }
     let targets = if a.flag("all") {
@@ -543,13 +543,13 @@ fn run_drill(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32,
                         if !json {
                             oslayer::outln!("{}\t{}\t{}", d.db, d.verdict.word(), why);
                         }
-                        oslayer::errln!("tfmd backup: {}: drill {}: {}", d.db, d.verdict.word(), why);
+                        oslayer::errln!("wmv backup: {}: drill {}: {}", d.db, d.verdict.word(), why);
                     }
                 }
                 items.push(auth::drills::drilled_json(&d));
             }
             Err(e) => {
-                oslayer::errln!("tfmd backup: {}: {}", name, e);
+                oslayer::errln!("wmv backup: {}: {}", name, e);
                 failed = true;
             }
         }
@@ -601,11 +601,11 @@ fn answer_text(doc: &Json, key: &str) -> String {
 
 fn run_restore(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32, String> {
     if a.flag("swap") {
-        return Err(uerr("`backup restore DB --swap` is retired: it is `tfmd backup swap DB RESTORE_ID` (prepare first with `tfmd backup restore DB --latest`, which answers the restore id)"));
+        return Err(uerr("`backup restore DB --swap` is retired: it is `wmv backup swap DB RESTORE_ID` (prepare first with `wmv backup restore DB --latest`, which answers the restore id)"));
     }
-    let name = a.pos.get(1).ok_or_else(|| uerr("name the database: tfmd backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME]"))?;
+    let name = a.pos.get(1).ok_or_else(|| uerr("name the database: wmv backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME]"))?;
     if a.pos.len() > 2 {
-        return Err(uerr("tfmd backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME] [--from DIR]"));
+        return Err(uerr("wmv backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME] [--from DIR]"));
     }
     if !names::valid_db_name(name) {
         return Err(pattern_error(name));
@@ -623,7 +623,7 @@ fn run_restore(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i3
     } else {
         let s = a.opt("backup").unwrap_or("");
         if !names::valid_stamp(s) {
-            return Err(uerr(format!("{:?} is not a backup stamp: YYYYMMDD-HHMMSS (see `tfmd backup list`)", s)));
+            return Err(uerr(format!("{:?} is not a backup stamp: YYYYMMDD-HHMMSS (see `wmv backup list`)", s)));
         }
         TargetText::Backup(s.to_string())
     };
@@ -646,7 +646,7 @@ fn run_restore(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i3
     let g = |k: &str| answer_text(&doc, k);
     if as_name.is_some() {
         oslayer::outln!("made the database {} from the backup {} of {}: {} records, restored to position {} ({}; {} transaction(s) of {} were made after it)", g("as"), g("backup"), g("db"), g("records"), g("last_transaction"), g("instant_local"), g("lost_after"), g("db"));
-        oslayer::outln!("it starts quiet: its jobs are paused and its AI, API and helper switches are off (`tfmd backup status` lists what to turn on)");
+        oslayer::outln!("it starts quiet: its jobs are paused and its AI, API and helper switches are off (`wmv backup status` lists what to turn on)");
     } else {
         oslayer::outln!(
             "prepared a restore of {} to the backup {} at position {} ({}, {} in the database's zone): {} records, {} transaction(s) made after it would be lost",
@@ -662,7 +662,7 @@ fn run_restore(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i3
             Some(Json::Str(old)) => format!("; it replaced the prepared copy {}", old),
             _ => String::new(),
         });
-        oslayer::outln!("next: tfmd backup swap {} {}", g("db"), g("restore_id"));
+        oslayer::outln!("next: wmv backup swap {} {}", g("db"), g("restore_id"));
         if let Some(d) = doc.get("security_difference") {
             oslayer::outln!("what the swap would bring back or loosen in security terms: {}", d.to_text());
         }
@@ -671,10 +671,10 @@ fn run_restore(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i3
 }
 
 fn run_swap(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32, String> {
-    let name = a.pos.get(1).ok_or_else(|| uerr("name the database: tfmd backup swap DB RESTORE_ID [--yes] [--exactly]"))?;
-    let id = a.pos.get(2).ok_or_else(|| uerr("a swap needs the restore id `tfmd backup restore` answered: tfmd backup swap DB RESTORE_ID [--yes] [--exactly]"))?;
+    let name = a.pos.get(1).ok_or_else(|| uerr("name the database: wmv backup swap DB RESTORE_ID [--yes] [--exactly]"))?;
+    let id = a.pos.get(2).ok_or_else(|| uerr("a swap needs the restore id `wmv backup restore` answered: wmv backup swap DB RESTORE_ID [--yes] [--exactly]"))?;
     if a.pos.len() > 3 {
-        return Err(uerr("tfmd backup swap DB RESTORE_ID [--yes] [--exactly]"));
+        return Err(uerr("wmv backup swap DB RESTORE_ID [--yes] [--exactly]"));
     }
     if !names::valid_db_name(name) {
         return Err(pattern_error(name));
@@ -686,7 +686,7 @@ fn run_swap(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32, 
             oslayer::outln!("{}", doc.to_text());
         } else {
             oslayer::outln!(
-                "{}: the swap takes the database back to the backup {} at position {} ({}); {} transaction(s) made after it will no longer be in the database (they stay in the folder {}.before-restore-STAMP, which tfmd never removes)",
+                "{}: the swap takes the database back to the backup {} at position {} ({}); {} transaction(s) made after it will no longer be in the database (they stay in the folder {}.before-restore-STAMP, which WebMV never removes)",
                 name,
                 answer_text(&doc, "backup"),
                 answer_text(&doc, "last_transaction"),
@@ -708,7 +708,7 @@ fn run_swap(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32, 
             return Err("the system database is swapped only by typing the word swap at a terminal, on the machine".into());
         }
         if crate::local::context_for(&a.data_dir()).is_some() {
-            return Err("the system database is the running server's own: stop `tfmd serve`, run `tfmd backup swap system ID` again, then start the server (every session ends with it)".into());
+            return Err("the system database is the running server's own: stop `wmv serve`, run `wmv backup swap system ID` again, then start the server (every session ends with it)".into());
         }
     } else if !a.flag("yes") && !a.flag("typed-swap") {
         return Err("a swap is confirmed by typing the word swap at a terminal, or with --yes in a script".into());
@@ -720,10 +720,10 @@ fn run_swap(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i32, 
     }
     let g = |k: &str| answer_text(&doc, k);
     oslayer::outln!("swapped {}: restored to the backup {} at position {} ({}); {} transaction(s) after it are not in the database", g("db"), g("backup"), g("last_transaction"), g("instant_local"), g("lost_after"));
-    oslayer::outln!("the old data is kept in {} (tfmd never removes it); the database is on a new line, with its jobs paused and its AI, API and helper switches off until you turn them on", g("kept"));
+    oslayer::outln!("the old data is kept in {} (WebMV never removes it); the database is on a new line, with its jobs paused and its AI, API and helper switches off until you turn them on", g("kept"));
     match doc.get("line_base") {
         Some(Json::Str(s)) => oslayer::outln!("a verified backup of the new line was made: {}", s),
-        _ => oslayer::outln!("the backup of the new line failed: run `tfmd backup now {}`", g("db")),
+        _ => oslayer::outln!("the backup of the new line failed: run `wmv backup now {}`", g("db")),
     }
     Ok(0)
 }
@@ -756,7 +756,7 @@ fn run_offsite(a: &Args, sys: &auth::System, json: bool, who: &str) -> Result<i3
     let (doc, bad) = match r {
         Ok(x) => x,
         Err((2, m)) => {
-            oslayer::errln!("tfmd backup: could not be checked: {}", m);
+            oslayer::errln!("wmv backup: could not be checked: {}", m);
             return Ok(2);
         }
         Err((_, m)) => return Err(m),

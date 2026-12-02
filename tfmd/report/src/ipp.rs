@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -7,7 +7,7 @@
 //! * LOOPBACK ONLY: the address is `127.0.0.1`, `::1` or `localhost` (a port may follow); anything else is refused
 //!   BEFORE a socket is opened, a name is never looked up (`localhost` means the two loopback addresses), and the
 //!   connected peer is checked to be a loopback address too.  There is no TLS: the bytes stay on the machine.
-//! * No exec of `lp` and no driver: tfmd hands the PDF to CUPS (`application/pdf`), which owns the printers.
+//! * No exec of `lp` and no driver: WebMV hands the PDF to CUPS (`application/pdf`), which owns the printers.
 //! * Three operations, IPP/1.1 over HTTP/1.1 `POST /printers/QUEUE`: Print-Job, Get-Job-Attributes (a job's state),
 //!   Get-Printer-Attributes (the queue's options: copies, sides, media, whether it accepts jobs).
 //! * Replies are read with every length checked; collections in a reply are skipped; a reply over 8 MiB or an
@@ -236,7 +236,7 @@ fn operation_group(m: &mut Msg, uri: &str, user: &str) {
     m.text(0x47, "attributes-charset", "utf-8");
     m.text(0x48, "attributes-natural-language", "en");
     m.text(0x45, "printer-uri", uri);
-    m.text(0x42, "requesting-user-name", &clean_text(user, "tfmd"));
+    m.text(0x42, "requesting-user-name", &clean_text(user, "wmv"));
 }
 
 // ------------------------------------------------------------------------------------------------- parsing
@@ -375,7 +375,7 @@ fn post(ep: &Endpoint, path: &str, body: &[u8]) -> Result<Vec<u8>, String> {
     let mut s = ep.connect()?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
     let _ = s.set_write_timeout(Some(Duration::from_secs(60)));
-    let head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: tfmd\r\nContent-Type: application/ipp\r\nAccept: application/ipp\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", path, ep.host_header(), body.len());
+    let head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: wmv\r\nContent-Type: application/ipp\r\nAccept: application/ipp\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", path, ep.host_header(), body.len());
     let sent = s.write_all(head.as_bytes()).and_then(|_| s.write_all(body)).and_then(|_| s.flush());
     // a server that refuses early may close before the whole body went: its answer is still read
     let raw = read_all(&mut s, MAX_REPLY + 65536);
@@ -413,7 +413,7 @@ fn post(ep: &Endpoint, path: &str, body: &[u8]) -> Result<Vec<u8>, String> {
         match code {
             200 => {}
             401 | 403 => return Err(format!("CUPS refused the request (HTTP {}): it must allow this user to print on the local queue", code)),
-            426 => return Err("CUPS asks for an encrypted connection, which tfmd does not use on the loopback".to_string()),
+            426 => return Err("CUPS asks for an encrypted connection, which WebMV does not use on the loopback".to_string()),
             404 => return Err("CUPS has no such queue (HTTP 404)".to_string()),
             c => return Err(format!("CUPS answered HTTP {}", c)),
         }

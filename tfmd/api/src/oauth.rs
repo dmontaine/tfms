@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -7,7 +7,7 @@
 //! OAuth access token (`gate_of`: its audience, its database, the gates, the person's current standing).
 //!
 //! Off as delivered: while `oauth_enabled` is false every path here is a plain 404 and an app's token is refused with
-//! `403 permission.denied`, `reason: "gate"`, `gate: "oauth_enabled"`.  Every URL tfmd puts in a document, a redirect or a page is built
+//! `403 permission.denied`, `reason: "gate"`, `gate: "oauth_enabled"`.  Every URL WebMV puts in a document, a redirect or a page is built
 //! from `public_url`, never from `Host` or `X-Forwarded-*`.
 
 use crate::err::ApiError;
@@ -176,11 +176,11 @@ pub(crate) fn gate_of(api: &Api, t: &Token, u: &User, door: Door, route_db: Opti
     // the gates, each a 403 naming the switch: oauth_enabled, the client, the person (an administrator's lock; the automatic lock-out
     // after wrong passwords touches NOTHING), api, api_enabled, and for the agent door ai and ai_enabled
     if !enabled(api) {
-        return Err(ApiError::gate("oauth_enabled", "Signing in for apps is off. An administrator turns it on with `tfmd oauth on`; the app's sign-in comes back with it."));
+        return Err(ApiError::gate("oauth_enabled", "Signing in for apps is off. An administrator turns it on with `wmv oauth on`; the app's sign-in comes back with it."));
     }
     let client = match api.sys.oauth_client_by_id(&a.client) {
         Ok(Some(c)) if !c.disabled => c,
-        Ok(_) => return Err(ApiError::gate("client", "This app's client is disabled or was removed. An administrator enables it with `tfmd oauth client enable`.")),
+        Ok(_) => return Err(ApiError::gate("client", "This app's client is disabled or was removed. An administrator enables it with `wmv oauth client enable`.")),
         Err(e) => return Err(ApiError::internal(e)),
     };
     // a client narrowed since the person agreed (a database, an audience or a person dropped) narrows what it already holds, at once

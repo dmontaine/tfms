@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -956,7 +956,7 @@ impl Gen {
             StmtKind::Directive { name, .. } => {
                 // listing and cataloguing directives change nothing a program does; the others must not be silently ignored
                 if matches!(name.as_str(), "mode" | "dict") {
-                    self.err(s.span, "B0145", format!("${} is not supported in tfmd BASIC", name));
+                    self.err(s.span, "B0145", format!("${} is not supported in WebMV BASIC", name));
                 }
             }
             StmtKind::Error { .. } => {}
@@ -2802,7 +2802,7 @@ impl Gen {
             Expr::Call(n, args, sp) => self.call_expr(n, args, *sp),
             Expr::Catalog { span, .. } => {
                 // the whole sentence is the message: what it is, when it comes, and what to write until then
-                let c = self.konst("REC<FILE::FIELD> is not yet available: a field is read by its name with the fields-by-name part of BASIC batch 2b (part 2), which is not built yet. Until then read the record (READ r FROM f, id) and take the field by its position (r<3>; `tfmd catalog show DB FILE` shows which position holds it)");
+                let c = self.konst("REC<FILE::FIELD> is not yet available: a field is read by its name with the fields-by-name part of BASIC batch 2b (part 2), which is not built yet. Until then read the record (READ r FROM f, id) and take the field by its position (r<3>; `wmv catalog show DB FILE` shows which position holds it)");
                 self.line = span.line;
                 self.emit(Instr::NotAvail(c));
             }

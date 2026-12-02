@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -14,14 +14,14 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// The environment variable naming the master key file.
-pub const ENV_KEY_FILE: &str = "TFMD_MASTER_KEY_FILE";
+pub const ENV_KEY_FILE: &str = "WMV_MASTER_KEY_FILE";
 
 /// Where a master key came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     /// A file named on the command line.
     Option(PathBuf),
-    /// A file named by `TFMD_MASTER_KEY_FILE`.
+    /// A file named by `WMV_MASTER_KEY_FILE`.
     Environment(PathBuf),
     /// The file next to the database, which already existed.
     NextToDatabase(PathBuf),
@@ -101,14 +101,14 @@ pub fn install_resolver(hook: InstalledHook) {
     let _ = INSTALLED.set(hook);
 }
 
-/// Finds the master key: the `--key-file` option, else `TFMD_MASTER_KEY_FILE`, else the file
+/// Finds the master key: the `--key-file` option, else `WMV_MASTER_KEY_FILE`, else the file
 /// next to the database (made, when `make` is true and it is absent).
 pub fn resolve(option: Option<&Path>, base: &Path, make: bool) -> Result<(SecretKey, Source), Unusable> {
     let fail = |path: PathBuf, reason: String, named: bool, made: bool| Unusable { path, reason, named, made };
     if let Some(p) = option {
         return load(p).map(|k| (k, Source::Option(p.to_path_buf()))).map_err(|m| fail(p.to_path_buf(), m, true, false));
     }
-    if let Some(v) = std::env::var_os(ENV_KEY_FILE) {
+    if let Some(v) = text::wmvenv::var_os(ENV_KEY_FILE) {
         if !v.is_empty() {
             let p = PathBuf::from(v);
             return load(&p).map(|k| (k, Source::Environment(p.clone()))).map_err(|m| fail(p, m, true, false));

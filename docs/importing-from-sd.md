@@ -2,34 +2,34 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Importing a file from SD
 
-tfmd does not open an SD data file as it is. SD (and QM) store the field, value and subvalue separators as the byte values 251 to 255,
-and text as single bytes; tfmd uses the control characters 0x1A and 0x1C-0x1F as separators and stores text as UTF-8. So a file is
-**imported**: read, converted, and written as a new tfmd database. The SD file is never changed (it is opened read-only).
+WebMV does not open an SD data file as it is. SD (and QM) store the field, value and subvalue separators as the byte values 251 to 255,
+and text as single bytes; WebMV uses the control characters 0x1A and 0x1C-0x1F as separators and stores text as UTF-8. So a file is
+**imported**: read, converted, and written as a new WebMV database. The SD file is never changed (it is opened read-only).
 
-Two commands do this work. Both open a database, so both follow the **one owner** rule: with `tfmd serve` running on that data
-folder, `conv --into` and `dump` of a served database are refused (`... is in use by another tfmd process (pid N, tfmd serve): use
+Two commands do this work. Both open a database, so both follow the **one owner** rule: with `wmv serve` running on that data
+folder, `conv --into` and `dump` of a served database are refused (`... is in use by another wmv process (pid N, wmv serve): use
 the API, or stop that process`; the `dump` message currently begins `... is damaged:`, which is misleading - nothing is damaged).
 Importing into a **new** database that the server does not have is always possible.
 
 ```
-tfmd conv [--from utf8|latin1] [--key-file FILE] [--dict <dictionary> [--format json]] <source> <target>
-tfmd conv [--from utf8|latin1] [--key-file FILE] <source> --into <database> [--file NAME] [--dict <dictionary> [--format json]]
-tfmd conv --dict <dictionary> --dry-run [--format json] [--file NAME] <source>
-tfmd dump [--key-file FILE] [--file NAME] <database>
-tfmd dump --catalog [--key-file FILE] <database>
-tfmd dump --sd [--from utf8|latin1] <file>
+wmv conv [--from utf8|latin1] [--key-file FILE] [--dict <dictionary> [--format json]] <source> <target>
+wmv conv [--from utf8|latin1] [--key-file FILE] <source> --into <database> [--file NAME] [--dict <dictionary> [--format json]]
+wmv conv --dict <dictionary> --dry-run [--format json] [--file NAME] <source>
+wmv dump [--key-file FILE] [--file NAME] <database>
+wmv dump --catalog [--key-file FILE] <database>
+wmv dump --sd [--from utf8|latin1] <file>
 ```
 
 The examples use the small SD files kept with the project's tests; use your own file's directory instead (an SD hashed file is a
 directory holding `%0` and `%1`).
 
-## Look first: `tfmd dump --sd`
+## Look first: `wmv dump --sd`
 
-`dump --sd` converts in memory and prints one record per line in tfmd's JSON form. Nothing is written, so it is the safe way to see
+`dump --sd` converts in memory and prints one record per line in WebMV's JSON form. Nothing is written, so it is the safe way to see
 what an import would do:
 
 ```
-tfmd dump --sd /path/to/plain
+wmv dump --sd /path/to/plain
 ```
 
 ```
@@ -42,17 +42,17 @@ tfmd dump --sd /path/to/plain
 
 Read the three nested lists as field, value, subvalue: `[[["fine"]],[["two"]]]` is two fields, each with one value.
 
-## Import: `tfmd conv`
+## Import: `wmv conv`
 
 ```
-tfmd conv --key-file /srv/mydata/system.master /path/to/plain /srv/mydata/plain
+wmv conv --key-file /srv/mydata/system.master /path/to/plain /srv/mydata/plain
 ```
 
 ```
 read 13, written 13, skipped 0
 ```
 
-The target is a **new** database named by the path (`/srv/mydata/plain.tfmd` with its `.key`, `.audit` and `.wal-archive`). The
+The target is a **new** database named by the path (`/srv/mydata/plain.wmv` with its `.key`, `.audit` and `.wal-archive`). The
 `--key-file` is the installation's master key (without it, `conv` makes `<target>.master` for you and says so). Importing over an
 existing target is refused (`plain already exists`, exit 2).
 
@@ -62,7 +62,7 @@ Without `--into`, each SD file becomes **one new database holding one file**. To
 which database and (if you do not want the source's own name) what to call the file:
 
 ```
-tfmd conv --key-file /srv/mydata/system.master /path/to/plain --into /srv/mydata/main
+wmv conv --key-file /srv/mydata/system.master /path/to/plain --into /srv/mydata/main
 ```
 
 ```
@@ -70,7 +70,7 @@ read 13, written 13, skipped 0
 ```
 
 ```
-tfmd conv --key-file /srv/mydata/system.master /path/to/plain --into /srv/mydata/main --file OLDPLAIN
+wmv conv --key-file /srv/mydata/system.master /path/to/plain --into /srv/mydata/main --file OLDPLAIN
 ```
 
 ```
@@ -79,30 +79,30 @@ read 13, written 13, skipped 0
 
 Notes from the runs:
 
-- `--into` takes the database's **path without `.tfmd`** (`/srv/mydata/main`), not a name plus `--data-dir`; `--data-dir` is not a
+- `--into` takes the database's **path without `.wmv`** (`/srv/mydata/main`), not a name plus `--data-dir`; `--data-dir` is not a
   `conv` option (it prints the usage line). The usage text does not yet list `--into`.
 - The file is named after the source (`plain`) unless `--file NAME` says otherwise. Importing under a name the database already has is
   refused: `d1/main already has a file named plain` (exit 2). A path that is not a database is refused:
-  `d1/nodb is not a tfmd database`.
+  `d1/nodb is not a wmv database`.
 - The imported records are queryable at once, **by position, before any description**: `LIST plain F1` listed them. Describe the file
-  afterwards with `tfmd catalog define` (which adopts it; [catalog.md](catalog.md)), then `tfmd catalog field`.
+  afterwards with `wmv catalog define` (which adopts it; [catalog.md](catalog.md)), then `wmv catalog field`.
 - The server must be stopped, because `--into` writes into a database.
 
 Exit status: 0 when every record was written, 1 when any was skipped or merged (the rest are still written), 2 for a refusal or an error.
 
-## Ids that are one id in tfmd
+## Ids that are one id in WebMV
 
-tfmd writes an id in its **NFC** form and finds a record by either spelling: an accented letter typed as one character and the same
+WebMV writes an id in its **NFC** form and finds a record by either spelling: an accented letter typed as one character and the same
 letter typed as a plain letter plus a combining accent are the same id. SD stores them as two records. Imported as they are, the
 second would replace the first and one record would be lost without a word, so `conv` does not do that. This is shown with the ids
 `caf` + `U+00E9` and `cafe` + `U+0301`; `conv` spells every non-ASCII character as `\u{hex}`, because the two look alike on a screen:
 
 ```
-tfmd conv --key-file k.key /path/to/customers /srv/mydata/customers
+wmv conv --key-file k.key /path/to/customers /srv/mydata/customers
 ```
 
 ```
-refused: in the data the ids cafe\u{301} and caf\u{e9} are one id in tfmd (ids are kept in NFC form), so their records would become one
+refused: in the data the ids cafe\u{301} and caf\u{e9} are one id in wmv (ids are kept in NFC form), so their records would become one
 nothing was imported: 1 group(s) of ids would merge. Look at them in the source, or run again with --merge-nfc-equal to merge them (the record of the last id of each group is kept and the data of the others is lost)
 ```
 
@@ -110,7 +110,7 @@ Every such group is named, nothing is created and the exit status is 2. Look at 
 thing, give `--merge-nfc-equal` (with or without `--into`):
 
 ```
-merged: in the data the ids cafe\u{301} and caf\u{e9} are one id in tfmd (ids are kept in NFC form): the record of caf\u{e9} was kept, the data of cafe\u{301} was not
+merged: in the data the ids cafe\u{301} and caf\u{e9} are one id in wmv (ids are kept in NFC form): the record of caf\u{e9} was kept, the data of cafe\u{301} was not
 read 13, written 12, skipped 0, merged 1
 ```
 
@@ -120,21 +120,21 @@ to the ids of a dictionary file given with `--dict`.
 
 ## What is converted
 
-| In the SD file | In tfmd |
+| In the SD file | In WebMV |
 |---|---|
-| Field, value and subvalue marks (bytes 251-255) | the tfmd marks (0x1C-0x1F, text mark 0x1A); shown in the JSON form as the three nested lists |
+| Field, value and subvalue marks (bytes 251-255) | the WebMV marks (0x1C-0x1F, text mark 0x1A); shown in the JSON form as the three nested lists |
 | Text | UTF-8. By default the source is read as UTF-8 already; `--from latin1` converts single-byte (ISO 8859-1) text to UTF-8 |
-| Record ids | kept; they must be valid text. tfmd keeps an id in NFC form (see [Ids that are one id in tfmd](#ids-that-are-one-id-in-tfmd)) |
+| Record ids | kept; they must be valid text. WebMV keeps an id in NFC form (see [Ids that are one id in WebMV](#ids-that-are-one-id-in-webmv)) |
 | The next sequential id | becomes the file's counter (`SEQUENCES`): the first record the API creates gets that id, as it would have in SD |
 | The case-insensitive-ids flag, the no-resize flag, the number of records at import | not kept (the file's record is a name, a keyspace and what the catalog adds) |
-| A trigger name | **not kept**, and reported: `trigger NAME is not kept: the catalog does not store a trigger name (it is named here only)` - tfmd does not run an SD trigger, and the file's record has nowhere to hold the name |
+| A trigger name | **not kept**, and reported: `trigger NAME is not kept: the catalog does not store a trigger name (it is named here only)` - WebMV does not run an SD trigger, and the file's record has nowhere to hold the name |
 
 ## What is reported, not converted
 
 `conv` never drops a record silently. A record it cannot convert is **skipped** and named on standard error with the reason:
 
 ```
-tfmd conv --key-file k.key /path/to/latin1 l_default
+wmv conv --key-file k.key /path/to/latin1 l_default
 ```
 
 ```
@@ -147,7 +147,7 @@ read 5, written 2, skipped 3
 Exit status 1. The fix is the right `--from`:
 
 ```
-tfmd conv --key-file k.key --from latin1 /path/to/latin1 l1
+wmv conv --key-file k.key --from latin1 /path/to/latin1 l1
 ```
 
 ```
@@ -163,29 +163,29 @@ read 5, written 5, skipped 0
 (`dump` of that database; a file in a code page other than ISO 8859-1 comes out wrong without any warning, because every byte
 sequence is a valid ISO 8859-1 text. Check with `dump --sd --from latin1` first.)
 
-An id that breaks tfmd's one id rule (no control character, no invisible or direction-control character, no leading or trailing space,
+An id that breaks WebMV's one id rule (no control character, no invisible or direction-control character, no leading or trailing space,
 at most 255 bytes here) is skipped too, as `skipped  id: the id breaks the id rule: a record id does not start with a space`, so no id
-enters the database that `tfmd db check-ids` would then report. (In SD an id with a trailing space or a tab is a different record from
+enters the database that `wmv db check-ids` would then report. (In SD an id with a trailing space or a tab is a different record from
 the one without; rename it in the source to import it.) The `catalog ref` commands the dictionary import suggests name the reverse in the
 `_` form (`ORDERS_CUSTOMER`), as names hold no dot.
 
-A record that already holds a byte tfmd uses as a mark (0x1A, 0x1C-0x1F) in its text is skipped too, because the mark would be
+A record that already holds a byte WebMV uses as a mark (0x1A, 0x1C-0x1F) in its text is skipped too, because the mark would be
 mistaken for a separator:
 
 ```
-skipped m\x1a3: the id holds byte 0x1a, which tfmd uses as a mark
-skipped m2: the record holds byte 0x1c, which tfmd uses as a mark
-skipped m4: the record holds byte 0x1f, which tfmd uses as a mark
+skipped m\x1a3: the id holds byte 0x1a, which wmv uses as a mark
+skipped m2: the record holds byte 0x1c, which wmv uses as a mark
+skipped m4: the record holds byte 0x1f, which wmv uses as a mark
 read 5, written 2, skipped 3
 ```
 
-Compiled code in an SD dictionary's I-type records is dropped and rebuilt: `compiled code dropped from 2 I-type record(s): tfmd
+Compiled code in an SD dictionary's I-type records is dropped and rebuilt: `compiled code dropped from 2 I-type record(s): WebMV
 compiles them again`.
 
 ## Importing with the dictionary: `--dict`
 
 Without `--dict`, `conv` copies the data as it is: dates stay day numbers and money stays scaled integers, as text, and you describe
-the file yourself with `tfmd catalog field` ([catalog.md](catalog.md)). (An SD dictionary file imported like a data file arrives as
+the file yourself with `wmv catalog field` ([catalog.md](catalog.md)). (An SD dictionary file imported like a data file arrives as
 an ordinary file of records: `{"id":"AMT","fields":[[["D"]],[["2"]],[["MD2"]],[["Amount"]],[["10R"]],[["M"]],[["LINES"]]]}`.)
 
 With `--dict DICTIONARY` (the SD dictionary file of the data file, read the same way and read-only) `conv` does two things:
@@ -193,13 +193,13 @@ With `--dict DICTIONARY` (the SD dictionary file of the data file, read the same
 1. it **describes the imported file in the catalog**, from the dictionary's items;
 2. it **converts the values** of the fields the dictionary types, so they are valid for the types it chose.
 
-Every imported field is **unchecked** (imported data is never rejected): `tfmd catalog check` reports what does not fit, and
-`tfmd catalog checked` turns enforcement on field by field ([catalog.md](catalog.md)). Nothing is enforced, rounded or guessed.
+Every imported field is **unchecked** (imported data is never rejected): `wmv catalog check` reports what does not fit, and
+`wmv catalog checked` turns enforcement on field by field ([catalog.md](catalog.md)). Nothing is enforced, rounded or guessed.
 
 ```
-tfmd conv --dict /path/to/dict /path/to/plain /srv/mydata/main
-tfmd conv --dict /path/to/dict /path/to/plain --into /srv/mydata/main [--file NAME]
-tfmd conv --dict /path/to/dict --dry-run /path/to/plain
+wmv conv --dict /path/to/dict /path/to/plain /srv/mydata/main
+wmv conv --dict /path/to/dict /path/to/plain --into /srv/mydata/main [--file NAME]
+wmv conv --dict /path/to/dict --dry-run /path/to/plain
 ```
 
 `--json` makes the report one JSON document on standard output (text about skipped records and notes then go to standard error).
@@ -210,7 +210,7 @@ skipped or merged, 2 for a refusal.
 
 ### What each item becomes
 
-| SD dictionary item | In tfmd |
+| SD dictionary item | In WebMV |
 |---|---|
 | `D` at position n | **one** stored field at position n (see below), named after the item |
 | `D` at position 0, other than `@ID` | the name of the id (`@ID` only gives the id column its heading; the id is headed `ID`) |
@@ -241,7 +241,7 @@ heading is not created and is listed as a duplicate. The catalog never receives 
 
 ### How values are converted
 
-| Field's conversion | Stored in SD | Stored in tfmd |
+| Field's conversion | Stored in SD | Stored in WebMV |
 |---|---|---|
 | `MD2` | `1250`, `-5`, `0` | `12.50`, `-0.05`, `0.00` |
 | `MD4` | `123456` | `12.3456` |
@@ -251,7 +251,7 @@ heading is not created and is listed as a duplicate. The catalog never receives 
 
 - Each **value** of a multivalued field (and each subvalue) is converted on its own; an empty one stays empty.
 - A value that does **not** convert (`n/a` in an `MD2` field, `4.5` in an `MD0` field, a day number beyond year 9999, `90000`
-  seconds) is **kept exactly as it was** and counted; it is then an invalid value that `tfmd catalog check` reports. A value is
+  seconds) is **kept exactly as it was** and counted; it is then an invalid value that `wmv catalog check` reports. A value is
   never rounded: `MD23` (two decimals shown, three stored) becomes `number(3)` and keeps the third decimal, with a review line.
 - The report counts, per field, the values **converted**, the values **kept as is**, and how many `catalog check` would call
   invalid.
@@ -264,7 +264,7 @@ kept with the tests, whose data is text, so their `AMT` values do not convert.)
 A real import of the test files:
 
 ```
-tfmd conv --dict /path/to/dict /path/to/plain main
+wmv conv --dict /path/to/dict /path/to/plain main
 ```
 
 ```
@@ -277,16 +277,16 @@ fields created (described, none enforced):
   AMT pos 2 number(2) multi from AMT: MD2: stored integers become decimals with 2 place(s); 0 converted, 4 kept as is, 4 not valid for number(2)
 computed fields (all marked needs review):
   DBL number(2) from DBL: I-type; MD2: stored integers become decimals with 2 place(s) = SUM(@RECORD<2>) * 2; compiles
-  SHORT text from SHORT: I-type: no conversion = @RECORD<1>[1,3]; does not compile (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `tfmd basic convert` rewrites it (in: @RECORD<1>[1,3])); kept with its error
+  SHORT text from SHORT: I-type: no conversion = @RECORD<1>[1,3]; does not compile (B0191: the substring s[...] is removed: write left(s, n) or mid(s, start, n); `wmv basic convert` rewrites it (in: @RECORD<1>[1,3])); kept with its error
   UPNAME text from UPNAME: I-type: no conversion = UPCASE(@RECORD<1>); compiles
 not created:
-  NOTE (X): X holds free data; A, S and C are not used by tfmd; nothing is created for it
+  NOTE (X): X holds free data; A, S and C are not used by wmv; nothing is created for it
   SHOW (PH): a phrase (a sentence fragment, not a saved query) is listed, not created; its text: NAME AMT
 notes:
   @id (position 0) is the id column's heading ("zzd"): the id is headed ID
   the association LINES has one multivalued member (AMT): no group was made
 review (3 item(s) need a person):
-  NAME is single valued (S) in the dictionary but 2 record(s) hold several values (e.g. p10, p7): it stays single; change it with `tfmd catalog field` if the data is right
+  NAME is single valued (S) in the dictionary but 2 record(s) hold several values (e.g. p10, p7): it stays single; change it with `wmv catalog field` if the data is right
   NAME is single valued (S) but 1 record(s) hold subvalues
   AMT: 4 value(s) did not convert and were left as they were (e.g. p1: "b1"; p1: "b2"; p1: "b3"): they are invalid until fixed
 catalog check: 13 record(s), 4 value(s) that do not fit their field's type
@@ -295,13 +295,13 @@ catalog check: 13 record(s), 4 value(s) that do not fit their field's type
   e.g. plain p1: AMT holds 'b3', which is not a valid number(2)
   e.g. plain p4: AMT holds 'x', which is not a valid number(2)
 next steps:
-  tfmd catalog check plain   (every value that does not fit its field, by field) --db main
-  tfmd catalog checked plain NAME   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked) --db main
+  wmv catalog check plain   (every value that does not fit its field, by field) --db main
+  wmv catalog checked plain NAME   (turn enforcement on for a field that reports no violation; imported fields arrive unchecked) --db main
   read the review items, the computed fields marked needs review, and the ref suggestions above; none of them was applied for you
 ```
 
 The sections: **fields** (each with its type, why, and its conversion counts), **groups**, **computed fields** (each with whether it
-compiles), **not created** (each item and why), **ref suggestions** (each with the `tfmd catalog ref` line that would make it, for a
+compiles), **not created** (each item and why), **ref suggestions** (each with the `wmv catalog ref` line that would make it, for a
 person to read), **notes**, **review** (what needs a person: renames, S / M disagreements, legacy conversions, values that did not
 convert, merged ids, changes the catalog refused), the **catalog check** line (in a dry run it is counted from the converted values
 and says so), and the **next steps**. The `--json` document has the same parts as `file`, `dictionary`, `dry_run`, `data`, `summary`,
@@ -310,7 +310,7 @@ and says so), and the **next steps**. The `--json` document has the same parts a
 Then, as the report says (server stopped, `--data-dir .` for a database in the current directory):
 
 ```
-tfmd catalog check plain --data-dir . --key-file main.master --db main
+wmv catalog check plain --data-dir . --key-file main.master --db main
 ```
 
 ```
@@ -321,7 +321,7 @@ catalog check plain: 13 record(s), 4 violation(s)
 ```
 
 ```
-tfmd catalog checked plain NAME --data-dir . --key-file main.master --db main
+wmv catalog checked plain NAME --data-dir . --key-file main.master --db main
 ```
 
 ```
@@ -331,7 +331,7 @@ tfmd catalog checked plain NAME --data-dir . --key-file main.master --db main
 A dry run of the same, which writes nothing (the first lines; the rest is the report above):
 
 ```
-tfmd conv --dict /path/to/dict --dry-run /path/to/plain
+wmv conv --dict /path/to/dict --dry-run /path/to/plain
 ```
 
 ```
@@ -354,14 +354,14 @@ or directory` (exit 2). `--dry-run` and `--json` without `--dict` print the usag
 ## Check an import
 
 ```
-tfmd dump --key-file /srv/mydata/system.master /srv/mydata/plain
-tfmd dump --catalog --key-file /srv/mydata/system.master /srv/mydata/plain
+wmv dump --key-file /srv/mydata/system.master /srv/mydata/plain
+wmv dump --catalog --key-file /srv/mydata/system.master /srv/mydata/plain
 ```
 
 The second prints the file's `file/1` record ([catalog.md](catalog.md)); for `plain`, imported with `--into` a database that had one
 file already, it was
-`{"id":"plain","fields":[[["{\"tfmd\":\"file/1\",\"name\":\"plain\",\"id\":\"3f9c1d0a5b7e4c28a6d1e09b7f42c5d3\",\"keyspace\":41,\"defined\":false,\"sensitive\":false}"]]]}`:
-keyspace 41 (files start at 40), no description of its fields yet. What the SD header held that tfmd does not keep (the number of
+`{"id":"plain","fields":[[["{\"wmv\":\"file/1\",\"name\":\"plain\",\"id\":\"3f9c1d0a5b7e4c28a6d1e09b7f42c5d3\",\"keyspace\":41,\"defined\":false,\"sensitive\":false}"]]]}`:
+keyspace 41 (files start at 40), no description of its fields yet. What the SD header held that WebMV does not keep (the number of
 records written, the flags, a trigger) is reported by the import and not stored; the next sequential id, when there is one, is the
 file's counter.
 

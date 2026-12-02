@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd backup ...` on the real binary: now, list, verify (exit 0 / 1 / 2), prune, schedule, status, security; the first
+//! `wmv backup ...` on the real binary: now, list, verify (exit 0 / 1 / 2), prune, schedule, status, security; the first
 //! backup of a new database; the refusal for space; a backup as a database; the same commands through a running server.
 //! Every test works in a scratch directory.
 
@@ -15,16 +15,16 @@ use std::time::{Duration, Instant};
 use text::json::Json;
 
 static N: AtomicU32 = AtomicU32::new(0);
-const BIN: &str = env!("CARGO_BIN_EXE_tfmd");
+const BIN: &str = env!("CARGO_BIN_EXE_wmv");
 
-/// After `script` ends, wait until the `tfmd` it started (its pid written to `pidfile`) has ended too: under load it can outlive
+/// After `script` ends, wait until the `wmv` it started (its pid written to `pidfile`) has ended too: under load it can outlive
 /// `script` a moment and still hold the system database.  Fails the test rather than go on if it is still there after 10 s.
-fn wait_tfmd_gone(pidfile: &Path) {
+fn wait_wmv_gone(pidfile: &Path) {
     let Ok(t) = std::fs::read_to_string(pidfile) else { return };
     let proc = format!("/proc/{}", t.trim());
     let start = Instant::now();
     while Path::new(&proc).exists() {
-        assert!(start.elapsed() < Duration::from_secs(10), "the tfmd started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
+        assert!(start.elapsed() < Duration::from_secs(10), "the wmv started under `script` (pid {}) is still running 10 s after `script` ended", t.trim());
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -151,7 +151,7 @@ fn verify_tells_wrong_from_could_not_be_checked() {
     let dir = e.data().join("backups/main").join(&stamp);
     // one byte changed in the data file: checked and wrong, exit 1, the folder is FAILED-STAMP
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let data = dir.join("main.tfmd");
+    let data = dir.join("main.wmv");
     std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o600)).unwrap();
     let mut b = std::fs::read(&data).unwrap();
     let at = b.len() / 2;
@@ -170,7 +170,7 @@ fn verify_tells_wrong_from_could_not_be_checked() {
     let failed = e.data().join("backups/main").join(format!("FAILED-{}", stamp));
     std::fs::set_permissions(&failed, std::fs::Permissions::from_mode(0o700)).unwrap();
     b[at] ^= 0x55;
-    std::fs::write(failed.join("main.tfmd"), &b).unwrap();
+    std::fs::write(failed.join("main.wmv"), &b).unwrap();
     std::fs::set_permissions(&failed, std::fs::Permissions::from_mode(0o500)).unwrap();
     assert_eq!(e.run(&["backup", "verify", "main", &stamp]).0, 0);
     assert_eq!(e.backups("main"), vec![stamp.clone()]);
@@ -189,7 +189,7 @@ fn a_backup_refused_for_space_leaves_no_file_and_the_database_still_takes_a_writ
     let e = Env::new();
     assert_eq!(e.run(&["db", "create", "main"]).0, 0);
     let before = e.backups("main");
-    let o = e.cmd(&["backup", "now", "main"]).env("TFMD_BACKUP_FREE_BYTES", "1000").output().unwrap();
+    let o = e.cmd(&["backup", "now", "main"]).env("WMV_BACKUP_FREE_BYTES", "1000").output().unwrap();
     assert_eq!(o.status.code(), Some(1));
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("not enough free space") && err.contains("bytes"), "{}", err);
@@ -265,7 +265,7 @@ fn open_backups_are_refused_by_the_settings_and_a_pipe_and_set_at_a_terminal_aft
         let mut ch = cmd.spawn().unwrap();
         ch.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
         let o = ch.wait_with_output().unwrap();
-        wait_tfmd_gone(&pidfile);
+        wait_wmv_gone(&pidfile);
         (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned())
     };
     if Command::new("script").arg("--version").output().is_ok() {
@@ -307,7 +307,7 @@ fn a_file_inside_a_backup_is_never_opened_as_a_database_and_the_backup_still_ver
     assert_eq!(e.run(&["db", "create", "main"]).0, 0);
     let stamp = e.backups("main")[0].clone();
     let dir = e.data().join("backups/main").join(&stamp);
-    let o = Command::new(BIN).arg("dump").arg(dir.join("main.tfmd")).arg("--key-file").arg(e.key()).output().unwrap();
+    let o = Command::new(BIN).arg("dump").arg(dir.join("main.wmv")).arg("--key-file").arg(e.key()).output().unwrap();
     assert_ne!(o.status.code(), Some(0));
     let msg = String::from_utf8_lossy(&o.stderr).into_owned() + &String::from_utf8_lossy(&o.stdout);
     assert!(msg.contains("backup"), "{}", msg);
@@ -319,7 +319,7 @@ fn a_file_inside_a_backup_is_never_opened_as_a_database_and_the_backup_still_ver
     assert_eq!(e.backups("main"), vec![stamp.clone()]);
     let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    assert_eq!(names, vec!["MANIFEST", "SHA256SUMS", "main.audit", "main.key", "main.tfmd", "main.wal-archive"]);
+    assert_eq!(names, vec!["MANIFEST", "SHA256SUMS", "main.audit", "main.key", "main.wal-archive", "main.wmv"]);
 }
 
 #[test]
@@ -390,10 +390,10 @@ impl Env {
 }
 
 #[test]
-fn the_same_commands_run_inside_a_serving_tfmd_which_makes_the_backups_of_databases_it_has_open() {
+fn the_same_commands_run_inside_a_serving_wmv_which_makes_the_backups_of_databases_it_has_open() {
     let e = Env::new();
     assert_eq!(e.run(&["db", "create", "main"]).0, 0);
-    let sock = e.root.join("tfmd.sock");
+    let sock = e.root.join("wmv.sock");
     let mut child = Command::new(BIN)
         .args(["serve", "--port", "0", "--socket"])
         .arg(&sock)
@@ -411,7 +411,7 @@ fn the_same_commands_run_inside_a_serving_tfmd_which_makes_the_backups_of_databa
         let mut l = String::new();
         if err.read_line(&mut l).unwrap() == 0 || t0.elapsed() > Duration::from_secs(20) {
             let _ = child.kill();
-            panic!("tfmd serve did not start");
+            panic!("wmv serve did not start");
         }
         if l.contains("\"msg\":\"listening\"") {
             break;

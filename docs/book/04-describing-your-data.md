@@ -4,7 +4,7 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 **Goal.** By the end of this chapter you can describe the shop's files in the catalog: name the fields, say what type each holds,
 declare which fields point at other files, group the fields that belong together, turn on checking for the fields whose data is
-clean, and read dates, times and datetimes the way tfmd stores and shows them.
+clean, and read dates, times and datetimes the way WebMV stores and shows them.
 
 **What you need.** The database `shop` as [chapter 3](03-records-and-files.md) left it, in the folder `shop_data`: the files
 `CUSTOMERS`, `PRODUCTS`, `ORDERS` and `TRIAL`, with records and no description of their fields. To start here, run the blocks of
@@ -28,10 +28,10 @@ written already stays as it is. A description gives a position a name and a type
 
 Describe the first three fields of `CUSTOMERS`. The command takes a file, a name, and the position it names:
 
-```tfmd-run
-tfmd catalog field CUSTOMERS NAME --pos 1 --type text --heading Name --required --data-dir shop_data --db shop
-tfmd catalog field CUSTOMERS STATE --pos 2 --type text --ci --data-dir shop_data --db shop
-tfmd catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field CUSTOMERS NAME --pos 1 --type text --heading Name --required --data-dir shop_data --db shop
+wmv catalog field CUSTOMERS STATE --pos 2 --type text --ci --data-dir shop_data --db shop
+wmv catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir shop_data --db shop
 ```
 
 ```output
@@ -51,8 +51,8 @@ Each answer gives the field's stable `id` and its position. The options say:
 
 Now the listing shows names instead of positions, and the date in the form people write it:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME STATE SINCE' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME STATE SINCE' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -81,7 +81,7 @@ sorted and shown. The stored form of each type is:
 | `boolean` | `1` or `0` | |
 | `ref` | the id of a record in another file | `C1001` |
 
-**Try it.** Run `tfmd catalog show CUSTOMERS --data-dir shop_data --db shop` and find your three fields in the JSON. It also holds a
+**Try it.** Run `wmv catalog show CUSTOMERS --data-dir shop_data --db shop` and find your three fields in the JSON. It also holds a
 JSON Schema for the record, which you can give to a program or to an AI helper.
 
 ## 4.2 Lists and groups
@@ -92,9 +92,9 @@ single field is `single`, the default.
 Fields that belong together form a **group**. A phone number and its kind are a group: the first kind goes with the first number.
 Give the two fields the same `--group` name:
 
-```tfmd-run
-tfmd catalog field CUSTOMERS PHONE --pos 4 --type text --shape multi --group CONTACT --data-dir shop_data --db shop
-tfmd catalog field CUSTOMERS PHONE_KIND --pos 5 --type text --shape multi --group CONTACT --allowed shop,mobile,workshop --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field CUSTOMERS PHONE --pos 4 --type text --shape multi --group CONTACT --data-dir shop_data --db shop
+wmv catalog field CUSTOMERS PHONE_KIND --pos 5 --type text --shape multi --group CONTACT --allowed shop,mobile,workshop --data-dir shop_data --db shop
 ```
 
 ```output
@@ -105,8 +105,8 @@ tfmd catalog field CUSTOMERS PHONE_KIND --pos 5 --type text --shape multi --grou
 `--allowed` is a list of the only values the field may hold, enforced when the field is checked. The catalog now holds the group,
 as a named list of its members:
 
-```tfmd-run
-tfmd catalog show CUSTOMERS --data-dir shop_data --db shop --format json | jq -c '.files[0].groups'
+```wmv-run
+wmv catalog show CUSTOMERS --data-dir shop_data --db shop --format json | jq -c '.files[0].groups'
 ```
 
 ```output
@@ -124,12 +124,12 @@ fields would you make, and what would the group be called?
 
 A position of a record belongs to **one stored field with one name**. A second name for the same position is refused:
 
-```tfmd-run
-tfmd catalog field CUSTOMERS COMPANY --pos 1 --type text --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field CUSTOMERS COMPANY --pos 1 --type text --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-tfmd catalog: position 1 of CUSTOMERS is already field NAME: a stored field has one position and one name (a second view of the same data is a computed field)
+wmv catalog: position 1 of CUSTOMERS is already field NAME: a stored field has one position and one name (a second view of the same data is a computed field)
 ```
 
 If you want another view of the same data, with another heading or another form, that is a formula over the stored field
@@ -138,26 +138,26 @@ field's `id` is never reused, so a query that was saved against a field cannot s
 
 ## 4.4 Names
 
-A name is **letters, digits and `_`** (`order_date`, `orders_placed`). The dot is not a part of a name. In tfmd the dot means "a
+A name is **letters, digits and `_`** (`order_date`, `orders_placed`). The dot is not a part of a name. In WebMV the dot means "a
 member of" (a field of a record), so a name with a dot is refused, and the message says what to write:
 
-```tfmd-run
-tfmd catalog field CUSTOMERS order.price --type text --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field CUSTOMERS order.price --type text --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-tfmd catalog: order.price holds a dot: the dot means only "a member of", so names are letters, digits and '_' (write order_price)
+wmv catalog: order.price holds a dot: the dot means only "a member of", so names are letters, digits and '_' (write order_price)
 ```
 
 A name also cannot be one of the **query keywords**, which are reserved, because a query could not tell the field from the word.
 `TOTAL`, `BY`, `WHERE`, `DESC`, `EXPLODE`, `BREAK`, `NO`, `LIMIT` and `WHEN` are some of them:
 
-```tfmd-run
-tfmd catalog field CUSTOMERS TOTAL --type text --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field CUSTOMERS TOTAL --type text --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-tfmd catalog: TOTAL is reserved (a word of the query language) and cannot be a name
+wmv catalog: TOTAL is reserved (a word of the query language) and cannot be a name
 ```
 
 Names are unique within a file, and may repeat between files. A field name is written as the catalog gives it; this book writes
@@ -165,11 +165,11 @@ names in capital letters.
 
 Describe the products in the same way:
 
-```tfmd-run
-tfmd catalog field PRODUCTS NAME --pos 1 --type text --required --data-dir shop_data --db shop
-tfmd catalog field PRODUCTS KIND --pos 2 --type text --allowed bike,part --data-dir shop_data --db shop
-tfmd catalog field PRODUCTS PRICE --pos 3 --type 'number(2)' --data-dir shop_data --db shop
-tfmd catalog field PRODUCTS COLOURS --pos 4 --type text --shape multi --data-dir shop_data --db shop
+```wmv-run
+wmv catalog field PRODUCTS NAME --pos 1 --type text --required --data-dir shop_data --db shop
+wmv catalog field PRODUCTS KIND --pos 2 --type text --allowed bike,part --data-dir shop_data --db shop
+wmv catalog field PRODUCTS PRICE --pos 3 --type 'number(2)' --data-dir shop_data --db shop
+wmv catalog field PRODUCTS COLOURS --pos 4 --type text --shape multi --data-dir shop_data --db shop
 ```
 
 ```output
@@ -193,14 +193,14 @@ order, `CUSTOMER`) and the reverse name (what a customer calls its orders, `ORDE
 The order also has lines. Each line has a product, a quantity and a unit price, so the three fields form a group, `LINES`, and
 the product is a reference to `PRODUCTS` with many values (`--shape multi`):
 
-```tfmd-run
-tfmd catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --pos 1 --data-dir shop_data --db shop
-tfmd catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir shop_data --db shop
-tfmd catalog field ORDERS STATUS --pos 3 --type text --allowed OPEN,PAID,VOID --data-dir shop_data --db shop
-tfmd catalog ref ORDERS PRODUCT PRODUCTS --reverse SOLD_IN --pos 4 --shape multi --group LINES --data-dir shop_data --db shop
-tfmd catalog field ORDERS QTY --pos 5 --type integer --shape multi --group LINES --data-dir shop_data --db shop
-tfmd catalog field ORDERS UNIT_PRICE --pos 6 --type 'number(2)' --shape multi --group LINES --data-dir shop_data --db shop
-tfmd catalog field ORDERS AMOUNT --pos 7 --type 'number(2)' --data-dir shop_data --db shop
+```wmv-run
+wmv catalog ref ORDERS CUSTOMER CUSTOMERS --reverse ORDERS_PLACED --pos 1 --data-dir shop_data --db shop
+wmv catalog field ORDERS ORDER_DATE --pos 2 --type date --data-dir shop_data --db shop
+wmv catalog field ORDERS STATUS --pos 3 --type text --allowed OPEN,PAID,VOID --data-dir shop_data --db shop
+wmv catalog ref ORDERS PRODUCT PRODUCTS --reverse SOLD_IN --pos 4 --shape multi --group LINES --data-dir shop_data --db shop
+wmv catalog field ORDERS QTY --pos 5 --type integer --shape multi --group LINES --data-dir shop_data --db shop
+wmv catalog field ORDERS UNIT_PRICE --pos 6 --type 'number(2)' --shape multi --group LINES --data-dir shop_data --db shop
+wmv catalog field ORDERS AMOUNT --pos 7 --type 'number(2)' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -219,9 +219,9 @@ A query follows a reference with the dot, and there is no join to write. `CUSTOM
 A column of a group is written with the group's name in front: `LINES.PRODUCT` is the product of each line, and
 `LINES.PRODUCT.NAME` is the names of those products:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS CUSTOMER.NAME LINES.PRODUCT.NAME LINES.QTY' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS CUSTOMER.NAME AMOUNT' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS CUSTOMER.NAME LINES.PRODUCT.NAME LINES.QTY' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS CUSTOMER.NAME AMOUNT' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -246,8 +246,8 @@ O5    Blue Fox       49.00
 (The two name columns have different headings because the heading of the customers' name was set to `Name` in section 4.1, and the
 products' name has the default.) The reverse name works the other way, from a customer to its orders:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME ORDERS_PLACED' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME ORDERS_PLACED' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -264,20 +264,20 @@ C1005  zed cycles    O4
 Chapter 5 uses both directions. A reference to a file does not make the target record exist: until you ask for checking
 (section 4.6), a reference may point at an id that is not there.
 
-**Try it.** Run `tfmd catalog show CUSTOMERS --data-dir shop_data --db shop` and find the `reverse_relationships`: the catalog lists the
+**Try it.** Run `wmv catalog show CUSTOMERS --data-dir shop_data --db shop` and find the `reverse_relationships`: the catalog lists the
 reverse name of `ORDERS_PLACED` there, with the file and field it comes from.
 
 ## 4.6 Checked fields and Invalid values
 
-A value that does not fit its field's type is **invalid**. Invalid is a third state beside "a value" and "empty". tfmd stores an
+A value that does not fit its field's type is **invalid**. Invalid is a third state beside "a value" and "empty". WebMV stores an
 invalid value anyway, because it does not reject data until you ask, and a query can find it. This is how a shop with untidy old
 data can start on the first day.
 
 First, a check of the clean data finds nothing wrong:
 
-```tfmd-run
-tfmd catalog check ORDERS --data-dir shop_data --db shop
-tfmd catalog check CUSTOMERS --data-dir shop_data --db shop
+```wmv-run
+wmv catalog check ORDERS --data-dir shop_data --db shop
+wmv catalog check CUSTOMERS --data-dir shop_data --db shop
 ```
 
 ```output
@@ -288,7 +288,7 @@ catalog check CUSTOMERS: 5 record(s), 0 violation(s)
 Now a program writes a customer with a date written the way an American writes it, and a phone kind that is not on the allowed
 list:
 
-```tfmd-basic file=ch04_bad_values.bas
+```wmv-basic file=ch04_bad_values.bas
 // Chapter 4, section 4.6: A record with values that do not fit
 rec = 'Dot Matrix Cycles':fm:'CA':fm:'11/12/26':fm:'555-0199':fm:'office'
 write rec to customers, 'C1099'
@@ -296,8 +296,8 @@ print 'written C1099'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch04_bad_values.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch04_bad_values.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -305,11 +305,11 @@ written C1099
 invalid values: 0 read, 0 made, 1 written
 ```
 
-The write was accepted, and the program said that it wrote one invalid value. `tfmd catalog check` counts them, and the exit
+The write was accepted, and the program said that it wrote one invalid value. `wmv catalog check` counts them, and the exit
 status is 1 when anything is wrong, so a script can test it:
 
-```tfmd-run
-tfmd catalog check CUSTOMERS --data-dir shop_data --db shop
+```wmv-run
+wmv catalog check CUSTOMERS --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -322,8 +322,8 @@ catalog check CUSTOMERS: 6 record(s), 2 violation(s)
 
 A query finds them with `IS INVALID`, and shows the value as it was written:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME SINCE WHERE SINCE IS INVALID' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME SINCE WHERE SINCE IS INVALID' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -333,14 +333,14 @@ C1099  Dot Matrix Cycles  11/12/26
 1 record(s) listed
 ```
 
-To make tfmd refuse bad values, mark the field **checked**. A field can be checked only when it has no violations now:
+To make WebMV refuse bad values, mark the field **checked**. A field can be checked only when it has no violations now:
 
-```tfmd-run
-tfmd catalog checked CUSTOMERS SINCE on --data-dir shop_data --db shop
+```wmv-run
+wmv catalog checked CUSTOMERS SINCE on --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-tfmd catalog: CUSTOMERS SINCE cannot be checked yet: 1 violation(s), e.g. CUSTOMERS C1099: SINCE holds '11/12/26', which is not a valid date
+wmv catalog: CUSTOMERS SINCE cannot be checked yet: 1 violation(s), e.g. CUSTOMERS C1099: SINCE holds '11/12/26', which is not a valid date
 ```
 
 Mend the record, check again, and turn checking on for the two fields. A program does the mending: it writes the date as digits
@@ -353,7 +353,7 @@ the number. A file with no description, such as `TRIAL`, stays positional. (A pr
 values, as the one above did, is still allowed.) `PHONE_KIND` is a field with many values, so it is assigned a **list** in square
 brackets, `['shop']`, and `join` makes one text of it.
 
-```tfmd-basic file=ch04_fix_values.bas
+```wmv-basic file=ch04_fix_values.bas
 // Chapter 4, section 4.6: Mend the record, then check it
 if not has(customers, 'C1099') then
    stop 'no C1099'
@@ -366,12 +366,12 @@ print 'mended C1099: since ':format(rec.SINCE, 'date.iso'):', phone kind ':join(
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch04_fix_values.bas --db shop --data-dir shop_data --key-file shop_data/system.master
-tfmd catalog check CUSTOMERS --data-dir shop_data --db shop
-tfmd catalog checked CUSTOMERS SINCE on --data-dir shop_data --db shop
-tfmd catalog checked CUSTOMERS PHONE_KIND on --data-dir shop_data --db shop
-tfmd catalog checked ORDERS CUSTOMER on --data-dir shop_data --db shop
+```wmv-run
+wmv basic run programs/ch04_fix_values.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+wmv catalog check CUSTOMERS --data-dir shop_data --db shop
+wmv catalog checked CUSTOMERS SINCE on --data-dir shop_data --db shop
+wmv catalog checked CUSTOMERS PHONE_KIND on --data-dir shop_data --db shop
+wmv catalog checked ORDERS CUSTOMER on --data-dir shop_data --db shop
 ```
 
 ```output
@@ -385,7 +385,7 @@ catalog check CUSTOMERS: 6 record(s), 0 violation(s)
 From now on a write that would put a bad value in a checked field is **refused** when it is committed, and the message says which
 record and which field:
 
-```tfmd-basic file=ch04_refused.bas
+```wmv-basic file=ch04_refused.bas
 // Chapter 4, section 4.6: A checked field refuses a bad value
 if not has(customers, 'C1099') then
    stop 'no C1099'
@@ -397,8 +397,8 @@ print 'this line is not reached'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch04_refused.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch04_refused.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output exit=1
@@ -411,7 +411,7 @@ how a program catches it).
 
 A **checked reference** is checked too: an order must name a customer who exists.
 
-```tfmd-basic file=ch04_bad_order.bas
+```wmv-basic file=ch04_bad_order.bas
 // Chapter 4, section 4.6: A checked reference refuses a customer that does not exist
 rec = 'C9999':fm:'20261101':fm:'OPEN':fm:'P201':fm:'1':fm:'12.50':fm:'12.50'
 write rec to orders, 'O9'
@@ -419,8 +419,8 @@ print 'this line is not reached'
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch04_bad_order.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch04_bad_order.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output exit=1
@@ -431,7 +431,7 @@ record.invalid: A trigger refused the change: ORDERS O9: CUSTOMER refers to 'C99
 (A checked reference also protects the other end: a customer that has orders cannot be deleted, and there is no cascade.) The
 checks are type, `required`, `unique`, `allowed`, a pattern with `--regex`, and that a reference points at a record that exists.
 
-**Try it.** Run `tfmd catalog check PRODUCTS --data-dir shop_data --db shop`, and decide which other field of the shop you would turn
+**Try it.** Run `wmv catalog check PRODUCTS --data-dir shop_data --db shop`, and decide which other field of the shop you would turn
 checking on for next, and why.
 
 ## 4.7 Encrypted fields
@@ -440,7 +440,7 @@ Some data should not be readable by everyone who can read the file it is in: a t
 **encrypted**, with `--encrypted`, and then its values are kept sealed. This section is short; chapter 16 says who may see them and
 how the keys are kept.
 
-```tfmd-basic file=ch04_tax_ids.bas
+```wmv-basic file=ch04_tax_ids.bas
 // Chapter 4, section 4.7: A value in an encrypted field
 if not has(customers, 'C1001') then
    stop 'no C1001'
@@ -453,9 +453,9 @@ print 'read back: ':back.TAX_ID
 end
 ```
 
-```tfmd-run
-tfmd catalog field CUSTOMERS TAX_ID --pos 6 --type text --encrypted --data-dir shop_data --db shop
-tfmd basic run programs/ch04_tax_ids.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv catalog field CUSTOMERS TAX_ID --pos 6 --type text --encrypted --data-dir shop_data --db shop
+wmv basic run programs/ch04_tax_ids.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -467,8 +467,8 @@ The program runs with the database's own key, so it read the value. A person doe
 to decrypt that field. Without it a listing shows `***`, and the field **cannot be used to choose records**, because a search
 would give the value away:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME TAX_ID WHERE NAME = "Zürich Bikes"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME TAX_ID WHERE NAME = "Zürich Bikes"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -478,8 +478,8 @@ C1001  Zürich Bikes  ***
 1 record(s) listed
 ```
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS NAME TAX_ID WHERE TAX_ID IS NOT EMPTY' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS NAME TAX_ID WHERE TAX_ID IS NOT EMPTY' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -492,7 +492,7 @@ Once a field is encrypted it stays encrypted. Choose the fields before you load 
 
 ## 4.8 Dates, times and datetimes
 
-People write dates in many ways: `11/12/26` is the 11th of December in one country and the 12th of November in another. tfmd has
+People write dates in many ways: `11/12/26` is the 11th of December in one country and the 12th of November in another. WebMV has
 three types that remove the doubt.
 
 - A `date` is stored as eight digits, `YYYYMMDD`: `20261123`.
@@ -507,13 +507,13 @@ when it is not zero) and `2026-11-23T15:05:00Z`. The conversion goes both ways: 
 The shop takes repairs. A repair is booked at a moment (a datetime), the workshop opens at a time of day (a time), and the bike is
 due on a day (a date):
 
-```tfmd-run
-tfmd catalog define REPAIRS --description "Bikes in for repair" --data-dir shop_data --db shop
-tfmd catalog ref REPAIRS CUSTOMER CUSTOMERS --reverse REPAIRS_OF --pos 1 --data-dir shop_data --db shop
-tfmd catalog field REPAIRS JOB --pos 2 --type text --data-dir shop_data --db shop
-tfmd catalog field REPAIRS BOOKED --pos 3 --type datetime --data-dir shop_data --db shop
-tfmd catalog field REPAIRS OPENS --pos 4 --type time --data-dir shop_data --db shop
-tfmd catalog field REPAIRS DUE --pos 5 --type date --data-dir shop_data --db shop
+```wmv-run
+wmv catalog define REPAIRS --description "Bikes in for repair" --data-dir shop_data --db shop
+wmv catalog ref REPAIRS CUSTOMER CUSTOMERS --reverse REPAIRS_OF --pos 1 --data-dir shop_data --db shop
+wmv catalog field REPAIRS JOB --pos 2 --type text --data-dir shop_data --db shop
+wmv catalog field REPAIRS BOOKED --pos 3 --type datetime --data-dir shop_data --db shop
+wmv catalog field REPAIRS OPENS --pos 4 --type time --data-dir shop_data --db shop
+wmv catalog field REPAIRS DUE --pos 5 --type date --data-dir shop_data --db shop
 ```
 
 ```output
@@ -527,7 +527,7 @@ tfmd catalog field REPAIRS DUE --pos 5 --type date --data-dir shop_data --db sho
 
 The program writes the three values in their ISO forms, and prints what it reads back, which is the stored form:
 
-```tfmd-basic file=ch04_repair.bas
+```wmv-basic file=ch04_repair.bas
 // Chapter 4, section 4.8: A repair, with a date, a time and a datetime
 rec = new(repairs)
 rec.CUSTOMER = 'C1002'
@@ -546,8 +546,8 @@ print 'due:     ':back.DUE
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch04_repair.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch04_repair.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -558,9 +558,9 @@ due:     20261127
 
 A listing shows the ISO form, and `--view raw` shows the stored digits:
 
-```tfmd-run
-tfmd query run 'LIST REPAIRS BOOKED OPENS DUE' --data-dir shop_data --db shop
-tfmd query run 'LIST REPAIRS BOOKED OPENS DUE' --view raw --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST REPAIRS BOOKED OPENS DUE' --data-dir shop_data --db shop
+wmv query run 'LIST REPAIRS BOOKED OPENS DUE' --view raw --data-dir shop_data --db shop
 ```
 
 ```output
@@ -577,7 +577,7 @@ R1    2026112315050000  07050050  20261127
 A program sees the stored digits, and uses `format` to show them and `add_days` to do arithmetic. A comparison with text that
 names a date works in either form:
 
-```tfmd-basic file=ch04_dates.bas
+```wmv-basic file=ch04_dates.bas
 // Chapter 4, section 4.8: Dates as the program sees them
 if not has(customers, 'C1001') then
    stop 'no C1001'
@@ -592,8 +592,8 @@ print 'is it 15 Jan? ':(since = '2026-01-15')
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch04_dates.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch04_dates.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -606,8 +606,8 @@ is it 15 Jan? 1
 
 A date in a query is written in quotes, as ISO text. A date written the old way is refused, and the message suggests what to write:
 
-```tfmd-run
-tfmd query run 'LIST REPAIRS WHERE DUE > 11/12/26' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST REPAIRS WHERE DUE > 11/12/26' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
@@ -623,9 +623,9 @@ places, so the database has a **time zone** for what a person means by `TODAY` a
 query. Set it to a name from the system's zone database, to `UTC`, or to an offset such as `+02:00`. The names follow summer time.
 It changes how the question is read, never the stored values:
 
-```tfmd-run
-tfmd catalog timezone America/Los_Angeles --data-dir shop_data --db shop
-tfmd catalog show REPAIRS --data-dir shop_data --db shop --format json | jq -r '.time_zone'
+```wmv-run
+wmv catalog timezone America/Los_Angeles --data-dir shop_data --db shop
+wmv catalog show REPAIRS --data-dir shop_data --db shop --format json | jq -r '.time_zone'
 ```
 
 ```output
@@ -646,9 +646,9 @@ section shows only the first step; chapter 12 teaches them properly.
 
 The shop charges VAT of 20 per cent. A formula named `VAT` gives it for each order from the stored total:
 
-```tfmd-run
-tfmd catalog computed ORDERS VAT --formula 'round(amount * 0.2, 2)' --type 'number(2)' --data-dir shop_data --db shop
-tfmd query run 'LIST ORDERS AMOUNT VAT' --data-dir shop_data --db shop
+```wmv-run
+wmv catalog computed ORDERS VAT --formula 'round(amount * 0.2, 2)' --type 'number(2)' --data-dir shop_data --db shop
+wmv query run 'LIST ORDERS AMOUNT VAT' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -666,12 +666,12 @@ O5     49.00    9.80
 The expression is written in BASIC, and it is **compiled when you define it**. A mistake is refused, and a misspelt field is named
 with the one you probably meant:
 
-```tfmd-run
-tfmd catalog computed ORDERS BROKEN --formula 'amout * 2' --data-dir shop_data --db shop
+```wmv-run
+wmv catalog computed ORDERS BROKEN --formula 'amout * 2' --data-dir shop_data --db shop
 ```
 
 ```output exit=1
-tfmd catalog: computed field BROKEN of ORDERS does not compile: unknown field: `amout` is not a field of ORDERS (did you mean `AMOUNT`?)
+wmv catalog: computed field BROKEN of ORDERS does not compile: unknown field: `amout` is not a field of ORDERS (did you mean `AMOUNT`?)
 ```
 
 ## Coming from MV
@@ -685,13 +685,13 @@ tfmd catalog: computed field BROKEN of ORDERS does not compile: unknown field: `
 >   a formula. An SD I-type becomes a formula that is marked "needs review" when imported
 >   ([importing-from-sd](../importing-from-sd.md)). A second name for one position (an alias) is gone.
 > - **No conversion codes.** The type does the work of `D4/` and `MD2`. A date is stored `20260115`, not as a day number, and money
->   is `number(2)`, `12.50`, not `1250`. A program written for the old forms is rewritten by `tfmd basic convert`
+>   is `number(2)`, `12.50`, not `1250`. A program written for the old forms is rewritten by `wmv basic convert`
 >   ([basic](../basic.md)); there is no switch that keeps them.
 > - **No dots in names.** `ORDER.DATE` is `ORDER_DATE`. The import of an SD dictionary renames each one and lists the renames.
 > - **A multivalue association is a group.** The fields share a `--group` name and keep their values in step.
 > - **`TRANSLATE` is a reference.** You declare the link once, with a name in each direction, and queries follow it with the dot.
-> - **Data can be checked, and bad data is findable.** Old systems accepted any text in any field, silently. tfmd keeps what you
->   write unless the field is `checked`, and `tfmd catalog check` and `IS INVALID` find what does not fit.
+> - **Data can be checked, and bad data is findable.** Old systems accepted any text in any field, silently. WebMV keeps what you
+>   write unless the field is `checked`, and `wmv catalog check` and `IS INVALID` find what does not fit.
 > - **A field can be encrypted.** The stored value is sealed, and a person without the right sees `***`.
 > - **Datetimes are UTC, and the database has a time zone.** What a person means by "today" is the database's zone, never the
 >   server's.
@@ -703,7 +703,7 @@ tfmd catalog: computed field BROKEN of ORDERS does not compile: unknown field: `
 - A field has a **position**, one **name** and a **type**. A position has one field. Names are letters, digits and `_`; the dot
   means "a member of", and query keywords cannot be names.
 - A reference is a field of type `ref`, declared with a name in each direction. A group is fields that share a `--group`.
-- A value that does not fit is **invalid**: stored anyway, counted by `tfmd catalog check`, found by `IS INVALID`. A `checked` field
+- A value that does not fit is **invalid**: stored anyway, counted by `wmv catalog check`, found by `IS INVALID`. A `checked` field
   refuses a bad write.
 - An `--encrypted` field is sealed, shows `***` to a person without the right, and cannot select records.
 - A `date` is `YYYYMMDD`, a `time` is `HHMMSSCC` and a `datetime` is `YYYYMMDDHHMMSSCC` in UTC. People see ISO. The database has a time

@@ -1,9 +1,9 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
 //! Names decision 18 (2 Dec 2026): `project check DIR --db DB`, `project deploy DIR --db DB` and `deployment promote N` compile each
-//! program against the catalog the deployment will leave live - the same one `tfmd basic run --db` compiles against.  `o.status`
+//! program against the catalog the deployment will leave live - the same one `wmv basic run --db` compiles against.  `o.status`
 //! on a described file deploys and promotes; `o<2>`, a misspelt field and day arithmetic on a date are refused with the run's codes,
 //! and a refused deploy stores nothing, not even a candidate.  `project check DIR` without `--db` is unchanged.
 
@@ -12,12 +12,12 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn tfmd() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tfmd"))
+fn wmv() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_wmv"))
 }
 
 fn run(args: &[&str], dir: &Path, key: &Path) -> (i32, String, String) {
-    let o = tfmd().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
+    let o = wmv().args(args).arg("--data-dir").arg(dir).arg("--key-file").arg(key).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
@@ -129,7 +129,7 @@ fn a_file_the_project_declares_is_the_projects_over_the_databases() {
     // `notes` is not in the database: the project declares it, and reads its field by name
     let p = fx.project("decl", "n = read(notes, 'N1')\nprint n.title\n");
     std::fs::create_dir_all(format!("{}/files", p)).unwrap();
-    std::fs::write(format!("{}/files/notes.file.json", p), r#"{"tfmd":1,"fields":[{"name":"title","type":"text"}]}"#).unwrap();
+    std::fs::write(format!("{}/files/notes.file.json", p), r#"{"webmv":1,"fields":[{"name":"title","type":"text"}]}"#).unwrap();
     let (c, o, e) = fx.run(&["project", "check", &p, "--db", "shop"]);
     assert_eq!(c, 0, "{}{}", o, e);
 }

@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,12 +18,13 @@ use std::time::{Duration, Instant};
 
 /// `meta.format` of a file this build makes (`crate::FORMAT` as text).
 const FORMAT_VERSION: &str = "3";
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 const CHECK_VALUE: &[u8] = b"tfmd-store";
 const MAX_IDLE_READERS: usize = 8;
 const BUSY_MS: i32 = (limits::BUSY_WAIT_SECS * 1000) as i32;
 
 /// What the linked storage engine says of its own limits: read from an empty in-memory database, so a test
-/// can hold the limits registry (`limits::ENGINE_*`) to the library tfmd was built against.
+/// can hold the limits registry (`limits::ENGINE_*`) to the library WebMV was built against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EngineLimits {
     /// `SQLITE_LIMIT_LENGTH`: the largest string or blob.
@@ -408,7 +409,7 @@ impl SqlStore {
         });
         let (tx, rx) = channel::<Job>();
         let h = std::thread::Builder::new()
-            .name("tfmd-store-writer".into())
+            .name("wmv-store-writer".into())
             .spawn(move || writer_loop(writer_conn, rx))
             .map_err(|e| Error::Io(e.to_string()))?;
         Ok(SqlStore { shared, tx: Mutex::new(Some(tx)), writer: Mutex::new(Some(h)) })
@@ -667,9 +668,9 @@ pub(crate) fn read_meta(c: &Conn, name: &str) -> Result<Option<Vec<u8>>> {
     Ok(if st.step().map_err(m)? { Some(st.column_blob(0)) } else { None })
 }
 
-/// The storage format a file declares (its `meta.format`), after proving it is a tfmd file.
+/// The storage format a file declares (its `meta.format`), after proving it is a WebMV file.
 pub(crate) fn declared_format(c: &Conn) -> Result<u32> {
-    let not_tfmd = || Error::Corrupt("not a tfmd database".into());
+    let not_tfmd = || Error::Corrupt("not a WebMV database".into());
     if read_meta(c, "check")?.as_deref() != Some(CHECK_VALUE) {
         return Err(not_tfmd());
     }

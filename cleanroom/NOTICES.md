@@ -27,6 +27,12 @@ dependency `adler2` 2.0.1 (0BSD OR MIT OR Apache-2.0), 436 KB - the gate now pas
 the PDF uses the server's installed fonts (Ubuntu's `fonts-noto-core`, SIL OFL 1.1 - embedding permitted), which the installer
 requires.
 
+## Rust toolchain targets (development tools, not shipped)
+
+| What | Why | Licence | When |
+|---|---|---|---|
+| `rust-std` for `wasm32-unknown-unknown` (rustc 1.100.1, via `rustup target add`, verified by rustup; `libstd` sha256 `b728f9f39fb6d57399f1668f18641a6fbf81c084febaf27e7924b45105c94dd5`) | the trial of WebMV's BASIC engine compiled to WebAssembly (browser BASIC) | MIT OR Apache-2.0 (as Rust) | 2 Dec 2026, owner: *"yes, approve the trial and the download"* |
+
 ## Browser code (served by tfmd to the studio, E7) and development tools - downloaded with the owner's word, 23 Nov 2026
 
 Pinned in `thirdparty/packages.txt`, fetched by `thirdparty/fetch.sh` (curl, each checked against the registry's

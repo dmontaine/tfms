@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! Interface step V4, part 3: the authorization code flow - the request's refusals, tfmd's own sign-in page, consent, the one-use
+//! Interface step V4, part 3: the authorization code flow - the request's refusals, WebMV's own sign-in page, consent, the one-use
 //! code, PKCE and the token endpoint.  Made-up clients on 127.0.0.1 only.
 
 mod common;
@@ -29,8 +29,8 @@ fn authz_of(env: &Env, user: &str) -> Vec<auth::oauth::Authorization> {
 fn the_whole_flow_ends_in_a_token_that_works_on_its_database_only() {
     let (env, cid) = setup();
     let mut web = Web::new(&env);
-    let path = authorize_path(&cid, "http://127.0.0.1:41233/cb", &[("resource", "https://tfmd.example.com/api/v1/dbs/main"), ("scope", "read create")]);
-    // no session: tfmd's own sign-in page, with the way to continue a session already open
+    let path = authorize_path(&cid, "http://127.0.0.1:41233/cb", &[("resource", "https://wmv.example.com/api/v1/dbs/main"), ("scope", "read create")]);
+    // no session: WebMV's own sign-in page, with the way to continue a session already open
     let page = web.get(&path);
     assert_eq!(page.status, 200, "{}", page.text());
     for h in ["no-store", "no-referrer"] {
@@ -62,14 +62,14 @@ fn the_whole_flow_ends_in_a_token_that_works_on_its_database_only() {
     let qv = query_of(&loc);
     assert_eq!((q(&qv, "state"), q(&qv, "iss")), (Some("st-1"), Some(ISSUER)));
     let code = q(&qv, "code").unwrap().to_string();
-    assert!(code.starts_with("tfmdo_"), "{}", code);
+    assert!(code.starts_with("wmvo_"), "{}", code);
     // the token endpoint
     let r = redeem(&env, &cid, &code, "http://127.0.0.1:41233/cb");
     assert_eq!(r.status, 200, "{}", r.text());
     assert_eq!(r.header("cache-control").map(|c| c.contains("no-store")), Some(true));
     let j = r.json();
     assert_eq!((j.str("token_type"), j.str("scope"), j.str("db")), (Some("Bearer"), Some("read create"), Some("main")));
-    assert!(j.str("access_token").unwrap().starts_with("tfmda_") && j.str("refresh_token").unwrap().starts_with("tfmdr_"));
+    assert!(j.str("access_token").unwrap().starts_with("wmva_") && j.str("refresh_token").unwrap().starts_with("wmvr_"));
     assert!(j.num("expires_in").unwrap() <= 3600 && j.num("expires_in").unwrap() > 3500);
     let app = bearer(&env, j.str("access_token").unwrap());
     assert_eq!(app.get("/api/v1/dbs/main/files").status, 200);
@@ -87,7 +87,7 @@ fn a_bad_client_or_redirect_is_a_page_and_never_a_redirect() {
     let web = Web::new(&env);
     let ok = "http://127.0.0.1:5000/cb";
     for (what, path) in [
-        ("an unknown client", authorize_path("tfmdc_nosuchclient00000000", ok, &[])),
+        ("an unknown client", authorize_path("wmvc_nosuchclient00000000", ok, &[])),
         ("no client", authorize_path("", ok, &[])),
         ("an unregistered redirect", authorize_path(&cid, "https://evil.example/cb", &[])),
         ("a prefix", authorize_path(&cid, "http://127.0.0.1:5000/cb/more", &[])),
@@ -144,9 +144,9 @@ fn every_later_fault_is_a_redirect_with_the_error_the_state_and_the_issuer() {
         ("an implicit request", base(&[("response_type", "token")]), "unsupported_response_type"),
         ("an unknown scope", base(&[("scope", "read openid")]), "invalid_scope"),
         ("a foreign resource", base(&[("resource", "https://evil.example/api/v1/dbs/main")]), "invalid_target"),
-        ("a database the client may not ask for", base(&[("resource", "https://tfmd.example.com/api/v1/dbs/other")]), "invalid_target"),
-        ("an audience the client may not ask for", base(&[("resource", "https://tfmd.example.com/mcp")]), "invalid_target"),
-        ("a resource with a path after the database", base(&[("resource", "https://tfmd.example.com/api/v1/dbs/main/files")]), "invalid_target"),
+        ("a database the client may not ask for", base(&[("resource", "https://wmv.example.com/api/v1/dbs/other")]), "invalid_target"),
+        ("an audience the client may not ask for", base(&[("resource", "https://wmv.example.com/mcp")]), "invalid_target"),
+        ("a resource with a path after the database", base(&[("resource", "https://wmv.example.com/api/v1/dbs/main/files")]), "invalid_target"),
     ];
     for (what, path, err) in cases {
         let r = web.get(&path);
@@ -161,7 +161,7 @@ fn every_later_fault_is_a_redirect_with_the_error_the_state_and_the_issuer() {
     // the state is returned verbatim; a trailing slash on the resource is removed
     let r = web.get(&base(&[("response_type", "token"), ("state", "a b&c=d")]));
     assert_eq!(q(&query_of(r.header("location").unwrap()), "state"), Some("a b&c=d"));
-    let r = web.get(&base(&[("resource", "https://tfmd.example.com/api/v1/dbs/main/")]));
+    let r = web.get(&base(&[("resource", "https://wmv.example.com/api/v1/dbs/main/")]));
     assert_eq!(r.status, 200, "{}", r.text());
 }
 
@@ -203,7 +203,7 @@ fn consent_is_bound_to_the_session_the_person_the_request_and_the_site() {
     let mut pairs: Vec<(&str, &str)> = f.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     pairs.push(("decision", "allow"));
     // a wrong Origin, none, and another site's
-    for origin in [Some("https://evil.example"), Some("http://tfmd.example.com"), None] {
+    for origin in [Some("https://evil.example"), Some("http://wmv.example.com"), None] {
         let r = web.post_with_origin("/oauth/consent", origin, &pairs);
         assert_eq!(r.status, 403, "{:?}: {}", origin, r.text());
         assert!(r.header("location").is_none());
@@ -377,7 +377,7 @@ fn a_wrong_verifier_uses_the_code_up_and_the_right_one_then_fails_too() {
     let (other, _) = add_client(&env, spec("Another"));
     assert_eq!(redeem(&env, &other.id, &code, ok).json().str("error"), Some("invalid_grant"), "another client's id");
     assert_eq!(token(&env, &[("grant_type", "authorization_code"), ("client_id", &cid)], &[]).json().str("error"), Some("invalid_request"));
-    assert_eq!(redeem(&env, &cid, "tfmdo_nosuchcode", ok).json().str("error"), Some("invalid_grant"));
+    assert_eq!(redeem(&env, &cid, "wmvo_nosuchcode", ok).json().str("error"), Some("invalid_grant"));
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn the_token_endpoint_authenticates_the_client_and_refuses_the_rest() {
     let r = redeem(&env, &c.id, &code, ok);
     assert_eq!((r.status, r.json().str("error")), (401, Some("invalid_client")), "{}", r.text());
     assert!(r.header("www-authenticate").unwrap_or("").starts_with("Basic"));
-    let r = token(&env, &[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", ok), ("code_verifier", VERIFIER)], &[("Authorization", &basic(&c.id, "tfmds_wrong"))]);
+    let r = token(&env, &[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", ok), ("code_verifier", VERIFIER)], &[("Authorization", &basic(&c.id, "wmvs_wrong"))]);
     assert_eq!((r.status, r.json().str("error")), (401, Some("invalid_client")));
     assert!(r.header("www-authenticate").unwrap_or("").starts_with("Basic"));
     let r = Web::new(&env).request("POST", &format!("/oauth/token?client_secret={}", pct(&secret)), &[], Some(&form(&[("grant_type", "authorization_code"), ("client_id", &c.id), ("code", &code), ("redirect_uri", ok), ("code_verifier", VERIFIER)])));
@@ -438,7 +438,7 @@ fn the_token_endpoint_authenticates_the_client_and_refuses_the_rest() {
     assert_eq!(r.status, 401);
     // a public client that sends a secret is refused
     let (p, _) = add_client(&env, spec("Public"));
-    let r = token(&env, &[("grant_type", "authorization_code"), ("client_id", &p.id), ("client_secret", "tfmds_x")], &[]);
+    let r = token(&env, &[("grant_type", "authorization_code"), ("client_id", &p.id), ("client_secret", "wmvs_x")], &[]);
     assert_eq!(r.status, 401);
 }
 

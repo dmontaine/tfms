@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -19,7 +19,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> TempDir {
-        let p = std::env::temp_dir().join(format!("tfmd-db-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let p = std::env::temp_dir().join(format!("wmv-db-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&p).unwrap();
         TempDir(p)
     }
@@ -52,7 +52,7 @@ fn create_makes_the_four_files_and_open_reads_them_back() {
     for f in [&p.data, &p.key, &p.audit, &p.archive] {
         assert!(f.exists(), "{} missing", f.display());
     }
-    assert_eq!(p.data.file_name().unwrap(), "crm.tfmd");
+    assert_eq!(p.data.file_name().unwrap(), "crm.wmv");
     assert_eq!(p.archive.file_name().unwrap(), "crm.wal-archive");
     for f in [&p.key, &p.archive] {
         assert_eq!(std::fs::metadata(f).unwrap().permissions().mode() & 0o777, 0o600, "{}", f.display());
@@ -96,9 +96,43 @@ fn a_wrong_master_key_or_a_missing_file_is_refused() {
 
 #[test]
 fn from_arg_accepts_the_data_file_name() {
+    assert_eq!(Paths::from_arg(std::path::Path::new("/a/b/t.wmv")).base, PathBuf::from("/a/b/t"));
+    // (the name the data file had before the product was renamed is still read as the data file's name)
     assert_eq!(Paths::from_arg(std::path::Path::new("/a/b/t.tfmd")).base, PathBuf::from("/a/b/t"));
     assert_eq!(Paths::from_arg(std::path::Path::new("/a/b/t")).base, PathBuf::from("/a/b/t"));
-    assert_eq!(Paths::from_arg(std::path::Path::new("/a/b/t.v2")).data, PathBuf::from("/a/b/t.v2.tfmd"));
+    assert_eq!(Paths::from_arg(std::path::Path::new("/a/b/t.v2")).data, PathBuf::from("/a/b/t.v2.wmv"));
+}
+
+#[test]
+fn a_database_under_the_old_name_is_renamed_once_when_opened_and_nothing_is_written_into_it() {
+    let d = TempDir::new();
+    let base = d.base("old");
+    {
+        let db = Database::create(&base, &master_key()).unwrap();
+        let mut s = db.session();
+        s.write(40, b"r1", b"hello").unwrap();
+    }
+    let p = Paths::of(&base);
+    let old = p.old_data();
+    assert_eq!(old.file_name().unwrap(), "old.tfmd");
+    std::fs::rename(&p.data, &old).unwrap();
+    assert!(p.any_exists(), "a database under its old name still counts as there");
+    assert!(matches!(Database::create(&base, &master_key()), Err(Error::Exists(_))), "and is never made over");
+    let db = Database::open(&base, &master_key()).unwrap();
+    assert!(p.data.exists() && !old.exists(), "NAME.tfmd became NAME.wmv");
+    let mut s = db.session();
+    assert_eq!(s.read(40, b"r1").unwrap(), Some(b"hello".to_vec()));
+    let es = db.journals().audit.entries(0, 20).unwrap();
+    assert!(!es.iter().any(|(_, e)| String::from_utf8_lossy(&e.record_id).contains("renamed")), "the rename writes nothing into the database's own journal (the system journal holds it)");
+    assert!(db.verify_audit().is_ok());
+    drop(s);
+    drop(db);
+    // the second open renames nothing and records nothing more
+    let before = Database::open(&base, &master_key()).unwrap().verify_audit().unwrap().entries;
+    assert_eq!(Database::open(&base, &master_key()).unwrap().verify_audit().unwrap().entries, before);
+    // both names present: nothing is chosen for the administrator
+    std::fs::write(&old, b"x").unwrap();
+    assert!(matches!(Database::open(&base, &master_key()), Err(Error::File { .. })));
 }
 
 #[test]
@@ -156,7 +190,7 @@ fn a_restore_is_a_base_copy_plus_replay() {
         let db = Database::create(&base, &master_key()).unwrap();
         drop(db);
         // the base copy: the data file alone, as an earlier backup
-        std::fs::copy(Paths::of(&base).data, d.base("backup.tfmd")).unwrap();
+        std::fs::copy(Paths::of(&base).data, d.base("backup.wmv")).unwrap();
         let db = Database::open(&base, &master_key()).unwrap();
         let mut s = db.session();
         s.write(40, b"a", b"1").unwrap();
@@ -172,8 +206,8 @@ fn a_restore_is_a_base_copy_plus_replay() {
     // the database key comes from the key file, unwrapped by the master key
     let db_key = db::keyfile::read_any(&Paths::of(&base), &master_key()).unwrap().db_key().clone();
     let at = |upto: u64| -> Vec<(Vec<u8>, Vec<u8>)> {
-        let copy = d.base(&format!("restore{}.tfmd", upto));
-        std::fs::copy(d.base("backup.tfmd"), &copy).unwrap();
+        let copy = d.base(&format!("restore{}.wmv", upto));
+        std::fs::copy(d.base("backup.wmv"), &copy).unwrap();
         archive::replay(&copy, &db_key, &Paths::of(&base).archive, Until::Seq(upto)).unwrap();
         SqlStore::open(&copy, Some(&db_key)).unwrap().range(40, None, None, Direction::Forward, None).unwrap()
     };

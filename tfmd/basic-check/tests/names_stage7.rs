@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! Names stage 7 (rows 232-259 of cleanroom/shared/basic-2b2-names.md): the converter.  Each program is made up; each test names the
@@ -233,7 +233,7 @@ fn rows_12_13_a_report_has_a_message_and_the_exit_is_zero() {
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("old.bas");
     std::fs::write(&f, "dim a(5)\nmatread a from f, 'S1'\nprint @who\n").unwrap();
-    let code = basic_check::convert::run("tfmd basic", &[f.to_string_lossy().to_string(), "--format".into(), "json".into()], None);
+    let code = basic_check::convert::run("wmv basic", &[f.to_string_lossy().to_string(), "--format".into(), "json".into()], None);
     assert_eq!(code, 0, "exit 0 also with reports");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -286,7 +286,7 @@ fn parity_c_a_dotted_name_an_include_defines_is_renamed_in_the_include_too() {
     let main = dir.join("main.bas");
     std::fs::write(&main, "$include ords.h\nprint order.limit\norder.count = 5\nprint order.count + order.limit\nprint order.mode\n").unwrap();
     let args = vec![main.to_string_lossy().to_string(), "--project".into(), dir.to_string_lossy().to_string(), "--write".into(), "--format".into(), "json".into()];
-    let _ = basic_check::convert::run("tfmd basic", &args, None);
+    let _ = basic_check::convert::run("wmv basic", &args, None);
     let inc = std::fs::read_to_string(dir.join("ords.h")).unwrap();
     let prog = std::fs::read_to_string(&main).unwrap();
     assert!(inc.contains("order_limit") && !inc.contains("order.limit"), "{}", inc);
@@ -305,7 +305,7 @@ fn parity_c_without_write_the_include_is_not_touched_and_neither_is_the_program(
     let main = dir.join("main.bas");
     std::fs::write(&main, "$include ords.h\nprint order.limit\n").unwrap();
     let args = vec![main.to_string_lossy().to_string(), "--project".into(), dir.to_string_lossy().to_string()];
-    let _ = basic_check::convert::run("tfmd basic", &args, None);
+    let _ = basic_check::convert::run("wmv basic", &args, None);
     assert_eq!(std::fs::read_to_string(dir.join("ords.h")).unwrap(), "equate order.limit to 100\n");
     assert_eq!(std::fs::read_to_string(&main).unwrap(), "$include ords.h\nprint order.limit\n");
     let _ = std::fs::remove_dir_all(&dir);

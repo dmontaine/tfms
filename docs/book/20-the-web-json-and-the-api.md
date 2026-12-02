@@ -2,10 +2,10 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 
 # Chapter 20. The web, JSON and the API
 
-**Goal.** By the end of this chapter you can talk to a tfmd server without the studio: you can read and change a record with a program
+**Goal.** By the end of this chapter you can talk to a WebMV server without the studio: you can read and change a record with a program
 or a single command, you know what the answer means when it is a number such as `412`, and you can use the Python client.
 
-**What you need.** A built `tfmd` on your path, `curl`, `jq` (a small program that picks parts out of JSON; on Ubuntu `sudo apt
+**What you need.** A built `wmv` on your path, `curl`, `jq` (a small program that picks parts out of JSON; on Ubuntu `sudo apt
 install jq`) and, for section 20.10, Python 3.12 or later. If you know nothing about the web, read this chapter slowly: it starts from
 nothing. If you know the web well, read section 20.6 (ETags) and the "Coming from MV" box.
 
@@ -40,9 +40,9 @@ An answer has three: a **status**, a number that says how it went; headers; and 
 | `400`, `401`, `403`, `404` | The request was wrong: it could not be understood, it did not say who asked, you may not do it, it is not there. |
 | `409` | What you asked for clashes with what is there (a record you wanted to create exists). Section 20.5. |
 | `412`, `428` | A condition you set (or should have set) did not hold. Section 20.6. |
-| `500` | The server failed. This is a fault in tfmd, not in your request. |
+| `500` | The server failed. This is a fault in WebMV, not in your request. |
 
-tfmd's API is called an **HTTP API**: HTTP is the set of rules for these messages. You can type a request by hand with `curl`, a program
+WebMV's API is called an **HTTP API**: HTTP is the set of rules for these messages. You can type a request by hand with `curl`, a program
 that sends one request and prints the answer. `-i` makes it print the status line and the headers too. The server in this chapter
 listens on a **Unix socket**, a file that two programs on one machine use as a private door, instead of a network port. `curl` reaches
 it with `--unix-socket`. The `http://localhost` that follows is only a name `curl` needs to write the request; no network is used.
@@ -54,30 +54,30 @@ it with `--unix-socket`. The `http://localhost` that follows is only a name `cur
 This chapter needs a running server with a small database. Make a private folder `ch20`, a database called `shop` with a file of
 customers, and a person who may use the API. Everything here is made up, including the password.
 
-**Programs reach tfmd through tokens, and tokens are off until an administrator turns them on**, for the person and for the database
+**Programs reach WebMV through tokens, and tokens are off until an administrator turns them on**, for the person and for the database
 (the two `on` commands below). Chapter 16 says why. The catalog commands describe the file of customers; chapter 4 explained this step,
 and here it is only the setting for the examples.
 
-A **token** (section 20.4 explains it) is made by `tfmd token create`. The command prints the token once, on a line that starts with
-`tfmd_`; the other line it prints goes to the error output, which we throw away. We keep each token in a file: `token` can read and
+A **token** (section 20.4 explains it) is made by `wmv token create`. The command prints the token once, on a line that starts with
+`wmv_`; the other line it prints goes to the error output, which we throw away. We keep each token in a file: `token` can read and
 create and change records, `token-read` can only read.
 
-```tfmd-run
+```wmv-run
 mkdir ch20 && cd ch20
 mkdir -m 700 data
 printf '%s\n' 'ShopPass-4711-xx' > pw.txt
-tfmd db create shop --data-dir data
-tfmd user add alice --display "Alice Example" --password-file pw.txt --data-dir data
-tfmd user role alice developer --db shop --data-dir data
-tfmd user api alice on --data-dir data
-tfmd db api shop on --data-dir data
-tfmd catalog define CUSTOMERS --description "People and companies we sell to" --data-dir data --db shop
-tfmd catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS STATE --pos 2 --type text --data-dir data --db shop
-tfmd catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir data --db shop
-tfmd catalog field CUSTOMERS PHONE --pos 4 --type text --shape multi --data-dir data --db shop
-tfmd token create --user alice --db shop --role developer --scopes read,create,update --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token
-tfmd token create --user alice --db shop --role developer --name looker --days 30 --data-dir data 2>/dev/null | grep '^tfmd_' > token-read
+wmv db create shop --data-dir data
+wmv user add alice --display "Alice Example" --password-file pw.txt --data-dir data
+wmv user role alice developer --db shop --data-dir data
+wmv user api alice on --data-dir data
+wmv db api shop on --data-dir data
+wmv catalog define CUSTOMERS --description "People and companies we sell to" --data-dir data --db shop
+wmv catalog field CUSTOMERS NAME --pos 1 --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS STATE --pos 2 --type text --data-dir data --db shop
+wmv catalog field CUSTOMERS SINCE --pos 3 --type date --data-dir data --db shop
+wmv catalog field CUSTOMERS PHONE --pos 4 --type text --shape multi --data-dir data --db shop
+wmv token create --user alice --db shop --role developer --scopes read,create,update --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token
+wmv token create --user alice --db shop --role developer --name looker --days 30 --data-dir data 2>/dev/null | grep '^wmv_' > token-read
 ```
 
 ```output
@@ -100,22 +100,22 @@ exits.
 
 ```text
 start() {
-  tfmd serve --data-dir data --socket tfmd.sock 2>serve.out &
+  wmv serve --data-dir data --socket wmv.sock 2>serve.out &
   SERVER=$!
-  until curl -s --unix-socket tfmd.sock http://localhost/health >/dev/null; do sleep 0.2; done
+  until curl -s --unix-socket wmv.sock http://localhost/health >/dev/null; do sleep 0.2; done
 }
 stop() { kill -TERM $SERVER; wait $SERVER; }
-api() { curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' "$@"; echo; }
+api() { curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' "$@"; echo; }
 ```
 
 Now the first request. `/health` needs no token. The `grep` keeps the lines that are the same on every run, and leaves out the
 date header.
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
-curl -s -i --unix-socket tfmd.sock http://localhost/health | grep -E '^(HTTP|Content-Type|\{)'
+curl -s -i --unix-socket wmv.sock http://localhost/health | grep -E '^(HTTP|Content-Type|\{)'
 stop
 ```
 
@@ -147,7 +147,7 @@ from chapter 1, and read it back. The fourth field, `PHONE`, holds three values,
 one. The answer to the create is the record as it is now stored, with the ETag of this version of it, a list of `masked` fields (none
 here) and the `invalid` values (none):
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -171,7 +171,7 @@ one (`""`, or `[]` for a list), so a program never has to ask whether a name is 
 
 A collection of records is an object with a list in it; section 20.8 shows one. Add two more customers for it:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -198,11 +198,11 @@ made. Treat a token like a password.
 Without one, you get the first of the error answers of section 20.7. With one (`api` sends it), the server says which databases this
 token may use, and in which role:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
-curl -s -i --unix-socket tfmd.sock http://localhost/api/v1/dbs | brief
+curl -s -i --unix-socket wmv.sock http://localhost/api/v1/dbs | brief
 api http://localhost/api/v1/dbs
 stop
 ```
@@ -211,7 +211,7 @@ stop
 HTTP/1.1 401 Unauthorized
 Content-Type: application/problem+json
 WWW-Authenticate: Bearer
-{"type":"urn:tfmd:problem:auth.required","title":"Unauthorized","status":401,"code":"auth.required","detail":"Sign in with POST /api/v1/system/session, or send a bearer token.","instance":"req_..."}
+{"type":"urn:webmv:problem:auth.required","title":"Unauthorized","status":401,"code":"auth.required","detail":"Sign in with POST /api/v1/system/session, or send a bearer token.","instance":"req_..."}
 {"items":[{"name":"shop","role":"developer","users_read_raw":false}],"next":null}
 ```
 
@@ -222,22 +222,22 @@ A token also carries **scopes**, the kinds of act it may do: `read` always, and 
 its maker named them. The second token, in the file `token-read`, has only `read`. It cannot create, whatever its person may do. The
 refusal is `permission.denied`, the one code of every refusal; its member `reason` says which kind it was:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
-curl -s --unix-socket tfmd.sock -H "Authorization: Bearer $(cat token-read)" -H 'Content-Type: application/json' -X PUT -H 'If-None-Match: *' -d '{"fields":{"NAME":"Zed"}}' http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1009 | jq -c 'del(.instance)'
+curl -s --unix-socket wmv.sock -H "Authorization: Bearer $(cat token-read)" -H 'Content-Type: application/json' -X PUT -H 'If-None-Match: *' -d '{"fields":{"NAME":"Zed"}}' http://localhost/api/v1/dbs/shop/files/CUSTOMERS/records/C1009 | jq -c 'del(.instance)'
 stop
 ```
 
 ```output
-{"type":"urn:tfmd:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This token's scopes (read) do not include create, which this route needs. Make a token with that scope.","reason":"scope"}
+{"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"This token's scopes (read) do not include create, which this route needs. Make a token with that scope.","reason":"scope"}
 ```
 
 Give a program the least it needs. A report that only reads should hold a `read` token; if it is stolen, it can read and nothing more.
 A token is never an administrator, and it expires (here after 30 days). Chapter 16 has the rest.
 
-**Try it.** Run `tfmd token list --data-dir data`. Find the two tokens, each with its person, database, role, end date and scopes.
+**Try it.** Run `wmv token list --data-dir data`. Find the two tokens, each with its person, database, role, end date and scopes.
 Which thing is not in the list, and why can it not be?
 
 ## 20.5 Writing a record: create only
@@ -245,7 +245,7 @@ Which thing is not in the list, and why can it not be?
 A `PUT` to a record's path stores a record at that id. In section 20.3 the request carried the header `If-None-Match: *`, which says:
 **"only if there is nothing here yet."** The record was new, so it was created (`201`). Send the same request again:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -256,7 +256,7 @@ stop
 ```output
 HTTP/1.1 412 Precondition Failed
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:record.duplicate","title":"Precondition Failed","status":412,"code":"record.duplicate","detail":"That record exists already. Use another id, or replace it with If-Match.","instance":"req_...","id":"C1001"}
+{"type":"urn:webmv:problem:record.duplicate","title":"Precondition Failed","status":412,"code":"record.duplicate","detail":"That record exists already. Use another id, or replace it with If-Match.","instance":"req_...","id":"C1001"}
 ```
 
 `412 Precondition Failed` means: *the condition you put on the request did not hold*, so nothing was done. The record with that id
@@ -279,7 +279,7 @@ of the version it **read**, in the header `If-Match`. The server replaces the re
 
 First, what the server says to a replace that names no version, and to one that names a wrong version:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -291,10 +291,10 @@ stop
 ```output
 HTTP/1.1 428 Precondition Required
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:precondition.required","title":"Precondition Required","status":428,"code":"precondition.required","detail":"This needs a precondition. Send If-Match with the record's ETag (If-None-Match: * to create only).","instance":"req_..."}
+{"type":"urn:webmv:problem:precondition.required","title":"Precondition Required","status":428,"code":"precondition.required","detail":"This needs a precondition. Send If-Match with the record's ETag (If-None-Match: * to create only).","instance":"req_..."}
 HTTP/1.1 412 Precondition Failed
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:record.conflict","title":"Precondition Failed","status":412,"code":"record.conflict","detail":"The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.","instance":"req_...","current":{"id":"C1001","etag":"\"...\"","fields":{"NAME":"Zürich Bikes","STATE":"CA","SINCE":"2026-01-15","PHONE":["555-0101","555-0102","555-0103"]},"masked":[],"invalid":{}},"etag":"\"...\""}
+{"type":"urn:webmv:problem:record.conflict","title":"Precondition Failed","status":412,"code":"record.conflict","detail":"The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.","instance":"req_...","current":{"id":"C1001","etag":"\"...\"","fields":{"NAME":"Zürich Bikes","STATE":"CA","SINCE":"2026-01-15","PHONE":["555-0101","555-0102","555-0103"]},"masked":[],"invalid":{}},"etag":"\"...\""}
 ```
 
 **`428` means "you must state a condition."** There is no way to overwrite a record blindly, not even for an administrator. A wrong
@@ -304,7 +304,7 @@ A `PUT` **replaces** the whole record: a field you leave out becomes empty. To c
 fields; it needs `If-Match` just the same. Now do it properly: read, keep the ETag, change the third telephone number, and save it
 under the ETag. Then a second program, which still holds the old ETag, tries to save:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -321,7 +321,7 @@ Content-Type: application/json
 {"id":"C1001","etag":"\"...\"","fields":{"NAME":"Zürich Bikes","STATE":"CA","SINCE":"2026-01-15","PHONE":["555-0101","555-0102","555-0199"]},"masked":[],"invalid":{}}
 HTTP/1.1 412 Precondition Failed
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:record.conflict","title":"Precondition Failed","status":412,"code":"record.conflict","detail":"The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.","instance":"req_...","current":{"id":"C1001","etag":"\"...\"","fields":{"NAME":"Zürich Bikes","STATE":"CA","SINCE":"2026-01-15","PHONE":["555-0101","555-0102","555-0199"]},"masked":[],"invalid":{}},"etag":"\"...\""}
+{"type":"urn:webmv:problem:record.conflict","title":"Precondition Failed","status":412,"code":"record.conflict","detail":"The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.","instance":"req_...","current":{"id":"C1001","etag":"\"...\"","fields":{"NAME":"Zürich Bikes","STATE":"CA","SINCE":"2026-01-15","PHONE":["555-0101","555-0102","555-0199"]},"masked":[],"invalid":{}},"etag":"\"...\""}
 ```
 
 The record has a new ETag. The second program is refused, and the answer carries the record as it now is, so that the program can read
@@ -342,13 +342,13 @@ Every error from the API has the same shape, defined by a standard called *probl
 | `status` | the number (the same as on the status line) |
 | `code` | a stable name such as `record.conflict`: **program on this** |
 | `detail` | a sentence for a person: it may change between versions |
-| `title`, `type` | the standard's words; `type` is `urn:tfmd:problem:` followed by the code |
+| `title`, `type` | the standard's words; `type` is `urn:webmv:problem:` followed by the code |
 | `instance` | the id of this request (`req_` and 16 digits): the same text is in the `X-Request-Id` header and in the server's log line, so you can find what the server did |
 
 Some errors add more: the record that was in the way (`current`), a position in a query (`position`), a better word
 (`suggestions`), the field a value did not fit (`field`). A record that is not there:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -359,7 +359,7 @@ stop
 ```output
 HTTP/1.1 404 Not Found
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:record.not_found","title":"Not Found","status":404,"code":"record.not_found","detail":"There is no such record.","instance":"req_..."}
+{"type":"urn:webmv:problem:record.not_found","title":"Not Found","status":404,"code":"record.not_found","detail":"There is no such record.","instance":"req_..."}
 ```
 
 A program should read the status first (to know the class of the problem), then `code` (to know which one). Never read the `detail`
@@ -375,7 +375,7 @@ A file may hold millions of records. The server will not send them in one answer
 where the page ended. You ask for the next page by passing it as `cursor`. The last page has `"next":null`. Every list in the API
 works this way, and an answer that has a next page also carries a `Link` header with the address of that page.
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -409,7 +409,7 @@ sentence.**
 The real answer also holds the query as a tree, the plan and more; `jq` picks out the parts we need. `"format":"csv"` gives a table that
 a spreadsheet opens:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -430,7 +430,7 @@ else. This is called an **injection**, and it is how many systems have been brok
 text that looks like a part of a query is only text, and finds nothing. And a mistake in the sentence is a `400` with the position of
 the mistake and a suggestion:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
@@ -443,15 +443,15 @@ stop
 {"rows":[],"row_count":0}
 HTTP/1.1 400 Bad Request
 Content-Type: application/problem+json
-{"type":"urn:tfmd:problem:query.unknown_word","title":"Bad Request","status":400,"code":"query.unknown_word","detail":"NAMEZ is not a field or relationship of CUSTOMERS.","instance":"req_...","position":{"offset":15,"length":5},"suggestions":["NAME"]}
+{"type":"urn:webmv:problem:query.unknown_word","title":"Bad Request","status":400,"code":"query.unknown_word","detail":"NAMEZ is not a field or relationship of CUSTOMERS.","instance":"req_...","position":{"offset":15,"length":5},"suggestions":["NAME"]}
 ```
 
 **Try it.** Ask for the customers of state `NY`, then of a state that nobody has. What is `row_count` for the second, and is it an error?
 
 ## 20.10 The Python client
 
-Typing `curl` is good for learning. A program uses a library. tfmd ships a small **Python client**: one folder, nothing to install,
-Python's standard library only (Python 3.12 or later). It lives in `clients/python` in the tfmd source folder; it is for programs, not
+Typing `curl` is good for learning. A program uses a library. WebMV ships a small **Python client**: one folder, nothing to install,
+Python's standard library only (Python 3.12 or later). It lives in `clients/python` in the WebMV source folder; it is for programs, not
 for people, so it has no sign-in: the token comes from the environment.
 
 The program below reads a customer, changes it and saves it under its ETag. Then it shows what happens to a second program that
@@ -460,12 +460,12 @@ saved from an old copy, and ends with a query that takes its value as a paramete
 
 ```python
 # Chapter 20, section 20.10: the Python client reads, changes and queries a record
-# Run:  TFMD_SOCKET=./tfmd.sock TFMD_TOKEN=tfmd_... PYTHONPATH=/path/to/tfmd/clients/python python3 ch20_client.py
+# Run:  WMV_SOCKET=./wmv.sock WMV_TOKEN=wmv_... PYTHONPATH=/path/to/webmv/clients/python python3 ch20_client.py
 import os
 
-from tfmd import Client, Conflict
+from webmv import Client, Conflict
 
-db = Client(os.environ["TFMD_SOCKET"], token=os.environ["TFMD_TOKEN"])
+db = Client(os.environ["WMV_SOCKET"], token=os.environ["WMV_TOKEN"])
 
 rec = db.get_record("shop", "CUSTOMERS", "C1002")
 print("read:", rec.id, rec.get("NAME"), rec.get("STATE"))
@@ -490,17 +490,17 @@ for row in result.dicts():
     print(row["ID"], row["NAME"])
 ```
 
-Run it from the folder of the server, with the token in the environment. The client wants a socket **path**, so write `./tfmd.sock`.
-`TFMD_SRC` is the folder of the tfmd source (`ch20_lib.sh` finds it from the place of the `tfmd` program, and you may set it
+Run it from the folder of the server, with the token in the environment. The client wants a socket **path**, so write `./wmv.sock`.
+`WMV_SRC` is the folder of the WebMV source (`ch20_lib.sh` finds it from the place of the `wmv` program, and you may set it
 yourself). The client also has a small command line, which the second command uses:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
 export PYTHONDONTWRITEBYTECODE=1
-TFMD_SOCKET=./tfmd.sock TFMD_TOKEN=$(cat token) PYTHONPATH="$TFMD_SRC/clients/python" python3 ../examples_bp/ch20_client.py
-TFMD_SOCKET=./tfmd.sock TFMD_TOKEN=$(cat token) TFMD_DB=shop PYTHONPATH="$TFMD_SRC/clients/python" python3 -m tfmd get CUSTOMERS C1002 | jq -c '{id,fields}'
+WMV_SOCKET=./wmv.sock WMV_TOKEN=$(cat token) PYTHONPATH="$WMV_SRC/clients/python" python3 ../examples_bp/ch20_client.py
+WMV_SOCKET=./wmv.sock WMV_TOKEN=$(cat token) WMV_DB=shop PYTHONPATH="$WMV_SRC/clients/python" python3 -m webmv get CUSTOMERS C1002 | jq -c '{id,fields}'
 stop
 ```
 
@@ -533,17 +533,17 @@ it.
 Every route is described by a document the server publishes about itself, in a standard format called **OpenAPI**. It needs no token.
 Programs can generate a client from it; you can use it to find a route:
 
-```tfmd-run
+```wmv-run
 cd ch20
 . ../examples_bp/ch20_lib.sh
 start
-curl -s --unix-socket tfmd.sock http://localhost/api/v1/openapi.json | jq -r '.openapi, .info.title, .paths["/dbs"].get.operationId'
+curl -s --unix-socket wmv.sock http://localhost/api/v1/openapi.json | jq -r '.openapi, .info.title, .paths["/dbs"].get.operationId'
 stop
 ```
 
 ```output
 3.1.0
-tfmd API
+WebMV API
 listDatabases
 ```
 
@@ -589,7 +589,7 @@ the helper knows every route.
 
 1. A program sends `PUT /api/v1/dbs/shop/files/CUSTOMERS/records/C2001` with `If-None-Match: *` three times in a row, because it
    cannot tell whether the first request arrived. Which statuses does it see, and is the record created once or three times?
-2. A person's script prints `{"type":"urn:tfmd:problem:permission.denied", ...}` with status `403` and `"reason":"gate"`. Is the
+2. A person's script prints `{"type":"urn:webmv:problem:permission.denied", ...}` with status `403` and `"reason":"gate"`. Is the
    script's request wrong? Who can change it, and where (chapter 16)?
 3. Write, as JSON, the record of a customer `C3001` called `Gear Shop`, state `OR`, with two phone numbers. Use the field names of
    the file in this chapter, and a date of `2026-05-01` in `SINCE`.

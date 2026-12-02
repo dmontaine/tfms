@@ -1,8 +1,8 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
-//! `tfmd lint`: legal code worth a second look, one stable code per construct (B2xxx).  The lint is
+//! `wmv lint`: legal code worth a second look, one stable code per construct (B2xxx).  The lint is
 //! what the counts report is built from; the mechanical fixes are the AND / OR and `**`
 //! parentheses and COMMON's SESSION.
 
@@ -154,7 +154,7 @@ pub fn lint_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnos
                 "field" | "fieldstore" => {
                     if let Some(Expr::Str(s, _, dsp)) = args.get(1) {
                         if s.len() > 1 {
-                            out.push(lint_diag(info, *dsp, "B2032", "multi-byte delimiter: SD cut it to its first byte, tfmd uses the whole string"));
+                            out.push(lint_diag(info, *dsp, "B2032", "multi-byte delimiter: SD cut it to its first byte, WebMV uses the whole string"));
                         }
                     }
                 }
@@ -292,7 +292,7 @@ pub fn lint_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnos
                 }
                 "inherit" | "disinherit" => out.push(lint_diag(info, s.span, "B2015", "object inheritance")),
                 "chain" => out.push(lint_diag(info, s.span, "B2017", "CHAIN")),
-                "phantom" => out.push(lint_diag(info, s.span, "B2018", "PHANTOM is replaced by `tfmd job`")),
+                "phantom" => out.push(lint_diag(info, s.span, "B2018", "PHANTOM is replaced by `wmv job`")),
                 "keyedit" | "keyexit" | "keytrap" | "bindkey" | "save.screen" | "restore.screen" => out.push(lint_diag(info, s.span, "B2019", "terminal feature kept for the browser terminal")),
                 "input" if matches!(items.first(), Some(Item::Expr(Expr::AtCall(..)))) => out.push(lint_diag(info, s.span, "B2019", "INPUT @ positioned input")),
                 "printer" | "heading" | "footing" | "page" | "setpu" | "getpu" | "printer.setting" => out.push(lint_diag(info, s.span, "B2020", "print unit / heading statement")),

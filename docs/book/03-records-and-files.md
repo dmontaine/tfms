@@ -3,10 +3,10 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 # Chapter 3. Records and files
 
 **Goal.** By the end of this chapter you can make a file, write records into it before you describe them, choose ids, put lists of
-values into a record, and look at what you stored in four ways: a listing, JSON, a program and the studio. You also know why tfmd
+values into a record, and look at what you stored in four ways: a listing, JSON, a program and the studio. You also know why WebMV
 keeps text in one standard form and how it puts text in order.
 
-**What you need.** A built `tfmd` on your path ([chapter 2](02-installing.md) outlines the install). Chapter 1 explains the model of
+**What you need.** A built `wmv` on your path ([chapter 2](02-installing.md) outlines the install). Chapter 1 explains the model of
 file, record, field, value and subvalue; [chapter 6](06-basic-from-the-beginning.md) teaches the language of the programs here, so
 read its first sections if `print`, `for` or `:` is new to you. The programs are in `docs/book/examples_bp/programs/`, one file for
 each listing; the commands below expect to be run in a folder that holds a `programs` folder with them. Every command makes its
@@ -20,10 +20,10 @@ orders and a file of repairs. A **record** is one thing in a file: one customer,
 Make a database called `shop`, and a file in it called `CUSTOMERS`. File names are written in capital letters in this book, as the
 catalog will give them.
 
-```tfmd-run
+```wmv-run
 mkdir -m 700 shop_data
-tfmd db create shop --data-dir shop_data
-tfmd catalog define CUSTOMERS --data-dir shop_data --db shop
+wmv db create shop --data-dir shop_data
+wmv catalog define CUSTOMERS --data-dir shop_data --db shop
 ```
 
 ```output
@@ -34,17 +34,17 @@ created database shop
 
 Three things to notice.
 
-- `tfmd db create` made the database and a **master key** that opens it. The key sits beside the data here, which is only a
+- `wmv db create` made the database and a **master key** that opens it. The key sits beside the data here, which is only a
   convenience for learning. [Chapter 16](../security.md) says where a real key lives.
-- `tfmd catalog define` made the file. It gave the file a name and nothing else: **it did not say what is in a record.** That comes
+- `wmv catalog define` made the file. It gave the file a name and nothing else: **it did not say what is in a record.** That comes
   in chapter 4.
-- Every `tfmd` command that opens a database takes `--data-dir`, the folder that holds it. The default is `/var/lib/tfmd`, which an
+- Every `wmv` command that opens a database takes `--data-dir`, the folder that holds it. The default is `/var/lib/wmv`, which an
   ordinary user cannot write, so the examples always name a folder.
 
 Now write a record. A program does it; the program below builds the record in a variable and writes it under an
 id. The new words are `write`, `fm` and `dcount`:
 
-```tfmd-basic file=ch03_first_customer.bas
+```wmv-basic file=ch03_first_customer.bas
 // Chapter 3, section 3.1: Write a record before you describe it
 rec = ''
 rec<1> = 'Zürich Bikes'
@@ -68,10 +68,10 @@ end
 - `dcount(rec, fm)` counts the fields; `fm` is the field mark, a constant of the language.
 
 The program needs the database, so it is run with `--db`, which names the database, `--data-dir`, the folder that holds it, and
-`--key-file`, the master key that `tfmd db create` made:
+`--key-file`, the master key that `wmv db create` made:
 
-```tfmd-run
-tfmd basic run programs/ch03_first_customer.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch03_first_customer.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -89,7 +89,7 @@ never part of the fields. The shop uses `C1001` for a customer and `O1` for an o
 - **An id is text.** `C1001` is not a number, and `O10` sorts before `O2` as text does.
 - **An id is never empty.** The next program tries to write one:
 
-```tfmd-basic file=ch03_empty_id.bas
+```wmv-basic file=ch03_empty_id.bas
 // Chapter 3, section 3.2: An id must not be empty
 rec = 'No Name':fm:'XX'
 write rec to trial, ''
@@ -99,9 +99,9 @@ end
 
 `TRIAL` is a second file, for experiments. It is made first, and the program is run:
 
-```tfmd-run
-tfmd catalog define TRIAL --data-dir shop_data --db shop
-tfmd basic run programs/ch03_empty_id.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv catalog define TRIAL --data-dir shop_data --db shop
+wmv basic run programs/ch03_empty_id.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output exit=1
@@ -115,11 +115,11 @@ The error has a code, `sys.file.illegal_id`, and names the line. A program stops
 
 - **An id is kept in the standard form called NFC.** This needs a few words. The letter `é` can be one character, or the letter `e`
   followed by a separate accent. On a screen the two look the same. They are different characters to a computer, so an older system
-  would keep `café` typed one way and `café` typed the other way as two records. tfmd turns every id into the **NFC** form, where
+  would keep `café` typed one way and `café` typed the other way as two records. WebMV turns every id into the **NFC** form, where
   such a pair is the single character, so both spellings name **one** record:
 
-```tfmd-basic file=ch03_ids.bas
-// Chapter 3, section 3.2: Ids, and what tfmd does to them
+```wmv-basic file=ch03_ids.bas
+// Chapter 3, section 3.2: Ids, and what wmv does to them
 plain = 'caf':char(233)
 combined = 'cafe':char(769)
 print 'plain id has ':len(plain):' characters'
@@ -135,8 +135,8 @@ end if
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch03_ids.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch03_ids.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -148,11 +148,11 @@ the combined spelling finds: Café Cycles
 The record was written under the four-character id and found under the five-character one. `char(233)` is `é`, and `char(769)` is
 the separate accent. This is the same in the API, in queries and in imports.
 
-- **You can ask tfmd to look for bad ids.** `tfmd db check-ids` lists ids that are not in NFC form or break the rules above, and
+- **You can ask WebMV to look for bad ids.** `wmv db check-ids` lists ids that are not in NFC form or break the rules above, and
   changes nothing:
 
-```tfmd-run
-tfmd db check-ids shop --data-dir shop_data
+```wmv-run
+wmv db check-ids shop --data-dir shop_data
 ```
 
 ```output
@@ -184,7 +184,7 @@ a name.
 
 The next program reads the record back and looks at its parts:
 
-```tfmd-basic file=ch03_show_customer.bas
+```wmv-basic file=ch03_show_customer.bas
 // Chapter 3, section 3.3: Read a record back and look at its parts
 if not has(customers, 'C1001') then
    stop 'no C1001'
@@ -200,8 +200,8 @@ next i
 end
 ```
 
-```tfmd-run
-tfmd basic run programs/ch03_show_customer.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv basic run programs/ch03_show_customer.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -219,12 +219,12 @@ phones: 3
 - `dcount(rec<4>, vm)` counts the values of field 4; `vm` is the value mark.
 - A **subvalue** is one level deeper still: a value that is itself a list. The shop does not need one yet.
 
-The date is `20260115`, eight digits. That is how tfmd stores a date; chapter 4 says why and how a person sees it as `2026-01-15`.
+The date is `20260115`, eight digits. That is how WebMV stores a date; chapter 4 says why and how a person sees it as `2026-01-15`.
 
 The rest of the shop's records follow. The marks are written out in these programs, so that you can see how a record is built in
 one line: a colon joins pieces, `fm` ends a field and `vm` ends a value.
 
-```tfmd-basic file=ch03_more_customers.bas
+```wmv-basic file=ch03_more_customers.bas
 // Chapter 3, section 3.3: More customers, with the marks written out
 rec = 'Acme Tools':fm:'NY':fm:'20260220':fm:'555-0142':fm:'shop'
 write rec to customers, 'C1002'
@@ -240,7 +240,7 @@ end
 
 Customer `C1004` has no phone, so her record has three fields only. A field that is not there is empty.
 
-```tfmd-basic file=ch03_products.bas
+```wmv-basic file=ch03_products.bas
 // Chapter 3, section 3.3: The products, bikes and parts
 rec = 'Roadster':fm:'bike':fm:'449.99':fm:'red':vm:'black'
 write rec to products, 'P100'
@@ -274,7 +274,7 @@ of the order: the product, the quantity and the unit price, one value of each fo
 | 6 | the unit price of each line | one for each line |
 | 7 | the total of the order | one |
 
-```tfmd-basic file=ch03_orders.bas
+```wmv-basic file=ch03_orders.bas
 // Chapter 3, section 3.3: The orders, each with its lines
 // fields: customer, date, status, then the lines (product, quantity, unit price), then the total
 rec = 'C1001':fm:'20260401':fm:'OPEN':fm:'P100':vm:'P200':fm:'1':vm:'1':fm:'449.99':vm:'39.90':fm:'489.89'
@@ -293,12 +293,12 @@ end
 
 Make the two files and run the three programs:
 
-```tfmd-run
-tfmd catalog define PRODUCTS --data-dir shop_data --db shop
-tfmd catalog define ORDERS --data-dir shop_data --db shop
-tfmd basic run programs/ch03_more_customers.bas --db shop --data-dir shop_data --key-file shop_data/system.master
-tfmd basic run programs/ch03_products.bas --db shop --data-dir shop_data --key-file shop_data/system.master
-tfmd basic run programs/ch03_orders.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+```wmv-run
+wmv catalog define PRODUCTS --data-dir shop_data --db shop
+wmv catalog define ORDERS --data-dir shop_data --db shop
+wmv basic run programs/ch03_more_customers.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+wmv basic run programs/ch03_products.bas --db shop --data-dir shop_data --key-file shop_data/system.master
+wmv basic run programs/ch03_orders.bas --db shop --data-dir shop_data --key-file shop_data/system.master
 ```
 
 ```output
@@ -309,7 +309,7 @@ written six products
 written five orders
 ```
 
-Amounts such as `37.50` are written as text with two decimals here, because the file has no description yet and tfmd keeps what you
+Amounts such as `37.50` are written as text with two decimals here, because the file has no description yet and WebMV keeps what you
 give it. Chapter 4 describes the amount fields as money, and `12.50` stays `12.50`.
 
 **Try it.** Add an order `O6` for `C1002` with one line: two locks (`P202`) at `24.00`. Work out the total yourself, and write
@@ -319,11 +319,11 @@ all seven fields.
 
 You can look at the same record in four ways. All four show the same stored data.
 
-**A listing.** `tfmd query run` runs a sentence of the query language; chapter 5 teaches it. For now, `LIST` shows the columns you name,
+**A listing.** `wmv query run` runs a sentence of the query language; chapter 5 teaches it. For now, `LIST` shows the columns you name,
 and a field with no description is named by its position:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 F2 F3' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 F2 F3' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -339,8 +339,8 @@ C1005  zed cycles    OR    20260402
 
 A field with several values shows them separated by commas, and a missing field shows nothing:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 F4 F5' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 F4 F5' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -356,8 +356,8 @@ C1005  zed cycles    555-0166                      mobile
 
 `F4.2` is the second value of field 4:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 F4.2' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 F4.2' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -373,8 +373,8 @@ C1005  zed cycles
 
 A listing can show the lines of an order too. Order `O3` has two lines, so each of its line fields has two values:
 
-```tfmd-run
-tfmd query run 'LIST ORDERS F2 F4 F5 F6 F7 WHERE F1 = "C1003"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST ORDERS F2 F4 F5 F6 F7 WHERE F1 = "C1003"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -385,14 +385,14 @@ O5    20260502  P201, P202  2, 1  12.50, 24.00   49.00
 2 record(s) listed
 ```
 
-**JSON.** `tfmd dump` prints the records of one file as JSON, one line each, and `--format json` gives a query as JSON. This is the
+**JSON.** `wmv dump` prints the records of one file as JSON, one line each, and `--format json` gives a query as JSON. This is the
 form that programs and the API use. The three levels are three nested lists: the record's `fields` is a list of fields, each field
 is a list of values, and each value is a list of subvalues. Read the first line below from the outside in: `O1` has seven fields,
 and its fourth field has two values, `P100` and `P200`.
 
-```tfmd-run
-tfmd dump --file ORDERS --key-file shop_data/system.master shop_data/shop
-tfmd query run 'LIST ORDERS F2 F3 WHERE F1 = "C1001"' --format json --data-dir shop_data --db shop
+```wmv-run
+wmv dump --file ORDERS --key-file shop_data/system.master shop_data/shop
+wmv query run 'LIST ORDERS F2 F3 WHERE F1 = "C1001"' --format json --data-dir shop_data --db shop
 ```
 
 ```output
@@ -411,13 +411,13 @@ only by position, which a developer asks for with `?view=raw` (chapter 4 describ
 A token is a secret that lets a program act for a person; chapter 16 says more, and the token is kept in a variable here so that it
 is never printed. The answer carries an ETag that is different on every run, so `jq` leaves it out.
 
-```tfmd-run
-tfmd user add dev --generate-password --data-dir shop_data > /dev/null
-tfmd user role dev developer --db shop --data-dir shop_data
-tfmd user api dev on --data-dir shop_data
-tfmd db api shop on --data-dir shop_data
-TOKEN=$(tfmd token create --user dev --db shop --role developer --scopes read --days 1 --data-dir shop_data 2>/dev/null)
-tfmd serve --data-dir shop_data --socket s.sock > serve.log 2>&1 &
+```wmv-run
+wmv user add dev --generate-password --data-dir shop_data > /dev/null
+wmv user role dev developer --db shop --data-dir shop_data
+wmv user api dev on --data-dir shop_data
+wmv db api shop on --data-dir shop_data
+TOKEN=$(wmv token create --user dev --db shop --role developer --scopes read --days 1 --data-dir shop_data 2>/dev/null)
+wmv serve --data-dir shop_data --socket s.sock > serve.log 2>&1 &
 SERVER=$!
 sleep 2
 curl -s --unix-socket s.sock -H "Authorization: Bearer $TOKEN" "http://x/api/v1/dbs/shop/files/CUSTOMERS/records/C1002?view=raw" | jq -c 'del(.etag)'
@@ -432,7 +432,7 @@ API tokens in shop are on
 {"id":"C1002","fields":[[["Acme Tools"]],[["NY"]],[["20260220"]],[["555-0142"]],[["shop"]]],"masked":[]}
 ```
 
-A database has **one owner at a time**. While `tfmd serve` runs, it owns the database, and a command such as `tfmd query run` is refused
+A database has **one owner at a time**. While `wmv serve` runs, it owns the database, and a command such as `wmv query run` is refused
 with a message that names the server. That is why the block stops the server before it ends. With the server running, use the API
 or the studio; with it stopped, use the command line.
 
@@ -448,17 +448,17 @@ the API shows.
 
 ## 3.5 Text, Unicode and the order of text
 
-All text in tfmd is **UTF-8**. A name may hold any letter of any script, an accent, or a symbol, and tfmd stores it as it was typed.
+All text in WebMV is **UTF-8**. A name may hold any letter of any script, an accent, or a symbol, and WebMV stores it as it was typed.
 The customer `Édith Vélos` is stored and listed like any other. Chapter 6 showed that `len` counts characters, not bytes.
 
-When tfmd puts text in **order**, it does not sort by character code, which would put every accented letter after `z`. It sorts by
+When WebMV puts text in **order**, it does not sort by character code, which would put every accented letter after `z`. It sorts by
 the **Unicode collation**, the order that people expect: an accented letter sits beside its plain letter, lower case sorts before
 upper case of the same word, punctuation and spaces come before digits, and digits come before letters. The same order is used by
 `BY`, by the `<` and `>` tests and by the indexes, so a listing and a search never disagree. Add `BY F1` to sort the customers by
 name:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 BY F1' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 BY F1' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -479,8 +479,8 @@ puts `å` after `z`. That would be a later setting for the whole database.)
 **An equals test is exact.** Two spellings of one text, `é` as one character or as `e` plus an accent, are equal. Upper case and
 lower case are **not** equal until you ask for it. State `CA` is not `ca`:
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 WHERE F2 = "ca"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 WHERE F2 = "ca"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -489,8 +489,8 @@ ID    F1
 0 record(s) listed
 ```
 
-```tfmd-run
-tfmd query run 'LIST CUSTOMERS F1 WHERE F2 = "CA"' --data-dir shop_data --db shop
+```wmv-run
+wmv query run 'LIST CUSTOMERS F1 WHERE F2 = "CA"' --data-dir shop_data --db shop
 ```
 
 ```output
@@ -509,7 +509,7 @@ Chapter 4 shows how to make a field case-blind, so that `ca` finds `CA`, when yo
 
 > **Coming from MV: what changed in this chapter, and why.** Each statement here was checked against the program.
 >
-> - **A file is defined by name, and it has no sizes.** There is no `CREATE.FILE` with a modulo or a type. `tfmd catalog define`
+> - **A file is defined by name, and it has no sizes.** There is no `CREATE.FILE` with a modulo or a type. `wmv catalog define`
 >   makes a file, and files size themselves. Records can only be written to a file that exists.
 > - **A record is still a dynamic array in a program, and a list of lists in the data.** `rec<4, 2>` reads and writes as you expect,
 >   and `fm` and `vm` are constants. Stored and dumped, the record is the three nested lists of section 3.4, not a string with
@@ -526,11 +526,11 @@ Chapter 4 shows how to make a field case-blind, so that `ca` finds `CA`, when yo
 
 ## Summary
 
-- A **file** is a named place for records, made with `tfmd catalog define`. A record is written under an **id**.
+- A **file** is a named place for records, made with `wmv catalog define`. A record is written under an **id**.
 - You can write a record before you describe anything. An undescribed field is called by its position: `F1`, `F2`, `F4.2`.
 - A record is fields, values and subvalues. Fields that belong together, such as the lines of an order, keep their values in step.
-- An id is text, never empty, and kept in NFC form, so two spellings of one id are one record. `tfmd db check-ids` finds bad ones.
-- You can look at a record as a listing, as JSON (`tfmd dump`, the API), from a program, or in the studio.
+- An id is text, never empty, and kept in NFC form, so two spellings of one id are one record. `wmv db check-ids` finds bad ones.
+- You can look at a record as a listing, as JSON (`wmv dump`, the API), from a program, or in the studio.
 - Text is UTF-8 and sorts by the Unicode collation. `=` is exact.
 - The shop now has customers, products and orders, and a scratch file `TRIAL`.
 

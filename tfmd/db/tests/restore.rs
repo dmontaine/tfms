@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -22,7 +22,7 @@ struct TempDir(PathBuf, PathBuf);
 
 impl TempDir {
     fn new() -> TempDir {
-        let p = std::env::temp_dir().join(format!("tfmd-rs-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let p = std::env::temp_dir().join(format!("wmv-rs-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&p).unwrap();
         let b = p.join("backups");
         TempDir(p, b)
@@ -120,14 +120,14 @@ fn a_prepared_copy_holds_the_database_as_it_was_before_the_transaction_asked_for
     let dir = d.0.join("crm.prepared");
     let mut files: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     files.sort();
-    assert_eq!(files, vec!["PREPARED", "crm.tfmd", "crm.wal-archive"]);
+    assert_eq!(files, vec!["PREPARED", "crm.wal-archive", "crm.wmv"]);
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
-    assert_eq!(std::fs::metadata(dir.join("crm.tfmd")).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::metadata(dir.join("crm.wmv")).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!d.0.join("crm.prepared.partial").exists());
     // what the copy holds: the first five and the first two of the later ones, none of the others
     let key = db.key_file().db_key.key().clone();
-    let st = store::SqlStore::open(&dir.join("crm.tfmd"), Some(&key)).unwrap();
+    let st = store::SqlStore::open(&dir.join("crm.wmv"), Some(&key)).unwrap();
     assert!(st.get(40, b"r4").unwrap().is_some() && st.get(40, b"r6").unwrap().is_some());
     assert!(st.get(40, b"r7").unwrap().is_none() && st.get(40, b"r8").unwrap().is_none());
     drop(st);
@@ -156,7 +156,7 @@ fn a_restore_to_the_backup_alone_and_to_a_moment_between_two_commits() {
     let r = restore::prepare(&request(&d, &d.backups(), "crm", Target::Time(moment), Some(&db), &m)).unwrap();
     assert!(r.instant_ms <= moment && r.instant_ms > at(3), "{}", r.instant_ms);
     let key = db.key_file().db_key.key().clone();
-    let st = store::SqlStore::open(&d.0.join("crm.prepared").join("crm.tfmd"), Some(&key)).unwrap();
+    let st = store::SqlStore::open(&d.0.join("crm.prepared").join("crm.wmv"), Some(&key)).unwrap();
     assert!(st.get(40, b"t1").unwrap().is_some());
     assert!(st.get(40, b"t2").unwrap().is_none());
     drop(st);
@@ -217,7 +217,7 @@ fn a_copy_made_with_as_is_a_database_of_its_own_with_a_new_audit_journal() {
     req.as_name = Some("copy");
     let c = restore::prepare(&req).unwrap();
     assert_eq!((c.as_name.as_deref(), c.restore_id.clone(), c.expires_ms, c.last_transaction), (Some("copy"), None, None, p + 2));
-    for ext in ["tfmd", "key", "audit", "wal-archive"] {
+    for ext in ["wmv", "key", "audit", "wal-archive"] {
         assert!(d.0.join(format!("copy.{}", ext)).exists(), "{}", ext);
     }
     assert!(!d.0.join("copy.prepared").exists() && !d.0.join("copy.prepared.partial").exists());
@@ -231,7 +231,7 @@ fn a_copy_made_with_as_is_a_database_of_its_own_with_a_new_audit_journal() {
     // an existing name is refused, naming nothing is made
     let e = restore::prepare(&req).unwrap_err();
     assert_eq!(e.kind, Kind::Exists);
-    // a name that could be taken for a folder tfmd makes is refused
+    // a name that could be taken for a folder WebMV makes is refused
     for bad in ["x.prepared", "x.before-restore-20251125-030000", "system"] {
         let mut r2 = request(&d, &d.backups(), "crm", Target::Latest, Some(&db), &m);
         r2.as_name = Some(bad);
@@ -294,7 +294,7 @@ fn a_swap_puts_the_prepared_copy_in_place_keeps_the_old_data_and_starts_a_new_li
     assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o500);
     let mut files: Vec<String> = std::fs::read_dir(&kept).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     files.sort();
-    assert_eq!(files, vec!["crm.key", "crm.tfmd", "crm.wal-archive"]);
+    assert_eq!(files, vec!["crm.key", "crm.wal-archive", "crm.wmv"]);
     for f in &files {
         assert_eq!(std::fs::metadata(kept.join(f)).unwrap().permissions().mode() & 0o777, 0o400, "{}", f);
     }
@@ -375,7 +375,7 @@ fn a_swap_that_stopped_before_the_files_were_replaced_is_undone_at_the_next_open
     assert!(read(&again, "r8").is_some(), "the old data is still the database");
     assert!(!d.0.join("undo.swap.intent").exists());
     assert!(std::fs::read_dir(&d.0).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("before-restore")));
-    assert!(d.0.join("undo.prepared").join("undo.tfmd").exists(), "the prepared copy stays for another try");
+    assert!(d.0.join("undo.prepared").join("undo.wmv").exists(), "the prepared copy stays for another try");
     let rec = swap::take_recovered_for("undo");
     assert_eq!(rec.len(), 1, "{:?}", rec);
     assert_eq!((rec[0].outcome, rec[0].restore_id.as_str()), ("undone", r.restore_id.as_deref().unwrap()));
@@ -456,7 +456,7 @@ fn a_backup_made_under_another_master_key_is_refused_naming_its_id_unless_it_is_
     let e = restore::prepare(&r).unwrap_err();
     assert_eq!(e.kind, Kind::MasterKey { id: want_id.clone() }, "{}", e);
     assert!(e.message.contains(&want_id), "{}", e);
-    assert!(!d.0.join("far.tfmd").exists() && !d.0.join("far.prepared.partial").exists());
+    assert!(!d.0.join("far.wmv").exists() && !d.0.join("far.prepared.partial").exists());
     // an open backup holds the key in the clear: the same machine-less restore works, and the copy opens with ITS master key
     write(&db, "b", "2");
     backup_now(&d.backups(), &db, &m, &Options { open: true, now_ms: Some(at(2)), ..Options::default() }).unwrap();
@@ -473,7 +473,7 @@ fn a_backup_made_under_another_master_key_is_refused_naming_its_id_unless_it_is_
     let mut r = request(&d, d.backups(), "crm", Target::Backup("20251125-010000".into()), None, &other);
     r.as_name = Some("far2");
     assert_eq!(restore::prepare(&r).unwrap_err().kind, Kind::MasterKey { id: want_id });
-    assert!(!d.0.join("far2.tfmd").exists());
+    assert!(!d.0.join("far2.wmv").exists());
 }
 
 #[test]

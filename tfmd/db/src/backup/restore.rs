@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -274,10 +274,10 @@ fn key_file_of(req: &Request<'_>, e: &Entry) -> Result<KeyFile, BackupError> {
         }
         State::NeedsKit(_) => Err(BackupError::new(
             Kind::MasterKey { id: e.manifest.master_id.clone() },
-            format!("the backup {} of {} was made under the master key {} (its id), which is not this machine's: bring the machine's master key (or the recovery kit) back first. A backup of an older recovery kit restores with that kit: `tfmd backup restore {} --backup {} --recovery-key-stdin` (the server stopped: the key is read in the command's own process)", e.stamp, name, e.manifest.master_id, name, e.stamp),
+            format!("the backup {} of {} was made under the master key {} (its id), which is not this machine's: bring the machine's master key (or the recovery kit) back first. A backup of an older recovery kit restores with that kit: `wmv backup restore {} --backup {} --recovery-key-stdin` (the server stopped: the key is read in the command's own process)", e.stamp, name, e.manifest.master_id, name, e.stamp),
         )),
-        State::Failed => Err(BackupError::new(Kind::NotFound, format!("the backup {} of {} is FAILED: it is never used (`tfmd backup list`)", e.stamp, name))),
-        State::Unverified(why) => Err(BackupError::new(Kind::NotFound, format!("the backup {} of {} is not verified ({}): `tfmd backup verify {} {}`", e.stamp, name, why, name, e.stamp))),
+        State::Failed => Err(BackupError::new(Kind::NotFound, format!("the backup {} of {} is FAILED: it is never used (`wmv backup list`)", e.stamp, name))),
+        State::Unverified(why) => Err(BackupError::new(Kind::NotFound, format!("the backup {} of {} is not verified ({}): `wmv backup verify {} {}`", e.stamp, name, why, name, e.stamp))),
     }
 }
 
@@ -298,7 +298,7 @@ fn choose_with<'a>(req: &Request<'a>, allow_retired: bool) -> Result<Chosen<'a>,
         if let Some(e) = all.iter().find(|e| matches!(e.state, State::NeedsKit(_)) && e.manifest.security != "open") {
             return Err(BackupError::new(Kind::MasterKey { id: e.manifest.master_id.clone() }, format!("the backups of {} were made under the master key {} (its id), which is not this machine's: bring that master key (or its recovery kit) back first", name, e.manifest.master_id)));
         }
-        return Err(BackupError::new(Kind::NotFound, format!("there is no verified backup of {} to restore from: see `tfmd backup list`", name)));
+        return Err(BackupError::new(Kind::NotFound, format!("there is no verified backup of {} to restore from: see `wmv backup list`", name)));
     }
     fn newest<'e>(v: Vec<&'e Entry>) -> Option<&'e Entry> {
         v.into_iter().max_by_key(|e| (e.manifest.line, e.manifest.position, e.stamp.clone()))
@@ -306,11 +306,11 @@ fn choose_with<'a>(req: &Request<'a>, allow_retired: bool) -> Result<Chosen<'a>,
     let oldest = usable.iter().min_by_key(|e| (e.created_ms(), e.stamp.clone())).map(|e| (e.stamp.clone(), e.created_ms()));
     let range_error = |what: String| {
         let o = oldest.as_ref().map_or(String::new(), |(s, ms)| format!(": the oldest usable backup is {} ({})", s, names::iso(*ms)));
-        BackupError::new(Kind::TimeRange, format!("{}{}; `tfmd backup list` shows them", what, o))
+        BackupError::new(Kind::TimeRange, format!("{}{}; `wmv backup list` shows them", what, o))
     };
     let base: &Entry = match &req.target {
         Target::Backup(stamp) => match all.iter().find(|e| &e.stamp == stamp) {
-            None => return Err(BackupError::new(Kind::NotFound, format!("there is no backup {} of {}: `tfmd backup list` shows what there is", stamp, name))),
+            None => return Err(BackupError::new(Kind::NotFound, format!("there is no backup {} of {}: `wmv backup list` shows what there is", stamp, name))),
             Some(e) if is_usable(e) => e,
             Some(e) if e.abandoned => return Err(BackupError::new(Kind::NotFound, format!("the backup {} of {} is on line {}, which is not this database's line (a swap left it): it is never used", stamp, name, e.manifest.line))),
             Some(e) if !same_db(e) => return Err(BackupError::new(Kind::NotFound, format!("the backup {} is of an earlier database of the name {}: it is never used", stamp, name))),
@@ -341,10 +341,11 @@ fn choose_with<'a>(req: &Request<'a>, allow_retired: bool) -> Result<Chosen<'a>,
         if l.db_id() != base.manifest.db_id {
             return Err(refused(format!("the backup {} is of another database than {} has now (it has another id)", base.stamp, name)));
         }
+        // historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
         let live_key_id = super::manifest::key_id(l.key_file().db_key.key(), "tfmd database key id v1");
         retired = l.generations().1 != base.manifest.db_key_gen || (!base.manifest.db_key_id.is_empty() && base.manifest.db_key_id != live_key_id);
         if retired && !allow_retired {
-            return Err(refused(format!("the backup {} was made under another database key than {} has now (a `tfmd key rekey` changed it since): prepare a restore of it with `tfmd backup restore {} --backup {}` (without --as): the prepared copy is brought to the keys in use before it can be swapped in", base.stamp, name, name, base.stamp)));
+            return Err(refused(format!("the backup {} was made under another database key than {} has now (a `wmv key rekey` changed it since): prepare a restore of it with `wmv backup restore {} --backup {}` (without --as): the prepared copy is brought to the keys in use before it can be swapped in", base.stamp, name, name, base.stamp)));
         }
     }
     if base.manifest.state_position != base.manifest.position {
@@ -682,7 +683,7 @@ pub fn prepare(req: &Request<'_>) -> Result<Prepared, BackupError> {
         }
         let p = crate::Paths::of(&req.data_dir.join(a));
         if p.any_exists() || !p.move_leftovers().is_empty() || prepared_dir(req.data_dir, a).exists() {
-            return Err(BackupError::new(Kind::Exists, format!("there is a database {} already: restore under another name, or swap the restore into {} itself with `tfmd backup swap`", a, a)));
+            return Err(BackupError::new(Kind::Exists, format!("there is a database {} already: restore under another name, or swap the restore into {} itself with `wmv backup swap`", a, a)));
         }
     }
     let _lock = lock(req.lock_root, req.name)?;
@@ -749,7 +750,7 @@ pub fn prepare(req: &Request<'_>) -> Result<Prepared, BackupError> {
 }
 
 /// Makes the database `req.name` itself (the system database too) under its own name in `req.data_dir`, from the backups in
-/// `req.root` and the frames after them (`req.target`; `req.live` is None): what `tfmd install --restore` stages for each
+/// `req.root` and the frames after them (`req.target`; `req.live` is None): what `wmv install --restore` stages for each
 /// database of a carried backups folder.  `req.lock_root` is a folder the caller owns (its `.locks` is made there).  Nothing
 /// outside `req.data_dir` is written; anything made is removed again when a step fails.
 pub fn prepare_as_is(req: &Request<'_>) -> Result<Prepared, BackupError> {

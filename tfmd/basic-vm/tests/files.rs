@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 //! Files, locks, transactions, select lists, legacy forms and tags against a real `txn` / `locks` /
@@ -396,7 +396,7 @@ fn tag_error(src: &str) -> RunError {
 
 #[test]
 fn s7_tags_forbidden_conversions_are_refused() {
-    // what OCONV was given a date value is what `tfmd basic convert` writes: iso.date wants a day number, so a date value is refused
+    // what OCONV was given a date value is what `wmv basic convert` writes: iso.date wants a day number, so a date value is refused
     tag_error("x = oconv(r<1>, 'D4/')\n");
     tag_error("d = r<1>\nx = oconv(d, 'D')\n");
     // the named conversions take the typed values themselves

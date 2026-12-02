@@ -1,4 +1,4 @@
-// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// WebMV - Web Multi-value Database. Copyright (c) Donald Montaine.
 // Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
 // Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
 
@@ -18,12 +18,13 @@
 //!
 //! The 58 header bytes are the AEAD's associated data.  The WRITER makes exactly ops 3 and 268,435,456 bytes; the READER accepts ops
 //! 3-10 and 256 MiB - 1 GiB in whole MiB, checked BEFORE deriving (a hostile file cannot choose how much memory or time is spent).
-//! The plaintext is the plain kit text; the reader takes the one line that begins `TFMD-K2-` and ignores every other line.  The
+//! The plaintext is the plain kit text; the reader takes the one line that begins `WMV-K2-` (or `TFMD-K2-`, a kit made before the rename) and ignores every other line.  The
 //! passphrase of the file stays HIDDEN and is typed twice when made (K23): it is human-chosen and could be guessed from a glimpse.
 //! The key is derived from the passphrase, used once and wiped; nothing here prints, logs or stores a passphrase, a key or a kit.
 
 use crypto::SecretKey;
 
+// historical identifier (the project was "tfmd"); kept: changing it would make existing data unreadable
 pub const MAGIC: &[u8; 8] = b"TFMD-KF1";
 pub const HEADER_BYTES: usize = 58;
 pub const TAG_BYTES: usize = 16;
@@ -104,7 +105,7 @@ fn crypto_wipe_string(s: String) {
 pub enum Refused {
     /// Does not start with `TFMD-KF1` (or is too short to be one).
     NotSealed,
-    /// A sealed file whose parameters, length or ids this tfmd does not read: the name of the field that differs.
+    /// A sealed file whose parameters, length or ids this WebMV does not read: the name of the field that differs.
     Field(&'static str),
     /// The system could not make the memory the key derivation needs (MiB).
     Memory(u32),
@@ -116,8 +117,8 @@ impl Refused {
     pub fn message(&self) -> String {
         match self {
             Refused::NotSealed => "not a sealed recovery kit".to_string(),
-            Refused::Field(f) => format!("not a sealed recovery kit this tfmd can read ({} differs)", f),
-            Refused::Memory(m) => format!("the key cannot be derived here: {} MiB of memory are needed and could not be had; stop the tfmd service or use a larger machine", m),
+            Refused::Field(f) => format!("not a sealed recovery kit this WebMV can read ({} differs)", f),
+            Refused::Memory(m) => format!("the key cannot be derived here: {} MiB of memory are needed and could not be had; stop the wmv service or use a larger machine", m),
             Refused::Passphrase => "the passphrase is wrong or the file is damaged".to_string(),
         }
     }
@@ -194,7 +195,7 @@ pub fn open(file: &[u8], pass: &Passphrase) -> Result<Vec<u8>, Refused> {
     crypto::open_with_nonce(&key, &h.nonce, &file[..HEADER_BYTES], &file[HEADER_BYTES..]).map_err(|_| Refused::Passphrase)
 }
 
-/// The one line of the plaintext that begins `TFMD-K2-` (every other line is ignored, forever); none, or more than one, is None.
+/// The one line of the plaintext that begins `WMV-K2-` or `TFMD-K2-` (every other line is ignored, forever); none, or more than one, is None.
 pub fn key_line(plain: &[u8]) -> Option<&[u8]> {
     let mut found: Option<&[u8]> = None;
     for line in plain.split(|b| *b == b'\n') {
@@ -216,7 +217,7 @@ pub fn key_line(plain: &[u8]) -> Option<&[u8]> {
             }
             s
         };
-        if t.starts_with(crate::recovery::PREFIX.as_bytes()) {
+        if t.starts_with(crate::recovery::PREFIX.as_bytes()) || t.starts_with(crate::recovery::OLD_PREFIX.as_bytes()) {
             if found.is_some() {
                 return None;
             }
@@ -527,6 +528,8 @@ mod tests {
         assert_eq!(open(&a, &pass).unwrap(), plain);
         assert_eq!(key_line(plain), Some(&b"TFMD-K2-ABCD"[..]));
         assert_eq!(key_line(b"TFMD-K2-A\nTFMD-K2-B\n"), None);
+        assert_eq!(key_line(b"WMV-K2-ABCD\nthe three uses\n"), Some(&b"WMV-K2-ABCD"[..]), "the new prefix");
+        assert_eq!(key_line(b"WMV-K2-A\nTFMD-K2-B\n"), None, "two key lines of either prefix are none");
         assert_eq!(key_line(b"TFMD-K1-A\n"), None, "the K1 line is no longer read");
         assert_eq!(key_line(b"nothing\n"), None);
         assert!(seal(&pass, &vec![b'x'; PLAIN_MAX + 1]).is_err());
