@@ -3,7 +3,7 @@ if not has(customers, 'C1001') then
    stop 'no C1001'
 end if
 rec = read(customers, 'C1001')
-since = rec<3>
+since = rec.SINCE
 print 'stored:      ':since
 print 'shown:       ':format(since, 'date.iso')
 print 'long:        ':format(since, 'date.long')

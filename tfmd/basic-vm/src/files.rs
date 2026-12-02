@@ -59,6 +59,19 @@ pub(crate) fn stored_form(ty: FieldType, x: &str) -> Option<String> {
     catalog::value::from_iso(&t, x)
 }
 
+/// The field a catalog rule refused, when the refusal is of a VALUE that does not fit (the catalog writes `FILE ID: FIELD holds ...`,
+/// `FIELD is required`, `FIELD refers to ...`, `FIELD 'v' is already held by ...`): the field's catalog spelling.  None for a refusal that
+/// is not about the value written (a delete or change of a record others refer to, an index that could not be kept, a formula).
+fn rule_violation_field(m: &str) -> Option<String> {
+    if m.starts_with("cannot ") {
+        return None;
+    }
+    let (_, rest) = m.split_once(": ")?;
+    let (field, tail) = rest.split_once(' ')?;
+    let fits = tail.starts_with("is required") || tail.starts_with("holds '") || tail.starts_with("refers to '") || (tail.starts_with('\'') && tail.contains("is already held by"));
+    (fits && !field.is_empty()).then(|| field.to_string())
+}
+
 /// A record on its way to storage.  Returns the text to store and how many typed fields hold a value that does not fit
 /// (an Invalid value written as its original text, the unchecked field's right).  A CHECKED field refuses such a value
 /// with `record.invalid`, naming the field.
@@ -195,7 +208,11 @@ impl Vm {
             }
             // a lock that can never be granted: waiting would close a cycle of sessions waiting on each other
             TxnError::Lock(LockError::Deadlock) => Err(Raise::new("sys.lock.refused", "The record is held by a session that is itself waiting for this one: a deadlock, so the write was refused")),
-            TxnError::Trigger(m) => Err(Raise::new("sys.trigger.refused", format!("A trigger refused the change: {}", m))),
+            TxnError::Trigger(m) => match rule_violation_field(&m) {
+                // a value that does not fit a checked field is the program's data, not something it caused (names decision 13)
+                Some(field) => Err(Raise::new("record.invalid", format!("A trigger refused the change: {}", m)).with_field(&field)),
+                None => Err(Raise::new("sys.trigger.refused", format!("A trigger refused the change: {}", m))),
+            },
             other => {
                 if cl.error {
                     self.flag = 3;

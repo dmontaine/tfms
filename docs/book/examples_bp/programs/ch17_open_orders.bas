@@ -8,9 +8,9 @@ loop
       continue
    end if
    order = read(orders, id)
-   if order<2> = 'OPEN' then
+   if order{'status'} = 'OPEN' then
       count = count + 1
-      total = total + order<3>
+      total = total + order{'amount'}
    end if
 repeat
 print count:' open orders, worth ':total

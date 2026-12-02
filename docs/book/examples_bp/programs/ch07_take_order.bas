@@ -31,8 +31,7 @@ call take_order('O8', 'C1002', [{ product: 'P201', qty: 1 }, { product: 'P999', 
 for each order in orders where order.customer = 'C1002' by order.id
    print order.id:' ':order.status:' ':format(order.amount, decimals = 2, width = 7)
    for each line in order.lines
-      product = read(products, line.PRODUCT)
-      print '   ':format(product.name, width = 8):format(line.QTY, width = 3):format(line.UNIT_PRICE, decimals = 2, width = 8)
+      print '   ':format(line.product.name, width = 8):format(line.qty, width = 3):format(line.unit_price, decimals = 2, width = 8)
    next line
 next order
 print 'O8 exists: ':has(orders, 'O8')

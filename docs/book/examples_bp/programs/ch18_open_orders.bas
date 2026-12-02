@@ -8,10 +8,10 @@ loop
       continue
    end if
    row = read(ORDERS, id)
-   if row<3> = 'OPEN' then
-      if row<2> < cutoff then old_count = old_count + 1
-      lines = dcount(row<4>, vm)
-      print format(id, width = 6, align = 'left'):format(row<2>, 'date.short'):format(lines, width = 4, align = 'right'):' line(s)'
+   if row.status = 'OPEN' then
+      if row.order_date < cutoff then old_count = old_count + 1
+      lines = row.lines..count
+      print format(id, width = 6, align = 'left'):format(row.order_date, 'date.short'):format(lines, width = 4, align = 'right'):' line(s)'
    end if
 repeat
 print old_count:' open order(s) before ':format(cutoff, 'date.short')

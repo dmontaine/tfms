@@ -628,7 +628,32 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
     opts.check.project = basic_check::Project::new(root.clone());
     opts.check.path = Some(file.clone());
     let fname = file.to_string_lossy().to_string();
-    let compiled = match compile(&fname, &src, &opts) {
+    // the database is opened first: the compiler is given its catalog, so what the check refuses with a catalog (`order<3>` on a
+    // file that has field names) is refused here too, before the program runs
+    let mut opened: Option<Arc<db::Database>> = None;
+    let mut main_opts = opts.clone();
+    if let Some(base) = &db_path {
+        let paths = db::Paths::from_arg(base);
+        let mk = match db::master::resolve(key.as_deref(), &paths.base, false) {
+            Ok((k, _)) => k,
+            Err(u) => {
+                eprintln!("tfmd basic run: cannot read the master key file {}: {}", u.path.display(), u.reason);
+                return 2;
+            }
+        };
+        let d = match db::Database::open(&paths.base, &mk) {
+            Ok(d) => Arc::new(d),
+            Err(e) => {
+                eprintln!("tfmd basic run: cannot open the database: {}", e);
+                return 2;
+            }
+        };
+        let st = d.catalog().state();
+        let doc = catalog::schema::describe(&st, &|_| true).to_text();
+        main_opts.check.catalog = basic_check::Catalog::from_text(&doc, "the database's catalog").ok();
+        opened = Some(d);
+    }
+    let compiled = match compile(&fname, &src, &main_opts) {
         Ok(c) => c,
         Err(ds) => {
             // the terminal form, as `tfmd basic check` shows; `--format json` keeps the data form
@@ -652,22 +677,7 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
     vm.set_output(Box::new(StdoutOutput));
     vm.set_input(if input.is_empty() { Box::new(StdinInput) } else { Box::new(Scripted(input.into_iter().collect())) });
     let _keep;
-    if let Some(base) = db_path {
-        let paths = db::Paths::from_arg(&base);
-        let mk = match db::master::resolve(key.as_deref(), &paths.base, false) {
-            Ok((k, _)) => k,
-            Err(u) => {
-                eprintln!("tfmd basic run: cannot read the master key file {}: {}", u.path.display(), u.reason);
-                return 2;
-            }
-        };
-        let d = match db::Database::open(&paths.base, &mk) {
-            Ok(d) => Arc::new(d),
-            Err(e) => {
-                eprintln!("tfmd basic run: cannot open the database: {}", e);
-                return 2;
-            }
-        };
+    if let Some(d) = opened {
         vm.set_db(DbContext { db: d.txn().clone(), session: d.session(), catalog: d.catalog().clone() });
         _keep = d;
     }

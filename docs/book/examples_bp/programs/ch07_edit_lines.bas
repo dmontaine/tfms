@@ -2,11 +2,11 @@
 order = read(orders, 'O5')
 print 'before: ':order.lines..count:' lines, amount ':order.amount
 add order.lines, { product: 'P200', qty: 1, unit_price: 43.89 }
-order.lines[1].QTY = 3
+order.lines[1].qty = 3
 remove order.lines[2]
 amount = 0
 for each line in order.lines
-   amount = amount + line.QTY * line.UNIT_PRICE
+   amount = amount + line.qty * line.unit_price
 next line
 order.amount = amount
 write order

@@ -346,16 +346,23 @@ tfmd catalog: CUSTOMERS SINCE cannot be checked yet: 1 violation(s), e.g. CUSTOM
 Mend the record, check again, and turn checking on for the two fields. A program does the mending: it writes the date as digits
 and the kind from the allowed list.
 
+Once a file is described, a program reads and writes its fields **by name**: `rec.SINCE`, not `rec<3>`. The names are the catalog's,
+and a program that uses a position on a described file is refused before it runs, with an error that names the field to write
+(for example, "`rec<3>` reads SINCE by position ... write `rec.SINCE`"). The error is a help, not a trap: the name says more than
+the number. A file with no description, such as `TRIAL`, stays positional. (A program that builds a whole record from a list of
+values, as the one above did, is still allowed.) `PHONE_KIND` is a field with many values, so it is assigned a **list** in square
+brackets, `['shop']`, and `join` makes one text of it.
+
 ```tfmd-basic file=ch04_fix_values.bas
 // Chapter 4, section 4.6: Mend the record, then check it
 if not has(customers, 'C1099') then
    stop 'no C1099'
 end if
 rec = read(customers, 'C1099')
-rec<3> = '20260512'
-rec<5> = 'shop'
-write rec to customers, 'C1099'
-print 'mended C1099: since ':format(rec<3>, 'date.iso'):', phone kind ':rec<5>
+rec.SINCE = '20260512'
+rec.PHONE_KIND = ['shop']
+write rec
+print 'mended C1099: since ':format(rec.SINCE, 'date.iso'):', phone kind ':join(rec.PHONE_KIND, ', ')
 end
 ```
 
@@ -384,8 +391,8 @@ if not has(customers, 'C1099') then
    stop 'no C1099'
 end if
 rec = read(customers, 'C1099')
-rec<5> = 'office'
-write rec to customers, 'C1099'
+rec.PHONE_KIND = ['office']
+write rec
 print 'this line is not reached'
 end
 ```
@@ -395,9 +402,12 @@ tfmd basic run programs/ch04_refused.bas --db shop --data-dir shop_data --key-fi
 ```
 
 ```output exit=1
-sys.trigger.refused: A trigger refused the change: CUSTOMERS C1099: PHONE_KIND holds 'office', which is not one of shop, mobile, workshop at line 7 of ch04_refused
+record.invalid: A trigger refused the change: CUSTOMERS C1099: PHONE_KIND holds 'office', which is not one of shop, mobile, workshop at line 7 of ch04_refused
   called from ch04_refused line 7
 ```
+
+The error code is `record.invalid`: the value does not fit a checked field, and `err.field` names the field (chapter 7 shows
+how a program catches it).
 
 A **checked reference** is checked too: an order must name a customer who exists.
 
@@ -414,7 +424,7 @@ tfmd basic run programs/ch04_bad_order.bas --db shop --data-dir shop_data --key-
 ```
 
 ```output exit=1
-sys.trigger.refused: A trigger refused the change: ORDERS O9: CUSTOMER refers to 'C9999', which is not in CUSTOMERS at line 3 of ch04_bad_order
+record.invalid: A trigger refused the change: ORDERS O9: CUSTOMER refers to 'C9999', which is not in CUSTOMERS at line 3 of ch04_bad_order
   called from ch04_bad_order line 3
 ```
 
@@ -436,10 +446,10 @@ if not has(customers, 'C1001') then
    stop 'no C1001'
 end if
 rec = read(customers, 'C1001')
-rec<6> = 'DE-123456789'
-write rec to customers, 'C1001'
+rec.TAX_ID = 'DE-123456789'
+write rec
 back = read(customers, 'C1001')
-print 'read back: ':back<6>
+print 'read back: ':back.TAX_ID
 end
 ```
 
@@ -519,20 +529,20 @@ The program writes the three values in their ISO forms, and prints what it reads
 
 ```tfmd-basic file=ch04_repair.bas
 // Chapter 4, section 4.8: A repair, with a date, a time and a datetime
-rec = ''
-rec<1> = 'C1002'
-rec<2> = 'Replace the rear wheel'
-rec<3> = '2026-11-23T15:05:00Z'
-rec<4> = '07:05:00.5'
-rec<5> = '2026-11-27'
-write rec to repairs, 'R1'
+rec = new(repairs)
+rec.CUSTOMER = 'C1002'
+rec.JOB = 'Replace the rear wheel'
+rec.BOOKED = '2026-11-23T15:05:00Z'
+rec.OPENS = '07:05:00.5'
+rec.DUE = '2026-11-27'
+write rec to 'R1'
 if not has(repairs, 'R1') then
    stop 'no R1'
 end if
 back = read(repairs, 'R1')
-print 'booked:  ':back<3>
-print 'opens:   ':back<4>
-print 'due:     ':back<5>
+print 'booked:  ':back.BOOKED
+print 'opens:   ':back.OPENS
+print 'due:     ':back.DUE
 end
 ```
 
@@ -573,7 +583,7 @@ if not has(customers, 'C1001') then
    stop 'no C1001'
 end if
 rec = read(customers, 'C1001')
-since = rec<3>
+since = rec.SINCE
 print 'stored:      ':since
 print 'shown:       ':format(since, 'date.iso')
 print 'long:        ':format(since, 'date.long')

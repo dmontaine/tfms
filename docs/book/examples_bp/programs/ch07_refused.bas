@@ -3,7 +3,7 @@ order = read(orders, 'O2')
 try
    order.status = 'LOST'
    write order
-catch 'sys.trigger.refused' as err
+catch 'record.invalid' as err
    print err.message
 end try
 

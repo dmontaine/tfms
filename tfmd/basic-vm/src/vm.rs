@@ -133,6 +133,9 @@ pub struct Vm {
     pub(crate) invalid: InvalidCounts,
     /// The described files this run has used, by lower-case name (record values share them).
     pub(crate) file_infos: HashMap<String, Arc<FileInfo>>,
+    /// The shapes of the group rows this run has read (members in the catalog's spelling, the file a ref member points at): a
+    /// collection with exactly those keys is a row of its group.
+    pub(crate) row_shapes: Vec<Vec<(String, Option<String>)>>,
 }
 
 /// How many Invalid values a run met: read from a typed field, made by `parse` (or a typed read that did not fit),
@@ -248,6 +251,7 @@ impl Vm {
             last_raise: None,
             invalid: InvalidCounts::default(),
             file_infos: HashMap::new(),
+            row_shapes: Vec::new(),
         };
         let mut f = Vm::new_frame(prog, None);
         for (i, a) in args.into_iter().enumerate() {

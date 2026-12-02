@@ -4,14 +4,14 @@ subroutine ch18_credit_check(cust_id, amount, byref ok)
    transaction
       if has(CUSTOMER, cust_id) then
          cust = read(CUSTOMER, cust_id)
-         limit = cust<5>
+         limit = cust.credit_limit
          if amount <= limit then
-            cust<5> = limit - amount
-            write cust to CUSTOMER, cust_id
+            cust.credit_limit = limit - amount
+            write cust
             ok = 1
          end if
-         if (amount > limit and limit > 0) or cust<2> = 'WA' then
-            print 'check with the office: ':cust<1>
+         if (amount > limit and limit > 0) or cust.state = 'WA' then
+            print 'check with the office: ':cust.name
          end if
       else
          print 'no such customer ':cust_id

@@ -3,8 +3,8 @@ if not has(customers, 'C1001') then
    stop 'no C1001'
 end if
 rec = read(customers, 'C1001')
-rec<6> = 'DE-123456789'
-write rec to customers, 'C1001'
+rec.TAX_ID = 'DE-123456789'
+write rec
 back = read(customers, 'C1001')
-print 'read back: ':back<6>
+print 'read back: ':back.TAX_ID
 end

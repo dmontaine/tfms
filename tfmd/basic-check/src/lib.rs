@@ -100,7 +100,12 @@ impl Catalog {
     pub fn load(path: &Path) -> Result<Catalog, String> {
         let shown = path.display();
         let body = std::fs::read_to_string(path).map_err(|e| format!("cannot read the catalog file {shown}: {e}"))?;
-        let doc = text::json::parse(&body).map_err(|_| format!("the catalog file {shown} is not JSON"))?;
+        Catalog::from_text(&body, &shown.to_string())
+    }
+
+    /// The same from the text of the document (`shown` names where it came from, for the messages).
+    pub fn from_text(body: &str, shown: &str) -> Result<Catalog, String> {
+        let doc = text::json::parse(body).map_err(|_| format!("the catalog file {shown} is not JSON"))?;
         fn member<'a>(o: &'a text::json::Json, k: &str) -> Option<&'a text::json::Json> {
             match o {
                 text::json::Json::Obj(v) => v.iter().find(|(n, _)| n == k).map(|(_, x)| x),

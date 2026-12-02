@@ -256,7 +256,8 @@ status:   PAID
 - `order{field}` reads the field whose **name is in a variable**. Only a name can be worked out this way, never code. A name that is
   not a field of the file stops the program, and the message gives the nearest one.
 
-Two mistakes are caught with a message that says what to write. A misspelt field name:
+Two mistakes are refused **before the program runs**, because `tfmd basic run --db` compiles the program against the database's
+catalog first. The error is a compile error: the program prints nothing, and the message says what to write. A misspelt field name:
 
 ```tfmd-basic file=ch07_misspelt_field.bas
 // Chapter 7, section 7.3: A field name that is not in the file
@@ -270,8 +271,12 @@ tfmd basic run programs/ch07_misspelt_field.bas --db shop --data-dir data7 --key
 ```
 
 ```output exit=1
-field.unknown: CUSTOMERS has no field nmae (did you mean NAME?) at line 3 of ch07_misspelt_field
-  called from ch07_misspelt_field line 3
+error[B0222]: CUSTOMERS has no field nmae (did you mean NAME?)
+ --> programs/ch07_misspelt_field.bas:3:7
+  |
+3 | print customer.nmae
+  |                ^^^^
+help: write NAME
 ```
 
 And a date used as a number, which older systems allowed and which gave wrong answers across a month end:
@@ -289,8 +294,12 @@ tfmd basic run programs/ch07_date_sum.bas --db shop --data-dir data7 --key-file 
 ```
 
 ```output exit=1
-value.wrong_kind: a date value is not a number: use add_days to add days, days_between for the days between, day_number and iso_date to convert at line 3 of ch07_date_sum
-  called from ch07_date_sum line 3
+error[B0225]: arithmetic on order.order_date (a date) is refused: a date is not a number of days; write add_days(order.order_date, n) to move a date, days_between(a, b) for the distance
+ --> programs/ch07_date_sum.bas:3:9
+  |
+3 | later = order.order_date + 7
+  |         ^^^^^^^^^^^^^^^^^^^^
+help: Arithmetic on a date is refused (add_days, days_between), a date is compared with a date, a number with a number, text with text; a column or a list field is many values and is compared with any, every or no; an index [n] needs a group or a list; positions start at 1 (`tfmd basic explain B0225` says more)
 ```
 
 **Try it.** In `ch07_kinds.bas`, print how many days there are between the order and `2026-05-01` with `days_between`.
@@ -566,8 +575,7 @@ print 'lines: ':order.lines..count
 print 'products: ':join(order.lines.product, ', ')
 print 'items: ':sum(order.lines.qty)
 for each line in order.lines
-   product = read(products, line.PRODUCT)
-   print '  ':product.name:' x ':line.QTY:' at ':line.UNIT_PRICE
+   print '  ':line.product.name:' x ':line.qty:' at ':line.unit_price
 next line
 end
 ```
@@ -587,22 +595,23 @@ items: 2
 - **One dot, or two.** A single dot reaches the **data** a value holds: a field, a column, the id. Two dots ask for a property or an
   operation of the value: `order.lines..count` is the function `count(order.lines)` written left to right. Every function can be
   written either way, so `d..add_days(30)..format('date.iso')` reads in the order it happens.
-- **A row's members.** Inside a row write a member's name as the catalog spells it, here in capitals: `line.QTY`. The field of a row that is a reference holds an id, so the product's
-  name is read with `read(products, line.PRODUCT)`.
+- **A row's members.** A member of a row is named like a field, in any case: `line.qty` is the catalog's `QTY`. A member that is a
+  reference is followed with another dot, as a field is: `line.product.name` is the name of the line's product. A row has its
+  group's members and no others, so `line.qtx = 2` is an error naming `qtx`, never a new member.
 
 To change the lines, change the rows and write the order. `add` appends a row, `remove order.lines[2]` takes one out, and
-`order.lines[1].QTY = 3` changes one cell:
+`order.lines[1].qty = 3` changes one cell:
 
 ```tfmd-basic file=ch07_edit_lines.bas
 // Chapter 7, section 7.7: Add, change and remove lines, then write
 order = read(orders, 'O5')
 print 'before: ':order.lines..count:' lines, amount ':order.amount
 add order.lines, { product: 'P200', qty: 1, unit_price: 43.89 }
-order.lines[1].QTY = 3
+order.lines[1].qty = 3
 remove order.lines[2]
 amount = 0
 for each line in order.lines
-   amount = amount + line.QTY * line.UNIT_PRICE
+   amount = amount + line.qty * line.unit_price
 next line
 order.amount = amount
 write order
@@ -651,7 +660,7 @@ now: black, blue
 ```
 
 **Try it.** Print the order `O1` with its lines: for each line the product's name, the quantity and the line's cost
-(`line.QTY * line.UNIT_PRICE`).
+(`line.qty * line.unit_price`).
 
 ## 7.8 Errors have names
 
@@ -669,10 +678,12 @@ catch 'record.missing' as err
 end try
 
 try
-   customer = read(customers, 'C1001')
-   print customer.nmae
-catch 'field.unknown' as err
-   print 'caught ':err.code:' about the field ':err.field
+   bell = new(products)
+   bell.name = 'Bell'
+   write bell to 'P100'
+catch 'record.duplicate' as err
+   print 'caught ':err.code
+   print err.message
 end try
 
 order = read(orders, 'O2')
@@ -706,7 +717,8 @@ tfmd basic run programs/ch07_catch.bas --db shop --data-dir data7 --key-file dat
 ```output
 caught record.missing
 CUSTOMERS has no record C9999 (has(CUSTOMERS, id) asks first; read_or_new(...) makes an empty one)
-caught field.unknown about the field nmae
+caught record.duplicate
+PRODUCTS already has a record P100: `write record` changes it, `write record to` only creates
 caught record.invalid about the field ORDER_DATE
 field 2 (ORDER_DATE) of ORDERS is checked and "next week" is not a valid date
 the family record takes record.missing
@@ -723,7 +735,7 @@ the program went on
 | `err.field` | the field a `record.invalid` or a `field.unknown` is about, in the catalog's spelling; empty otherwise |
 | `err.line` | the line of the program that raised it |
 
-Notice what each of the four blocks shows.
+Notice what the blocks show.
 
 - **A value is checked when the record is written, not when it is assigned.** `order.order_date = 'next week'` is accepted, and
   `write order` refuses it with `record.invalid`, naming the field.
@@ -739,13 +751,16 @@ The codes this chapter meets:
 | `record.missing` | `read` of an id that does not exist |
 | `record.duplicate` | `write ... to id` of an id that exists |
 | `record.conflict` | `write` of a record that changed after it was read |
-| `record.invalid` | a checked field is written a value of the wrong kind |
-| `field.unknown` | a name that is not a field of the file |
-| `value.wrong_kind` | a date used as a number (section 7.3) |
-| `sys.trigger.refused` | a rule of the catalog refuses the change: a value outside `--allowed`, a reference to a record that is not there, a delete of a record that others point at |
+| `record.invalid` | a checked field is written a value that does not fit: the wrong kind, one outside `--allowed`, a reference to a record that is not there |
+| `field.unknown` | a field name worked out while the program runs (`order{field}`) that is not a field of the file. A name written in the program is refused earlier, when the program is compiled (section 7.3) |
+| `value.wrong_kind` | a value of the wrong kind that shows only when the program runs, such as one value given to a field that holds a list (`rec.PHONE_KIND = 'shop'`) |
+| `sys.trigger.refused` | a rule of the catalog refuses a change that is not about one value, such as deleting a record that others point at |
 | `sys.lock.timeout` | a record another session holds did not come free in time (section 7.9) |
 
-`sys.trigger.refused` is the one to name for a refusal. The next program catches three refusals and says nothing more than the message:
+A rule of the catalog refuses in one of two ways. A value that does not fit a checked field - a status outside its `--allowed`
+list, a customer that does not exist - is `record.invalid`, the same as a value of the wrong kind, and `err.field` names the field.
+A change refused for another reason, such as deleting a customer that orders point at, is `sys.trigger.refused`. The next program
+catches three refusals and says nothing more than the message:
 
 ```tfmd-basic file=ch07_refused.bas
 // Chapter 7, section 7.8: A rule of the catalog refuses a change
@@ -753,7 +768,7 @@ order = read(orders, 'O2')
 try
    order.status = 'LOST'
    write order
-catch 'sys.trigger.refused' as err
+catch 'record.invalid' as err
    print err.message
 end try
 
@@ -823,8 +838,8 @@ shop.too_many: only 5 of Helmet can be reserved at once
 request for 9 dealt with
 ```
 
-**Try it.** In `ch07_catch.bas` add a `try` that writes `order.status = 'LOST'` and catches `record.invalid`. It does not catch it:
-the refusal is a `sys.trigger.refused`, and the program stops with that code. Change the `catch` to name it.
+**Try it.** In `ch07_refused.bas` change the second `catch` to a bare `catch as err`. It does not catch the refused delete: the
+refusal is a `sys.trigger.refused`, and the program stops with that code. Change the `catch` back to name it.
 
 ## 7.9 Transactions: all or nothing
 
@@ -1011,8 +1026,7 @@ call take_order('O8', 'C1002', [{ product: 'P201', qty: 1 }, { product: 'P999', 
 for each order in orders where order.customer = 'C1002' by order.id
    print order.id:' ':order.status:' ':format(order.amount, decimals = 2, width = 7)
    for each line in order.lines
-      product = read(products, line.PRODUCT)
-      print '   ':format(product.name, width = 8):format(line.QTY, width = 3):format(line.UNIT_PRICE, decimals = 2, width = 8)
+      print '   ':format(line.product.name, width = 8):format(line.qty, width = 3):format(line.unit_price, decimals = 2, width = 8)
    next line
 next order
 print 'O8 exists: ':has(orders, 'O8')
@@ -1054,8 +1068,9 @@ list of open orders.
 >   compile error that says so, and `tfmd basic convert` drops it.
 > - **`READ x FROM f, id ELSE ...` is `x = read(f, id)`.** A record that is not there is the error `record.missing`, not an empty
 >   string and a branch you may forget. Ask with `has(f, id)` first, or catch the error.
-> - **Fields have names.** `order.status` and `order.lines[2].QTY` take the place of `rec<3>` and `rec<5, 2>` in a program that
->   reads a described file. A name says what the field is, and a typo in it is an error with a "did you mean".
+> - **Fields have names.** `order.status` and `order.lines[2].qty` take the place of `rec<3>` and `rec<5, 2>` in a program that
+>   reads a described file, and `rec<3>` on such a file is refused. A name says what the field is, and a typo in it is an error with a
+>   "did you mean" that stops the program before it runs.
 > - **A group is a list of rows**, and a loop over it gives each row. The parallel `vm` fields of chapter 3 stay in the stored record;
 >   the program never has to count marks.
 > - **`READU`, `WRITEU`, `RELEASE`, `LOCKED` and `BEGIN TRANSACTION` ... `COMMIT` are a `transaction` block.** Its end commits, an
@@ -1067,8 +1082,8 @@ list of open orders.
 > - **Errors are named, and caught by name.** `write ... on error`, `delete ... else` and `@EXCEPTION` are replaced by `try` ...
 >   `catch 'record.missing' as err`. The old unquoted `catch record.missing` is refused (B0246) and the converter writes the new
 >   form.
-> - **A write is refused, not accepted and found later.** A checked field refuses a value of the wrong kind with `record.invalid`, and
->   a rule of the catalog refuses with `sys.trigger.refused`.
+> - **A write is refused, not accepted and found later.** A checked field refuses a value that does not fit (the wrong kind, outside
+>   `--allowed`, a reference to nothing) with `record.invalid`; a delete that others point at is refused with `sys.trigger.refused`.
 > - **Dates and money are what they are.** A date read from a field is a date (`add_days`, `days_between`), never a number of days,
 >   and money is never rounded for you.
 
@@ -1080,7 +1095,7 @@ list of open orders.
 - `write record` saves, `write record to id` makes, `new(file)` and `read_or_new(file, id)` start one, `delete file, id` removes one.
 - `for each record in file where ... by ...` walks a file or a selection; `select(...)` gives ids; `count`, `sum` and `join` work on
   rows and columns.
-- A group is a list of rows: `add`, `remove` and `order.lines[1].QTY = 3` change it, and `write` stores it.
+- A group is a list of rows: `add`, `remove` and `order.lines[1].qty = 3` change it, and `write` stores it.
 - Errors have codes. `try` ... `catch 'code' as err` ... `finally` ... `end try`; `err.code`, `err.message`, `err.field`, `err.line`;
   a bare `catch` never takes a `sys.` code; `throw 'shop.code', 'message'` raises your own.
 - `transaction` ... `end transaction` makes writes one unit: an error or `rollback` undoes them; `record.conflict` when a record

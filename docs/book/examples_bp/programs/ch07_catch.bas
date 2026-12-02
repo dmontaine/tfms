@@ -8,10 +8,12 @@ catch 'record.missing' as err
 end try
 
 try
-   customer = read(customers, 'C1001')
-   print customer.nmae
-catch 'field.unknown' as err
-   print 'caught ':err.code:' about the field ':err.field
+   bell = new(products)
+   bell.name = 'Bell'
+   write bell to 'P100'
+catch 'record.duplicate' as err
+   print 'caught ':err.code
+   print err.message
 end try
 
 order = read(orders, 'O2')

@@ -11,5 +11,5 @@ if not has(CUSTOMER, 'C1001') then
    stop 'no C1001'
 end if
 cust = read(CUSTOMER, 'C1001')
-print 'credit left for C1001: ':format(cust<5>, decimals = 2)
+print 'credit left for C1001: ':format(cust.credit_limit, decimals = 2)
 end

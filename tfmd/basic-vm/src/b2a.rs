@@ -87,6 +87,13 @@ impl Vm {
     /// Two values compared by kind: dates (and times) as dates, numbers as numbers, text by the collation.
     /// A date against text reads the text as an ISO date; text that is not one is an error that names it.
     pub(crate) fn cmp_by_kind(&self, a: &Value, b: &Value) -> R<Ordering> {
+        // text of a case-blind or natural field (read inside a `where`): compared on the field's own keys, as the query compares it
+        if let Some(bits) = [a, b].iter().find_map(|v| if let Value::Tag(TagKind::Fold(bits), _) = v { Some(*bits) } else { None }) {
+            let (x, y) = (sv(a)?, sv(b)?);
+            let (ci, natural) = (bits & 1 != 0, bits & 2 != 0);
+            let key = |s: &str| if natural { text::natural::natural_key(s, ci) } else { catalog::value::text_sortkey(s, ci) };
+            return Ok(key(x).cmp(&key(y)));
+        }
         let kind = |v: &Value| match v {
             Value::Tag(k @ (TagKind::Date | TagKind::Time | TagKind::DateTime), _) => Some(*k),
             _ => None,

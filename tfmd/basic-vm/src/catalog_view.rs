@@ -55,7 +55,16 @@ impl CatalogView for catalog::Catalog {
                 computed.push((f.name.clone(), f.group.clone(), ty));
             }
         }
-        Some(FileInfo { name: m.row.name.clone(), keyspace: m.row.ks, fields, shapes, computed })
+        let mut folds: Vec<u8> = vec![0; fields.len()];
+        if let Some(def) = &m.def {
+            for f in &def.fields {
+                // only a text field compares by a collation of its own (a case-blind or natural one)
+                if f.pos >= 1 && (f.pos as usize) <= folds.len() && matches!(f.ty, catalog::FieldType::Text) {
+                    folds[f.pos as usize - 1] = u8::from(f.ci) | (u8::from(f.natural) << 1);
+                }
+            }
+        }
+        Some(FileInfo { name: m.row.name.clone(), keyspace: m.row.ks, fields, shapes, computed, folds })
     }
 
     fn computed_member(&self, file: &str, id: &str, record: &str, name: &str) -> Option<Result<(String, bool), String>> {

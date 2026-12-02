@@ -83,15 +83,15 @@ field. A name such as `WHEN` is refused, because it is a query keyword:
 
 ```tfmd-basic file=ch04_ex1.bas
 // Chapter 4, exercise 1: a date written as ISO text into a described field
-rec = ''
-rec<1> = 'Christmas'
-rec<2> = '2026-12-25'
-write rec to trial, 'T2'
+rec = new(trial)
+rec.LABEL = 'Christmas'
+rec.ON_DATE = '2026-12-25'
+write rec to 'T2'
 if not has(trial, 'T2') then
    stop 'no T2'
 end if
 back = read(trial, 'T2')
-print 'stored as ':back<2>
+print 'stored as ':back.ON_DATE
 end
 ```
 
@@ -399,10 +399,10 @@ the roadster costs 459.99
   after the write and `0` after the delete.
 - 7.6: `for each customer in customers where customer.state = 'CA'` prints `Zürich Bikes` and `Blue Fox`. `by order.amount desc` puts
   `O3` (823.00) first.
-- 7.7: loop `for each line in order.lines`, read the product with `read(products, line.PRODUCT)` and print `product.name`,
-  `line.QTY` and `line.QTY * line.UNIT_PRICE`. For `O1`: Roadster 1 449.99, and Helmet 1 39.90.
-- 7.8: the status `'LOST'` is refused by the catalog's `--allowed` list, which raises `sys.trigger.refused`; a bare `catch` and
-  `catch 'record.invalid'` do not take it, so the program stops with that code until the `catch` names it.
+- 7.7: loop `for each line in order.lines` and print `line.product.name`, `line.qty` and `line.qty * line.unit_price`. For `O1`:
+  Roadster 1 449.99, and Helmet 1 39.90.
+- 7.8: the delete of `C1001` is refused because orders point at it, which raises `sys.trigger.refused`; a bare `catch` does not
+  take a `sys.` code, so the program stops with that code until the `catch` names it.
 - 7.9: with `O99` first, nothing is written before the error, so the output has no `paid` line: `nothing paid: ...` and then
   `O1 is PAID`. In both calls nothing is kept: here nothing was written before the error, and in the call of section 7.9 the
   transaction took back what was written.

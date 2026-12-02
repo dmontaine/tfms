@@ -125,7 +125,38 @@ fn wrong_kind(name: &str, what: &str) -> Raise {
     Raise::new("value.wrong_kind", format!("`.{}` reads the data a value holds, and {} holds none: a function of a value is written `..{}`", name, what, name))
 }
 
+/// The error of a row member that the group does not have (names decision 14): a row never takes a new key.
+fn row_no_member(name: &str, kv: &[(String, Json)]) -> Raise {
+    let hint = nearest(name, kv.iter().map(|(k, _)| k.as_str())).map(|n| format!(" (did you mean {}?)", n)).unwrap_or_default();
+    let all: Vec<&str> = kv.iter().map(|(k, _)| k.as_str()).collect();
+    Raise::new("collection.no_element", format!("there is no element {:?} in the row: its members are {}{}", name, all.join(", "), hint))
+}
+
 impl Vm {
+    /// The shape (member names in the catalog's spelling, and the file each ref member points at) of the group rows `kv` is one
+    /// of: a row read out of a group keeps its members.  None for a collection of the program's own.
+    fn row_shape_of(&self, kv: &[(String, Json)]) -> Option<&Vec<(String, Option<String>)>> {
+        self.row_shapes.iter().find(|s| s.len() == kv.len() && s.iter().zip(kv.iter()).all(|(a, (k, _))| a.0 == *k))
+    }
+
+    /// `x.name` inside a `where`: as `dot_get`, but text of a case-blind or natural field keeps its collation.
+    pub(crate) fn dot_get_where(&mut self, base: &Value, name: &str) -> R<Value> {
+        let v = self.dot_get(base, name)?;
+        let Value::Str(s) = &v else { return Ok(v) };
+        let info = match base {
+            Value::Record(meta, _) => meta.info.clone(),
+            Value::Ref(file, _) => self.file_named(file)?.0,
+            _ => return Ok(v),
+        };
+        if let Some(i) = info.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name)) {
+            let bits = info.fold(i);
+            if bits != 0 && !info.shape(i).list && info.shape(i).refto.is_none() {
+                return Ok(Value::Tag(TagKind::Fold(bits), s.clone()));
+            }
+        }
+        Ok(v)
+    }
+
     /// `x.name`: the data `x` holds.
     pub(crate) fn dot_get(&mut self, base: &Value, name: &str) -> R<Value> {
         match base {
@@ -147,10 +178,23 @@ impl Vm {
             Value::Tag(TagKind::Json, s) => {
                 let j = json::parse(s).map_err(|e| Raise::new("sys.json.invalid", format!("not valid JSON: {}", e)))?;
                 match &j {
-                    Json::Obj(v) => match v.iter().find(|(k, _)| k == name) {
-                        Some((_, x)) => Ok(crate::enhance::from_json(x)),
-                        None => Err(Raise::new("collection.no_element",format!("there is no element {:?} in the collection (HAS(c, key) tests for one)", name))),
-                    },
+                    Json::Obj(v) => {
+                        // a row of a group: its members are the group's, matched ignoring case, a ref member followed
+                        if let Some(shape) = self.row_shape_of(v) {
+                            let at = v.iter().position(|(k, _)| k == name).or_else(|| v.iter().position(|(k, _)| k.eq_ignore_ascii_case(name)));
+                            return match at {
+                                Some(i) => Ok(match (&shape[i].1, &v[i].1) {
+                                    (Some(file), Json::Str(id)) if !id.is_empty() => Value::Ref(file.clone(), id.clone()),
+                                    _ => crate::enhance::from_json(&v[i].1),
+                                }),
+                                None => Err(row_no_member(name, v)),
+                            };
+                        }
+                        match v.iter().find(|(k, _)| k == name) {
+                            Some((_, x)) => Ok(crate::enhance::from_json(x)),
+                            None => Err(Raise::new("collection.no_element", format!("there is no element {:?} in the collection (HAS(c, key) tests for one)", name))),
+                        }
+                    }
                     // a group's rows: the column of one member
                     Json::Arr(rows) if rows.iter().all(|r| matches!(r, Json::Obj(_))) => {
                         let mut out = Vec::new();
@@ -227,6 +271,10 @@ impl Vm {
                         let (t, _) = self.computed_answer(meta, text_, &cname)?;
                         extra.push((cname, if t.is_empty() { Vec::new() } else { t.split(VM).map(str::to_string).collect() }));
                     }
+                }
+                let shape: Vec<(String, Option<String>)> = ms.iter().map(|i| (info.fields[*i].name.clone(), info.shape(*i).refto)).chain(extra.iter().map(|(n, _)| (n.clone(), None))).collect();
+                if !self.row_shapes.contains(&shape) {
+                    self.row_shapes.push(shape);
                 }
                 let rows: Vec<Json> = (0..n)
                     .map(|r| {
@@ -307,6 +355,11 @@ impl Vm {
                 let mut j = json::parse(s).map_err(|e| Raise::new("sys.json.invalid", format!("not valid JSON: {}", e)))?;
                 let val = self.json_value(v)?;
                 match &mut j {
+                    // a row of a group has the group's members and no others: one that is not there is an error, never a new key
+                    Json::Obj(kv) if self.row_shape_of(kv).is_some() => match kv.iter().position(|(k, _)| k == name).or_else(|| kv.iter().position(|(k, _)| k.eq_ignore_ascii_case(name))) {
+                        Some(i) => kv[i].1 = val,
+                        None => return Err(row_no_member(name, kv)),
+                    },
                     Json::Obj(kv) => match kv.iter().position(|(k, _)| k == name) {
                         Some(i) => kv[i].1 = val,
                         None => kv.push((name.to_string(), val)),
@@ -492,6 +545,7 @@ impl Vm {
                                 fields: idx.iter().map(|i| info.fields[*i].clone()).collect(),
                                 shapes: idx.iter().map(|i| info.shape(*i)).collect(),
                                 computed: Vec::new(),
+                                folds: idx.iter().map(|i| info.fold(*i)).collect(),
                             };
                             return Ok(Value::File(Arc::new(FileVar { name: gi.name.clone(), ks: gi.keyspace, info: Some(gi) })));
                         }
@@ -560,6 +614,13 @@ impl Vm {
                 Ok(n) => {
                     let n = n.to_string();
                     self.dot_get(&a[0], &n)
+                }
+                Err(e) => Err(e),
+            },
+            "$dot.w" => match sv(&a[1]) {
+                Ok(n) => {
+                    let n = n.to_string();
+                    self.dot_get_where(&a[0], &n)
                 }
                 Err(e) => Err(e),
             },

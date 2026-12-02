@@ -42,6 +42,13 @@ impl Gen {
         }
     }
 
+    /// The condition of a `where`: its field reads keep the field's collation (a case-blind field compares ignoring case).
+    fn where_expr(&mut self, f: &Expr) {
+        self.in_where += 1;
+        self.expr(f);
+        self.in_where -= 1;
+    }
+
     /// A `for each` that reads a file, or has a `where` or a `by`.
     pub(super) fn gen_each_data(&mut self, p: &EachParts, body: &[Stmt]) {
         let Expr::Name(vn, _) = p.var else { return };
@@ -55,7 +62,7 @@ impl Gen {
             let top1 = self.pc();
             let nx1 = self.each_next(vloc, tmp, file);
             if let Some(f) = p.filter {
-                self.expr(f);
+                self.where_expr(f);
                 let jf = self.emit(Instr::JumpIfNot(0));
                 self.patch(jf, None, top1);
             }
@@ -127,7 +134,7 @@ impl Gen {
         let top = self.pc();
         let nx = self.each_next(vloc, tmp, file);
         if let Some(f) = filter {
-            self.expr(f);
+            self.where_expr(f);
             let jf = self.emit(Instr::JumpIfNot(0));
             self.patch(jf, None, top);
         }

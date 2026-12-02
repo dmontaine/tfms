@@ -23,11 +23,15 @@ pub enum TagKind {
     Bool,
     /// A JSON null read from a collection or list: the empty text, kept distinct from `''` when it is written back.
     Null,
+    /// Text read from a case-blind (bit 1) and / or natural-order (bit 2) field inside a `where`: a comparison with it is made
+    /// on the field's own collation keys, as the query language compares that field.
+    Fold(u8),
 }
 
 impl TagKind {
     pub fn name(self) -> &'static str {
         match self {
+            TagKind::Fold(_) => "text",
             TagKind::Bool => "boolean",
             TagKind::Null => "null",
             TagKind::Date => "date",
@@ -165,6 +169,8 @@ pub struct FileInfo {
     /// The computed members that have no position (a formula's answer, read when asked): name, the group a row formula belongs to,
     /// and the type of the answer.
     pub computed: Vec<(String, Option<String>, FieldType)>,
+    /// How each text field compares, by position (shorter than `fields` means "by the collation"): bit 1 case-blind, bit 2 natural.
+    pub folds: Vec<u8>,
 }
 
 /// How a field is laid out beyond its type.
@@ -181,6 +187,10 @@ pub struct FieldShape {
 impl FileInfo {
     pub fn shape(&self, i: usize) -> FieldShape {
         self.shapes.get(i).cloned().unwrap_or_default()
+    }
+    /// How field `i` compares: bit 1 case-blind, bit 2 natural order; 0 for the plain collation.
+    pub fn fold(&self, i: usize) -> u8 {
+        self.folds.get(i).copied().unwrap_or(0)
     }
 }
 
@@ -206,7 +216,7 @@ pub struct SimpleCatalog {
 impl SimpleCatalog {
     pub fn add(&mut self, name: &str, fields: Vec<FieldInfo>) -> u32 {
         let ks = store::ks::FIRST_USER + self.files.len() as u32;
-        self.files.push(FileInfo { name: name.to_ascii_lowercase(), keyspace: ks, fields, shapes: Vec::new(), computed: Vec::new() });
+        self.files.push(FileInfo { name: name.to_ascii_lowercase(), keyspace: ks, fields, shapes: Vec::new(), computed: Vec::new(), folds: Vec::new() });
         ks
     }
 }
@@ -215,7 +225,7 @@ impl SimpleCatalog {
     /// A file whose fields also have shapes (lists, groups, refs): `shapes` by field position.
     pub fn add_shaped(&mut self, name: &str, fields: Vec<FieldInfo>, shapes: Vec<FieldShape>) -> u32 {
         let ks = store::ks::FIRST_USER + self.files.len() as u32;
-        self.files.push(FileInfo { name: name.to_ascii_lowercase(), keyspace: ks, fields, shapes, computed: Vec::new() });
+        self.files.push(FileInfo { name: name.to_ascii_lowercase(), keyspace: ks, fields, shapes, computed: Vec::new(), folds: Vec::new() });
         ks
     }
 }

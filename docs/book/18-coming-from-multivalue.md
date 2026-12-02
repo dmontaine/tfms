@@ -592,27 +592,30 @@ end
 ```
 
 Two lines are still waiting for you. Run the program against the imported data, for order `O1`. `INPUT` takes its line from `--input`.
-A program with an error is not run, and the errors are the two lines the converter listed:
+A program with an error is not run. There are two kinds of error: the two lines the converter listed, and every place that reads a
+field of an order by its position. `tfmd basic run --db` knows the shop's catalog, and in a described file a field is read by its
+name (chapter 4, section 4.6), so `order<2>` is refused and the message names the field to write, `order.ORDER_DATE`. The converter
+does not turn a position into a name. The command below shows only the lines that start an error:
 
 ```tfmd-run
-tfmd basic run work/bp/order.total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1
+tfmd basic run work/bp/order.total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1 2>&1 | grep '^error'
 ```
 
-```output exit=1
+```output
+error[B0222]: order<1> reads CUSTOMER by position, and ORDERS is described: write order.CUSTOMER
+error[B0222]: order<1> reads CUSTOMER by position, and ORDERS is described: write order.CUSTOMER
+error[B0222]: order<2> reads ORDER_DATE by position, and ORDERS is described: write order.ORDER_DATE
+error[B0222]: order<4> reads LINE_SKU by position, and ORDERS is described: write order.LINE_SKU
 error[B0198]: OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `tfmd basic convert` rewrites the common codes
-  --> work/bp/order.total.bas:18:19
-   |
-18 | print 'TOTAL  ' : oconv(total, 'MD2')
-   |                   ^^^^^^^^^^^^^^^^^^^
-help: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
-
+error[B0222]: order<5> reads LINE_QTY by position, and ORDERS is described: write order.LINE_QTY
+error[B0222]: order<6> reads LINE_PRICE by position, and ORDERS is described: write order.LINE_PRICE
+error[B0222]: order<4> reads LINE_SKU by position, and ORDERS is described: write order.LINE_SKU
+error[B0222]: order<5> reads LINE_QTY by position, and ORDERS is described: write order.LINE_QTY
 error[B0198]: OCONV() is removed: write format(value, 'date.short') and the other named formats, or upcase / downcase / field; `tfmd basic convert` rewrites the common codes
-  --> work/bp/order.total.bas:23:124
-   |
-23 |    print '  ' : format(order<4, i>, width = 12, align = 'left') : format(order<5, i>, width = 4, align = 'right') : format(oconv(amount, 'MD2'), width = 10, align = 'right')
-   |                                                                                                                            ^^^^^^^^^^^^^^^^^^^^
-help: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
 ```
+
+The `B0222` lines are the positions: each one says which field the position holds and what to write. The `B0198` lines are the two
+money codes the converter left. Each message also shows the line of the program and a `help:` line, which the command leaves out.
 
 This is the most important thing in the chapter. **The data's meaning changed at the import, and only you know which form each line
 sees.** The converter does not guess for money, and it says so. For a date it did rewrite `OCONV(ORDER<2>, 'D4/')` to
@@ -621,8 +624,9 @@ stored as `20260401`. tfmd refuses day-number arithmetic on a date at once, with
 have to write for the stored forms, and there is no switch that keeps the old ones: a date is a date, money is a decimal. Only where
 the program itself makes a scaled integer is `x / 100` right. This is shorter, and it is the answer that lasts.
 
-Here is the program written for the stored forms. Compared with the converter's result, it has no `iso_date` and no `oconv`, and
-`order<2>` goes straight to `format`:
+Here is the program written for the stored forms. Compared with the converter's result, it has no `iso_date` and no `oconv`, it
+reads every field by its name (`order.order_date` goes straight to `format`), and the lines of the order are the rows of the group
+`LINES`:
 
 ```tfmd-basic file=ch18_order_total.bas
 // Chapter 18, section 18.7: ORDER.TOTAL, converted
@@ -632,15 +636,16 @@ if not has(ORDERS, order_id) then
    stop
 end if
 order = read(ORDERS, order_id)
-if has(CUSTOMER, order<1>) then
-   cust = read(CUSTOMER, order<1>)
+if has(CUSTOMER, order.customer) then
+   cust = read(CUSTOMER, order.customer)
+   cust_name = cust.name
 else
-   cust = 'unknown customer'
+   cust_name = 'unknown customer'
 end if
-print 'order ':order_id:' of ':cust<1>
-print 'date   ':format(order<2>, 'date.short')
+print 'order ':order_id:' of ':cust_name
+print 'date   ':format(order.order_date, 'date.short')
 total = 0
-for i = 1 to dcount(order<4>, vm)
+for i = 1 to order.lines..count
    call line_amount
    total = total + amount
 next i
@@ -649,8 +654,8 @@ stop
 
 subroutine line_amount
    shared amount, i, order
-   amount = order<5, i> * order<6, i>
-   print '  ':format(order<4, i>, width = 12, align = 'left'):format(order<5, i>, width = 4, align = 'right'):format(amount, decimals = 2, width = 10)
+   amount = order.lines[i].line_qty * order.lines[i].line_price
+   print '  ':format(order.lines[i].line_sku, width = 12, align = 'left'):format(order.lines[i].line_qty, width = 4, align = 'right'):format(amount, decimals = 2, width = 10)
 end subroutine
 
 end
@@ -725,8 +730,8 @@ error[B0201]: MATREAD is removed: READ the record into a variable (a record valu
 Decide each one as a person. In this program:
 
 - `COMMON /SHOP/ OLD.COUNT` shares a count that nothing else reads. It becomes an ordinary variable, `old_count`.
-- `DIM ROW(6)` and `MATREAD` read a record into a numbered array. A plain `read` puts the record in one variable, and `row<2>`
-  is field 2.
+- `DIM ROW(6)` and `MATREAD` read a record into a numbered array. A plain `read` puts the record in one variable, and `row.order_date`
+  is the field.
 - `PRECISION 2` set how many places a result showed. Arithmetic is exact now, so there is nothing to keep: where you want two places,
   you write `format(x, decimals = 2)` or `round(x, 2)`. Nothing here needed it.
 - `OCONV(@DATE, 'D4/')` was rewritten by the converter to `format(today(), 'date.short')`, which is right: `today()` is already a
@@ -766,10 +771,10 @@ loop
       continue
    end if
    row = read(ORDERS, id)
-   if row<3> = 'OPEN' then
-      if row<2> < cutoff then old_count = old_count + 1
-      lines = dcount(row<4>, vm)
-      print format(id, width = 6, align = 'left'):format(row<2>, 'date.short'):format(lines, width = 4, align = 'right'):' line(s)'
+   if row.status = 'OPEN' then
+      if row.order_date < cutoff then old_count = old_count + 1
+      lines = row.lines..count
+      print format(id, width = 6, align = 'left'):format(row.order_date, 'date.short'):format(lines, width = 4, align = 'right'):' line(s)'
    end if
 repeat
 print old_count:' open order(s) before ':format(cutoff, 'date.short')
@@ -787,7 +792,7 @@ O3    04/10/2026   2 line(s)
 ```
 
 Two more changes are in it. The cutoff is made with `parse('04/05/2026', 'date')`, a date, and not with `ICONV` into a day number, so
-`row<2> < cutoff` compares a date with a date. And `parse` reads `04/05/2026` as the language of the session writes it (month first):
+`row.order_date < cutoff` compares a date with a date. And `parse` reads `04/05/2026` as the language of the session writes it (month first):
 write the cutoff as `2026-04-05` when the program is used by people who write the day first.
 
 **Try it.** Change the cutoff to `2026-04-11` and run again. Which orders are old now?
@@ -852,14 +857,14 @@ subroutine ch18_credit_check(cust_id, amount, byref ok)
    transaction
       if has(CUSTOMER, cust_id) then
          cust = read(CUSTOMER, cust_id)
-         limit = cust<5>
+         limit = cust.credit_limit
          if amount <= limit then
-            cust<5> = limit - amount
-            write cust to CUSTOMER, cust_id
+            cust.credit_limit = limit - amount
+            write cust
             ok = 1
          end if
-         if (amount > limit and limit > 0) or cust<2> = 'WA' then
-            print 'check with the office: ':cust<1>
+         if (amount > limit and limit > 0) or cust.state = 'WA' then
+            print 'check with the office: ':cust.name
          end if
       else
          print 'no such customer ':cust_id
@@ -887,7 +892,7 @@ if not has(CUSTOMER, 'C1001') then
    stop 'no C1001'
 end if
 cust = read(CUSTOMER, 'C1001')
-print 'credit left for C1001: ':format(cust<5>, decimals = 2)
+print 'credit left for C1001: ':format(cust.credit_limit, decimals = 2)
 end
 ```
 

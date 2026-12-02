@@ -270,6 +270,9 @@ pub(crate) struct Gen {
     assigned: std::collections::BTreeSet<String>,
     /// The `transaction` blocks being generated, each with the jumps of its `rollback` statements (patched to the block's end).
     txn_blocks: Vec<Vec<usize>>,
+    /// Greater than 0 while a `where` condition is generated: a field read there keeps the field's collation (`$dot.w`), so a
+    /// comparison is made as the query language makes it (a case-blind field matches ignoring case).
+    in_where: u32,
 }
 
 pub(crate) fn generate(file: &str, program: &ast::Program, copts: &basic_check::Options) -> Result<crate::Program, Vec<Diagnostic>> {
@@ -320,6 +323,7 @@ pub(crate) fn generate(file: &str, program: &ast::Program, copts: &basic_check::
         store_mode: 'a',
         assigned: std::collections::BTreeSet::new(),
         txn_blocks: Vec::new(),
+        in_where: 0,
     };
     let body = g.expand(&single_routine_as_program(&program.body));
     g.assigned = basic_check::analysis::assigned_names(&body);
@@ -2852,7 +2856,7 @@ impl Gen {
                 }
                 self.expr(b);
                 self.push_str(name);
-                let f = self.konst("$dot");
+                let f = self.konst(if self.in_where > 0 { "$dot.w" } else { "$dot" });
                 self.emit(Instr::Func(f, 2));
             }
             Expr::Interp(parts, _, _) => {

@@ -1034,8 +1034,12 @@ pub fn is_bound(a: &Analysis, name: &str) -> bool {
 
 /// A function the language provides, or one the program defines.
 pub fn is_known_function(a: &Analysis, name: &str) -> bool {
-    FUNCTIONS.contains(&name) || a.functions.contains(name) || a.matrices.contains(name) || a.declared.contains(name)
+    FUNCTIONS.contains(&name) || COLLECTION_FUNCTIONS.contains(&name) || a.functions.contains(name) || a.matrices.contains(name) || a.declared.contains(name)
 }
+
+/// The functions of the language that take rows (`select(o in orders where ...)`, `any(l.qty > 1 for l in o.lines)`): known with or
+/// without a catalog (names decision 15).  There is no `all(`: it is `every(`.
+pub const COLLECTION_FUNCTIONS: &[&str] = &["select", "count", "sum", "any", "every", "no"];
 
 /// Edit distance, for did-you-mean.
 pub fn distance(a: &str, b: &str) -> usize {

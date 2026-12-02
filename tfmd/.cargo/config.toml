@@ -17,8 +17,10 @@ offline = true
 # desktop made the kernel's out-of-memory killer end the Claude desktop app - and the session and its implementer with it.  Three
 # compilers, and three test threads per test program, keep a build and a test run inside the memory.  Override for one command with
 # `cargo build -j N` / `cargo test -- --test-threads=N` on a bigger machine.  Raised to 4 the same day: the owner added memory (11 GB).
+# 1 Dec 2026: 10 cores and dynamic memory (owner: "you now have more cores available"); a release build at 6 jobs took 1 minute with
+# 9 GB still available - builds at 6.  Tests stay at 4 threads (the browser tests' timing budgets).
 [build]
-jobs = 4
+jobs = 6
 
 [env]
 RUST_TEST_THREADS = "4"
