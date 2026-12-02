@@ -460,8 +460,8 @@ up to more than 100 and read what it says.
 **Text** is what you have seen: fixed-width lines for a terminal, with `--width N` columns.
 
 **CSV** is the **data** of the report for a program to read. The detail columns are the columns of the file, one row for each record or,
-with a nested band, one row for each line. Headings, groups and totals are layout, so they are not in it, and values are as stored
-(a date is its digits):
+with a nested band, one row for each line. Headings, groups and totals are layout, so they are not in it, and display formats are not
+applied. A date is written as ISO 8601 (`2026-04-09`), as the API shows it, so a spreadsheet reads it as a date:
 
 ```tfmd-run
 tfmd report run --db shop ch11_invoice --param order=o2 --as csv --data-dir data
@@ -469,8 +469,8 @@ tfmd report run --db shop ch11_invoice --param order=o2 --as csv --data-dir data
 
 ```output
 CUSTOMER,DATE,ITEM,QTY,PRICE,LINE_TOTAL
-Acme Tools,20260409,Bolt,10,1.50,15.00
-Acme Tools,20260409,Panel,3,78.50,235.50
+Acme Tools,2026-04-09,Bolt,10,1.50,15.00
+Acme Tools,2026-04-09,Panel,3,78.50,235.50
 ```
 
 An order with two lines gives two rows, with the order's own columns repeated. An order with no lines gives one row with the line
@@ -482,7 +482,7 @@ tfmd report run --db shop ch11_invoice --param order=o4 --as csv --data-dir data
 
 ```output
 CUSTOMER,DATE,ITEM,QTY,PRICE,LINE_TOTAL
-Blue Fox,20260412,,,,
+Blue Fox,2026-04-12,,,,
 ```
 
 **HTML** is one web page with no script and no other file, for the screen and for the browser's print box. It needs `--out`, or it

@@ -403,3 +403,48 @@ fn a_break_with_natural_true_breaks_in_natural_order_and_without_it_in_collation
     );
     assert_eq!(dump(&e.run(&make(r#","natural":false"#), None, &[]).unwrap()), plain);
 }
+
+fn events() -> Env {
+    let e = Env::empty();
+    e.op(r#"{"op":"create_file","file":"EV"}"#);
+    for (i, (n, t)) in [("VISITED", "date"), ("AT", "time"), ("LOGGED", "datetime"), ("OK", "boolean"), ("AMT", "number(2)"), ("SEEN", "date")].iter().enumerate() {
+        let shape = if *n == "SEEN" { r#","shape":"multi""# } else { "" };
+        e.op(&format!(r#"{{"op":"define_field","file":"EV","name":"{}","pos":{},"type":"{}"{}}}"#, n, i + 1, t, shape));
+    }
+    e.op(r#"{"op":"define_field","file":"EV","name":"PART","pos":7,"type":"text","natural":true}"#);
+    e.put(
+        "EV",
+        &[
+            ("e1", rec(&["20261123", "23000000", "2026112315050050", "1", "7.00", &vm(&["20250102", "20250203"]), "P10"])),
+            ("e2", rec(&["20260409", "07050050", "2026040900000000", "0", "1.50", "", "P2"])),
+            ("e3", rec(&["11/12/26", "00000001", "", "", "", "", "P9"])),
+        ],
+    );
+    e
+}
+
+#[test]
+fn csv_writes_dates_times_and_datetimes_in_iso_and_ignores_display_formats() {
+    let e = events();
+    let r = r##"{"tfmd":1,"title":"t","data":{"tree":{"verb":"list","file":"EV","columns":[{"expr":{"path":["VISITED"]}},{"expr":{"path":["AT"]}},{"expr":{"path":["LOGGED"]}},{"expr":{"path":["OK"]}},{"expr":{"path":["AMT"]}},{"expr":{"path":["SEEN"]}}]}},
+      "detail":[{"field":"ID"},{"field":"VISITED","format":"dd mmm yyyy"},{"field":"AT"},{"field":"LOGGED"},{"field":"OK"},{"field":"AMT"},{"field":"SEEN"}]}"##;
+    let doc = e.run(r, None, &[]).unwrap();
+    assert_eq!(
+        csv::render(&doc),
+        "ID,VISITED,AT,LOGGED,OK,AMT,SEEN\r\n\
+e1,2026-11-23,23:00:00,2026-11-23T15:05:00.5Z,true,7.00,2025-01-02; 2025-02-03\r\n\
+e2,2026-04-09,07:05:00.5,2026-04-09T00:00:00Z,false,1.50,\r\n\
+e3,11/12/26,00:00:00.01,,,,\r\n"
+    );
+    // the page still shows the display format
+    assert!(dump(&doc)[0].contains("23 Nov 2026"), "{:?}", dump(&doc));
+}
+
+#[test]
+fn a_break_on_a_natural_field_is_natural_with_no_flag() {
+    let e = events();
+    let make = |flag: &str| format!(r#"{{"tfmd":1,"title":"P","data":{{"tree":{{"verb":"list","file":"EV","columns":[{{"expr":{{"path":["PART"]}}}}]}}}},"breaks":[{{"field":"PART"{},"footer":[{{"text":"{{PART}}"}}]}}]}}"#, flag);
+    let want = ["group-footer | P2", "group-footer | P9", "group-footer | P10"];
+    assert_eq!(dump(&e.run(&make(""), None, &[]).unwrap()), want);
+    assert_eq!(dump(&e.run(&make(r#","natural":false"#), None, &[]).unwrap()), want);
+}

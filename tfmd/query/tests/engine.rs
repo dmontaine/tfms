@@ -389,6 +389,20 @@ fn results_render_as_json_csv_and_text() {
 }
 
 #[test]
+fn csv_writes_a_boolean_as_true_or_false_and_a_blank_as_blank() {
+    use query::eval::Cell;
+    use query::result::{ColMeta, ResultSet};
+    let col = |n: &str, ty: &str| ColMeta { name: n.into(), heading: n.into(), ty: ty.into(), many: false };
+    let t = |s: &str| Cell::Text(s.into());
+    let r = ResultSet {
+        columns: vec![col("ID", "text"), col("OK", "boolean"), col("N", "integer")],
+        rows: vec![vec![t("a"), t("1"), t("1")], vec![t("b"), t("0"), t("0")], vec![t("c"), Cell::Null, t("")]],
+        ..ResultSet::default()
+    };
+    assert_eq!(r.to_csv(), "ID,OK,N\r\na,true,1\r\nb,false,0\r\nc,,\r\n");
+}
+
+#[test]
 fn a_database_made_by_conv_reads_back() {
     // `tfmd conv` writes a `file/1` record with no fields, and records at keyspace 32 or so.
     let e = Env::empty();

@@ -6,6 +6,21 @@ What changed between releases, for the people and programs that use tfmd. This p
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## Report CSV in ISO dates, natural breaks, `query --as csv` booleans (the owed report round, 2 Dec 2026)
+
+Old -> new:
+
+- A report's CSV (`tfmd report run --as csv`, `--default FILE --as csv`, the HTTP report run with `"format":"csv"` and
+  `GET /dbs/{db}/files/{file}/report?format=csv`) wrote a date, time and datetime as the stored digits (`20260409`, `23000000`,
+  `2026040900000000`). It now writes ISO 8601, as the API and `tfmd query --as csv` do: `2026-04-09`, `23:00:00`,
+  `2026-04-09T00:00:00Z`. **A spreadsheet or program that read the digits from a report's CSV now gets ISO text** - change its import. Display
+  formats are still ignored by CSV, and a value not valid for its type is still written as stored.
+- A break on a `--natural` field was in collation order unless the break said `natural: true`. It is now natural with no flag.
+- `natural: true` on a break column that is not text was accepted and did nothing. A report check now refuses it as
+  `report.natural_not_text` (`tfmd report check` and `tfmd project check` exit 1, a deploy is refused, the API answers `422`). A report
+  already deployed with it keeps running; remove `natural` to deploy it again.
+- `tfmd query run ... --as csv` (and the API's CSV) wrote a boolean as the stored `1` / `0`. It now writes `true` / `false`.
+
 ## tfmd sizes itself: heavy work by slots, `server.busy`, `tfmd capacity` (self-configuration stages 1 and 2a)
 
 Old -> new:

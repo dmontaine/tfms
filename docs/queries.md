@@ -686,6 +686,8 @@ O1,100.00
 O3,75.25
 ```
 
+In CSV a date, time and datetime are in ISO 8601 (`2026-04-09`), and a boolean is `true` or `false`.
+
 ```
 tfmd query run 'LIST ORDERS AMOUNT WHERE STATUS = "OPEN"' --format json --db main
 ```

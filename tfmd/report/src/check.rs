@@ -138,7 +138,7 @@ pub fn add_computed(b: &mut Bound, r: &Report, params: &[String]) -> Vec<(At, &'
             Some(d) => format!("number({})", d),
             None => "number".into(),
         };
-        b.cols.push(Col { name: c.name.clone(), heading: c.name.clone(), family: Family::Number, scale: c.decimals, ty, many, group: if groups.len() == 1 { groups[0].clone() } else { None }, masked, computed: true });
+        b.cols.push(Col { name: c.name.clone(), heading: c.name.clone(), family: Family::Number, scale: c.decimals, ty, many, group: if groups.len() == 1 { groups[0].clone() } else { None }, masked, computed: true, natural: false });
     }
     bad
 }
@@ -468,6 +468,16 @@ pub fn check(r: &Report, env: &CheckEnv) -> Vec<Problem> {
             let c = &bound.cols[ci];
             if c.many {
                 ck.out.push(Problem::err("report.break_many", &p(&br.at, &["field"]), format!("{} holds several values per record, so a record has no one value to break on", c.name)).fix("break on a single-valued column".into()));
+            }
+            if br.natural && (c.family != Family::Text || c.ty == "binary") {
+                ck.out.push(
+                    Problem::err(
+                        "report.natural_not_text",
+                        &p(&br.at, &["natural"]),
+                        format!("{} is {}: natural order (digit runs by value) is for a text column; a number column already breaks by value", c.name, c.ty),
+                    )
+                    .fix(format!("remove natural from the break on {}", c.name)),
+                );
             }
             if r.breaks[..i].iter().any(|o| bound.col(&o.field) == Some(ci)) {
                 ck.out.push(Problem::err("report.break_duplicate", &p(&br.at, &["field"]), format!("{} is a break level already", c.name)));

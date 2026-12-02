@@ -462,8 +462,8 @@ tfmd report run --db shop ch11_invoice --param order=o1 --as csv --data-dir data
 
 ```output
 CUSTOMER,DATE,ITEM,QTY,PRICE,LINE_TOTAL
-Acme Tools,20260401,Widget,2,25.00,50.00
-Acme Tools,20260401,Gadget,1,50.00,50.00
+Acme Tools,2026-04-01,Widget,2,25.00,50.00
+Acme Tools,2026-04-01,Gadget,1,50.00,50.00
 ```
 
 **4. An order with no lines.** Yes, the invoice shows `o4`: the header, an empty list of lines and an amount due of `0.00`. The CSV of it
@@ -482,7 +482,7 @@ Item                        Qty       Price            Total
 Amount due                                              0.00
 Thank you for your order.
 CUSTOMER,DATE,ITEM,QTY,PRICE,LINE_TOTAL
-Blue Fox,20260412,,,,
+Blue Fox,2026-04-12,,,,
 ```
 
 ## Chapter 14

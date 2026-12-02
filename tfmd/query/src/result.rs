@@ -90,6 +90,18 @@ fn join_cell(c: &Cell, outer: &str, inner: &str, depth: usize) -> String {
     }
 }
 
+/// Stored booleans in the API's view: each `1` / `0` of a joined cell becomes `true` / `false`.
+fn bool_view(s: &str) -> String {
+    s.split("; ")
+        .map(|p| p.split(" | ").map(|v| match v {
+            "1" => "true",
+            "0" => "false",
+            o => o,
+        }).collect::<Vec<_>>().join(" | "))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 fn iso_text(ty: &catalog::FieldType, s: &str) -> String {
     catalog::value::to_iso(ty, s).unwrap_or_else(|| s.to_string())
 }
@@ -192,8 +204,19 @@ impl ResultSet {
         let mut o = String::new();
         o.push_str(&self.columns.iter().map(|c| q(&c.name)).collect::<Vec<_>>().join(","));
         o.push_str("\r\n");
+        let bool_col: Vec<bool> = self.columns.iter().map(|c| c.ty == "boolean").collect();
         for r in &self.rows {
-            o.push_str(&r.iter().map(|c| q(&join_cell(c, "; ", " | ", 0))).collect::<Vec<_>>().join(","));
+            // a boolean is `true` / `false`, the API's view (as the report's CSV writes it), never the stored 1 / 0
+            o.push_str(
+                &r.iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let s = join_cell(c, "; ", " | ", 0);
+                        q(&if bool_col.get(i).copied().unwrap_or(false) { bool_view(&s) } else { s })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
             o.push_str("\r\n");
         }
         if !self.totals.is_empty() {

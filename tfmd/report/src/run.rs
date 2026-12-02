@@ -128,7 +128,7 @@ struct Ev<'a> {
     running: &'a RefCell<HashMap<(String, usize), Decimal>>,
     /// Between the values of one cell.
     sep: &'a str,
-    /// The data as stored, for a CSV file: display formats are for people reading a page.
+    /// For a CSV file: display formats are ignored (they are for people reading a page); dates stay ISO.
     raw: bool,
 }
 
@@ -154,7 +154,7 @@ impl Ev<'_> {
             .iter()
             .map(|v| match format {
                 Some(f) => fmt::apply_spec(f, v, fam),
-                None => fmt::plain(v, fam, self.raw),
+                None => fmt::plain(v, fam, false),
             })
             .collect::<Vec<_>>()
             .join(self.sep)
@@ -536,7 +536,7 @@ pub fn run(env: &RunEnv, r: &Report, saved: Option<&SavedQuery>, params: &Params
     }
     let n = table.rows.len();
     let keys_of: Vec<Vec<Key>> = (0..n)
-        .map(|ri| levels.iter().zip(&r.breaks).map(|(ci, b)| key_of(&flat(&table.rows[ri][*ci]).first().cloned().unwrap_or_default(), table.cols[*ci].family, b.natural)).collect())
+        .map(|ri| levels.iter().zip(&r.breaks).map(|(ci, b)| key_of(&flat(&table.rows[ri][*ci]).first().cloned().unwrap_or_default(), table.cols[*ci].family, b.natural || table.cols[*ci].natural)).collect())
         .collect();
     let mut order: Vec<usize> = (0..n).collect();
     if !levels.is_empty() {

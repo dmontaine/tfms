@@ -6,7 +6,8 @@
 //! the field, formula and running-total elements of its detail band as columns, one row per record or, when
 //! the report has a nested band, one row per line of the group with the record's own columns repeated.
 //! Headings, breaks, subtotals and totals are layout and are not in the file, and neither are display formats
-//! (`#,##0.00`, `DD MMM YYYY`): a file is for a program to read, so values are as stored.  Several values of
+//! (`#,##0.00`, `DD MMM YYYY`): a file is for a program to read.  Dates, times and datetimes are in their ISO 8601
+//! view, as the API shows them (a value invalid for its type is written as stored).  Several values of
 //! one cell are joined with `; `.  A value that starts with `=`, `+`, `-` or `@` is written as it is: a spreadsheet
 //! that evaluates such a cell is the reader's to configure.
 

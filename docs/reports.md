@@ -195,13 +195,13 @@ tfmd report run --db shop invoice --as csv
 
 ```
 Order,DATE,STATUS,AMOUNT,Running,ITEM,QTY,PRICE,LINE_TOTAL
-o1,20260401,OPEN,100.00,100.00,Widget,2,25.00,50.00
-o1,20260401,OPEN,100.00,100.00,Gadget,1,50.00,50.00
-o2,20260409,PAID,250.50,350.50,Bolt,10,1.50,15.00
-o2,20260409,PAID,250.50,350.50,Panel,3,78.50,235.50
-o5,20260502,OPEN,10.00,360.50,Glue,4,2.50,10.00
-o3,20260410,OPEN,75.25,435.75,Hinge,1,75.25,75.25
-o4,20260412,PAID,20.00,455.75,,,,
+o1,2026-04-01,OPEN,100.00,100.00,Widget,2,25.00,50.00
+o1,2026-04-01,OPEN,100.00,100.00,Gadget,1,50.00,50.00
+o2,2026-04-09,PAID,250.50,350.50,Bolt,10,1.50,15.00
+o2,2026-04-09,PAID,250.50,350.50,Panel,3,78.50,235.50
+o5,2026-05-02,OPEN,10.00,360.50,Glue,4,2.50,10.00
+o3,2026-04-10,OPEN,75.25,435.75,Hinge,1,75.25,75.25
+o4,2026-04-12,PAID,20.00,455.75,,,,
 ```
 
 ## The file: `reports/NAME.report.json`
@@ -249,7 +249,9 @@ A band is a list of elements. Each kind of band is printed at a place:
 order of the break columns first (a stable sort: the query's own `BY` still orders the records inside a group). A break column must hold one
 value for each record. `new_page: true` starts each group on a new page. `natural: true` (default `false`) puts a **text** break column in
 natural order - the runs of digits compared by value, so `Room 2` and `Room 9` come before `Room 10` - where the default is the
-Unicode collation order (`Room 10` first); each group's totals are the same either way. A report with no `detail` is a **summary**: only the headers and
+Unicode collation order (`Room 10` first); each group's totals are the same either way. A break on a `--natural` field of the catalog is in
+natural order with no flag (`natural: false` on it changes nothing). `natural: true` on a column that is not text (a number, date, boolean...)
+is refused by the check as `report.natural_not_text`: a number column already breaks by value, so remove `natural`. A report with no `detail` is a **summary**: only the headers and
 footers print.
 
 **Nested detail.** A group (sub-table) of a file - the lines of an order - is stored inside its record. The report prints its lines under the
@@ -352,7 +354,9 @@ An element that shows a value (`field`, `formula`, `aggregate`) takes **`format`
 
 Without a format a boolean shows `true` / `false`, a date `2026-04-09` and everything else as stored. A format that does not fit the column's
 type (`money` on a date, `decimals` on text, a time word in a date pattern for a date column) is refused when the report is deployed
-(`report.format`). A CSV file ignores formats: it is for a program to read, so its values are as stored.
+(`report.format`). A CSV file ignores formats: it is for a program to read, so a date is `2026-04-09`, a time `23:00:00` and a datetime
+`2026-04-09T00:00:00Z` (ISO 8601, as the API shows them) whatever format the element has. A value that is not valid for its type is
+written as it is stored.
 
 **A mask string is refused.** A `format` that is a picture of the output - it has a `#`, a digit, or the old date words in capitals - is not read:
 the report check and `tfmd project deploy` answer `report.mask_string`, name the options and the named formats, and offer the rewrite as the `help:` line:
@@ -441,8 +445,10 @@ Bold, italic, size and border are not shown in text.
 
 **CSV** (`--format csv`). The **data** of a list report: the `field`, `formula` and `aggregate` (running) elements of the detail band are the
 columns, one row for each record - or, with a nested band, one row for each line of the group with the record's columns repeated (a record with
-no lines is one row with blanks). Headings, breaks, subtotals, totals and display formats are layout and are not in the file. Several values of a
-cell are joined with `; `. The header of a column is the element's `label`, else the column's heading.
+no lines is one row with blanks). Headings, breaks, subtotals, totals and display formats are layout and are not in the file. A date, time or
+datetime is in its ISO 8601 form (`2026-04-09`, `23:00:00`, `2026-04-09T00:00:00Z`), never the stored digits and never a display format; a value
+that is not valid for its type is written as stored; numbers, text, booleans (`true` / `false`) and masked values (`***`) are as in the other
+outputs. Several values of a cell are joined with `; `. The header of a column is the element's `label`, else the column's heading.
 
 ## PDF
 
@@ -758,6 +764,7 @@ Exit status 1; `--json` gives the same as data. `tfmd project deploy` on it show
 | `report.query_verb` | the query is not a LIST |
 | `report.unknown_column` | a field, break, aggregate, formula or `{COLUMN}` names a column the query does not return (and offers the nearest) |
 | `report.break_many` / `report.break_duplicate` | a break on a column with several values for each record / the same column twice |
+| `report.natural_not_text` | `natural: true` on a break column that is not text (a `ref` column is its target's id, text, and is allowed) |
 | `report.aggregate_text` | `sum`, `mean` or `running` over a text column |
 | `report.aggregate_field` | an aggregate other than `count` with no field |
 | `report.running_scope` | `running` outside the detail and nested bands |

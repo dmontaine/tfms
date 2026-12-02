@@ -30,6 +30,8 @@ pub struct Col {
     pub scale: Option<u8>,
     /// Added by the report itself (a computed column), not by the query.
     pub computed: bool,
+    /// The column is a `--natural` field: every order of it is natural.
+    pub natural: bool,
 }
 
 pub struct Bound {
@@ -61,18 +63,19 @@ pub fn bind(st: &State, host: &dyn Host, params: &Params, tree: &Json) -> Result
     let def = r.meta.def.as_ref();
     let mut cols = Vec::new();
     for c in &r.columns {
-        let (ty, many, group, masked) = match &c.expr {
-            None => (r.id_type.name(), false, None, false),
+        let (ty, many, group, masked, natural) = match &c.expr {
+            None => (r.id_type.name(), false, None, false, false),
             Some(e) => {
                 let p = e.path();
                 let group = match (&p.last, p.hops.is_empty(), e) {
                     (Last::Field { field_id: Some(id), .. }, true, RExpr::Path(_)) => def.and_then(|d| d.field_by_id(*id)).and_then(|f| f.group.clone()),
                     _ => None,
                 };
-                (e.ty().name(), e.many(), group, p.masked())
+                let natural = matches!(e, RExpr::Path(_)) && p.natural;
+                (e.ty().name(), e.many(), group, p.masked(), natural)
             }
         };
-        cols.push(Col { name: c.name.clone(), heading: c.heading.clone(), family: Family::of(&ty), scale: scale_of(&ty), ty, many, group, masked, computed: false });
+        cols.push(Col { name: c.name.clone(), heading: c.heading.clone(), family: Family::of(&ty), scale: scale_of(&ty), ty, many, group, masked, computed: false, natural });
     }
     let groups = def.map(|d| d.groups.iter().map(|g| g.name.clone()).collect()).unwrap_or_default();
     Ok(Bound { file: r.file.clone(), verb: r.verb, cols, groups })

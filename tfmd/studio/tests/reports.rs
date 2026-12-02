@@ -116,6 +116,7 @@ fn every_mistake_is_a_deploy_error_that_names_it() {
         (r#""field":"CUSTOMER","header""#, r#""field":"CUSTOMERS","header""#, "report.unknown_column", "CUSTOMERS"),
         (r#"{"field":"AMOUNT"},{"aggregate""#, r#"{"field":"AMOUNTT"},{"aggregate""#, "report.unknown_column", "AMOUNTT"),
         (r#""field":"CUSTOMER","header""#, r#""field":"ITEM","header""#, "report.break_many", "ITEM"),
+        (r#""field":"CUSTOMER","header""#, r#""field":"AMOUNT","natural":true,"header""#, "report.natural_not_text", "AMOUNT"),
         (r#""breaks":[{"field":"CUSTOMER","#, r#""breaks":[{"field":"CUSTOMER"},{"field":"CUSTOMER","#, "report.break_duplicate", "CUSTOMER"),
         (r##"{"aggregate":{"fn":"sum","field":"AMOUNT"},"decimals":2,"thousands":true}"##, r#"{"aggregate":{"fn":"sum","field":"STATUS"}}"#, "report.aggregate_text", "STATUS"),
         (r#"{"fn":"sum","field":"AMOUNT"},"decimals""#, r#"{"fn":"sum"},"decimals""#, "report.aggregate_field", "sum"),
