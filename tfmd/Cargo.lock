@@ -624,6 +624,7 @@ dependencies = [
  "auth",
  "basic-check",
  "basic-syntax",
+ "basic-vm",
  "catalog",
  "crypto",
  "db",

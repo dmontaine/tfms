@@ -40,6 +40,13 @@ fn jstr(j: &Json) -> Option<String> {
     }
 }
 
+/// The catalog a compiler is given for a database: its `describe` JSON read by `basic_check::Catalog::from_text` (what `tfmd basic
+/// run --db`, `project check --db` and a deploy all compile against).
+pub fn compile_catalog(st: &catalog::State) -> Option<basic_check::Catalog> {
+    let doc = catalog::schema::describe(st, &|_| true).to_text();
+    basic_check::Catalog::from_text(&doc, "the database's catalog").ok()
+}
+
 pub fn parse_field_type(s: &str) -> FieldType {
     let l = s.to_ascii_lowercase();
     match l.as_str() {
@@ -649,8 +656,7 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
             }
         };
         let st = d.catalog().state();
-        let doc = catalog::schema::describe(&st, &|_| true).to_text();
-        main_opts.check.catalog = basic_check::Catalog::from_text(&doc, "the database's catalog").ok();
+        main_opts.check.catalog = compile_catalog(&st);
         opened = Some(d);
     }
     let compiled = match compile(&fname, &src, &main_opts) {

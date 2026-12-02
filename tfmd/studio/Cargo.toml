@@ -13,6 +13,7 @@ programs = { path = "../programs" }
 report = { path = "../report" }
 basic-check = { path = "../basic-check" }
 basic-syntax = { path = "../basic-syntax" }
+basic-vm = { path = "../basic-vm" }
 crypto = { path = "../crypto" }
 
 [dev-dependencies]

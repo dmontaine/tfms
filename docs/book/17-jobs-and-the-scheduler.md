@@ -57,9 +57,7 @@ print 'loaded 5 orders'
 end
 ```
 
-And the program the jobs will run. It reads every order, counts the open ones and adds up what they come to. It reads a field by
-name, with the name in quotes (`order{'status'}`, chapter 7, section 7.3), not as `order.status`: `tfmd project deploy` compiles a
-program without the catalog, and it does not accept `order.status` for a field of a file:
+And the program the jobs will run. It reads every order, counts the open ones and adds up what they come to:
 
 ```tfmd-basic file=ch17_open_orders.bas
 // Chapter 17, section 17.1: A program a job can run - how many orders are open and what they come to
@@ -72,9 +70,9 @@ loop
       continue
    end if
    order = read(orders, id)
-   if order{'status'} = 'OPEN' then
+   if order.status = 'OPEN' then
       count = count + 1
-      total = total + order{'amount'}
+      total = total + order.amount
    end if
 repeat
 print count:' open orders, worth ':total
@@ -342,7 +340,7 @@ A program that fails. This one looks for an order that is not there and throws a
 // Chapter 17, section 17.4: A program that always fails, to see what a job records
 if has(orders, 'o99') then
    order = read(orders, 'o99')
-   print order{'status'}
+   print order.status
 else
    throw 'order o99 is missing'
 end if

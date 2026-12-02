@@ -196,7 +196,8 @@ fn a_deploy_with_a_compile_error_is_refused_with_every_diagnostic_and_changes_no
     assert_denied(&call(&user, "price_order", r#"{"args":{"ORDER_ID":"A1","QTY":1,"PRICE":1}}"#), "role", "a user calls");
 }
 
-const SECRETS_PEEK: &str = "subroutine peek(id as text, v as text out) api runs as developer\n   v = read_or_new(secrets, id)<1>\n   return\nend\n";
+// By name (2 Dec 2026, names decision 18): `secrets` is described, so a deploy now refuses `read_or_new(secrets, id)<1>` (B0222).
+const SECRETS_PEEK: &str = "subroutine peek(id as text, v as text out) api runs as developer\n   v = read_or_new(secrets, id).TEXT\n   return\nend\n";
 
 /// Trust: a program's definer rights, by the digest of its source (an admin in admin mode).
 fn trust(admin: &Client, name: &str, body: &str) -> Resp {

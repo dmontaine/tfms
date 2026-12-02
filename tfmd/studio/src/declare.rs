@@ -53,6 +53,73 @@ pub fn declarations(files: &[ProjectFile]) -> Vec<(String, Json)> {
         .collect()
 }
 
+/// The compile catalog the deployment will leave live (names decision 18): `cat` is the database's, and the declarations of the
+/// project are put over it.  A file the project declares gets the declared fields, groups and computed fields added to (or
+/// replacing the same name in) what the database already says of it - applying a declaration never drops a field, so the live
+/// catalog after the promotion is exactly that union; a file it does not declare is untouched.
+pub fn overlay(cat: &mut basic_check::Catalog, decls: &[(String, Json)]) {
+    for (name, doc) in decls {
+        let key = name.to_ascii_lowercase();
+        let mut names = cat.files.remove(&key).unwrap_or_default();
+        let mut det = cat.detail.remove(&key).unwrap_or_else(|| basic_check::FileDetail { name: name.clone(), ..Default::default() });
+        let mut next = det.fields.values().map(|f| f.pos).max().unwrap_or(0);
+        for (fj, group) in members(doc) {
+            let Some(fname) = fj.str("name") else { continue };
+            let lk = fname.to_ascii_lowercase();
+            let ty = fj.str("type").unwrap_or("text").trim().to_ascii_lowercase();
+            let is_ref = FieldType::parse(&ty).is_none();
+            let refto = if is_ref { Some(decls.iter().find(|(n, _)| n.eq_ignore_ascii_case(&ty)).map_or(ty.clone(), |(n, _)| n.clone())) } else { None };
+            let old = det.fields.get(&lk).cloned();
+            let pos = match &old {
+                Some(o) => o.pos,
+                None => {
+                    next += 1;
+                    next
+                }
+            };
+            det.fields.insert(
+                lk.clone(),
+                basic_check::FieldDetail {
+                    name: old.as_ref().map_or_else(|| fname.to_string(), |o| o.name.clone()),
+                    ty: if is_ref { "ref".to_string() } else { ty.clone() },
+                    list: fj.boolean("list").unwrap_or(false) || group.is_some(),
+                    group: group.map(str::to_string),
+                    refto,
+                    computed: false,
+                    required: fj.boolean("required").unwrap_or(false),
+                    pos,
+                    protected: if fj.boolean("encrypted").unwrap_or(false) { Some("encrypted".to_string()) } else { old.and_then(|o| o.protected) },
+                },
+            );
+            names.insert(lk);
+            if let Some(g) = group {
+                let gk = g.to_ascii_lowercase();
+                names.insert(gk.clone());
+                let e = det.groups.entry(gk).or_insert_with(|| (g.to_string(), Vec::new()));
+                if !e.1.iter().any(|m| m.eq_ignore_ascii_case(fname)) {
+                    e.1.push(fname.to_string());
+                }
+            }
+        }
+        let blocks: Vec<&Json> = doc.arr("formula_blocks").into_iter().flatten().collect();
+        for cj in doc.arr("computed").into_iter().flatten() {
+            let Some(cname) = cj.str("name") else { continue };
+            let block = blocks.iter().find(|b| b.str("name").is_some_and(|n| n.eq_ignore_ascii_case(cname)));
+            let lk = cname.to_ascii_lowercase();
+            det.fields.entry(lk.clone()).or_insert_with(|| basic_check::FieldDetail {
+                name: cname.to_string(),
+                ty: cj.str("type").or_else(|| block.and_then(|b| b.str("type"))).unwrap_or("text").to_string(),
+                computed: true,
+                group: cj.str("group").or_else(|| block.and_then(|b| b.str("group"))).map(str::to_string),
+                ..Default::default()
+            });
+            names.insert(lk);
+        }
+        cat.files.insert(key.clone(), names);
+        cat.detail.insert(key, det);
+    }
+}
+
 fn members<'a>(doc: &'a Json) -> Vec<(&'a Json, Option<&'a str>)> {
     let mut out = Vec::new();
     for f in doc.arr("fields").into_iter().flatten() {

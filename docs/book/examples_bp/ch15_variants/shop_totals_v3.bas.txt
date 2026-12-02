@@ -8,8 +8,7 @@ loop
       continue loop
    end if
    rec = read(ORDERS, id)
-   // field 3 of an order is its AMOUNT, field 4 its STATUS
-   if rec<4> = 'OPEN' then open_total += rec<3>
+   if rec.STATUS = 'OPEN' then open_total += rec.AMOUNT
 repeat
 return
 end

@@ -45,8 +45,9 @@ its folder and its ending, and every JSON file starts with `"tfmd": 1`, which sa
 ## 15.2 The shop project
 
 Four files: one program, one saved query, one form and one app. First the program. It is a subroutine that anyone may call through
-the API (`api` at the end of its first line). Given an order's id and a tax rate it returns the order's amount with tax. (Field 3 of an
-order is its amount; naming the field is better, and a later version will, but it is not yet available at run time.)
+the API (`api` at the end of its first line). Given an order's id and a tax rate it returns the order's amount with tax. It reads the
+field by name, `rec.AMOUNT`: a program is checked against the database's catalog when it is deployed, so a misspelt field stops
+the deploy.
 
 ```text
 // Chapter 15, section 15.2: the amount of an order with tax added
@@ -56,8 +57,7 @@ if not has(ORDERS, order_id) then
    return
 end if
 rec = read(ORDERS, order_id)
-// field 3 of an order is its AMOUNT
-total = round(rec<3> * (1 + rate), 2)
+total = round(rec.AMOUNT * (1 + rate), 2)
 return
 end
 ```
@@ -353,8 +353,7 @@ loop
       continue loop
    end if
    rec = read(ORDERS, id)
-   // field 3 of an order is its AMOUNT, field 4 its STATUS
-   if rec<4> = 'OPEN' then open_total += rec<3>
+   if rec.STATUS = 'OPEN' then open_total += rec.AMOUNT
 repeat
 return
 end
@@ -416,11 +415,11 @@ stop
 ```
 
 ```output
-order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
-shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	not trusted
-trusted shop_totals (42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c)
-order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
-shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	trusted
+order_price	subroutine	-	f78a04d5f023c2f64d7c5e00cdbe6ed77bb8c30b1e783e8f854d59ff55c5e889	not trusted
+shop_totals	subroutine	developer	709684aa737a2df26d08bdb0a554aef48c8f5c327c5d81b82bfea958a4b29659	not trusted
+trusted shop_totals (709684aa737a2df26d08bdb0a554aef48c8f5c327c5d81b82bfea958a4b29659)
+order_price	subroutine	-	f78a04d5f023c2f64d7c5e00cdbe6ed77bb8c30b1e783e8f854d59ff55c5e889	not trusted
+shop_totals	subroutine	developer	709684aa737a2df26d08bdb0a554aef48c8f5c327c5d81b82bfea958a4b29659	trusted
 {"out":{"OPEN_TOTAL":100},"output":""}
 ```
 
@@ -440,7 +439,7 @@ tfmd trust --list --db shop --data-dir data
 
 ```output
 diff --git a/programs/shop_totals.bas b/programs/shop_totals.bas
-index 8d17ae7..7374790 100644
+index 4799320..f81ed8f 100644
 --- a/programs/shop_totals.bas
 +++ b/programs/shop_totals.bas
 @@ -1,4 +1,4 @@
@@ -455,8 +454,8 @@ The shop project: one program, a saved query, a form and an app
 deployed version 3 as a CANDIDATE: 2 programs, 3 files. It is not live: nothing changed for anyone else.
 To make it live: tfmd deployment promote 3 --db shop
 version 3 is live now (was 2): 0 added, 0 removed, 1 changed, 0 app(s) affected
-order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
-shop_totals	subroutine	developer	a0dbe010221217845474ae0dd99aec6aed8a9e603862b09d4c9d1b8960092ba8	trust is of an older source
+order_price	subroutine	-	f78a04d5f023c2f64d7c5e00cdbe6ed77bb8c30b1e783e8f854d59ff55c5e889	not trusted
+shop_totals	subroutine	developer	55ca12b7bd29c38901f9f992cf6f995490e4599f127edee9738798be8a0af93d	trust is of an older source
 ```
 
 The new text has a new digest, so the old trust **does not carry over**: "trust is of an older source". A program with definer
@@ -473,11 +472,11 @@ tfmd trust --list --db shop --data-dir data
 
 ```output
 version 2 is live now (was 3): 0 added, 0 removed, 1 changed, 0 app(s) affected
-order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
-shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	trusted
+order_price	subroutine	-	f78a04d5f023c2f64d7c5e00cdbe6ed77bb8c30b1e783e8f854d59ff55c5e889	not trusted
+shop_totals	subroutine	developer	709684aa737a2df26d08bdb0a554aef48c8f5c327c5d81b82bfea958a4b29659	trusted
 withdrew the trust of shop_totals
-order_price	subroutine	-	de24cceb694a54fcf9a81f0c3204eb154e548855b0910608acd50a7e62dc6e93	not trusted
-shop_totals	subroutine	developer	42f0c10e8c91346269d2f7181ca3dd235f425c5ab21a04c59e56ff67ed391a7c	not trusted
+order_price	subroutine	-	f78a04d5f023c2f64d7c5e00cdbe6ed77bb8c30b1e783e8f854d59ff55c5e889	not trusted
+shop_totals	subroutine	developer	709684aa737a2df26d08bdb0a554aef48c8f5c327c5d81b82bfea958a4b29659	not trusted
 ```
 
 Two more rules. **Access to the operating system** (`os`: running a command, reading a file outside the database) is trusted the same

@@ -48,7 +48,13 @@ impl Report {
 /// and cross-checked against the catalog (when given) and against each other and the programs.
 /// Nothing is stored.  `Err` only for a bundle that is not even well formed.
 pub fn check_project(programs: &[(String, String)], files: &[ProjectFile], misplaced: &[(String, &'static str, String)], catalog: Option<&catalog::State>) -> Result<Report, DeployError> {
-    let prepared = Registry::prepare(programs)?;
+    // with a catalog the programs are compiled against what the deployment will leave live (names decision 18): the database's
+    // catalog with the project's own file declarations over it, as `tfmd basic run --db` compiles
+    let compile_cat = catalog.and_then(basic_vm::harness::compile_catalog).map(|mut c| {
+        declare::overlay(&mut c, &declare::declarations(files));
+        c
+    });
+    let prepared = Registry::prepare_with(programs, compile_cat.as_ref())?;
     let mut diags: Vec<Diag> = Vec::new();
     for d in prepared.diags.iter().chain(prepared.warnings.iter()) {
         diags.push(Diag::from_basic(d, &d.file));

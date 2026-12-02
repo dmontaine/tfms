@@ -221,11 +221,25 @@ fn info_of(name: &str, p: &Program, bytes: usize) -> ProgInfo {
 /// Compiles one program of a deployment and checks what a deployment requires beyond compiling.  `siblings` are the
 /// sources of the deployment's programs: the compiler reads the signatures it needs from them (named arguments,
 /// defaults, BYREF) exactly as it reads a project directory.
-fn compile_one(name: &str, src: &str, siblings: &Arc<BTreeMap<String, String>>, deployed: bool) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
+/// The database's live catalog as the compiler reads it (the one reader, `basic_vm::harness::compile_catalog`).
+pub fn live_catalog(db: &db::Database) -> Option<basic_check::Catalog> {
+    basic_vm::harness::compile_catalog(&db.catalog().state())
+}
+
+fn compile_one(name: &str, src: &str, siblings: &Arc<BTreeMap<String, String>>, deployed: bool, catalog: Option<&basic_check::Catalog>) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
+    // the catalog the program will run with (names decision 18): `o.status` is a field, `o<2>` on a described file is refused
+    match compile_as(name, src, siblings, false, catalog) {
+        // a program already deployed under a dotted name keeps working until `tfmd basic convert`: it is read the old way, as before
+        Err(ds) if deployed && ds.iter().any(|d| d.code == "B0207") => compile_as(name, src, siblings, true, None),
+        r => r,
+    }
+}
+
+fn compile_as(name: &str, src: &str, siblings: &Arc<BTreeMap<String, String>>, allow_dotted: bool, catalog: Option<&basic_check::Catalog>) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
     let file = format!("{}.bas", name);
     let mut opts = CompileOptions::default();
-    // a program already deployed under a dotted name keeps working until `tfmd basic convert`
-    opts.check.allow_dotted_names = deployed;
+    opts.check.catalog = catalog.cloned();
+    opts.check.allow_dotted_names = allow_dotted;
     opts.check.project = basic_check::Project::from_sources(siblings.clone());
     let c = compile(&file, src, &opts)?;
     let mut p = c.program;
@@ -518,6 +532,11 @@ impl Registry {
     /// that is not even well formed (a bad name, a duplicate, too large); compile problems are
     /// in `diags`.
     pub fn prepare(bundle: &[(String, String)]) -> Result<Prepared, DeployError> {
+        Registry::prepare_with(bundle, None)
+    }
+
+    /// The same, compiling each program against `catalog` (the one the deployment will leave live).
+    pub fn prepare_with(bundle: &[(String, String)], catalog: Option<&basic_check::Catalog>) -> Result<Prepared, DeployError> {
         if bundle.len() > MAX_PROGRAMS {
             return Err(DeployError::Invalid(format!("a deployment holds at most {} programs", MAX_PROGRAMS)));
         }
@@ -536,7 +555,7 @@ impl Registry {
                 return Err(DeployError::Invalid(format!("{} is larger than {} bytes", name, MAX_SOURCE)));
             }
             p.names.push(name.clone());
-            match compile_one(&name, src, &siblings, false) {
+            match compile_one(&name, src, &siblings, false, catalog) {
                 Ok((prog, w)) => {
                     p.warnings.extend(w);
                     p.compiled.push((name, src.clone(), prog));
@@ -547,7 +566,7 @@ impl Registry {
         Ok(p)
     }
 
-    fn build(&self, version: u64, catalog_version: u64, data: &VersionData) -> Loaded {
+    fn build(&self, version: u64, catalog_version: u64, data: &VersionData, catalog: Option<&basic_check::Catalog>) -> Loaded {
         let mut dep = Deployment::new();
         let mut infos = BTreeMap::new();
         let mut problems = Vec::new();
@@ -560,7 +579,7 @@ impl Registry {
             let cached = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&(digest, catalog_version)).cloned();
             let prog = match cached {
                 Some(p) => p,
-                None => match compile_one(name, src, &siblings, true) {
+                None => match compile_one(name, src, &siblings, true, catalog) {
                     Ok((p, _)) => {
                         let p = Arc::new(p);
                         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -593,13 +612,13 @@ impl Registry {
     }
 
     /// Loads version `v` from a view (no turn taken: the caller holds the gate or does not need it).
-    fn load_in(&self, r: &dyn store::Rd, meta: &Meta, v: u64, catalog_version: u64) -> Result<Arc<Loaded>, String> {
+    fn load_in(&self, r: &dyn store::Rd, meta: &Meta, v: u64, catalog_version: u64, catalog: Option<&basic_check::Catalog>) -> Result<Arc<Loaded>, String> {
         if v == 0 {
             let empty = VersionData { info: VersionInfo { version: 0, at: 0, by: String::new(), programs: 0, files: 0, digest: String::new(), promoted_at: None, promoted_by: None }, sources: BTreeMap::new(), files: Vec::new(), frozen: None };
-            return Ok(Arc::new(self.build(0, catalog_version, &empty)));
+            return Ok(Arc::new(self.build(0, catalog_version, &empty, catalog)));
         }
         let data = read_version(r, meta, v)?.ok_or_else(|| format!("version {} is not kept (the live version and the last {} are)", v, self.keep.load(Ordering::SeqCst)))?;
-        Ok(Arc::new(self.build(v, catalog_version, &data)))
+        Ok(Arc::new(self.build(v, catalog_version, &data, catalog)))
     }
 
     /// Brings the layout before candidates up to date: that deployment becomes version 1, live.
@@ -654,7 +673,7 @@ impl Registry {
                 return Ok(c);
             }
         }
-        let l = self.load_in(&snap.as_ref(), &meta, meta.live, catalog_version)?;
+        let l = self.load_in(&snap.as_ref(), &meta, meta.live, catalog_version, live_catalog(db).as_ref())?;
         self.publish(&l);
         Ok(l)
     }
@@ -672,7 +691,7 @@ impl Registry {
         let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         let snap = db.store().snapshot().map_err(|e| e.to_string())?;
         let meta = read_meta(&snap.as_ref())?;
-        let l = self.load_in(&snap.as_ref(), &meta, v, catalog_version)?;
+        let l = self.load_in(&snap.as_ref(), &meta, v, catalog_version, live_catalog(db).as_ref())?;
         let mut o = self.others.lock().unwrap_or_else(|e| e.into_inner());
         if o.len() > 32 {
             o.clear();
@@ -789,8 +808,9 @@ impl Registry {
         let Some(data) = read_version(&snap.as_ref(), &meta, version).map_err(PromoteError::Store)? else {
             return Err(PromoteError::NotFound(format!("there is no version {} (versions kept: the live one and the last {})", version, self.keep.load(Ordering::SeqCst))));
         };
-        let old = self.load_in(&snap.as_ref(), &meta, meta.live, catalog_version).map_err(PromoteError::Store)?;
-        let new = Arc::new(self.build(version, catalog_version, &data));
+        let cat = live_catalog(db);
+        let old = self.load_in(&snap.as_ref(), &meta, meta.live, catalog_version, cat.as_ref()).map_err(PromoteError::Store)?;
+        let new = Arc::new(self.build(version, catalog_version, &data, cat.as_ref()));
         if !new.problems.is_empty() {
             return Err(PromoteError::Refused(format!("version {} has programs that do not compile now: {}", version, new.problems.join("; "))));
         }

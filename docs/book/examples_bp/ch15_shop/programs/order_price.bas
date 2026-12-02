@@ -5,7 +5,6 @@ if not has(ORDERS, order_id) then
    return
 end if
 rec = read(ORDERS, order_id)
-// field 3 of an order is its AMOUNT
-total = round(rec<3> * (1 + rate), 2)
+total = round(rec.AMOUNT * (1 + rate), 2)
 return
 end
