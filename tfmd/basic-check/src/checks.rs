@@ -101,8 +101,9 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
     let mut out: Vec<Diagnostic> = Vec::new();
 
     // syntax errors
-    for e in parsed.errors.iter().chain(parsed.late_errors.iter()) {
-        let mut d = mk(file, e.span, e.code, Severity::Error, e.message.clone());
+    for (e, late) in parsed.errors.iter().map(|e| (e, false)).chain(parsed.late_errors.iter().map(|e| (e, true))) {
+        // (B0275 is a warning where an `else` on its own line continues a one-line statement, an error where it could be two readings)
+        let mut d = mk(file, e.span, e.code, if e.code == "B0275" && late { Severity::Warning } else { Severity::Error }, e.message.clone());
         // a bare `end` that closes a block: the closer that says what it closes (names stage 4)
         if e.code == "B0240" && info.src.get(e.span.start..e.span.end).is_some_and(|t| t.eq_ignore_ascii_case("end")) {
             let word = if e.message.starts_with("an `end` before") {
@@ -535,7 +536,7 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
     // a bare `end` that closes a clause of an old file statement the converter leaves to a person (`readu ... locked ... end else ... end`)
     // closes no `if`: it stays as it is until the statement itself is written
     // (a closer of the statement's own, not of a block written inside one of its clauses)
-    let mut owners: Vec<(usize, usize, Vec<(usize, usize)>)> = Vec::new();
+    let mut owners: Vec<(usize, usize, Vec<(usize, usize)>, String)> = Vec::new();
     walk_stmts(&program.body, &mut |s| {
         if let StmtKind::Generic { verb, clauses, .. } = &s.kind {
             if !clauses.is_empty()
@@ -546,18 +547,23 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
                 for c in clauses {
                     walk_stmts(&c.body, &mut |x| inner.push((x.span.start, x.span.end)));
                 }
-                owners.push((s.span.start, s.span.end, inner));
+                // (why the statement itself is left, when it says: the last statement of its THEN branch, for one)
+                let why = out.iter().find(|d| matches!(d.code, "B0258" | "B0260") && d.start == s.span.start && d.fix.is_none()).and_then(|d| d.fix_declined.clone()).unwrap_or_default();
+                owners.push((s.span.start, s.span.end, inner, why));
             }
         }
     });
     if !owners.is_empty() {
         for d in out.iter_mut().filter(|d| d.code == "B0240" && d.fix.is_some()) {
-            if owners.iter().any(|(a, b, inner)| d.start >= *a && d.start < *b && !inner.iter().any(|(x, y)| d.start >= *x && d.start < *y)) {
+            if let Some((_, _, _, why)) = owners.iter().find(|(a, b, inner, _)| d.start >= *a && d.start < *b && !inner.iter().any(|(x, y)| d.start >= *x && d.start < *y)) {
                 d.fix = None;
-                d.fix_declined = Some("the statement it closes is left for a person: its closer stays with it".into());
+                d.fix_declined = Some(if why.is_empty() { "the statement it closes is left for a person: its closer stays with it".to_string() } else { format!("the statement it closes is left for a person, its closer stays with it ({})", why) });
             }
         }
     }
+    // the drop of an `end` before `else` never hands the `else` to the statement above it (convert-safety CS6)
+    crate::safedrop::make_safe(info.src, program, &mut out);
+    crate::safedrop::block_line_elses(info.src, program, &mut out);
     out.retain(|d| !(d.code == "B0111" && dotted_starts.contains(&d.start)));
     out.sort_by(|x, y| x.start.cmp(&y.start).then(x.code.cmp(y.code)));
     out

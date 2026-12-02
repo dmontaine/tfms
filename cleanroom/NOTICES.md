@@ -111,3 +111,17 @@ Expected later, to be checked when first used: Python if embedded (PSF-2.0).
 The owner noted (23 Nov 2026) that Zetetic also sells commercial SQLCipher editions; the Community Edition's BSD-3-Clause terms
 are all tfmd needs. No longer expected:
 OpenSSL (TLS is at Caddy, which tfmd does not link).
+
+## Diagram trial, 2 Dec 2026 - TRIAL, not adopted
+
+Owner, 2 Dec 2026: *"Yes, all three"* (a trial of maxGraph, and of d3-zoom with dagre as the fall-back, for the catalog designer).  Resolved by
+`thirdparty/resolve.py` (no package refused), pinned in `thirdparty/packages-maxgraph.txt` and `thirdparty/packages-d3dagre.txt`, fetched by `fetch.sh` (12 of 12
+sha512 OK), built by `thirdparty/vendor-diagram.sh` into `dist-maxgraph/` and `dist-d3dagre/` (separate from the shipped `dist/`); results in `thirdparty/spike/RESULTS.md`.
+Nothing here ships until the owner adopts one.
+
+| Component | Used by | Licence | Compatible | Checked |
+|---|---|---|---|---|
+| `@maxgraph/core` 0.25.1 (no dependencies) | TRIAL - not adopted: the catalog designer's diagram (cards, row ports, layout, SVG export) | Apache-2.0 (`LICENSE` is the Apache text) | yes | 2 Dec 2026 |
+| `@dagrejs/dagre` 3.1.3, `@dagrejs/graphlib` 4.0.6 (inlined in dagre's prebuilt module) | ADOPTED 2 Dec 2026 (owner: "Yes, adopt them"), vendored in W6's round: the card layout (fall-back option) | MIT (Chris Pettitt; each `LICENSE`) | yes | 2 Dec 2026 |
+| `d3-zoom` 3.0.1, `d3-selection` 3.0.1, `d3-drag` 3.0.1, `d3-dispatch` 3.0.2, `d3-interpolate` 3.0.2, `d3-transition` 3.0.2, `d3-timer` 3.0.2, `d3-color` 3.1.1 | ADOPTED 2 Dec 2026 (owner: "Yes, adopt them"), vendored in W6's round: zoom, pan and card drag of the fall-back option | ISC (Mike Bostock; each `LICENSE`) | yes | 2 Dec 2026 |
+| `d3-ease` 3.0.2 | ADOPTED 2 Dec 2026 (owner: "Yes, adopt them"), vendored in W6's round: d3-transition's easing, bundled with d3-zoom | BSD-3-Clause (its `LICENSE`: Mike Bostock, and Robert Penner's easing functions, BSD-3-Clause) | yes | 2 Dec 2026 |

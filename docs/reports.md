@@ -19,7 +19,7 @@ runs it: it can never show more than the same query would. Every example on this
 - [The file: `reports/NAME.report.json`](#the-file-reportsnamereportjson)
 - [Bands](#bands) - [Elements](#elements) - [Text with values in it](#text-with-values-in-it)
 - [Aggregates](#aggregates) - [Formulas and computed columns](#formulas-and-computed-columns) - [Display formats](#display-formats)
-- [Parameters](#parameters) - [The default report](#the-default-report)
+- [Charts](#charts) - [Parameters](#parameters) - [The default report](#the-default-report)
 - [Outputs](#outputs) - [PDF](#pdf) - [Printing](#printing) - [Preview, print and download](#preview-print-and-download) - [Rights and masking](#rights-and-masking)
 - [Deploying, and what is checked](#deploying-and-what-is-checked) - [The command line](#the-command-line) - [Not built yet](#not-built-yet)
 
@@ -274,6 +274,7 @@ An element has **one** of these keys, and optional looks:
 | `"aggregate": {"fn": "sum", "field": "AMOUNT"}` | `count`, `sum`, `mean`, `min`, `max` or `running` over what the band covers |
 | `"line": true` | a horizontal rule across the element's width |
 | `"page": true` | `Page N of M`; or `"page": "{page}/{pages}"` for other words. Page header and footer only |
+| `"chart": "bar"` | a chart WebMV draws itself ([below](#charts)): `bar`, `line`, `area`, `pie` or `scatter`. Report footer and break footers only |
 
 Looks: `width` (percent), `align` (`left`, `right`, `center`; numbers are right aligned unless you say), `format` and the format options `decimals`, `thousands`,
 `negative`, `currency`, `fill` and `chars` ([below](#display-formats)), `bold`, `italic`, `size` (points), `border` (a box around the element), `row`, and `label`, the heading of the element's column in a CSV file.
@@ -373,6 +374,48 @@ in a mask, such as `0.0 kg`, goes in a `text` element beside it.)
 
 **One formatter.** The formatting code is BASIC's (`basic_vm::format`, the crate `basic-vm`): the report crate calls it, with the same locale table, the same
 named formats and the same options, rather than keeping a second set of rules.
+
+## Charts
+
+A report can carry a chart. WebMV draws it **itself** on the server, so a report page still runs no script: in the HTML page the chart is an inline
+`<svg>` (allowed by the page's content security policy), in the PDF it is vector paths with its labels as real text (a PDF reader can search and
+copy the axis labels), and in the text output it is the chart's **data table** instead of a picture. CSV has nothing of a chart: charts are layout.
+The picture is worked out once, so the page and the PDF show the same chart, and the same rows always give the same bytes.
+
+```json
+"report_footer": [
+  {"chart": "bar", "title": "Sales by status", "x": "STATUS", "y": ["AMOUNT"], "x_label": "Status", "y_label": "Amount", "show_values": true}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `"chart"` | the type: `bar`, `line`, `area`, `pie` or `scatter`. Any other word is refused as `report.chart_type`, naming the five |
+| `"x"` | the column along the bottom: the categories of a bar, line or area chart, the slices of a pie, a number or a date for a scatter chart |
+| `"y"` | a list of number columns to draw (1 to 10); a pie draws the first |
+| `"series_by"` | a column whose values split the rows into one series each (named by the value) |
+| `"stacked"` | `true` stacks the series of a `bar` or `area` chart |
+| `"horizontal"` | `true` draws the bars of a `bar` chart from left to right |
+| `"title"`, `"x_label"`, `"y_label"` | words on the picture |
+| `"show_values"` | `true` writes each value on the picture |
+
+Besides these, a chart takes `width` and `row` like any element. A chart is drawn from **the rows its band covers**: in the report footer all the
+rows of the data, in a break footer that group's rows - never from anything else, and never more than the caller's own rights allow. In any
+other band the check says `report.chart_band`.
+
+How it is drawn:
+
+- A bar or area chart always includes zero; a line or scatter chart fits the axis to the data. Axis numbers are round steps (1, 2, 5, 10 ...).
+- Rows with the same `x` in one series are added together (the data table shows what was drawn). A missing value breaks a line and counts as zero in an area.
+- A date `x` of a line, area or scatter chart is an axis of time (the days between dates are to scale); in a bar chart the bars are in date order.
+- A decimal is drawn as its value. A pie refuses a negative value (`chart.negative`: use a bar chart).
+- A chart that cannot be drawn says why rather than draw something else: `y` that is not a number is `chart.not_number` (a scatter chart's `x` too, unless it is a date),
+  a column that holds several values per record is `chart.many`, a column masked for the person running the report is `chart.masked` (never drawn as stars), and a chart of
+  more than **5,000 points** (rows times `y` columns - `wmv limits`, `chart.points`) is `chart.points`: it is refused, never silently thinned - group the query (`PER ...`).
+- Every chart has its data one step away: in the HTML page a "Data table" disclosure under the picture (text, keyboard operable, hidden when printed), an `aria-label` that says
+  in one line what the chart shows, and a `<title>`. The text output prints the table.
+
+The check (`wmv project check`) finds a chart in the wrong band, an unknown type or column, and a column that is not a number or holds several values, before a run.
 
 ## Parameters
 
@@ -780,6 +823,10 @@ Exit status 1; `--json` gives the same as data. `wmv project deploy` on it shows
 | `report.format` | a format or a format option that does not fit the column's type, or does not read |
 | `report.mask_string` | a `format` that is a mask string (`#,##0.00`, `DD MMM YYYY`): the message names the options and the named formats, and `help:` offers the rewrite |
 | `report.width` | the widths of a row add up to more than 100 |
+| `report.chart_band` / `report.chart_type` | a chart outside the report footer and the break footers / a type other than `bar`, `line`, `area`, `pie`, `scatter` |
+| `chart.not_number` / `chart.many` | a chart's `y` (or a scatter `x`) that is not a number or a date / a column with several values per record |
+| `report.chart_y` | a chart with no `y` (a pie with two `y` columns is a warning: it draws the first) |
+| `chart.points`, `chart.masked`, `chart.negative` | at a run: more than 5,000 points / a masked column / a negative value in a pie |
 
 ## The command line
 
@@ -803,7 +850,7 @@ encrypted field is masked either way). Notes about the run (masked columns, a qu
 ## Not built yet
 
 Stages 1 and 2 are the list report, its PDF and its printing. Not here yet, in the order of the report design: **.ods** / **.odt** output; the **invoice and
-statement** kind (one record for each page), **labels** and **letters** (mail merge); images, barcodes and QR codes, a chart and a sub-report; the
+statement** kind (one record for each page), **labels** and **letters** (mail merge); images, barcodes and QR codes and a sub-report (charts are built: bar, line, area, pie and scatter; heatmap, gauge, funnel and treemap are for the console's dashboards only); the
 visual **band designer**; **scheduling and mailing** a report from a job; the reader's locale for dates and numbers; annotating a preview before
 printing; the UI libraries of the studio design (UI5, ECharts), which are adopted but not used by the report page. A catalog change that would break a
 deployed report is not yet refused at promotion as it is for forms.

@@ -313,8 +313,18 @@ fn element_ty() -> Ty {
             p("border", Ty::Bool, false, "A box around the element."),
             p("size", Ty::Int { min: 6, max: 48 }, false, "Font size in points."),
             p("row", Ty::Int { min: 1, max: 10 }, false, "The row of the band the element is on (1 is the first)."),
+            p("chart", string(1, 40), false, "A chart WebMV draws itself (SVG in the page, vector paths in the PDF, the data table in text): bar, line, area, pie or scatter. It is drawn from the rows the band covers, so it goes in the report footer or a break footer. Give x and y."),
+            p("x", string(1, 300), false, "Chart: the column along the bottom (the slices of a pie; a number or date for a scatter chart)."),
+            p("y", arr(string(1, 300), 1, 10), false, "Chart: the number columns drawn (a pie draws the first)."),
+            p("series_by", string(1, 300), false, "Chart: a column whose values split the rows into one series each."),
+            p("stacked", Ty::Bool, false, "Chart: true stacks the series of a bar or area chart."),
+            p("horizontal", Ty::Bool, false, "Chart: true draws a bar chart's bars from left to right."),
+            p("title", string(1, 200), false, "Chart: the title above the picture."),
+            p("x_label", string(1, 200), false, "Chart: the name of the x axis."),
+            p("y_label", string(1, 200), false, "Chart: the name of the y axis."),
+            p("show_values", Ty::Bool, false, "Chart: true writes each value on the picture."),
         ],
-        vec![vec!["text", "field", "formula", "aggregate", "line", "page"]],
+        vec![vec!["text", "field", "formula", "aggregate", "line", "page", "chart"]],
     )
 }
 

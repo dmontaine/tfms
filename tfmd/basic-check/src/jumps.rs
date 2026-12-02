@@ -137,6 +137,38 @@ fn always_returns(s: &Stmt) -> bool {
     }
 }
 
+/// The last statement of an exit block that starts after the label at `body[i]` (CS9): the first plain `stop`, `end` or `chain` of the
+/// main program, reached with no jump, return or other label or declaration before it (a nested `return` or `end` makes it no exit block).
+fn exit_block_end(body: &[Stmt], i: usize) -> Option<usize> {
+    let mut last = None;
+    for (k, s) in body.iter().enumerate().skip(i + 1) {
+        match &s.kind {
+            StmtKind::Label(_) | StmtKind::Routine { .. } | StmtKind::Header { .. } | StmtKind::Directive { .. } | StmtKind::Common { .. } => return None,
+            StmtKind::Generic { verb, clauses, .. } if matches!(verb.as_str(), "stop" | "end" | "chain") && clauses.is_empty() => {
+                last = Some(k);
+                break;
+            }
+            StmtKind::Generic { verb, .. } if matches!(verb.as_str(), "return" | "goto" | "on") => return None,
+            _ => {}
+        }
+    }
+    let j = last?;
+    // a `return` or an `end` inside the block (in an `if`, a loop) is another way out
+    let mut other_way = false;
+    walk_stmts(&body[i + 1..j], &mut |s| {
+        if let StmtKind::Generic { verb, .. } = &s.kind {
+            if matches!(verb.as_str(), "return" | "end") {
+                other_way = true;
+            }
+        }
+    });
+    if other_way {
+        None
+    } else {
+        Some(j)
+    }
+}
+
 /// The routine name a label becomes: the label itself when nothing else uses the word, else `sub.label`.
 fn routine_name(label: &str, a: &Analysis) -> String {
     let numeric = label.chars().all(|c| c.is_ascii_digit());
@@ -212,6 +244,8 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
     // the verdict on each top-level label: Ok(index of the closing RETURN) or the reason it stays
     let mut verdict: BTreeMap<String, Result<usize, String>> = BTreeMap::new();
     let falls: std::cell::RefCell<BTreeSet<String>> = std::cell::RefCell::new(BTreeSet::new());
+    // the labels that are exit blocks (reached by GOTO, never left): made subroutines that stop
+    let exits: std::cell::RefCell<BTreeSet<String>> = std::cell::RefCell::new(BTreeSet::new());
     for (name, idxs) in &top_idx {
         let refs = refs_of(name);
         let r: Result<usize, String> = (|| {
@@ -222,18 +256,30 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
             if refs.is_empty() {
                 return Err("unreferenced".into());
             }
-            if let Some(g) = refs.iter().find(|s| s.kind == Kind::Goto) {
-                return Err(format!("the label {} is also reached by a GOTO (line {})", name.to_uppercase(), g.stmt.span.line));
+            // an exit block (CS9): reached only by plain GOTOs (and by falling into it), it ends on every path in STOP / END / CHAIN, and
+            // nothing jumps into its middle: it is a subroutine that never returns
+            let exit_end = if refs.iter().all(|s| s.kind == Kind::Goto && s.labels.len() == 1 && matches!(&s.stmt.kind, StmtKind::Generic { verb, .. } if verb == "goto")) {
+                exit_block_end(body, i)
+            } else {
+                None
+            };
+            if exit_end.is_none() {
+                if let Some(g) = refs.iter().find(|s| s.kind == Kind::Goto) {
+                    return Err(format!("the label {} is also reached by a GOTO (line {})", name.to_uppercase(), g.stmt.span.line));
+                }
             }
             // the block runs to the first plain RETURN of the main program after the label
-            let mut j = None;
+            let mut j = exit_end;
+            if exit_end.is_some() {
+                exits.borrow_mut().insert(name.clone());
+            }
             // (a block whose last statement is an `if` / `else` that returns on both sides has no RETURN of its own at the end of the
             // block: it ends where that statement does, up to the next label or declaration)
             let ends_returning = |lo: usize, hi: usize| -> Option<usize> {
                 let idx = (lo..hi).rev().find(|x| !matches!(body[*x].kind, StmtKind::Comment { .. }))?;
                 always_returns(&body[idx]).then_some(idx)
             };
-            for (k, s) in body.iter().enumerate().skip(i + 1) {
+            for (k, s) in body.iter().enumerate().skip(if exit_end.is_some() { body.len() } else { i + 1 }) {
                 match &s.kind {
                     StmtKind::Label(_) | StmtKind::Routine { .. } | StmtKind::Header { .. } | StmtKind::Directive { .. } | StmtKind::Common { .. } => {
                         if let Some(idx) = ends_returning(i + 1, k) {
@@ -397,6 +443,7 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
             let Ok(j) = verdict[*m] else { continue };
             let i = top_idx[*m][0];
             let ls = &body[i];
+            let is_exit = exits.borrow().contains(m.as_str());
             // a label with statements on its own line (`lbl: x = 1`): the routine's body starts on the next line, so the `shared` line
             // the next pass writes after the header cannot land after a `return` of this line
             let rest_start = ls.span.end;
@@ -412,14 +459,23 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
                 let at = src[..ls.span.start].rfind('\n').map(|k| k + 1).unwrap_or(0);
                 // (the label may stand after other text on its line: then the insertion goes right before it)
                 let at = if src[at..ls.span.start].trim().is_empty() { at } else { ls.span.start };
-                edits.push(Edit { start: at, end: at, replacement: format!("{}call {}\n{}return\n\n", ind, names[m.as_str()], ind) });
+                // (an exit block never returns: the fall-through is a plain call)
+                let text = if is_exit { format!("{}call {}\n\n", ind, names[m.as_str()]) } else { format!("{}call {}\n{}return\n\n", ind, names[m.as_str()], ind) };
+                edits.push(Edit { start: at, end: at, replacement: text });
             }
             edits.push(Edit { start: ls.span.start, end: end_at, replacement: format!("local subroutine {}{}", names[m.as_str()], tail) });
             let at = line_end(src, body[j].span.end);
             let (ind, _) = line_indent(src, ls.span.start);
             edits.push(Edit { start: at, end: at, replacement: format!("\n{}end subroutine", ind) });
+            // an exit block that runs to the program's END: the routine ends in `stop` (a routine is not closed by `end`)
+            if is_exit && matches!(&body[j].kind, StmtKind::Generic { verb, .. } if verb == "end") {
+                edits.push(Edit { start: body[j].span.start, end: body[j].span.end, replacement: "stop".into() });
+            }
             for s in refs_of(m) {
                 match s.kind {
+                    Kind::Goto if is_exit => {
+                        edits.push(Edit { start: s.stmt.span.start, end: s.stmt.span.end, replacement: format!("call {}", names[m.as_str()]) });
+                    }
                     Kind::Gosub => {
                         edits.push(Edit { start: s.stmt.span.start, end: s.stmt.span.end, replacement: format!("call {}", names[m.as_str()]) });
                     }
@@ -495,6 +551,16 @@ pub fn check(info: &SourceInfo, program: &Program, a: &Analysis) -> Vec<Diagnost
                     "GOTO (and ON ... GOTO, RETURN TO, an input trap that names a label) is removed: put the code in a LOCAL SUBROUTINE and CALL it, or use LOOP ... REPEAT with EXIT and CONTINUE for a loop; `wmv basic convert` lists it for a person to change",
                 );
                 d.fix_declined = Some("a jump needs a person: it is a loop, an exit or a state machine, and the converter cannot tell which".into());
+                // a plain GOTO to an exit block: the block became a subroutine that stops, the jump is a call of it
+                if let Some((n, _)) = s.labels.first() {
+                    if s.labels.len() == 1 && exits.borrow().contains(n) && matches!(verdict.get(n), Some(Ok(_))) {
+                        let r = root(&comp, n);
+                        if let (None, Some(f)) = (blocked.get(&r), fixes.get(&r)) {
+                            d.fix = Some(f.clone());
+                            d.fix_declined = None;
+                        }
+                    }
+                }
                 out.push(d);
             }
             Kind::Gosub | Kind::OnGosub => {

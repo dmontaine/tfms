@@ -23,6 +23,8 @@ pub enum Content {
     Text(Vec<Piece>),
     /// A horizontal rule across the cell.
     Rule,
+    /// A chart, already worked out into shapes and a data table (see [`crate::chart`]).
+    Chart(Box<crate::chart::Chart>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,10 +40,11 @@ pub struct DCell {
 }
 
 impl DCell {
-    /// The text of a cell with the page numbers filled in (a rule has none).
+    /// The text of a cell with the page numbers filled in (a rule has none; a chart is its title and data table).
     pub fn text(&self, page: usize, pages: usize) -> String {
         match &self.content {
             Content::Rule => String::new(),
+            Content::Chart(c) => c.text_lines().join("\n"),
             Content::Text(ps) => ps
                 .iter()
                 .map(|p| match p {

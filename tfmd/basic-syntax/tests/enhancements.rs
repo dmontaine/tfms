@@ -212,7 +212,7 @@ fn the_projects_own_basic_still_parses_formats_and_formats_the_same() {
         for e in rd.flatten() {
             let Ok(bytes) = std::fs::read(e.path()) else { continue };
             let src = String::from_utf8_lossy(&bytes).to_string();
-            let p = parse(&src);
+            let p = basic_syntax::parse_old(&src);
             // the new constructs add nothing the old code can trip over: it parses without a syntax error, and what the
             // formatter writes still parses without one (a few old inline `IF` forms are not fixed points of the formatter)
             assert!(p.errors.is_empty(), "{:?}: {:?}", e.path(), p.errors.first());

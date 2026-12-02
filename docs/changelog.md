@@ -6,6 +6,33 @@ What changed between releases, for the people and programs that use WebMV (calle
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## A report can carry a chart (2 Dec 2026)
+
+A report element `{"chart": "bar" | "line" | "area" | "pie" | "scatter", "x": COLUMN, "y": [COLUMN...], ...}` in the report footer or a break footer: WebMV draws it itself (an inline SVG with no script in the HTML, vector paths and real text in the PDF, the data table in text, nothing in CSV). New codes: `report.chart_type`, `report.chart_band`, `report.chart_y`, `chart.not_number`, `chart.many`, `chart.masked`, `chart.negative` and `chart.points` (the limit `chart.points`, 5,000 points, in `wmv limits`). See [reports.md](reports.md#charts).
+
+## An `else` on its own line belongs to a block `if`; the converter never changes a program's meaning (2 Dec 2026)
+
+`wmv basic convert` could change what a program does and say nothing: it dropped the `end` before an `else` when the branch ended in a
+statement that could take an `else` of its own, and the rest of the program fell inside the `if`. Old -> new:
+
+- **An `else` that starts a line** continues the one-line statement just before it (`if c then stmt`, `write`, `read ... then stmt`,
+  ...), the MultiValue meaning, when no block `if`'s THEN part is open around it; this is the warning **B0275** (easy to misread:
+  write the statement as a block). Inside the THEN part of a block `if`, after an ordinary statement, a bare `else` is the block's
+  own, as before. `if c then a else b` on one line is unchanged.
+- **B0275 as an error**: inside the THEN part of a block `if`, right after a one-line `if`, the `else` on its own line could be the
+  inner `if`'s (MultiValue) or the block's (WebMV); it was bound to the inner `if` without a word and is now an error that names
+  both readings. Write the inner `if` as a block (`if ... then`, the statements, `end if`). `wmv basic convert` reads an old
+  program the MultiValue way and writes the one-line `if` out as a block.
+- **`wmv basic fmt`** never writes a THEN block that an `else` follows on one line when that would hand the `else` to the statement
+  before it, and formatting twice gives the same text.
+- **`wmv basic convert`**: the rewrite "drop the `end` before `else`" writes a last one-line `if` as a block in the same edit; for any
+  other statement that can take an `else` it is declined and reported (B0240, naming the statement) and `end else` stays for a person.
+  Every pass is also refused when a statement it did not touch would end up inside another block ("the rewrite would change the
+  program's structure"). An object's `->read(` no longer makes a program count as the current language. A plain `goto` to an exit block
+  (a label whose block ends in `stop`, `end` or `chain`, with nothing jumping into its middle) is written as a subroutine that stops
+  and a `call` of it.
+- **`wmv basic explain`** with no code prints `usage: wmv basic explain CODE` (exit 2).
+
 ## The product is renamed WebMV - Web Multi-value Database, and its command is `wmv`
 
 The product that was called tfmd is now **WebMV**, and the command you type is `wmv`. Older entries below keep the names they had at the

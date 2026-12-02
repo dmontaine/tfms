@@ -18,6 +18,7 @@
 //!   (text to glyphs); [`ipp`] (a loopback-only IPP client for CUPS) and [`printers`] (the printers a database may use).
 
 pub mod bind;
+pub mod chart;
 pub mod check;
 pub mod csv;
 pub mod default;

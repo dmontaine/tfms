@@ -604,8 +604,19 @@ show --format json`) the converter also renames the positions of described files
   `GOSUB` and left by `RETURN` becomes `subroutine name ... end subroutine` with a `shared` line naming the program's variables it
   uses (it saw them all, as the block did; a routine's other names are its own now); an
   `ON x GOSUB a, b, c` becomes a `begin case x` that calls each (an out-of-range value goes to the first or last, or to `case else`
-  when the statement had `ELSE`). Listed for a person: code that runs on into a label, a label that is also a `GOTO` target,
-  `RETURN TO`, every `GOTO`.
+  when the statement had `ELSE`). A `GOTO` to an **exit block** - a label reached only by plain `goto`s (and by running into it)
+  whose block ends in `stop`, `end` or `chain` with nothing jumping into its middle - becomes a subroutine that ends in `stop`
+  (a final `end` is written `stop`), each `goto` and the fall-through a `call`. Listed for a person: code that runs on into a
+  label, a label that is also a `GOTO` target, `RETURN TO`, every other `GOTO`.
+- **An `else` on its own line** continues the one-line statement just before it (`if c then stmt`, `write`, `delete`, `execute`,
+  `select...`, `read...`, `readnext`, `locate`, `open`, `lock`) - the MultiValue meaning - when no block `if`'s THEN part is open
+  around it; it is the warning **B0275** (easy to misread). Inside the THEN part of a block `if` a bare `else` after an ordinary
+  statement is the block's own, and right after a one-line `if` it could be either one's, so there it is the error **B0275**:
+  write the inner `if` as a block. `wmv basic convert` reads the old program the MultiValue way and writes the block form.
+  The converter never changes what a program does: dropping the `end` before an `else` also writes a last one-line `if` as a block;
+  a last statement that could take the `else` (`write`, `delete`, ...) makes it leave `end else` and say which statement; and a
+  rewrite that would leave a statement it did not touch inside another block is not applied ("the rewrite would change the program's
+  structure"). `wmv basic fmt` keeps such a THEN block a block, so formatting twice gives the same text.
 - **`CRT` and `PRINT`** went to different places only with headings, pages and print units; a program that uses those is listed.
 - **`LOCATE`**: `locate x in list setting p then ... else ...` becomes `p = find(list, x)` and `if p <> 0 then ... else ...`; a
   sorted `LOCATE` whose position is used on a miss becomes `p = insert_at(list, x, order)` (the place `insert_sorted` would put it)

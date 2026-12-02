@@ -12,7 +12,7 @@ const INDENT: &str = "   ";
 
 /// Format a parsed program.  Do not use it on a tree with syntax errors.
 pub fn format_program(p: &Program) -> String {
-    let mut f = Fmt { out: String::new() };
+    let mut f = Fmt { out: String::new(), keep_open: false, last_in_clause: false };
     f.block(&p.body, 0);
     respell(&f.out)
 }
@@ -57,6 +57,11 @@ fn respell(text: &str) -> String {
 
 struct Fmt {
     out: String,
+    /// The next statement is the last of a clause body that another clause follows (an `else` is coming on its own line):
+    /// it is written as a block, never on one line, so that the `else` cannot be read as its own (convert-safety CS5).
+    keep_open: bool,
+    /// The block about to be written is a clause body that another clause follows (turned into `keep_open` for its last statement).
+    last_in_clause: bool,
 }
 
 fn ident_like(s: &str) -> bool {
@@ -291,7 +296,13 @@ fn inline_stmt(s: &Stmt) -> String {
 }
 
 fn can_inline(clauses: &[Clause]) -> bool {
-    !clauses.is_empty() && clauses.iter().all(|c| c.body.len() == 1 && is_simple(&c.body[0]))
+    if clauses.is_empty() || !clauses.iter().all(|c| c.body.len() == 1 && is_simple(&c.body[0])) {
+        return false;
+    }
+    // a statement that can take an `else` of its own (`write`, `delete`, `read` ...) before another clause on the same line would take it
+    // (convert-safety CS5: `read r from f, k then write r to f, k else release f, k` is not the block it came from)
+    let all_but_last = &clauses[..clauses.len() - 1];
+    !all_but_last.iter().any(|c| matches!(&c.body[0].kind, StmtKind::Generic { verb, .. } if crate::tables::verb(verb).is_some_and(|v| v.takes_clauses())))
 }
 
 impl Fmt {
@@ -316,7 +327,11 @@ impl Fmt {
 
     fn block(&mut self, stmts: &[Stmt], depth: usize) {
         let mut first = true;
-        for s in stmts {
+        // the last statement that is not a comment: an `else` that follows the clause comes right after it
+        let followed = std::mem::take(&mut self.last_in_clause);
+        let last = stmts.iter().rposition(|s| !matches!(s.kind, StmtKind::Comment { .. }));
+        for (at, s) in stmts.iter().enumerate() {
+            self.keep_open = followed && Some(at) == last;
             if let StmtKind::Comment { marker, text, trailing: true } = &s.kind {
                 if self.out.is_empty() {
                     let _ = marker;
@@ -340,6 +355,7 @@ impl Fmt {
     }
 
     fn stmt(&mut self, s: &Stmt, depth: usize) {
+        let keep_open = std::mem::take(&mut self.keep_open);
         match &s.kind {
             // `//` is the one spelling of a comment line now: a `*` or `!` comment is written `//` (a `rem` stays)
             StmtKind::Comment { marker, text, .. } => {
@@ -355,7 +371,7 @@ impl Fmt {
             }
             StmtKind::Assign { target, op, value } => self.line(depth, &format!("{} {} {}", expr(target), op, expr(value))),
             StmtKind::ExprStmt(e) => self.line(depth, &expr(e)),
-            StmtKind::Generic { verb, items: it, clauses } => self.generic(verb, it, clauses, depth),
+            StmtKind::Generic { verb, items: it, clauses } => self.generic(verb, it, clauses, depth, keep_open),
             StmtKind::Block { verb, items: it, body, closer } => {
                 let head = items(it);
                 let head = if head.is_empty() { verb.clone() } else { format!("{} {}", verb, head) };
@@ -506,7 +522,7 @@ impl Fmt {
         }
     }
 
-    fn generic(&mut self, verb: &str, it: &[Item], clauses: &[Clause], depth: usize) {
+    fn generic(&mut self, verb: &str, it: &[Item], clauses: &[Clause], depth: usize, keep_open: bool) {
         // `use pricing (with_vat as list_with_vat, vat as vat_rate)`
         if verb == "use" && it.len() > 1 {
             if let Some(Item::Expr(m)) = it.first() {
@@ -533,7 +549,7 @@ impl Fmt {
             self.line(depth, &head);
             return;
         }
-        if can_inline(clauses) {
+        if can_inline(clauses) && !keep_open {
             for c in clauses {
                 head.push(' ');
                 head.push_str(c.kind.text());
@@ -545,7 +561,7 @@ impl Fmt {
         }
         let mut pending = head;
         let mut pending_depth = depth;
-        for c in clauses {
+        for (ci, c) in clauses.iter().enumerate() {
             if pending.is_empty() {
                 // the block before closed by this clause's own word (`else`)
                 pending.push_str(c.kind.text());
@@ -554,7 +570,10 @@ impl Fmt {
                 pending.push_str(c.kind.text());
             }
             self.line(pending_depth, &pending);
+            // another clause follows on a line of its own: the last statement of this body is written as a block
+            self.last_in_clause = ci + 1 < clauses.len() && c.closer.0 == 2;
             self.body_depth(&c.body, depth);
+            self.last_in_clause = false;
             pending = match c.closer.0 {
                 1 => "end if".to_string(),
                 2 => String::new(),

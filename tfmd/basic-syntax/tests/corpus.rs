@@ -93,7 +93,8 @@ fn the_whole_corpus_parses_with_no_syntax_errors() {
             continue;
         }
         n += 1;
-        let p = parse(&String::from_utf8_lossy(&bytes));
+        // (the owner's programs are MultiValue: read as an old program, a line-leading `else` continues the statement above it)
+        let p = basic_syntax::parse_old(&String::from_utf8_lossy(&bytes));
         for e in &p.errors {
             bad.push(format!("{}:{}:{} {} {}", f.display(), e.span.line, e.span.col, e.code, e.message));
         }

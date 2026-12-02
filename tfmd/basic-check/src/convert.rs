@@ -322,7 +322,10 @@ fn shows_new_language(src: &str) -> bool {
             || closer
             || ln.toks.iter().enumerate().any(|(i, t)| {
                 matches!(t.tok, Tok::Op(".."))
-                    || (matches!(&t.tok, Tok::Name(w) if matches!(w.as_str(), "read" | "read_or_new" | "new")) && ln.toks.get(i + 1).is_some_and(|n| n.tok == Tok::P('(') && !n.space_before))
+                    // (`read(file, id)` is the function; `obj->read(...)` and `x.read(...)` are a method of an object, not a sign of the new language - CS8)
+                    || (matches!(&t.tok, Tok::Name(w) if matches!(w.as_str(), "read" | "read_or_new" | "new"))
+                        && !(i > 0 && matches!(&ln.toks[i - 1].tok, Tok::Op("->") | Tok::Op("..") | Tok::P('.')))
+                        && ln.toks.get(i + 1).is_some_and(|n| n.tok == Tok::P('(') && !n.space_before))
             })
     })
 }
@@ -442,6 +445,7 @@ pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<V
 fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Validator>, force_new: bool) -> FileResult {
     let mut own = opts.clone();
     own.old_dotted_names = !(force_new || shows_new_language(src));
+    own.old_else = true;
     let opts = &own;
     // a variable named `to` / `in` / `for` is renamed before anything reads the program (the language cannot read its assignment)
     let orig = src;
@@ -457,11 +461,14 @@ fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Valida
     let mut settled = false;
 
     // acceptable: nothing gained that the program did not already have (by the checker, and by the compiler when given)
-    let acceptable = |cand: &str| -> (bool, Vec<Diagnostic>) {
+    // ... and nothing the rewrite did not touch is in another block than before (CS7: `base` is the text the rewrite starts from and
+    // `placed` its edits, so the statements it left alone are found again in `cand`)
+    let acceptable = |base: &str, cand: &str, placed: &[(usize, usize, usize)]| -> (bool, Vec<Diagnostic>, Option<String>) {
         let after = counted_check(file, cand, opts);
         let g = gained(&before, &after);
         let _ = &after;
-        (g.is_empty(), g)
+        let legacy = opts.allow_dotted_names || opts.old_dotted_names;
+        let structure = crate::structure::changed(base, cand, legacy, placed).or_else(|| crate::structure::adds_ambiguous_else(base, cand, legacy));        (g.is_empty() && structure.is_none(), g, structure)
     };
 
     // (a rewrite the program refused is tried again in every later pass: it is often accepted once other rewrites have changed the
@@ -482,7 +489,7 @@ fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Valida
             settled = true;
             break;
         }
-        let (ok, _) = acceptable(&cand);
+        let (ok, _, _) = acceptable(&text, &cand, &placed);
         if ok {
             let n0 = edits.len();
             record(&mut edits, &text, &owned, &cand);
@@ -572,6 +579,7 @@ fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Valida
             (Some(_), None) => {
                 let base = "the rewrite would make the program gain a diagnostic of its own, so it was not applied";
                 match refused_why.get(&fix_signature(&text, d)) {
+                    Some(w) if w.starts_with('!') => format!("{}, so it was not applied", &w[1..]),
                     Some(w) => format!("{} ({})", base, w),
                     None => base.to_string(),
                 }
@@ -618,16 +626,18 @@ fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Valida
 
 /// Adds to `kept` the rewrites of `slice` the program can take on top of what `kept` holds already.  `known_bad`: the whole
 /// slice was tried and refused, so it is split without trying it again.
-fn keep_acceptable(text: &str, slice: &[Diagnostic], kept: &mut Vec<Diagnostic>, turned_down: &mut std::collections::HashMap<String, String>, acceptable: &dyn Fn(&str) -> (bool, Vec<Diagnostic>), known_bad: bool) {
+type Acceptable<'a> = &'a dyn Fn(&str, &str, &[(usize, usize, usize)]) -> (bool, Vec<Diagnostic>, Option<String>);
+
+fn keep_acceptable(text: &str, slice: &[Diagnostic], kept: &mut Vec<Diagnostic>, turned_down: &mut std::collections::HashMap<String, String>, acceptable: Acceptable, known_bad: bool) {
     if slice.is_empty() {
         return;
     }
     if !known_bad {
         let mut trial = kept.clone();
         trial.extend(slice.iter().cloned());
-        let (t, n) = apply_fixes(text, &trial);
+        let (t, n, placed) = apply_fixes_mapped(text, &trial);
         if n == trial.len() {
-            let (okk, gg) = acceptable(&t);
+            let (okk, gg, structure) = acceptable(text, &t, &placed);
             if okk {
                 *kept = trial;
                 return;
@@ -638,7 +648,13 @@ fn keep_acceptable(text: &str, slice: &[Diagnostic], kept: &mut Vec<Diagnostic>,
                 let mut codes: Vec<&str> = gg.iter().map(|d| d.code).collect();
                 codes.dedup();
                 let first = gg.first().map(|d| d.message.clone()).unwrap_or_default();
-                turned_down.insert(fix_signature(text, &slice[0]), format!("it would add {}: {}", codes.join(", "), first));
+                let why = match (structure, gg.is_empty()) {
+                    // (the leading mark: this text is the whole reason, it is not "a diagnostic of its own")
+                    (Some(s), true) => format!("!{}", s),
+                    (Some(s), false) => format!("!{}; it would also add {}: {}", s, codes.join(", "), first),
+                    (None, _) => format!("it would add {}: {}", codes.join(", "), first),
+                };
+                turned_down.insert(fix_signature(text, &slice[0]), why);
                 return;
             }
         } else if slice.len() == 1 {
@@ -744,6 +760,7 @@ pub fn kind_of(code: &str) -> &'static str {
         "B0262" => "is_empty / is_invalid",
         "B0263" => "$LEGACY_FORMS",
         "B0240" => "bare end",
+        "B0007" | "B0275" => "else on its own line",
         "B0241" => "local routine",
         "B0242" => "pure function",
         "B0243" => "parameter mark",

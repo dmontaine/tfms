@@ -17,6 +17,7 @@
 //! * The file carries no date or random value: the same report with the same fonts gives the same bytes.  The content
 //!   streams, the font files and the ToUnicode maps are deflated (`/Filter /FlateDecode`, `miniz_oxide`).
 
+use crate::chart::{Anchor, Shape};
 use crate::doc::*;
 use crate::fonts::{style_of, Library, DEFAULT_FAMILY};
 use crate::model::{Align, PageSetup};
@@ -80,7 +81,11 @@ enum Part {
     Glyphs { font: usize, size: f32, x: f32, y: f32, glyphs: Vec<G> },
     Hline { x1: f32, x2: f32, y: f32 },
     Box { x: f32, y: f32, w: f32, h: f32 },
+    /// A path of a chart: points from the top of the row, an optional fill and an optional stroke (colour, width).
+    Poly { pts: Vec<(f32, f32)>, closed: bool, fill: Option<Rgb>, stroke: Option<(Rgb, f32)> },
 }
+
+type Rgb = (u8, u8, u8);
 
 struct RowL {
     height: f32,
@@ -92,6 +97,7 @@ enum Op {
     Text { font: usize, size: f32, x: f32, y: f32, glyphs: Vec<G> },
     Line { x1: f32, y1: f32, x2: f32, y2: f32 },
     Rect { x: f32, y: f32, w: f32, h: f32 },
+    Poly { pts: Vec<(f32, f32)>, closed: bool, fill: Option<Rgb>, stroke: Option<(Rgb, f32)> },
 }
 
 struct Item {
@@ -199,6 +205,49 @@ fn layout_row(sh: &mut Shaper, row: &Row, page: usize, pages: usize, width: f32)
                 ch = RULE_HEIGHT;
                 parts.push(Part::Hline { x1: x, x2: x + w, y: RULE_HEIGHT / 2.0 });
             }
+            Content::Chart(chart) => {
+                // the chart's shapes scaled into the cell, centred; its labels are real text (shaped, in the text layer)
+                let s = (w / chart.width).min(1.15);
+                let ox = x + ((w - chart.width * s) / 2.0).max(0.0);
+                ch = chart.height * s;
+                for shape in &chart.shapes {
+                    match shape {
+                        Shape::Line { x1, y1, x2, y2, paint, width } => parts.push(Part::Poly { pts: vec![(ox + x1 * s, y1 * s), (ox + x2 * s, y2 * s)], closed: false, fill: None, stroke: Some((paint.rgb(), (width * s).max(0.3))) }),
+                        Shape::Rect { x: rx, y: ry, w: rw, h: rh, fill } => {
+                            let (x1, y1, x2, y2) = (ox + rx * s, ry * s, ox + (rx + rw) * s, (ry + rh) * s);
+                            parts.push(Part::Poly { pts: vec![(x1, y1), (x2, y1), (x2, y2), (x1, y2)], closed: true, fill: Some(fill.rgb()), stroke: None });
+                        }
+                        Shape::Poly { pts, closed, fill, stroke } => parts.push(Part::Poly { pts: pts.iter().map(|(px, py)| (ox + px * s, py * s)).collect(), closed: *closed, fill: fill.map(|p| p.rgb()), stroke: stroke.map(|(p, sw)| (p.rgb(), (sw * s).max(0.3))) }),
+                        Shape::Text { x: tx, y: ty, size: tsize, anchor, bold, text } => {
+                            let style = style_of(*bold, false);
+                            let fs = tsize * s;
+                            let rtl = paragraph_rtl(text);
+                            let sd = sh.shape(text, style, Some(rtl));
+                            let lw = sd.width * fs / 1000.0;
+                            let start = match anchor {
+                                Anchor::Start => 0.0,
+                                Anchor::Middle => lw / 2.0,
+                                Anchor::End => lw,
+                            };
+                            let mut pen = ox + tx * s - start;
+                            let y = ty * s;
+                            let mut k = 0;
+                            while k < sd.glyphs.len() {
+                                let f = sd.glyphs[k].font;
+                                let mut e = k;
+                                let mut run_w = 0.0;
+                                while e < sd.glyphs.len() && sd.glyphs[e].font == f {
+                                    run_w += sd.glyphs[e].adv;
+                                    e += 1;
+                                }
+                                parts.push(Part::Glyphs { font: f, size: fs, x: pen, y, glyphs: sd.glyphs[k..e].to_vec() });
+                                pen += run_w * fs / 1000.0;
+                                k = e;
+                            }
+                        }
+                    }
+                }
+            }
             Content::Text(_) => {
                 let t = c.text(page, pages);
                 let style = style_of(c.bold, c.italic);
@@ -278,6 +327,7 @@ impl Placer {
                 }
                 Part::Hline { x1, x2, y } => ops.push(Op::Line { x1: x0 + x1, y1: top - y, x2: x0 + x2, y2: top - y }),
                 Part::Box { x, y, w, h } => ops.push(Op::Rect { x: x0 + x, y: top - y - h, w: *w, h: *h }),
+                Part::Poly { pts, closed, fill, stroke } => ops.push(Op::Poly { pts: pts.iter().map(|(px, py)| (x0 + px, top - py)).collect(), closed: *closed, fill: *fill, stroke: *stroke }),
             }
         }
     }
@@ -450,6 +500,14 @@ fn collect_text(rows: &[Row], chars: &mut BTreeSet<char>, styles: &mut [bool; 4]
     for r in rows {
         for c in r {
             styles[style_of(c.bold, c.italic)] = true;
+            if let Content::Chart(ch) = &c.content {
+                for s in &ch.shapes {
+                    if let Shape::Text { bold, text, .. } = s {
+                        chars.extend(text.chars());
+                        styles[style_of(*bold, false)] = true;
+                    }
+                }
+            }
             if let Content::Text(ps) = &c.content {
                 for p in ps {
                     if let Piece::Lit(s) = p {
@@ -586,6 +644,34 @@ pub fn render(doc: &Doc, o: &PdfOpts) -> Result<PdfOut, String> {
                 }
                 Op::Rect { x, y, w, h } => {
                     c.rect(*x, *y, *w, *h).stroke();
+                }
+                Op::Poly { pts, closed, fill, stroke } => {
+                    let unit = |v: u8| v as f32 / 255.0;
+                    c.save_state();
+                    if let Some((r, g, b)) = fill {
+                        c.set_fill_rgb(unit(*r), unit(*g), unit(*b));
+                    }
+                    if let Some(((r, g, b), w)) = stroke {
+                        c.set_stroke_rgb(unit(*r), unit(*g), unit(*b));
+                        c.set_line_width(*w);
+                    }
+                    for (i, (px, py)) in pts.iter().enumerate() {
+                        if i == 0 {
+                            c.move_to(*px, *py);
+                        } else {
+                            c.line_to(*px, *py);
+                        }
+                    }
+                    if *closed {
+                        c.close_path();
+                    }
+                    match (fill.is_some(), stroke.is_some()) {
+                        (true, true) => c.fill_nonzero_and_stroke(),
+                        (true, false) => c.fill_nonzero(),
+                        (false, true) => c.stroke(),
+                        (false, false) => c.end_path(),
+                    };
+                    c.restore_state();
                 }
             }
         }

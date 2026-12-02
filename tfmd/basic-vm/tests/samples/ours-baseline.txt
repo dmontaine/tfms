@@ -20,7 +20,7 @@ apifilesok | check 134:e988fd1d83247928 | lint 1:f563297816360a82 | fmt ok:b3a23
 audit_read | check 160:8bf0f851699f1492 | lint 15:8836410281cd638c | fmt ok:4c93898ba37e2af5 | compile err:156:f624636d2d7af17a
 backupa | check 167:c69264052d11470d | lint 20:9d67f94de9f17aa0 | fmt ok:be1548833bade155 | compile err:161:51148d7608323e1c
 blockprt | check 29:d2682e1166c40372 | lint 4:a8cd4d805c7f52e6 | fmt ok:50f47d1e0768eb48 | compile err:27:f575bf35d982bff1
-ced_core | check 503:5b299c88c6fa3f9d | lint 181:229317d7cce9f1dd | fmt ok:a1052c7b36985294 | compile err:498:d0254100fe4b94e4
+ced_core | check 504:ee7c6f3553f4bce3 | lint 181:229317d7cce9f1dd | fmt ok:a1052c7b36985294 | compile err:498:d0254100fe4b94e4
 ced_edit | check 97:ca4d8159381205f1 | lint 33:6333bf75a5e0886a | fmt ok:a077fa3bee3ace08 | compile err:92:220637d6db5a4898
 ced_sub | check 8:bca45961b59f88f4 | lint 6:7aeb9f6ba5ad45c6 | fmt ok:9db2420256ae41fa | compile err:6:696d9b4d7f86a3bf
 child | check 4:85b1fcf9e29e91dc | lint 1:d094fd9a6799c95a | fmt ok:d68c972c41bb5802 | compile err:3:cec60876ac3124af
@@ -30,7 +30,7 @@ compfile | check 61:50aadd691e123d8d | lint 5:2ef7ddb497ee771a | fmt ok:b0a1e518
 convertdata | check 149:4876fb8bbbad71ff | lint 84:990477fa8cde72c4 | fmt ok:e0032acca2b757a4 | compile err:144:d4222463e303dca9
 cred_set | check 35:a955e59c9d2ceb9b | lint 3:cba3f2540637283c | fmt ok:a27f243c4e7c14d0 | compile err:30:921d0aa332808446
 cred_verify | check 25:aac4d5c33722311e | lint 2:927ef7f0f3cd4e23 | fmt ok:c7e81f1c275e4279 | compile err:20:c1bfe214bc6fe927
-dict_form | check 365:a653cc8b378894aa | lint 32:34be4d9bd0d008d1 | fmt ok:7857289673bd8b45 | compile err:340:54453d814d6e4082
+dict_form | check 365:a653cc8b378894aa | lint 32:34be4d9bd0d008d1 | fmt ok:dd713658e719437b | compile err:340:54453d814d6e4082
 dict_item | check 286:d26a1e226b024174 | lint 63:4d09622b3b99e49d | fmt ok:808e8ffdf5f61afe | compile err:284:beab3f7472cb5a6c
 dirinfo | check 9:25c1d7ade85ce682 | lint 8:23ff18fa847e16ab | fmt ok:f22c36412cf2b84a | compile err:7:0f7f44b58f89185e
 docsinst | check 58:c7f58bda48340f8e | lint 6:1ce8f889a8c968ca | fmt ok:9573a9f3309bb2e3 | compile err:54:bd05af0e973ffd4b
@@ -47,7 +47,7 @@ groupstore | check 1:31fed115803fbaa4 | lint 0:cbf29ce484222325 | fmt ok:341f09a
 home_entry | check 33:1e8141aa487b65a2 | lint 7:c0b509c1c795c6e4 | fmt ok:c040c8aedb5b397c | compile err:29:c7bc42fefde7be93
 home_off | check 6:d6b4c54e1ff180b8 | lint 3:d4957bdd8c00e43e | fmt ok:1ec7c7c6a7f6518f | compile err:4:6cc285bcec1ce3a7
 home_recent | check 68:7b0ca6c12981b271 | lint 1:e867de1ae4e08ffc | fmt ok:f75c511cbf543b22 | compile err:66:4bb62ad8e6e24440
-ide | check 3325:238127c8f8e93a77 | lint 638:4749e72b0a07d913 | fmt ok:e992b79bdad73478 | compile err:3316:0805b836237af30b
+ide | check 3325:238127c8f8e93a77 | lint 638:4749e72b0a07d913 | fmt ok:079134dea692ec2e | compile err:3316:0805b836237af30b
 ide_name | check 115:fa1203c0019c4ac7 | lint 27:fa9ddab6bd71ae6c | fmt ok:b38d28ba23208916 | compile err:110:ad97e32cd68878d9
 ide_osfile | check 174:6d56d6ac98fec311 | lint 8:3cc94b4f2ea4ab60 | fmt ok:f00eed6c65c58d9c | compile err:172:b810038a8d00a33b
 idebrk.h | check 6:4f4705582a8d31d7 | lint 1:64560d73c8ec9e03 | fmt ok:6c2e99db8ce3858b | compile err:5:6226a3774a1e8492
@@ -69,7 +69,7 @@ movelist | check 29:315ae87c3cf9d383 | lint 1:037e3d2128db9622 | fmt ok:53137102
 mymenu | check 217:e48641669d63041f | lint 2:44304caa7a9a3f8b | fmt ok:101f26e6818910c1 | compile err:213:543845ed04b8acaa
 netcred | check 170:0fc68749fa96b933 | lint 19:a2c2738573a5bb2c | fmt ok:c09b667457ef642d | compile err:164:6ee31fc75fc4b5f2
 netdefs | check 59:3d6fbbd37d4c0962 | lint 12:7158dce20d5f01b6 | fmt ok:1ca0aeda2943e0e0 | compile err:55:c817fda072d8be3b
-netfile | check 1043:126ea92fe170b803 | lint 128:7800377f63d90670 | fmt ok:f67f0628929db2b4 | compile err:1036:a824d02b06897aa6
+netfile | check 1044:f71a56d040740a37 | lint 130:0f1cc0a03cf56102 | fmt err:2:2ae47d4d581d0e1f | compile err:1037:1cc953254afe02de
 netfile.h | check 17:c41adcd6ab93c707 | lint 0:cbf29ce484222325 | fmt ok:524ef6d9df4db0dc | compile err:17:c41adcd6ab93c707
 oscopya | check 29:7aad622478c384a7 | lint 1:9ee708cdf0520ae6 | fmt ok:216d5fd9a07be9fc | compile err:25:168aaaa348615fcf
 osdelete | check 0:cbf29ce484222325 | lint 1:89eb67f2ee3b527b | fmt ok:da3e7d176d2f131c | compile ok:eee2e23188f4f12c:13
@@ -135,8 +135,8 @@ screen_tree | check 13:0f63b3494dc3198e | lint 10:6c5fc50cf50c9e46 | fmt ok:d5d0
 screen_values | check 4:5566a3c484fb8870 | lint 9:f593ff65808f5502 | fmt ok:25ed740075ba1456 | compile err:3:4facdfebadae6c8a
 screen_viewport | check 9:30480ef1f7690db7 | lint 12:08141be3d56a5487 | fmt ok:437d0cdcab5ea780 | compile err:8:da83d9ddfb495618
 screen_wait | check 11:8ea2729214204d5b | lint 3:c17112e9325ac670 | fmt ok:026a0f72121732d5 | compile err:10:dcadf074e383529e
-selidxv | check 6:e0d878ec60a117f2 | lint 0:cbf29ce484222325 | fmt ok:f82a4bf5be8bb0a3 | compile err:5:0bad6fe26ec48d93
-sellrv | check 5:670831ed0ca90e9e | lint 1:1f0fc7ab756c05e8 | fmt ok:0959bcf971c68eee | compile err:4:dcc64ea0c547f415
+selidxv | check 6:e0d878ec60a117f2 | lint 0:cbf29ce484222325 | fmt ok:dc7f6d7f756bb667 | compile err:5:0bad6fe26ec48d93
+sellrv | check 5:670831ed0ca90e9e | lint 1:1f0fc7ab756c05e8 | fmt ok:fb66b13c1e48c6b4 | compile err:4:dcc64ea0c547f415
 seqkey | check 18:fa5b8e1cb9c655c3 | lint 1:9c7f6a2e06d02b3b | fmt ok:f9493d12b78b2314 | compile err:14:deba3afd65525a4e
 set_acc_password | check 192:42df7493752b2d0d | lint 20:6e5c39dfedfa999e | fmt ok:0c1d255044c98012 | compile err:185:6c142d760e3eefb3
 set_batch | check 105:388dfa2e6fdeff70 | lint 7:b9a252768030a880 | fmt ok:2942da3286853db4 | compile err:101:320b132165e25688
@@ -148,7 +148,7 @@ settile | check 63:e78954be4cd8fb90 | lint 9:c2640b8c2e3a6e35 | fmt ok:468a6a2f5
 settings_os | check 45:2167d0ff2bb95bd6 | lint 3:0943800a83e54f19 | fmt ok:89a2f7fed7280613 | compile err:43:b3ea9508e5b775d0
 settz | check 2:a070867493e8d613 | lint 1:e0d4360d5d5333f7 | fmt ok:4c5e5cb90da117f3 | compile err:1:057dfc2ce7ce24ea
 shared_ref | check 52:bbc20e5de3a01ddb | lint 9:5a4d17e6916c3a48 | fmt ok:8e3fa2a0f2c0fa1c | compile err:49:198c6e42d5254312
-shwlist | check 55:864ce71ad229c19c | lint 4:f9766794a0959449 | fmt ok:05d1d0c1c287ca93 | compile err:50:7e2d442489d19c71
+shwlist | check 56:8003bf78f7cb2837 | lint 4:f9766794a0959449 | fmt ok:05d1d0c1c287ca93 | compile err:50:7e2d442489d19c71
 sl.h | check 40:611c357598d44dc7 | lint 0:cbf29ce484222325 | fmt ok:9c3c651577472caf | compile err:40:611c357598d44dc7
 sl_accel | check 12:522c1d3ce7c89578 | lint 2:6793e53269a3c3b4 | fmt ok:7fd8a674ca87358b | compile err:11:bd8ad9f7f36ab2d2
 sl_attr | check 1:860a65e88e1a95d1 | lint 1:e867de1ae4e08ffc | fmt ok:a3a1cee3bb09d5fd | compile err:1:860a65e88e1a95d1
@@ -249,12 +249,12 @@ tkout | check 1:894d6c64c5d1b33d | lint 1:541621df8cff05ec | fmt ok:500121c5c19d
 tkpickrec | check 1:333fbbb3a4b5e7e2 | lint 1:027d778ce7021eab | fmt ok:009362ba1bf44444 | compile err:1:333fbbb3a4b5e7e2
 tkwrap | check 1:333fbbb3a4b5e7e2 | lint 1:027d778ce7021eab | fmt ok:7ee8ad865c5013af | compile err:1:333fbbb3a4b5e7e2
 tool_accounts | check 358:7281c6d9d9f30bf9 | lint 6:59941398f365e902 | fmt ok:7b95506b6ed1e7d1 | compile err:354:cf089c7f92a104cc
-tool_ai | check 664:72092f2169b1523f | lint 25:a381e3abe02590a5 | fmt ok:827f3a83cc9d5fcb | compile err:660:9418eb5235d81c37
+tool_ai | check 664:72092f2169b1523f | lint 25:a381e3abe02590a5 | fmt ok:4e7f6d5422b19edb | compile err:660:9418eb5235d81c37
 tool_audit | check 334:9c7e487bd2fba559 | lint 3:8d4b03ed2c7be99e | fmt ok:ffcf5d7fc241a6a9 | compile err:331:3c16196589df8ae4
 tool_backups | check 322:b71fce7d414c0b4f | lint 6:068d32231ddaa3f5 | fmt ok:3d8032f5e66dd4d7 | compile err:318:f75ec75c53a32606
 tool_bulk | check 957:3dd91aa017276f3c | lint 11:9c3d9a43e7167bce | fmt ok:f56a2cf0ec434861 | compile err:953:99a91eb851c8cef6
 tool_catalog | check 629:03f9f92cad7d9806 | lint 16:ea19507b75147a2d | fmt ok:3dcf26fafcae9541 | compile err:625:d0e26e04a92414df
-tool_config | check 400:bf68413124e55ca5 | lint 6:eaf5cb6341207f2a | fmt ok:b13afe3427269a74 | compile err:395:04f0dc9e5207a88b
+tool_config | check 400:bf68413124e55ca5 | lint 6:eaf5cb6341207f2a | fmt ok:2a89a4e852c53e02 | compile err:395:04f0dc9e5207a88b
 tool_dict | check 773:6eb732686f4cdc19 | lint 23:93899b3492bfb1ee | fmt ok:6e4224953493388b | compile err:766:461e3a7c34f1c997
 tool_entries | check 1306:c72073e86328cb99 | lint 47:d79e2c72efcf1e19 | fmt ok:b5573327c4b5f002 | compile err:1302:8b19c25a94160196
 tool_files | check 376:0ad6782d004577b4 | lint 6:9a84eb7a5a3cbf0c | fmt ok:fd22a3afc5a1c39f | compile err:371:aac6c9a4fb436dff

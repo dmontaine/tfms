@@ -137,12 +137,23 @@ fn is_null(s: &Stmt) -> bool {
 
 /// A body written at `ind`, one string per line (a `null` is dropped).
 fn body_lines(src: &str, stmts: &[Stmt], ind: &str) -> Vec<String> {
+    body_lines_with(src, stmts, ind, false)
+}
+
+/// `body_lines`; with `block_last` a last one-line `if` is written as a block, because an `else` line follows the body (the converter's
+/// output never holds an `else` on its own line right after a one-line statement).
+fn body_lines_with(src: &str, stmts: &[Stmt], ind: &str, block_last: bool) -> Vec<String> {
     let mut out = Vec::new();
-    for s in stmts {
+    let last = stmts.iter().rposition(|s| !is_null(s) && !matches!(s.kind, StmtKind::Comment { .. }));
+    for (at, s) in stmts.iter().enumerate() {
         if is_null(s) {
             continue;
         }
-        let t = slice(src, s.span);
+        let blocked = if block_last && Some(at) == last { crate::safedrop::block_form(src, s) } else { None };
+        let t = match &blocked {
+            Some(b) => b.as_str(),
+            None => slice(src, s.span),
+        };
         let orig = indent_of(src, s.span.start);
         let mut first = true;
         for l in t.split('\n') {
@@ -532,7 +543,16 @@ fn read_fix(src: &str, a: &Analysis, s: &Stmt, verb: &str, items: &[Item], claus
     let inner = format!("{}   ", ind);
     let then_c = clause(clauses, ClauseKind::Then);
     let else_c = clause(clauses, ClauseKind::Else);
-    let then_body = then_c.map(|c| body_lines(src, &c.body, &inner)).unwrap_or_default();
+    // the `else` is written on a line of its own after the THEN body: a last statement that can take an ELSE (a `write`, a `delete`, an
+    // `execute` ...) could be read as holding it (convert-safety CS6: declined, and said)
+    if let (Some(t), Some(_)) = (then_c, else_c) {
+        if let Some(Stmt { kind: StmtKind::Generic { verb, .. }, .. }) = t.body.iter().rev().find(|x| !is_null(x) && !matches!(x.kind, StmtKind::Comment { .. })) {
+            if verb != "if" && tables::verb(verb).is_some_and(|v| v.takes_clauses()) {
+                return Err(format!("the last statement of the THEN branch is {}, which can take the ELSE written after it of its own: a person decides how the two parts are written", verb.to_uppercase()));
+            }
+        }
+    }
+    let then_body = then_c.map(|c| body_lines_with(src, &c.body, &inner, else_c.is_some())).unwrap_or_default();
     let else_body = else_c.map(|c| body_lines(src, &c.body, &inner)).unwrap_or_default();
     let get = format!("{} = read({}, {}){}", x, file, id, field);
     let mut lines: Vec<String> = Vec::new();

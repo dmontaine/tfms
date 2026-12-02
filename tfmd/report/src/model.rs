@@ -130,6 +130,22 @@ impl Func {
     }
 }
 
+/// A chart element: the one chart definition of WebMV (type, `x`, `y`, `series_by` ...), drawn from the rows of the band it is in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartDef {
+    /// The type as written: bar, line, area, pie or scatter (anything else is refused by the check and a run).
+    pub chart: String,
+    pub title: Option<String>,
+    pub x: String,
+    pub y: Vec<String>,
+    pub series_by: Option<String>,
+    pub stacked: bool,
+    pub horizontal: bool,
+    pub x_label: Option<String>,
+    pub y_label: Option<String>,
+    pub show_values: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
     /// Text with `{...}` interpolation.
@@ -143,6 +159,8 @@ pub enum Kind {
     Line,
     /// "Page N of M" (or the text given, with `{page}` and `{pages}`).
     Page(Option<String>),
+    /// A chart drawn from the rows the band covers (report footer and break footers only).
+    Chart(ChartDef),
 }
 
 /// The named options of an element's display format: the names and meanings of BASIC's `format` (decimals,
@@ -267,8 +285,22 @@ fn element(j: &Json, at: At) -> Result<Element, String> {
             Json::Bool(true) => Kind::Page(None),
             _ => return Err(format!("{}: page is true or a text", at_text(&at))),
         }
+    } else if let Some(t) = j.str("chart") {
+        let strs = |k: &str| -> Vec<String> { arr(j, k).iter().filter_map(|v| if let Json::Str(s) = v { Some(s.clone()) } else { None }).collect() };
+        Kind::Chart(ChartDef {
+            chart: t.to_string(),
+            title: j.str("title").map(str::to_string),
+            x: j.str("x").ok_or_else(|| format!("{}: a chart has an x column", at_text(&at)))?.to_string(),
+            y: strs("y"),
+            series_by: j.str("series_by").map(str::to_string),
+            stacked: j.boolean("stacked").unwrap_or(false),
+            horizontal: j.boolean("horizontal").unwrap_or(false),
+            x_label: j.str("x_label").map(str::to_string),
+            y_label: j.str("y_label").map(str::to_string),
+            show_values: j.boolean("show_values").unwrap_or(false),
+        })
     } else {
-        return Err(format!("{}: an element is a text, field, formula, aggregate, line or page", at_text(&at)));
+        return Err(format!("{}: an element is a text, field, formula, aggregate, line, page or chart", at_text(&at)));
     };
     let align = match j.str("align") {
         None => None,

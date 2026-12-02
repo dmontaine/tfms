@@ -11,6 +11,12 @@ use crate::lexer::{lex, Line, Tok, Token};
 use crate::tables::{self, OPERATOR_WORDS, RESERVED};
 
 struct Parser<'a> {
+    /// Read a line-leading `else` the MultiValue way inside an open block `if` too (an old program).
+    old_else: bool,
+    /// The nesting depths whose body is the THEN part of an open block `if` (a line-leading `else` there is the block's, in WebMV text).
+    if_then_at: Vec<usize>,
+    /// The next `parse_clauses` is an `if` statement's.
+    clauses_of_if: bool,
     /// A dotted word is one name (a program deployed before names held no dot).
     legacy_dots: bool,
     src: &'a str,
@@ -51,6 +57,8 @@ struct Parser<'a> {
     /// The next `parse_clauses` is a `read ...` statement's: its bare `end` is refused whatever the program.
     strict_clauses: bool,
     strict_ends: Vec<(Span, String)>,
+    /// Each `else` that started a line and continued a one-line statement (B0275, a warning).
+    line_elses: Vec<Span>,
 }
 
 
@@ -62,8 +70,22 @@ pub fn parse(src: &str) -> Parsed {
 /// Parse with `legacy_dots`: a word written with dots stays ONE name (`no.case` is a variable), as in a program already deployed under
 /// dotted names (`Options::allow_dotted_names`); otherwise the dot is a member (`order.amount`).
 pub fn parse_with(src: &str, legacy_dots: bool) -> Parsed {
+    parse_with_opts(src, legacy_dots, false)
+}
+
+/// Parse an OLD (MultiValue) program as the converter reads it: a line-leading `else` right after a one-line statement continues that
+/// statement even inside an open block `if`'s THEN part (where WebMV's own text reads it as the block's `else`, or B0275).
+pub fn parse_old(src: &str) -> Parsed {
+    parse_with_opts(src, false, true)
+}
+
+/// `parse_with`, and `old_else`: read a line-leading `else` the MultiValue way everywhere (see `parse_old`).
+pub fn parse_with_opts(src: &str, legacy_dots: bool, old_else: bool) -> Parsed {
     let lexed = lex(src);
     let mut p = Parser {
+        old_else,
+        if_then_at: Vec::new(),
+        clauses_of_if: false,
         legacy_dots,
         src,
         lines: lexed.lines,
@@ -91,6 +113,7 @@ pub fn parse_with(src: &str, legacy_dots: bool) -> Parsed {
         bare_ends: Vec::new(),
         strict_clauses: false,
         strict_ends: Vec::new(),
+        line_elses: Vec::new(),
     };
     let body = p.parse_block_body(&[]);
     let mut late_errors: Vec<ParseError> = Vec::new();
@@ -111,6 +134,14 @@ pub fn parse_with(src: &str, legacy_dots: bool) -> Parsed {
         // program is still read and formatted (the formatter writes the `end` as it stands; the converter writes the closer)
         for (sp, word) in std::mem::take(&mut p.bare_ends) {
             late_errors.push(ParseError { code: "B0240", span: sp, message: bare_msg(&word) });
+        }
+        // an `else` on its own line after a one-line statement continues that statement; it is easy to misread (a warning, not an error)
+        for sp in std::mem::take(&mut p.line_elses) {
+            late_errors.push(ParseError {
+                code: "B0275",
+                span: sp,
+                message: "an `else` on its own line after a one-line statement is easy to misread: it belongs to that statement, not to a block around it; write the statement as a block (`if ... then`, the statements, `end if`)".into(),
+            });
         }
     }
     // text after the final END (other than comments, labels-less local routines, directives)
@@ -818,6 +849,7 @@ impl<'a> Parser<'a> {
         if v.takes_clauses() {
             // `read ... else ... end`: the closer of an if-like block is `end if`, in every program (decision 4, 30 Nov 2026)
             self.strict_clauses = v.name.starts_with("read") || v.name.starts_with("matread");
+            self.clauses_of_if = v.name == "if";
             clauses = self.parse_clauses();
             if v.needs_clause() && clauses.is_empty() && !was_cond {
                 let sp = start;
@@ -967,21 +999,34 @@ impl<'a> Parser<'a> {
     // ---------------------------------------------------------------- clauses
 
     /// Is a clause keyword next (possibly at the start of the next line)?  Moves to it.
-    fn clause_ahead(&mut self) -> Option<ClauseKind> {
+    ///
+    /// An `else` that STARTS a line continues the statement just before it (the MultiValue meaning, convert-safety 3b): never an
+    /// enclosing block, whose ELSE is written `end else`.  `after_block` says the clause before it is a block closed by a bare `end`
+    /// (the old `end` / `else` pair); otherwise the statement is a one-line one and the form is B0275, a warning (easy to misread).
+    fn clause_ahead(&mut self, after_block: bool) -> Option<ClauseKind> {
         if self.only_err {
             return if self.name_is("on") && self.peek_name_is(1, "error") { Some(ClauseKind::OnError) } else { None };
         }
         if self.at_eol() && !self.eof() && self.lines[self.li].comment.is_none() && self.li + 1 < self.lines.len() {
             let next = &self.lines[self.li + 1];
             if let Some(t) = next.toks.first() {
+                // (inside an open block `if`'s THEN part a line-leading `else` is the block's own - unless an old program is read:
+                // convert-safety 3b; after a block closed by a bare `end` it is the old `end` / `else` pair either way)
+                let inside_then = self.if_then_at.contains(&self.depth);
                 let is_clause = match &t.tok {
-                    Tok::Name(w) if w == "then" || w == "else" || w == "locked" => true,
+                    Tok::Name(w) if w == "else" => after_block || !inside_then || self.old_else,
+                    Tok::Name(w) if w == "then" || w == "locked" => true,
                     Tok::Name(w) if w == "on" => matches!(next.toks.get(1), Some(Token { tok: Tok::Name(e), .. }) if e == "error"),
                     _ => false,
                 };
                 if is_clause && !next.blank_before {
+                    let warn = matches!(&t.tok, Tok::Name(w) if w == "else") && !after_block;
+                    let sp = t.span;
                     self.li += 1;
                     self.ti = 0;
+                    if warn {
+                        self.line_elses.push(sp);
+                    }
                 }
             }
         }
@@ -996,10 +1041,13 @@ impl<'a> Parser<'a> {
 
     fn parse_clauses(&mut self) -> Vec<Clause> {
         let strict = std::mem::take(&mut self.strict_clauses);
+        let is_if = std::mem::take(&mut self.clauses_of_if);
         let mut clauses: Vec<Clause> = Vec::new();
         // (each bare `end` with the number of the clause it closes: the last clause's is `end if`, any other is dropped before `else`)
         let mut bare_here: Vec<(Span, usize)> = Vec::new();
-        while let Some(kind) = self.clause_ahead() {
+        loop {
+            let else_line = clauses.last().is_some_and(|c: &Clause| !c.inline.0 && c.closer.0 == 0);
+            let Some(kind) = self.clause_ahead(else_line) else { break };
             let opener = self.cur_span();
             let restrict = self.only_err;
             self.only_err = false;
@@ -1016,7 +1064,14 @@ impl<'a> Parser<'a> {
             if self.at_eol() {
                 inline = false;
                 self.depth += 1;
+                let open_then = is_if && kind == ClauseKind::Then;
+                if open_then {
+                    self.if_then_at.push(self.depth);
+                }
                 body = self.parse_block(&["end", "else"]);
+                if open_then {
+                    self.if_then_at.pop();
+                }
                 self.depth -= 1;
                 if self.name_is("end") && !(self.peek_name_is(1, "case") || self.peek_name_is(1, "transaction")) {
                     let end_sp = self.cur_span();
@@ -1033,6 +1088,23 @@ impl<'a> Parser<'a> {
                     // `if c then` ... `else` ... `end if`: the else closes the then-block and opens its own
                     self.new_forms = true;
                     closer = 2;
+                    // convert-safety CS2: right after a one-line `if` this `else` could be the inner `if`'s (the MultiValue reading) or
+                    // the block's (WebMV's own): never bound silently
+                    if let Some(Stmt { kind: StmtKind::Generic { verb, clauses: inner, .. }, span: inner_sp, .. }) = body.last() {
+                        if verb == "if" && inner.last().is_some_and(|c| c.inline.0) {
+                            let inner_line = inner_sp.line;
+                            let outer_line = opener.line;
+                            let at = self.cur_span();
+                            self.err(
+                                "B0275",
+                                at,
+                                format!(
+                                    "an `else` on its own line after a one-line `if` is ambiguous: it could belong to the one-line `if` on line {} or to the `if` block that starts on line {}; write the inner `if` as a block (`if ... then`, the statements, `end if`) so the `else` belongs to the outer `if`",
+                                    inner_line, outer_line
+                                ),
+                            );
+                        }
+                    }
                 } else if self.name_is("else") {
                     self.err("B0006", opener, "a THEN block must be closed by END before ELSE");
                 } else {
@@ -2687,6 +2759,10 @@ impl<'a> Parser<'a> {
                 let col0 = sp.col - 1 + 2 + (i as u32 + 1);
                 let line = crate::lexer::lex_fragment(inner, sp.start + 2 + from, sp.line, col0, &mut errs);
                 let mut sub = Parser {
+                    old_else: self.old_else,
+                    if_then_at: Vec::new(),
+                    clauses_of_if: false,
+                    line_elses: Vec::new(),
                     legacy_dots: self.legacy_dots,
                     src: self.src,
                     lines: vec![line],

@@ -28,4 +28,4 @@ pub const TOO_DEEP: &str = "basic.too_deep";
 
 pub use ast::*;
 pub use format::{format_expr, format_program};
-pub use parser::{for_var, parse, parse_with};
+pub use parser::{for_var, parse, parse_old, parse_with, parse_with_opts};

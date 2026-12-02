@@ -309,6 +309,7 @@ fn the_constants_are_the_ones_the_code_enforces() {
     assert_eq!(report::ipp::MAX_JOB as u64, num("report.print_job"));
     assert_eq!(report::printers::MAX_PRINTERS as u64, num("report.printers"));
     assert_eq!(report::run::RunOpts::default().max_rows as u64, num("report.records"));
+    assert_eq!(report::chart::MAX_POINTS as u64, num("chart.points"));
     assert_eq!(mail::message::MAX_RECIPIENTS as u64, num("mail.recipients"));
     assert_eq!(settings::PRINTERS_MAX as u64, num("report.printers"));
     assert_eq!(text::MAX_STRING_BYTES as u64, num("string.bytes"));

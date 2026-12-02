@@ -13,6 +13,7 @@
 //! columns first (stable, so the query's own `BY` still orders the rows inside a group).
 
 use crate::bind::{bind, Bound, Col};
+use crate::chart::{self, Chart};
 use crate::check::add_computed;
 use crate::doc::*;
 use crate::expr::{self, Env, Expr, V};
@@ -364,9 +365,74 @@ impl Ev<'_> {
         })
     }
 
+    /// A chart over the rows the band covers.  A refusal is `code: message`, read back by [`coded`].
+    fn chart(&self, d: &ChartDef) -> Result<Chart, String> {
+        let coded_fail = |f: chart::Fail| format!("{}: {}", f.code, f.message);
+        chart::check_points(self.rows.len(), d.y.len()).map_err(coded_fail)?;
+        if !chart::TYPES.contains(&d.chart.as_str()) {
+            return Err(format!("report.chart_type: {:?} is not a chart type in a report: the types are {}", d.chart, chart::TYPES.join(", ")));
+        }
+        let col = |n: &str| self.t.col(n).ok_or_else(|| format!("report.unknown_column: the data has no column {}", n));
+        let xi = col(&d.x)?;
+        let yis: Vec<usize> = d.y.iter().map(|n| col(n)).collect::<Result<_, _>>()?;
+        let si = match &d.series_by {
+            Some(n) => Some(col(n)?),
+            None => None,
+        };
+        for ci in std::iter::once(xi).chain(yis.iter().copied()).chain(si) {
+            let c = &self.t.cols[ci];
+            if c.many {
+                return Err(format!("chart.many: {} holds several values per record: a chart draws one value for each row", c.name));
+            }
+            if c.masked {
+                return Err(format!("chart.masked: {} is masked for you, so a chart cannot draw it", c.name));
+            }
+        }
+        for ci in &yis {
+            let c = &self.t.cols[*ci];
+            if c.family != Family::Number {
+                return Err(format!("chart.not_number: {} is {}: a chart draws numbers", c.name, c.ty));
+            }
+        }
+        let xc = &self.t.cols[xi];
+        let x_kind = match xc.family {
+            Family::Number => chart::XKind::Number,
+            Family::Date | Family::DateTime => chart::XKind::Date,
+            _ => chart::XKind::Text,
+        };
+        if d.chart == "scatter" && x_kind == chart::XKind::Text {
+            return Err(format!("chart.not_number: {} is {}: the x of a scatter chart is a number or a date", xc.name, xc.ty));
+        }
+        let first = |ci: usize, r: usize| flat(&self.t.rows[r][ci]).into_iter().next().unwrap_or_default();
+        let clean = |s: String| -> String { s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect() };
+        let mut rows = Vec::with_capacity(self.rows.len());
+        for &r in self.rows {
+            let xv = first(xi, r);
+            let x_num = match x_kind {
+                chart::XKind::Number => dec(&xv).and_then(|d| dtext(&d).parse::<f64>().ok()),
+                chart::XKind::Date => day_of(&xv),
+                chart::XKind::Text => None,
+            };
+            let mut ys = Vec::with_capacity(yis.len());
+            for &ci in &yis {
+                let v = first(ci, r);
+                if v.trim().is_empty() {
+                    ys.push(None);
+                    continue;
+                }
+                let n = dec(&v).and_then(|d| dtext(&d).parse::<f64>().ok()).ok_or_else(|| format!("chart.not_number: {} has the value {:?}, which is not a number", self.t.cols[ci].name, v))?;
+                ys.push(Some((n, fmt::plain(v.trim(), Family::Number, false))));
+            }
+            rows.push(chart::Pt { x_text: clean(fmt::plain(&xv, xc.family, false)), x_num, series: si.map(|ci| clean(fmt::plain(&first(ci, r), self.t.cols[ci].family, false))).unwrap_or_default(), ys });
+        }
+        let inp = chart::Input { def: d, x_name: xc.heading.clone(), x_kind, y_names: yis.iter().map(|ci| self.t.cols[*ci].heading.clone()).collect(), rows };
+        chart::build(&inp).map_err(coded_fail)
+    }
+
     fn cell(&self, e: &Element) -> Result<DCell, String> {
         let key = e.at.join("/");
         let content = match &e.kind {
+            Kind::Chart(d) => Content::Chart(Box::new(self.chart(d)?)),
             Kind::Line => Content::Rule,
             Kind::Text(t) => Content::Text(self.pieces(t, &key)?),
             Kind::Page(None) => Content::Text(vec![Piece::Lit("Page ".into()), Piece::Page, Piece::Lit(" of ".into()), Piece::Pages]),
@@ -434,6 +500,22 @@ fn key_of(v: &str, fam: Family, natural: bool) -> Key {
         return Key::Txt(text::natural_key(v, false));
     }
     Key::Txt(text::collate::sortkey(v))
+}
+
+/// Days since 1970-01-01 of a date cell (the stored `YYYYMMDD`, or ISO; a datetime's date part).
+fn day_of(s: &str) -> Option<f64> {
+    let (y, m, d) = s.get(..10).and_then(catalog::value::parse_date_iso).or_else(|| s.get(..8).and_then(catalog::value::parse_date))?;
+    Some(catalog::value::days_from_civil(y, m, d) as f64)
+}
+
+/// A chart's refusal (`code: message`) as the error of the run; any other message is `report.run`.
+fn coded(e: String) -> ReportError {
+    for c in ["chart.points", "chart.not_number", "chart.many", "chart.masked", "chart.negative", "report.chart_type", "report.unknown_column"] {
+        if let Some(m) = e.strip_prefix(c).and_then(|r| r.strip_prefix(": ")) {
+            return ReportError { code: c, message: m.to_string() };
+        }
+    }
+    ReportError { code: "report.run", message: e }
 }
 
 fn qerr(e: query::QueryError) -> ReportError {
@@ -552,7 +634,7 @@ pub fn run(env: &RunEnv, r: &Report, saved: Option<&SavedQuery>, params: &Params
         };
     }
     let fail = |code: &'static str, at: &At, m: String| ReportError { code, message: format!("{}: {}", at_text(at), m) };
-    let band_err = |e: String| ReportError { code: "report.run", message: e };
+    let band_err = coded;
     // report header
     {
         let rows = ev!(all, all.first().copied()).band(&r.report_header).map_err(band_err)?;

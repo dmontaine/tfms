@@ -37,6 +37,8 @@ pub mod project;
 pub mod reference;
 pub mod removed;
 pub mod routines;
+pub mod safedrop;
+pub mod structure;
 
 use basic_syntax::codes::Severity;
 use basic_syntax::{format_program, parse};
@@ -318,6 +320,9 @@ pub struct Options {
     /// Read the program as an OLD one: every dotted word is a name and B0207 says so (what `wmv basic convert` does to a program
     /// that shows no sign of the new language, so `a.b` becomes `a_b` and not a member).
     pub old_dotted_names: bool,
+    /// Read a line-leading `else` the MultiValue way everywhere (it continues the one-line statement above it, even inside an open
+    /// block `if`'s THEN part): what `wmv basic convert` does with every program it is given (convert-safety 3b).
+    pub old_else: bool,
 }
 
 /// The source being analysed.
@@ -328,7 +333,7 @@ pub struct SourceInfo<'a> {
 }
 
 fn with_info<R>(file: &str, src: &str, opts: &Options, f: impl FnOnce(&SourceInfo, &basic_syntax::Parsed, &analysis::Analysis) -> R) -> R {
-    let parsed = basic_syntax::parse_with(src, opts.allow_dotted_names || opts.old_dotted_names);
+    let parsed = basic_syntax::parse_with_opts(src, opts.allow_dotted_names || opts.old_dotted_names, opts.old_else);
     let path = opts.path.clone().or_else(|| {
         let p = PathBuf::from(file);
         if p.is_file() {

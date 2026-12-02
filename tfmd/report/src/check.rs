@@ -10,10 +10,11 @@
 //! author's - what a particular reader may see is decided when the report runs.
 
 use crate::bind::{bind, Bound, Col};
+use crate::chart;
 use crate::expr;
 use crate::fmt::{self, Family, Spec};
 use crate::interp::{self, Part, Ref};
-use crate::model::{at_text, At, Data, Element, Func, Kind, Report, SavedQuery};
+use crate::model::{at_text, At, ChartDef, Data, Element, Func, Kind, Report, SavedQuery};
 use crate::params;
 use catalog::State;
 use query::error::nearest;
@@ -157,6 +158,8 @@ struct Ck<'a> {
     b: &'a Bound,
     params: &'a [String],
     out: Vec<Problem>,
+    /// The band being checked (`report_footer`, `break_footer` ...).
+    band: String,
 }
 
 impl Ck<'_> {
@@ -297,6 +300,53 @@ impl Ck<'_> {
                 self.aggregate(&at, *func, field.as_deref(), scope, spec.as_ref(), &p(&e.at, &[format_key(e)]));
             }
             Kind::Line => {}
+            Kind::Chart(d) => self.chart(e, d, scope),
+        }
+    }
+
+    /// A chart element: its band, its type and its columns.  The same codes as a dashboard's chart (`chart.not_number`, `chart.many`).
+    fn chart(&mut self, e: &Element, d: &ChartDef, _scope: &Scope) {
+        if !matches!(self.band.as_str(), "report_footer" | "break_footer") {
+            self.out.push(Problem::err("report.chart_band", &p(&e.at, &["chart"]), format!("a chart is drawn from the rows of a band (the whole report, or a break group): put it in the report footer or a break footer, not in the {}", self.band.replace('_', " "))));
+        }
+        if !chart::TYPES.contains(&d.chart.as_str()) {
+            self.out.push(Problem::err("report.chart_type", &p(&e.at, &["chart"]), format!("{:?} is not a chart type in a report: the types are {}", d.chart, chart::TYPES.join(", "))));
+        }
+        if d.y.is_empty() {
+            self.out.push(Problem::err("report.chart_y", &p(&e.at, &["y"]), "a chart needs at least one y column".into()));
+        }
+        if d.chart == "pie" && d.y.len() > 1 {
+            self.out.push(Problem::err("report.chart_y", &p(&e.at, &["y"]), "a pie chart draws the first y column only".into()).warn());
+        }
+        let many = |s: &mut Ck, i: usize, at: At| {
+            let c = &s.b.cols[i];
+            if c.many {
+                s.out.push(Problem::err("chart.many", &at, format!("{} holds several values per record: a chart draws one value for each row", c.name)));
+            }
+        };
+        let xat = p(&e.at, &["x"]);
+        if let Some(i) = self.col(&xat, &d.x, &Scope::Group) {
+            many(self, i, xat.clone());
+            let c = &self.b.cols[i];
+            if d.chart == "scatter" && !c.many && !matches!(c.family, Family::Number | Family::Date | Family::DateTime) {
+                self.out.push(Problem::err("chart.not_number", &xat, format!("{} is {}: the x of a scatter chart is a number or a date", c.name, c.ty)));
+            }
+        }
+        for (k, n) in d.y.iter().enumerate() {
+            let at = p(&e.at, &["y", &k.to_string()]);
+            if let Some(i) = self.col(&at, n, &Scope::Group) {
+                many(self, i, at.clone());
+                let c = &self.b.cols[i];
+                if !c.many && c.family != Family::Number {
+                    self.out.push(Problem::err("chart.not_number", &at, format!("{} is {}: a chart draws numbers", c.name, c.ty)));
+                }
+            }
+        }
+        if let Some(n) = &d.series_by {
+            let at = p(&e.at, &["series_by"]);
+            if let Some(i) = self.col(&at, n, &Scope::Group) {
+                many(self, i, at);
+            }
         }
     }
 
@@ -357,7 +407,7 @@ impl Ck<'_> {
     }
 
     fn band(&mut self, name: &str, elems: &[Element], scope: Scope) {
-        let _ = name;
+        self.band = name.to_string();
         for e in elems {
             self.element(e, &scope);
         }
@@ -457,7 +507,7 @@ pub fn check(r: &Report, env: &CheckEnv) -> Vec<Problem> {
             out.push(Problem::err("report.param_unused", &["params".into(), i.to_string()], format!("the parameter {} is declared but neither the query nor the report uses it", d.name)).warn());
         }
     }
-    let mut ck = Ck { b: &bound, params: &names, out: Vec::new() };
+    let mut ck = Ck { b: &bound, params: &names, out: Vec::new(), band: String::new() };
     ck.band("page_header", &r.page_header, Scope::Page);
     ck.band("report_header", &r.report_header, Scope::Report);
     ck.band("detail", &r.detail, Scope::Detail);

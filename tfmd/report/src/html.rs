@@ -98,6 +98,8 @@ fn row_html(row: &Row, out: &mut String, widths: &mut BTreeSet<u32>, sizes: &mut
         out.push_str(&format!("<div class=\"{}\">", cls));
         match &c.content {
             Content::Rule => out.push_str("<hr>"),
+            // the picture is an inline SVG (no script); the data table behind it is one disclosure away, for a screen reader and for anyone
+            Content::Chart(ch) => out.push_str(&format!("<figure class=\"chart\">{}<details><summary>Data table</summary>{}</details></figure>", ch.svg(), ch.table_html())),
             Content::Text(_) => out.push_str(&esc(&c.text(1, 1))),
         }
         out.push_str("</div>");
@@ -146,6 +148,11 @@ pub fn render(doc: &Doc) -> String {
     css.push_str(".left{text-align:left}.right{text-align:right}.center{text-align:center}.b{font-weight:bold}.i{font-style:italic}.bd{border:1px solid #000;padding:0 .3em}\n");
     css.push_str("hr{border:0;border-top:1px solid #000;margin:.25em 0}.np{break-before:page}.nested-detail,.nested-header,.nested-footer{padding-left:1.5em}\n");
     css.push_str(".notes{font:9pt sans-serif;color:#555;margin:.5em 0}@media print{.notes{display:none}}\n");
+    if doc.body.iter().any(|b| b.rows.iter().any(|r| r.iter().any(|c| matches!(c.content, Content::Chart(_))))) {
+        css.push_str("figure.chart{margin:0;break-inside:avoid}svg.chart{display:block;width:100%;height:auto;font-family:system-ui,sans-serif}\n");
+        css.push_str("figure.chart summary{font:9pt sans-serif;cursor:pointer}table.ct{border-collapse:collapse;font:9pt sans-serif;margin:.3em 0}.ct th,.ct td{border:1px solid #999;padding:0 .4em;text-align:start}.ct caption{text-align:start;font-weight:bold}\n");
+        css.push_str("@media print{figure.chart details{display:none}}\n");
+    }
     for w in &widths {
         css.push_str(&format!(".w{}{{flex:0 0 calc({}% - .6em)}}", w, w));
     }

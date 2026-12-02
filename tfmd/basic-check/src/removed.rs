@@ -27,6 +27,8 @@ pub const BATCH_CODES: &[&str] = &[
     "B0233",
     // names stage 4: `local subroutine` -> `subroutine ... end subroutine` with its `shared` line, `pure` -> `safe`, `byval` dropped, `catch name` -> `catch 'name' as err`
     "B0240", "B0241", "B0242", "B0243", "B0246", "B0252", "B0254",
+    // convert-safety: an `else` on its own line after a one-line `if` is written as a block
+    "B0275",
     // batch 2c
     "B0208", "B0209", "B0210",
     // names stage 2 part B: `open` / `read x from f, id` / `delete ... else`, `exists`, locks and `begin transaction`, `date_add` ..., `is_empty`, `$legacy_forms`

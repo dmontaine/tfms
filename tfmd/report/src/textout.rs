@@ -84,6 +84,8 @@ fn row_lines(row: &Row, width: usize, page: usize, pages: usize) -> Vec<String> 
         .map(|(c, w)| match &c.content {
             Content::Rule => vec!["-".repeat(*w)],
             Content::Text(_) => wrap(&c.text(page, pages), *w),
+            // a picture has no place on a line printer: its title and its data table stand in for it
+            Content::Chart(ch) => ch.text_lines().iter().flat_map(|l| wrap(l, *w)).collect(),
         })
         .collect();
     let h = cells.iter().map(Vec::len).max().unwrap_or(1);

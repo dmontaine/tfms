@@ -244,6 +244,8 @@ pub const YEAR_MAX: u32 = 9999;
 
 /// Reports and printing.
 pub const REPORT_RECORDS: usize = 200_000;
+/// Points (rows times columns) one chart draws; a bigger chart is refused, never thinned.
+pub const CHART_POINTS: usize = 5000;
 pub const PRINTERS: usize = 32;
 pub const PRINTER_NAME_CHARS: usize = 64;
 pub const QUEUE_NAME_CHARS: usize = 127;
@@ -581,6 +583,7 @@ pub const ALL: &[Limit] = &[
     // ---- reports ----
     row("report.formula_depth", Reports, "Formula nesting", "How deeply a report's formula may nest: every bracket, minus sign, function argument and operator of a chain counts one level", n(FORMULA_DEPTH as u64), "levels", k("report::expr::MAX_DEPTH"), "the formula is refused (\"the formula is nested too deep\")", Boundary("formula_nesting_at_and_past_the_limit")),
     row("report.records", Reports, "Records in a report", "Records one report run covers", n(REPORT_RECORDS as u64), "records", k("report::run::RunOpts"), "422 `report.too_large` (\"narrow the query\")", CheckFn("the_constants_are_the_ones_the_code_enforces")),
+    row("chart.points", Reports, "Points in a chart", "Points one chart draws: the rows it is drawn from times its value columns", n(CHART_POINTS as u64), "points", k("report::chart::MAX_POINTS"), "the chart is refused (`chart.points`: \"group the query (PER ...)\"), never thinned", CheckFn("the_constants_are_the_ones_the_code_enforces")),
     row("report.pages", Reports, "Pages, elements and breaks of a report", "Pages of a PDF, elements of a layout, levels of breaks", mem("the records of the report (200,000) and memory"), "", Source::Derived("the records of the report"), "no refusal of its own", NotEnforced),
     row("report.printers", Reports, "Printers per database", "Printers a database names (`report_printers`)", n(PRINTERS as u64), "printers", k("settings::PRINTERS_MAX"), "422 `settings.invalid` (\"at most 32 printers\")", Boundary("printers_and_queues")),
     row("report.printers_text", Reports, "Printer list text", "The JSON text of `report_printers`", n(PRINTERS_TEXT_CHARS as u64), "characters", setting("report_printers", 0, PRINTERS_TEXT_CHARS as u64), "422 `settings.invalid` (\"at most 8192 characters\")", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),

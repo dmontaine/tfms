@@ -49,6 +49,11 @@ pub fn run_with(prog: &str, args: &[String], validator: Option<convert::Validato
             println!("{}", describe::describe_json().pretty());
             0
         }
+        "explain" if rest.is_empty() => {
+            // (no code given: the usage, naming the command, as every other subcommand answers)
+            eprintln!("usage: {} explain CODE", PROG.get().map(String::as_str).unwrap_or("wmv basic"));
+            2
+        }
         "explain" => match rest.first().and_then(|c| describe::explain(c).or_else(|| describe::explain_removed(c))) {
             Some(t) => {
                 print!("{}", t);
