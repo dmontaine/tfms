@@ -643,10 +643,12 @@ fn serve_once(a: &Args) -> Result<bool, String> {
         use api::capacity::{derive, read_machine, Pins, Profile};
         let dir = a.data_dir();
         let (m, profile) = (read_machine(&dir), Profile::load(&dir));
-        let pins = Pins { heavy_slots: sys.system_value("heavy_slots").as_u64(), http_workers: sys.system_value("http_workers").as_u64(), http_wait_queue: sys.system_value("http_wait_queue").as_u64() };
+        let pins = Pins::read(&sys);
         let d = derive(&m, profile.run_cost(), &pins);
         cfg.limits.workers = d.http_workers.value as usize;
         cfg.limits.queue = d.http_wait_queue.value as usize;
+        // the body allowance is in force from the first request (the API follows the machine and the pins from then on)
+        cfg.limits.bodies.set_allowance(d.http_body_allowance.value);
     }
     // A record is held to the request body limit and never above what the storage engine holds in one value.
     cfg.api.max_record = cfg.limits.max_body.min(limits::ENGINE_VALUE_BYTES as usize);
@@ -801,7 +803,7 @@ fn derived_now(sys: &auth::System, dir: &std::path::Path) -> api::capacity::Deri
     }
     use api::capacity::{derive, read_machine, Pins, Profile};
     let (m, profile) = (read_machine(dir), Profile::load(dir));
-    let pins = Pins { heavy_slots: sys.system_value("heavy_slots").as_u64(), http_workers: sys.system_value("http_workers").as_u64(), http_wait_queue: sys.system_value("http_wait_queue").as_u64() };
+    let pins = Pins::read(sys);
     derive(&m, profile.run_cost(), &pins)
 }
 
@@ -810,6 +812,8 @@ fn derived_entry<'d>(d: &'d api::capacity::Derived, name: &str) -> Option<&'d ap
         "heavy_slots" => Some(&d.heavy_slots),
         "http_workers" => Some(&d.http_workers),
         "http_wait_queue" => Some(&d.http_wait_queue),
+        "http_body_allowance" => Some(&d.http_body_allowance),
+        "query_held_cells" => Some(&d.query_held_cells),
         _ => None,
     }
 }
@@ -887,7 +891,7 @@ pub fn run_capacity(raw: &[Vec<u8>]) -> i32 {
                 let (m, p) = (read_machine(&dir), Profile::load(&dir));
                 // the pins are the system database's: read when it can be opened, else everything is at auto
                 let pins = match open_system(&a, false) {
-                    Ok((sys, _)) => Pins { heavy_slots: sys.system_value("heavy_slots").as_u64(), http_workers: sys.system_value("http_workers").as_u64(), http_wait_queue: sys.system_value("http_wait_queue").as_u64() },
+                    Ok((sys, _)) => Pins::read(&sys),
                     Err(_) => Pins::default(),
                 };
                 let d = derive(&m, p.run_cost(), &pins);

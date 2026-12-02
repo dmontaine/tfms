@@ -56,6 +56,11 @@ impl Engine {
         Engine { lists: Lists::new(Duration::from_secs(24 * 3600)), results: Results::new(Duration::from_secs(limits::HELD_RESULT_SECS), limits::HELD_RESULT_CELLS), limits: Limits::default() }
     }
 
+    /// An engine whose held results draw their cells from `budget`, the one the whole server shares.
+    pub fn with_budget(budget: std::sync::Arc<crate::lists::HeldBudget>) -> Engine {
+        Engine { lists: Lists::new(Duration::from_secs(24 * 3600)), results: Results::with_budget(Duration::from_secs(limits::HELD_RESULT_SECS), budget), limits: Limits::default() }
+    }
+
     /// A sentence is read in the new words; an old form is refused with the converted sentence in the text, ready to run.
     pub fn parse(input: &Input, st: &State) -> QResult<Query> {
         match input {
@@ -149,6 +154,9 @@ impl Engine {
             ctx.list0 = None;
         }
         let (cands, plan) = run.plan(&rq, explicit)?;
+        // a large scan (more than `query.large_records` records, by a condition or a sort no index serves) takes a heavy slot for as long as
+        // it runs, when the request has a gate; it may wait, and the server may answer busy - decided before the scan starts
+        let _slot = if plan.large { catalog::computed::scan_slot().map_err(|m| QueryError::new("server.busy", m))? } else { None };
         let mut result = execute(&run, &rq, cands, &self.lists, owner, ctx)?;
         result.warnings = res.warnings.borrow().clone();
         let (indexes_used, scanned) = (run.index_used.borrow().clone(), run.scanned.get());

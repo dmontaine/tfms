@@ -310,10 +310,9 @@ fn convert_execute_literals(text: &str) -> (String, Vec<AppliedEdit>, Vec<Report
 
 /// Does the text show a sign of the new language (a `..` member, `read(file, id)`, a `transaction` block, a row `{ key: v }`)?
 /// A program with none is read as an old one: its dotted words are names (`a.b` becomes `a_b`), not members.
-fn shows_new_language(src: &str, opts: &Options) -> bool {
-    if opts.catalog.is_some() {
-        return true;
-    }
+fn shows_new_language(src: &str) -> bool {
+    // (a catalog does not make a program new: whether its dotted words are names is told by the program's own text, the same with
+    // or without a catalog, so a dotted file variable is renamed before the file statements are paired)
     use basic_syntax::lexer::{lex, Tok};
     lex(src).lines.iter().any(|ln| {
         let first_alone = ln.toks.len() == 1 && matches!(&ln.toks[0].tok, Tok::Name(w) if w == "transaction");
@@ -403,9 +402,46 @@ fn source_line(lm: &[u32], line: u32) -> u32 {
     lm.get(line as usize - 1).copied().unwrap_or(line)
 }
 
+/// Does an `open` of the text fill a dotted file variable (`open 'ORDERS' to ORDERS.F`)?  (That is a name, not a member: only
+/// the old language writes a dot there.)
+fn has_dotted_file_variable(src: &str) -> bool {
+    use basic_syntax::lexer::{lex, Tok};
+    lex(src).lines.iter().any(|ln| {
+        ln.toks.first().is_some_and(|t| matches!(&t.tok, Tok::Name(w) if w.eq_ignore_ascii_case("open")))
+            && ln.toks.windows(2).any(|w| matches!(&w[0].tok, Tok::Name(k) if k.eq_ignore_ascii_case("to")) && matches!(&w[1].tok, Tok::Name(v) if v.contains('.')))
+    })
+}
+
 pub fn convert_source(file: &str, src: &str, opts: &Options, validator: Option<Validator>) -> FileResult {
+    // An old program with dotted names, converted with a catalog: its dotted words are names (`ORDERS.F` is a variable) until they are
+    // renamed, but a position rename writes members (`order.order_date`).  So it is converted in two phases: first as without a
+    // catalog (the dotted names, the OPEN and the file statements, exactly as that conversion does them), then, as the new language,
+    // with the catalog (the positions).  A dotted file variable is thereby never left behind by the catalog.
+    if opts.catalog.is_some() && !shows_new_language(src) && has_dotted_file_variable(src) {
+        let mut plain = opts.clone();
+        plain.catalog = None;
+        let a = convert_inner(file, src, &plain, None, false);
+        let mut b = convert_inner(file, &a.text, opts, validator, true);
+        let map_edit = |e: &mut AppliedEdit| e.line = source_line(&a.line_map, e.line);
+        b.edits.iter_mut().for_each(map_edit);
+        let mut reports: Vec<Report> = b.reports.drain(..).collect();
+        for r in &mut reports {
+            r.line = source_line(&a.line_map, r.line);
+        }
+        let keep: Vec<Report> = a.reports.iter().filter(|r| !reports.iter().any(|x| x.code == r.code && x.line == r.line && x.kind == r.kind)).cloned().collect();
+        reports.extend(keep);
+        reports.sort_by(|x, y| (x.line, x.col, &x.code).cmp(&(y.line, y.col, &y.code)));
+        let mut edits = a.edits;
+        edits.append(&mut b.edits);
+        let line_map: Vec<u32> = b.line_map.iter().map(|l| source_line(&a.line_map, *l)).collect();
+        return FileResult { file: file.to_string(), original: src.to_string(), text: b.text, edits, reports, errors_before: a.errors_before, errors_after: b.errors_after, line_map };
+    }
+    convert_inner(file, src, opts, validator, opts.catalog.is_some())
+}
+
+fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Validator>, force_new: bool) -> FileResult {
     let mut own = opts.clone();
-    own.old_dotted_names = !shows_new_language(src, opts);
+    own.old_dotted_names = !(force_new || shows_new_language(src));
     let opts = &own;
     // a variable named `to` / `in` / `for` is renamed before anything reads the program (the language cannot read its assignment)
     let orig = src;

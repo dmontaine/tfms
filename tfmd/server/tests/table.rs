@@ -196,6 +196,61 @@ fn a_held_result_gives_offset_access_and_belongs_to_its_session() {
 }
 
 #[test]
+fn a_table_that_does_not_fit_the_servers_held_cells_pages_by_keyset_and_drops_nobody_elses() {
+    // self-configuration 2b names rows 124-127, 129: one cell for each id of a held table, against the SERVER's `query_held_cells`, shared with
+    // the held query results; a table past it is not held (nothing is refused, nobody else's list is let go), and `table.held_total` is gone
+    let fx = setup();
+    assert_eq!(fx.admin.send("PATCH", "/api/v1/system/settings", &[], Some(r#"{"query_held_cells": 1000}"#)).status, 200);
+    let usage = || fx.admin.get("/api/v1/system/usage").json().get("held").cloned().unwrap();
+    assert_eq!(usage().num("cap"), Some(1000));
+    // the user's table of 40 ids is held: 40 cells
+    let first = ok(&fx.user, r#"{"sort":[{"field":"name"}],"page_size":10}"#);
+    let held = first.get("held").unwrap().str("id").unwrap().to_string();
+    let u = usage();
+    assert_eq!((u.num("cells"), u.num("tables"), u.num("results")), (Some(40), Some(1), Some(0)), "{}", u.to_text());
+    // held query results fill what is left: 40 rows of two columns (the ID too) are 80 cells each; the twelfth (1000 cells in all) fits, and one
+    // more is busy
+    let mut results = 0;
+    loop {
+        let r = fx.dev.post(&format!("{}/query", DB), r#"{"sentence":"LIST ITEMS NAME","page_size":10}"#);
+        if r.status == 503 {
+            assert_eq!(r.code(), "server.busy", "{}", r.text());
+            assert!(r.header("retry-after").is_some() && r.text().contains("held") && r.text().contains("narrow the query"), "{}", r.text());
+            break;
+        }
+        assert_eq!(r.status, 200, "{}", r.text());
+        results += 1;
+        assert!(results <= 12, "the cap is never passed");
+    }
+    assert_eq!(results, 12, "1000 cells less the 40 of the table, 80 for each result");
+    let u = usage();
+    assert_eq!((u.num("cells"), u.num("results"), u.num("tables"), u.num("refused")), (Some(1000), Some(12), Some(1), Some(1)), "{}", u.to_text());
+    // another person's table does not fit: it is not held (held is null), it pages by keyset with its exact count, and no one's list was dropped
+    let j = ok(&fx.dev2, r#"{"sort":[{"field":"name"}],"page_size":10}"#);
+    assert_eq!(j.str("mode"), Some("keyset"), "{}", j.to_text());
+    assert_eq!(j.get("held"), Some(&Json::Null));
+    assert_eq!((j.get("count").unwrap().str("kind"), j.get("count").unwrap().num("value")), (Some("exact"), Some(40)));
+    assert_eq!(ids(&j).len(), 10);
+    let next = j.str("next").expect("a cursor").to_string();
+    let more = ok(&fx.dev2, &format!(r#"{{"sort":[{{"field":"name"}}],"page_size":10,"cursor":"{}"}}"#, next));
+    assert_eq!((more.str("mode"), ids(&more).len()), (Some("keyset"), 10));
+    assert!(!ids(&more).iter().any(|i| ids(&j).contains(i)), "the next page follows the first");
+    refused(&q(&fx.dev2, r#"{"sort":[{"field":"name"}],"page_size":10,"offset":10}"#), 422, "table.offset_unavailable");
+    let again = ok(&fx.user, &format!(r#"{{"sort":[{{"field":"name"}}],"page_size":10,"held":"{}","offset":30}}"#, held));
+    assert_eq!((again.str("mode"), again.num("offset")), (Some("snapshot"), Some(30)), "the user's held list is still there");
+    let u = usage();
+    assert_eq!((u.num("tables"), u.num("table_fallbacks"), u.num("cells")), (Some(1), Some(2), Some(1000)), "{}", u.to_text());
+    // releasing the user's list gives its cells back: the next table is held again
+    assert_eq!(fx.user.delete(&format!("{}/held/{}", table("items"), held), &[]).status, 204);
+    assert_eq!(usage().num("cells"), Some(960));
+    let j = ok(&fx.dev2, r#"{"sort":[{"field":"name"}],"page_size":10}"#);
+    assert!(j.get("held").unwrap().str("id").is_some(), "{}", j.to_text());
+    // `table.held_total` is not a limit any more
+    let lim = fx.admin.get("/api/v1/system/limits").text();
+    assert!(!lim.contains("table.held_total") && lim.contains("table.held_per_session"), "the registry");
+}
+
+#[test]
 fn an_expired_held_result_is_re_anchored_on_the_focused_row() {
     let fx = setup();
     let sort = r#"[{"field":"name"},{"field":"qty","desc":true}]"#;

@@ -83,4 +83,4 @@ and the reference page is the place to read until it is. A technology that is no
 | **Mail through the machine's mail system (SMTP)** | tfmd hands a message to the mail system on the same machine, which makes the encrypted connection to the outside. tfmd signs in to no mail server and holds no mail password. | [mail.md](../mail.md) |
 
 *Back to [chapter 18, coming from multivalue](18-coming-from-multivalue.md), or to the guide
-[coming to tfmd from multivalue](../coming-from-multivalue.md).*
+[TFMD for Multi-value Programmers](../tfmd-for-multivalue-programmers.md).*

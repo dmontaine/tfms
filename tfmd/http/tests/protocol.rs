@@ -55,6 +55,7 @@ fn small() -> Limits {
         workers: 4,
         queue: 8,
         max_streams: 4,
+        ..Limits::default()
     }
 }
 
@@ -360,7 +361,16 @@ fn every_refusal_for_a_full_queue_is_the_registry_problem_with_an_integer_retry_
     let mut queued = TcpStream::connect(a).unwrap();
     queued.write_all(b"GET / HTTP/1.1\r\nHost: h\r\n").unwrap();
     std::thread::sleep(Duration::from_millis(200));
-    let silent: Vec<TcpStream> = (0..9).map(|_| TcpStream::connect(a).unwrap()).collect();
+    // (one at a time, with a pause: the overflow thread must have taken the first silent connection before the ninth arrives, so that the eight
+    // places behind it are all taken when the requests come; sent at once, the thread's wake-up races the acceptor, and a request may take the
+    // place the thread frees and wait behind the silent ones - the same 503 for every request is what this test is about)
+    let silent: Vec<TcpStream> = (0..9)
+        .map(|_| {
+            let s = TcpStream::connect(a).unwrap();
+            std::thread::sleep(Duration::from_millis(30));
+            s
+        })
+        .collect();
     let body = "x".repeat(900);
     let req = format!("POST /p HTTP/1.1\r\nHost: h\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
     let mut threads = Vec::new();

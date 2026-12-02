@@ -7,11 +7,13 @@
 //! responses (Server-Sent Events) on their own threads, and a graceful stop.
 
 mod conn;
+mod gate;
 mod server;
 pub mod timefmt;
 mod wire;
 
 pub use conn::Conn;
+pub use gate::{BodyAllowance, BodyGuard, BodyUsage, StreamGate, StreamUsage};
 pub use server::{busy_response, Listener, Running, Server};
 
 use std::io;
@@ -40,6 +42,11 @@ pub struct Limits {
     pub queue: usize,
     /// Streamed responses (each has its own thread) allowed at once.
     pub max_streams: usize,
+    /// The bytes of request bodies over 1 MiB in memory at once (shared with the API, which sets it from the machine and reports it).
+    /// The default is no bound at all: only a server that sets one counts.
+    pub bodies: Arc<BodyAllowance>,
+    /// The streams open now (shared with the API, which refuses a stream route before it does any work when they are full).
+    pub streams: Arc<StreamGate>,
 }
 
 impl Default for Limits {
@@ -56,6 +63,8 @@ impl Default for Limits {
             workers,
             queue: workers * limits::HTTP_QUEUE_PER_WORKER,
             max_streams: limits::HTTP_STREAMS,
+            bodies: BodyAllowance::unlimited(),
+            streams: StreamGate::new(limits::HTTP_STREAMS),
         }
     }
 }

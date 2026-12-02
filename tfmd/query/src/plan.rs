@@ -48,6 +48,8 @@ pub struct PlanInfo {
     pub base_capped: bool,
     pub notes: Vec<String>,
     pub sorted: bool,
+    /// The plan is a scan, because of a condition or a sort no index serves, of a file of more than `large_records` records (names row 133).
+    pub large: bool,
 }
 
 impl PlanInfo {
@@ -336,6 +338,37 @@ impl Run<'_> {
         out
     }
 
+    /// Whether a scan of the base file is a LARGE one (names rows 133, 135 and clarification (e)): the query has a condition, or a sort that
+    /// the key order does not give (the id), and the file holds more than `large_records` records.  The records are counted by a key probe
+    /// of the base file, extended from the planner's own cap to `large_records` + 1 and read a page at a time, so nothing big is held.
+    fn scan_is_large(&self, rq: &Resolved) -> QResult<bool> {
+        let by_id = |s: &RSort| match &s.expr {
+            None => true,
+            Some(RExpr::Path(p)) => p.hops.is_empty() && matches!(p.last, Last::Id),
+            Some(_) => false,
+        };
+        if rq.select.is_none() && rq.sort.iter().all(by_id) {
+            return Ok(false);
+        }
+        let big = self.limits.large_records;
+        let mut seen = 0usize;
+        let mut from: Option<Vec<u8>> = None;
+        loop {
+            let want = (big + 1 - seen).min(5000);
+            let page = self.r.range(rq.ks, from.as_deref(), None, Direction::Forward, Some(want))?;
+            seen += page.len();
+            if seen > big {
+                return Ok(true);
+            }
+            if page.len() < want {
+                return Ok(false);
+            }
+            let mut last = page.last().expect("a full page").0.clone();
+            last.push(0);
+            from = Some(last);
+        }
+    }
+
     /// Picks the candidate ids. `explicit` (typed ids or a list) overrides the planner.
     pub fn plan(&self, rq: &Resolved, explicit: Option<Vec<Vec<u8>>>) -> QResult<(Cands, PlanInfo)> {
         let mut info = PlanInfo { file: rq.file.clone(), sorted: !rq.sort.is_empty() || rq.verb.aggregates(), ..PlanInfo::default() };
@@ -347,6 +380,7 @@ impl Run<'_> {
         if !self.use_indexes {
             info.strategy = "scan".into();
             info.notes.push("indexes were switched off for this run".into());
+            info.large = self.scan_is_large(rq)?;
             return Ok((Cands::All, info));
         }
         let cands = self.collect(rq);
@@ -401,6 +435,8 @@ impl Run<'_> {
         let Some(i) = choice else {
             info.strategy = "scan".into();
             info.notes.push(if cands.is_empty() { "no indexed condition: scan of the file".into() } else { "no candidate narrower than the file: scan".into() });
+            // the probe already knows a small file (not capped, and no more than `large_records`): only a bigger one is counted further
+            info.large = (info.base_capped || info.base_probe.unwrap_or(0) > self.limits.large_records) && self.scan_is_large(rq)?;
             return Ok((Cands::All, info));
         };
         let c = &cands[i];

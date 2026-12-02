@@ -13,7 +13,10 @@ reference pages in `docs/` say what each part does; the book teaches, in order, 
   plain verb exists (write "start", not "kick off"). Use the same word for the same thing throughout: *file*, *record*, *field*,
   *value*; never *table* for a file or *row* for a record in a chapter before the table control. The book may be translated: every
   sentence should survive a translation tool.
-- Dates are written `2026-11-24`, money `12.50`, as tfmd writes them. Spell one way throughout a chapter, and write *program* for software. Numbers in the text are digits for quantities and
+- **The product is WebMV - exactly that mixed case - whenever the text names it** ("WebMV stores dates as digits"); **the command is
+  `wmv`, lower case, where it is typed or printed** - a command (`wmv basic run`), a path, a file name, code, an output block.  (Owner,
+  2 Dec 2026: the project is renamed WebMV, the command `wmv`; the rename of the existing text is its own round.)
+- Dates are written `2026-11-24`, money `12.50`, as TFMD writes them. Spell one way throughout a chapter, and write *program* for software. Numbers in the text are digits for quantities and
   words below ten for counts of things.
 - Say what a thing does before what it is called. Give each new word once in **bold**, where it is first explained.
 - The running example is the bicycle shop (customers, bikes and parts, orders with lines, repairs). Names, prices and passwords in

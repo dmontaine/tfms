@@ -585,35 +585,8 @@ database (or give that person's rights back, if she is to keep the job).
 
 ## Chapter 18
 
+The exercises and their answers are now in the last part of [TFMD for Multi-value Programmers](../tfmd-for-multivalue-programmers.md#exercises).
 
-**1. A balance.** The conversion `MD2` gives the type `number(2)`, a number with exactly two decimals, and the stored integer `150050` becomes
-`1500.50`. (The same table in [importing from SD](../importing-from-sd.md): `1250` becomes `12.50`.)
-
-**2. The date `soon`.** Two ways: correct the record (write a real date in place of `soon`, and then `tfmd catalog checked ORDERS ORDER_DATE on --db shop`
-is accepted), or leave the field unchecked and find the record whenever you need it with `WHERE ORDER_DATE IS INVALID`. The
-second leaves the data as it is. tfmd never changes a value for you.
-
-**3. A converted sentence.**
-
-```tfmd-run
-tfmd query convert 'LIST ORDERS WITH EVERY LINE_QTY > 1 BY.DSND ORDER_DATE' --data-dir work/data --key-file work/data/system.master --db shop
-```
-
-```output
-LIST ORDERS WHERE EVERY LINES.LINE_QTY > 1 BY ORDER_DATE DESC
-note: at character 13: `WITH` is now `WHERE`
-note: at character 37: `BY.DSND` is now `BY`
-note: at character 55: added `DESC`
-note: at character 24: added `LINES.`
-```
-
-The converter changes the words and writes the group's name in front of the column. It does not change what `EVERY` means. In the old
-system `EVERY` was true for an order that has no quantity; the converted sentence is false for such an order, because `EVERY` needs at
-least one value. Add `OR LINES.LINE_QTY IS EMPTY` to include those orders.
-
-**4. The money line.** `MD2` formats a number in cents when the value is a scaled integer, and a decimal when it is a stored amount,
-and the converter cannot see which from the program text alone, so it lists the line (section 18.7). For a stored amount write
-`print 'total  ':format(total, decimals = 2)`, with no division. For a scaled integer that the program made, `total / 100`.
 
 ## Chapter 20
 

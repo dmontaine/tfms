@@ -119,7 +119,11 @@ impl Server {
         // with the administration commands it carries out for local clients.
         db::share::enable();
         local::set_context(&cfg.data_dir, sys.clone(), master.clone());
-        let api = Api::new(sys, &cfg.data_dir, master, cfg.api.clone());
+        // the API reads and sets the very allowance and stream count the HTTP server draws from
+        let mut api_cfg = cfg.api.clone();
+        api_cfg.bodies = cfg.limits.bodies.clone();
+        api_cfg.streams = cfg.limits.streams.clone();
+        let api = Api::new(sys, &cfg.data_dir, master, api_cfg);
         // `GET /health/ready` answers 503 from the moment the server listens until everything it serves is up
         api.set_ready(false);
         // A prepared copy past its 24 hours, or one that was being made when the last process stopped, is removed.

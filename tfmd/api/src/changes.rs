@@ -154,6 +154,10 @@ pub fn changes(ctx: &mut Ctx) -> ApiResult<Response> {
     // the order: the credential and the gates (before the handler), then the input, then the state (the gap)
     let given = since_of(ctx)?;
     let stream_wanted = wants_stream(ctx);
+    // the live tail is a stream: refused before anything else is done when the streams open are at the bound (2b names row 130)
+    if stream_wanted {
+        crate::system::streams_gate(ctx.api)?;
+    }
     let page = if stream_wanted { None } else { Some(paging::page_req(ctx)?) };
     let cursor_seq = match page.as_ref().and_then(|p| p.cursor.as_ref()) {
         None => None,

@@ -64,6 +64,8 @@ fn chunk(sink: &mut Sink, data: &[u8]) -> std::io::Result<()> {
 
 /// Streams the records of the file of this request in the format asked, all of them (or those of `?where=`, `?prefix=`), cut to `?fields=`.
 pub(crate) fn stream(ctx: &mut Ctx, format: Format) -> ApiResult<Response> {
+    // refused before anything is done when the streams open are at the bound (2b names row 130)
+    crate::system::streams_gate(ctx.api)?;
     let (dbh, p, file) = (ctx.dbh()?.clone(), ctx.principal()?.clone(), ctx.file()?.clone());
     if ctx.raw_view()? {
         return Err(ApiError::bad("An export shows the fields by name. Leave out ?view=raw."));

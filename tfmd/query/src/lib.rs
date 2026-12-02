@@ -29,7 +29,7 @@ pub mod saved;
 pub use ast::{Query, Verb};
 pub use error::{QResult, QueryError};
 pub use eval::{Cell, Limits};
-pub use lists::{ListData, Lists, Results};
+pub use lists::{HeldBudget, HeldUsage, Holder, ListData, Lists, Results};
 pub use plan::PlanInfo;
 pub use resolve::Params;
 pub use result::ResultSet;

@@ -4,6 +4,7 @@
 
 //! Listeners, the acceptor threads, the worker pool and the graceful stop.
 
+use crate::gate::StreamGate;
 use crate::wire::{self, Fail};
 use crate::{Body, Conn, Handler, Limits, Response, Sink};
 use std::io;
@@ -37,7 +38,7 @@ pub struct Running {
     acceptors: Vec<JoinHandle<()>>,
     workers: Vec<JoinHandle<()>>,
     wakers: Vec<Box<dyn Fn() + Send>>,
-    streams: Arc<AtomicUsize>,
+    streams: Arc<StreamGate>,
     /// The threads that serve the administration socket: outside the worker pool, so a full queue never turns the administrator away.
     admin_threads: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
@@ -50,8 +51,10 @@ static REFUSING: AtomicUsize = AtomicUsize::new(0);
 impl Server {
     pub fn start(handler: Arc<dyn Handler>, listeners: Vec<Listener>, limits: Limits) -> io::Result<Running> {
         let stop = Arc::new(AtomicBool::new(false));
-        let streams = Arc::new(AtomicUsize::new(0));
         let limits = Arc::new(limits);
+        // the streams open are counted in the gate the limits carry (the API asks it before a route that answers a stream runs)
+        let streams = limits.streams.clone();
+        streams.set_max(limits.max_streams);
         let (tx, rx) = sync_channel::<Box<dyn Conn>>(limits.queue);
         let rx = Arc::new(Mutex::new(rx));
         let mut workers = Vec::new();
@@ -196,6 +199,8 @@ fn health_thread(rx: Receiver<Box<dyn Conn>>, limits: Arc<Limits>, stop: Arc<Ato
     while let Ok(mut conn) = rx.recv() {
         let mut lim = (*limits).clone();
         lim.header_timeout = lim.header_timeout.min(Duration::from_secs(2));
+        // this one thread reads one request at a time and answers it 503 or `/health`: it never waits for the body allowance
+        lim.bodies = crate::gate::BodyAllowance::unlimited();
         let _ = conn.set_write_timeout(Some(lim.write_timeout));
         let peer = conn.peer_text();
         let chan = wire::Chan { via_unix: conn.is_unix(), peer_uid: conn.peer_uid(), admin: false };
@@ -243,13 +248,13 @@ impl Running {
             let _ = a.join();
         }
         let until = Instant::now() + Duration::from_secs(5);
-        while self.streams.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+        while self.streams.open() > 0 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(10));
         }
     }
 }
 
-fn worker(rx: Arc<Mutex<Receiver<Box<dyn Conn>>>>, handler: Arc<dyn Handler>, limits: Arc<Limits>, stop: Arc<AtomicBool>, streams: Arc<AtomicUsize>) {
+fn worker(rx: Arc<Mutex<Receiver<Box<dyn Conn>>>>, handler: Arc<dyn Handler>, limits: Arc<Limits>, stop: Arc<AtomicBool>, streams: Arc<StreamGate>) {
     loop {
         let conn = {
             let g = rx.lock().unwrap_or_else(|e| e.into_inner());
@@ -286,7 +291,7 @@ fn linger(conn: &mut dyn Conn) {
     }
 }
 
-fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>, stop: &Arc<AtomicBool>, streams: &Arc<AtomicUsize>) {
+fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>, stop: &Arc<AtomicBool>, streams: &Arc<StreamGate>) {
     let _ = conn.set_write_timeout(Some(lim.write_timeout));
     let peer = conn.peer_text();
     let chan = wire::Chan { via_unix: conn.is_unix(), peer_uid: conn.peer_uid(), admin: conn.admin_channel() };
@@ -296,6 +301,18 @@ fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>,
         let mut parsed = match wire::read_request(conn.as_mut(), &mut buf, lim, stop, first, &peer, chan) {
             Ok(p) => p,
             Err(Fail::Silent) => break,
+            Err(Fail::Busy) => {
+                // no room in the body allowance: said before the body is read, and the connection closes
+                handler.protocol_error(&peer, 503, "server.busy");
+                let r = busy_response("The server holds as many large request bodies as it may, and nothing was done. Wait for the time in Retry-After and send the request again.");
+                if let Body::Bytes(b) = &r.body {
+                    let mut out = wire::head_text(503, &r.headers, Some(b.len()), false);
+                    out.extend_from_slice(b);
+                    let _ = wire::write_all(conn.as_mut(), &out);
+                }
+                linger(conn.as_mut());
+                break;
+            }
             Err(Fail::Refuse { status, code, detail }) => {
                 handler.protocol_error(&peer, status, code);
                 let r = Response::problem(status, code, detail);
@@ -334,7 +351,7 @@ fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>,
                 }
             }
             Body::Stream(f) => {
-                if streams.load(Ordering::SeqCst) >= lim.max_streams {
+                if !streams.try_open() {
                     let r = busy_response("Too many streams are open, and nothing was done. Wait for the time in Retry-After and send the request again.");
                     if let Body::Bytes(b) = &r.body {
                         let mut out = wire::head_text(503, &r.headers, Some(b.len()), false);
@@ -347,20 +364,23 @@ fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>,
                 headers.push(("Cache-Control".into(), "no-store".into()));
                 let head = wire::head_text(resp.status, &headers, None, false);
                 if wire::write_all(conn.as_mut(), &head).is_err() {
+                    streams.close();
                     break;
                 }
-                let Ok(clone) = conn.try_clone_conn() else { break };
+                let Ok(clone) = conn.try_clone_conn() else {
+                    streams.close();
+                    break;
+                };
                 let mut sink = Sink { conn: clone, stop: stop.clone() };
                 let counter = streams.clone();
-                counter.fetch_add(1, Ordering::SeqCst);
                 let spawned = std::thread::Builder::new().name("http-stream".into()).spawn(move || {
                     let c2 = counter.clone();
                     let _ = catch_unwind(AssertUnwindSafe(|| f(&mut sink)));
                     sink.conn.shutdown_both();
-                    c2.fetch_sub(1, Ordering::SeqCst);
+                    c2.close();
                 });
                 if spawned.is_err() {
-                    streams.fetch_sub(1, Ordering::SeqCst);
+                    streams.close();
                 }
                 // The stream thread owns the connection from here; this worker is free.
                 return;

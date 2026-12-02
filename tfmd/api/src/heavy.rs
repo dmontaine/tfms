@@ -54,6 +54,8 @@ struct State {
     next_id: u64,
     started: u64,
     dropped: u64,
+    /// Large queries (a scan of more than 100,000 records) that took a slot of their own (also counted in `started`).
+    large_queries: u64,
     peak_running: usize,
     peak_waiting: usize,
 }
@@ -340,6 +342,11 @@ impl Heavy {
         }
     }
 
+    /// Counts a large query that took a slot of its own (names row 137).
+    pub fn note_large_query(&self) {
+        self.st.lock().unwrap_or_else(|e| e.into_inner()).large_queries += 1;
+    }
+
     /// The usage document (names rows 70-75).  `parked` is always 0 until the terminal's route exists.
     pub fn usage(&self) -> Json {
         let s = self.st.lock().unwrap_or_else(|e| e.into_inner());
@@ -356,6 +363,7 @@ impl Heavy {
                 ("max", jx::n(s.max as u64)),
                 ("started", jx::n(s.started)),
                 ("dropped", jx::n(s.dropped)),
+                ("large_queries", jx::n(s.large_queries)),
                 ("peak_running", jx::n(s.peak_running as u64)),
                 ("peak_waiting", jx::n(s.peak_waiting as u64)),
                 ("by_principal", Json::Obj(who.into_iter().map(|(k, (r, w))| (k.clone(), jx::obj(vec![("running", jx::n(*r as u64)), ("waiting", jx::n(*w as u64))]))).collect())),
@@ -396,6 +404,18 @@ mod tests {
         drop(s);
         let u = h.usage().to_text();
         assert!(u.contains("\"running\":0") && u.contains("\"peak_running\":1") && u.contains("\"by_principal\":{}"), "{}", u);
+    }
+
+    #[test]
+    fn a_large_query_is_counted_in_the_usage_beside_started() {
+        // row 137: `large_queries` counts the large queries that took a slot of their own (they count in `started` too)
+        let h = heavy(1, 4);
+        assert!(h.usage().to_text().contains("\"large_queries\":0"));
+        let s = h.acquire("ann", Class::Person, Some(Duration::from_millis(100)), true).unwrap();
+        assert!(s.own());
+        h.note_large_query();
+        let u = h.usage().to_text();
+        assert!(u.contains("\"large_queries\":1") && u.contains("\"started\":1"), "{}", u);
     }
 
     #[test]

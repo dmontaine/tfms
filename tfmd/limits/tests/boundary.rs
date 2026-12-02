@@ -324,8 +324,17 @@ fn the_constants_are_the_ones_the_code_enforces() {
     assert_eq!(q.max_scanned, num("query.scanned"));
     assert_eq!(q.max_cells as u64, num("query.cells"));
     assert_eq!(q.probe_cap as u64, num("query.probe"));
+    // (2b, 2 Dec 2026: the held cells are the server's one cap, the setting `query_held_cells`, `auto` - the row is no number of its own; the
+    // engine's own budget, used without a server, is the top of the auto range)
     let held = query::run::Engine::new().results.caps();
-    assert_eq!((held.0 as u64, held.1.as_secs()), (num("query.held_cells"), num("query.held_seconds")));
+    assert_eq!((held.0 as u64, held.1.as_secs()), (HELD_RESULT_CELLS as u64, num("query.held_seconds")));
+    assert!(matches!(find("query.held_cells").map(|l| l.source), Some(Source::Auto { setting: "query_held_cells", .. })));
+    assert!(find("table.held_total").is_none(), "the cell cap replaces the total of held tables");
+    assert_eq!(q.large_records as u64, num("query.large_records"));
+    assert_eq!(num("http.body_counted_from"), BODY_COUNTED_FROM);
+    assert_eq!(num("http.body_wait_seconds"), BODY_WAIT_SECS);
+    assert_eq!(http::BodyAllowance::unlimited().wait().as_secs(), BODY_WAIT_SECS);
+    assert!(matches!(find("http.body_allowance").map(|l| l.source), Some(Source::Auto { setting: "http_body_allowance", .. })));
     // the sizes that are held to each other
     assert!(ARCHIVE_FRAME_BYTES > BODY_BYTES, "a commit of a few records fits one archive frame");
     assert!(TOKENS_PER_PERSON > 0 && SESSIONS_PER_PERSON > 0);

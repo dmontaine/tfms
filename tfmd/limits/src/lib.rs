@@ -65,6 +65,12 @@ pub const PASSWORD_MAX_BYTES: usize = 256;
 
 /// The delivered size limit of a request body and so of a record (the setting `http_max_body`).
 pub const BODY_BYTES: u64 = 64 * 1024 * 1024;
+/// A request body larger than this is counted against the body allowance (row 118); a smaller one never is.
+pub const BODY_COUNTED_FROM: u64 = 1 << 20;
+/// How long a counted body waits for room in the allowance before the server answers busy (row 120).
+pub const BODY_WAIT_SECS: u64 = 10;
+/// The fewest bytes the body allowance works out to at `auto` (row 112).
+pub const BODY_ALLOWANCE_MIN: u64 = 64 << 20;
 /// The most records one page of the record list holds, and the page delivered.
 pub const RECORD_PAGE_MAX: usize = 1000;
 pub const RECORD_PAGE_DEFAULT: usize = 100;
@@ -144,9 +150,19 @@ pub const QUERY_SCANNED: u64 = 200_000_000;
 pub const QUERY_CELLS: usize = 20_000_000;
 /// How many ids an index probe reads before the planner takes the next best way.
 pub const QUERY_PROBE: usize = 5_000;
-/// The cells all of a session's held results may hold, and how long a held result lives.
+/// The most cells held query results and held tables may hold together at `auto` (self-configuration 2b names row 113), and how long a held
+/// result lives.  The server-wide cap is the setting `query_held_cells`; this is the top of its `auto` range.
 pub const HELD_RESULT_CELLS: usize = 20_000_000;
+/// The fewest cells `query_held_cells` works out to at `auto`.
+pub const HELD_CELLS_AUTO_MIN: u64 = 1_000_000;
+/// The bytes a held cell stands for: the cell cap is the share of memory divided by this (row 138).
+pub const HELD_CELL_BYTES: u64 = 64;
 pub const HELD_RESULT_SECS: u64 = 900;
+/// The rules of the two derived settings of 2b, as `tfmd capacity --explain` and the limits table say them.
+pub const BODY_ALLOWANCE_FORMULA: &str = "max(residents_share_bytes / 2, 64 MiB), where residents_share_bytes = a quarter of (memory_bytes - baseline_bytes), less 128 MiB when the machine's memory (not a limit) is what binds";
+pub const HELD_CELLS_FORMULA: &str = "(residents_share_bytes - residents_share_bytes / 2) / cell_bytes, from 1,000,000 to 20,000,000, where cell_bytes = 64 and residents_share_bytes is as for http_body_allowance";
+/// A scan of a file of more than this many records takes a heavy slot (row 133).
+pub const QUERY_LARGE_RECORDS: usize = 100_000;
 /// The rows of a page of a query result: the most, and the page delivered; the widest column (characters).
 pub const QUERY_PAGE_MAX: usize = 1000;
 pub const QUERY_PAGE_DEFAULT: usize = 1000;
@@ -176,7 +192,6 @@ pub const DISTINCT_PAGE_MAX: usize = 1000;
 pub const TABLE_VIEWS: usize = 50;
 pub const TABLE_VIEW_BYTES: usize = 16 * 1024;
 pub const HELD_PER_SESSION: usize = 6;
-pub const HELD_TOTAL: usize = 2000;
 pub const HELD_TABLE_SECS: u64 = 900;
 
 /// Programs and deployments.
@@ -515,7 +530,8 @@ pub const ALL: &[Limit] = &[
     row("query.probe", Queries, "Index probe", "How many ids an index probe reads before the planner takes another way", n(QUERY_PROBE as u64), "ids", k("query::eval::Limits"), "not a refusal: the plan says `probe_capped` and the query is answered another way", NotEnforced),
     row("query.by_with", Queries, "BY keys, WHERE conditions, columns", "The number of sort keys, conditions and columns of a query", mem("the size of the request body (and of the query text)"), "", Source::Derived("the request body limit"), "a query longer than the body limit is 413 `http.body_too_large`", NotEnforced),
     row("query.depth", Queries, "Query nesting", "How deeply a query sentence or tree may nest: every bracket, NOT and any / every / no counts one level", n(QUERY_DEPTH as u64), "levels", k("query::MAX_DEPTH"), "the query is refused (400 `query.too_deep`, the position where the depth passed the limit; the command line exits 1 saying \"too deep\")", Boundary("query_nesting_at_and_past_the_limit")),
-    row("query.held_cells", Queries, "Held results", "Cells held by all of a session's open query results", n(HELD_RESULT_CELLS as u64), "cells", k("query::run::Engine"), "the query is refused with `query.limit` (\"held results would pass 20000000 cells\"); fetch or drop earlier ones", CheckFn("the_constants_are_the_ones_the_code_enforces")),
+    row("query.held_cells", Queries, "Held results", "Cells held by every open query result and every held table together, all databases and all people (server-wide)", mem("the memory of the machine"), "cells", auto("query_held_cells", HELD_CELLS_FORMULA, 1_000, 100_000_000), "a query whose answer would pass it is refused with `503 server.busy` (\"the held results are full\") and nothing is shortened; fetch or let the earlier ones expire, or narrow the query; a table that does not fit pages by keyset", NotEnforced),
+    row("query.large_records", Queries, "Large query", "A query answered by scanning a file of more than this many records (because of a condition or a sort no index serves) takes a heavy slot and may wait for it", n(QUERY_LARGE_RECORDS as u64), "records", k("query::plan"), "the query waits for a heavy slot (`run.wait_seconds`), then `503 server.busy`", CheckFn("the_constants_are_the_ones_the_code_enforces")),
     row("query.held_seconds", Queries, "Held result lifetime", "How long an open query result waits to be fetched", n(HELD_RESULT_SECS), "seconds", k("query::run::Engine"), "the result is gone; run the query again", CheckFn("the_constants_are_the_ones_the_code_enforces")),
     row("query.page", Queries, "Rows per page of an answer", "`page_size` of a query's answer and of every other list", n(QUERY_PAGE_MAX as u64), "rows", k("api::queries"), "400 `request.invalid` (\"The page_size must be a whole number from 1 to 1000.\"); 100 when left out", Boundary("the_page_and_transaction_limits")),
     row("query.width", Queries, "Column width of the text form", "`width`", n(QUERY_WIDTH_MAX as u64), "characters", k("api::queries"), "400 `request.invalid` (\"width must be 1 to 1000\")", Boundary("the_page_and_transaction_limits")),
@@ -531,7 +547,6 @@ pub const ALL: &[Limit] = &[
     row("table.views", Tables, "Saved views", "Saved views of one table for one person", n(TABLE_VIEWS as u64), "views", k("api::table::MAX_SAVED"), "422 `table.view_invalid` (\"at most 50 saved views\")", Boundary("the_table_limits_at_and_past_the_boundary")),
     row("table.view_bytes", Tables, "Size of a saved view", "One saved view or layout", n(TABLE_VIEW_BYTES as u64), "bytes", k("api::table::MAX_STORED"), "422 `table.view_invalid` (\"the view is too large\")", Boundary("the_table_limits_at_and_past_the_boundary")),
     row("table.held_per_session", Tables, "Held table results per session", "Open table results (for paging and counting) one person keeps", n(HELD_PER_SESSION as u64), "results", k("api::table::HELD_PER_SESSION"), "the oldest is dropped to make room; fetching a dropped one runs the table again", NotEnforced),
-    row("table.held_total", Tables, "Held table results in all", "Open table results of the whole server", n(HELD_TOTAL as u64), "results", k("api::table::HELD_TOTAL"), "the oldest is dropped to make room", NotEnforced),
     row("table.held_seconds", Tables, "Held table result lifetime", "How long an open table result waits", n(HELD_TABLE_SECS), "seconds", k("api::table::HELD_TTL"), "the result is gone; the table runs again", NotEnforced),
     row("table.count_cap", Tables, "Exact count", "How many records a table counts exactly before it says \"more than\"", n(TABLE_COUNT_CAP), "records", setting("table_count_cap", 100, 1_000_000), "the count shows as \"more than N\"", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("table.min_count", Tables, "Smallest total shown", "The fewest rows a total may cover before a user is shown it", n(TABLE_MIN_COUNT), "rows", setting("table_min_count", 1, 1000), "the total is hidden from a user", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
@@ -619,10 +634,13 @@ pub const ALL: &[Limit] = &[
     row("http.request_line", Server, "Request line", "The method, path and query", n(HTTP_REQUEST_LINE_BYTES as u64), "bytes", k("http::wire"), "414 `http.uri_too_long`", Boundary("the_http_head_limits_at_and_past_the_boundary")),
     row("http.headers", Server, "Headers", "Header lines in one request", n(HTTP_HEADERS as u64), "headers", k("http::wire"), "431 `http.headers_too_large`", Boundary("the_http_head_limits_at_and_past_the_boundary")),
     row("http.body", Server, "Request body", "One request body (the same number as the record size)", n(BODY_BYTES), "bytes", setting("http_max_body", 1024, 4 * 1024 * 1024 * 1024), "413 `http.body_too_large`, before the body is read", Boundary("a_record_at_the_limit_is_stored_and_one_past_is_refused")),
+    row("http.body_counted_from", Server, "Counted request body", "A request body larger than this is counted against the body allowance below while it is in memory; a body of this size or less is never counted and never waits", n(BODY_COUNTED_FROM), "bytes", k("http::wire"), "not a refusal: the request draws its length from the allowance", CheckFn("the_constants_are_the_ones_the_code_enforces")),
+    row("http.body_wait_seconds", Server, "Wait for body allowance", "How long a counted request body waits for room in the allowance before it is read", n(BODY_WAIT_SECS), "seconds", k("http::wire"), "503 `server.busy` (\"nothing was done\"), before the body is read, and the connection closes", CheckFn("the_constants_are_the_ones_the_code_enforces")),
+    row("http.body_allowance", Server, "Body allowance", "The bytes of request bodies over 1 MiB that may be in memory at once (one is always admitted when none is held)", mem("the memory of the machine"), "bytes", auto("http_body_allowance", BODY_ALLOWANCE_FORMULA, 1 << 20, 64 << 30), "the request waits 10 seconds, then 503 `server.busy`, before its body is read", NotEnforced),
     row("http.timeouts", Server, "Client time", "To send the headers 10 s, the body 60 s; idle between requests 10 s; one write 10 s", n(HTTP_HEADER_SECS), "seconds", k("http::Limits"), "408 `http.timeout`, or the connection closes", CheckFn("the_defaults_in_force_are_the_registry")),
     row("http.workers", Server, "Worker threads", "Threads that serve requests (a connection holds one for as long as it is open)", mem("the machine's CPUs"), "threads", auto("http_workers", "max(4 x cpus, 16), at most 1024 and under the open files limit", 4, 1024), "a new connection waits in the queue below", NotEnforced),
     row("http.queue", Server, "Waiting connections", "Connections waiting for a worker (four for each worker)", mem("the worker threads"), "connections", auto("http_wait_queue", "4 x http_workers, under the open files limit", 16, 65536), "503 `server.busy` with a Retry-After", NotEnforced),
-    row("http.streams", Server, "Event streams", "Streamed responses open at once", n(HTTP_STREAMS as u64), "streams", k("http::Limits"), "503 `server.busy` (\"too many open streams\")", CheckFn("the_defaults_in_force_are_the_registry")),
+    row("http.streams", Server, "Event streams", "Streamed responses open at once", n(HTTP_STREAMS as u64), "streams", k("http::Limits"), "503 `server.busy` (\"too many open streams\"), given before the route's work is done", CheckFn("the_defaults_in_force_are_the_registry")),
     row("rate.signin", Server, "Sign-in attempts", "Per client address per minute", n(SIGNIN_PER_MIN as u64), "per minute", k("api::Config"), "429 `rate.limited` with Retry-After", CheckFn("the_defaults_in_force_are_the_registry")),
     row("rate.api", Server, "Requests", "Per signed-in person or token per minute (and 12,000 per address)", n(API_PER_MIN as u64), "per minute", k("api::Config"), "429 `rate.limited` with Retry-After", CheckFn("the_defaults_in_force_are_the_registry")),
     row("rate.mcp", Server, "MCP requests", "Per token per minute", n(MCP_PER_MIN as u64), "per minute", k("api::Config"), "429 `rate.limited`", CheckFn("the_defaults_in_force_are_the_registry")),
@@ -644,7 +662,6 @@ pub const UNTESTED: &[(&str, &str)] = &[
     ("table.totals", "the check is a count of the request's items; tested with the filters' shape only"),
     ("table.distinct", "the same check as `table.page`, on another route"),
     ("table.held_per_session", "the oldest result is dropped, not refused; covered by the table suite"),
-    ("table.held_total", "2,000 held results"),
     ("table.held_seconds", "a lifetime of 15 minutes"),
     ("bulk.rows", "a plan of 1,001 rows is made by the bulk suite only for the setting"),
     ("bulk.plan_seconds", "a lifetime of 15 minutes (the tests shorten it)"),

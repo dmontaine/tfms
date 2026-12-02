@@ -76,10 +76,13 @@ impl Api {
         let dir = self.dir.clone();
         let m = capacity::read_machine(&dir);
         let profile = Profile::load(&dir);
-        let pins = Pins { heavy_slots: pin(self, "heavy_slots"), http_workers: pin(self, "http_workers"), http_wait_queue: pin(self, "http_wait_queue") };
+        let pins = Pins::read(&self.sys);
         let d = capacity::derive(&m, profile.run_cost(), &pins);
         self.heavy.set_workers(d.http_workers.value as usize);
         self.heavy.configure(d.heavy_slots.value as usize, d.heavy_bound as usize);
+        // the other residents of memory: the body allowance and the held cells follow the machine and the pins at once
+        self.cfg.bodies.set_allowance(d.http_body_allowance.value);
+        self.held.set_cap(d.query_held_cells.value);
         // the session times follow the settings too (an administrator who lowers the idle time means it for the sessions open now)
         let changed = |name: &str| settings::find(name).and_then(|def| pin_differs(self, name, def.default_value().as_u64()));
         self.sessions.set_times(changed("session_idle_seconds"), changed("session_absolute_seconds"));
@@ -110,6 +113,8 @@ impl Api {
             "heavy_slots" => Some(c.derived.heavy_slots.value),
             "http_workers" => Some(c.derived.http_workers.value),
             "http_wait_queue" => Some(c.derived.http_wait_queue.value),
+            "http_body_allowance" => Some(c.derived.http_body_allowance.value),
+            "query_held_cells" => Some(c.derived.query_held_cells.value),
             _ => None,
         }
     }
@@ -154,6 +159,20 @@ pub(crate) fn busy(b: Busy) -> ApiError {
     ApiError::new(503, "server.busy", format!("{} Nothing was done: try again in a few seconds.", why)).header("Retry-After", &heavy::retry_after().to_string())
 }
 
+/// `503 server.busy` with its `Retry-After` and this detail (a held-results or body refusal): given before anything was done.
+pub(crate) fn busy_with(detail: &str) -> ApiError {
+    ApiError::new(503, "server.busy", format!("{} Nothing was done: try again in a few seconds.", detail.trim_end_matches('.'))).header("Retry-After", &heavy::retry_after().to_string())
+}
+
+/// A stream route is refused, before it does any work, when the open streams are at the bound (names row 130).
+pub(crate) fn streams_gate(api: &Api) -> Result<(), ApiError> {
+    if api.cfg.streams.full() {
+        api.cfg.streams.note_refused();
+        return Err(busy_with("Too many streams are open."));
+    }
+    Ok(())
+}
+
 /// The key of the person or token a request is from (`by_principal`): the user name, or `token:ID`.
 pub(crate) fn principal_key(ident: &crate::Ident) -> String {
     match &ident.token {
@@ -192,6 +211,33 @@ pub fn get_usage(ctx: &mut Ctx) -> ApiResult<Response> {
     };
     let sessions = ctx.api.sessions.count();
     v.push(("sessions".to_string(), jx::n(sessions as u64)));
+    // the other residents of memory (2b names rows 123, 129, 131)
+    let b = ctx.api.cfg.bodies.usage();
+    v.push((
+        "bodies".to_string(),
+        jx::obj(vec![
+            ("in_use_bytes", jx::n(b.in_use_bytes)),
+            ("allowance_bytes", jx::n(b.allowance_bytes)),
+            ("counted", jx::n(b.counted)),
+            ("waiting", jx::n(b.waiting)),
+            ("refused", jx::n(b.refused)),
+            ("peak_in_use_bytes", jx::n(b.peak_in_use_bytes)),
+        ]),
+    ));
+    let h = ctx.api.held.usage();
+    v.push((
+        "held".to_string(),
+        jx::obj(vec![
+            ("cells", jx::n(h.cells)),
+            ("cap", jx::n(h.cap)),
+            ("results", jx::n(h.results)),
+            ("tables", jx::n(h.tables)),
+            ("refused", jx::n(h.refused)),
+            ("table_fallbacks", jx::n(h.table_fallbacks)),
+        ]),
+    ));
+    let s = ctx.api.cfg.streams.usage();
+    v.push(("streams".to_string(), jx::obj(vec![("open", jx::n(s.open as u64)), ("max", jx::n(s.max as u64)), ("refused", jx::n(s.refused)), ("peak_open", jx::n(s.peak_open as u64))])));
     Ok(Response::new(200).json(Json::Obj(v).to_text()))
 }
 

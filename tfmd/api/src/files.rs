@@ -228,6 +228,8 @@ pub(crate) fn release_own_lock(ctx: &Ctx, n: u64) -> ApiResult<bool> {
 }
 
 pub fn events(ctx: &mut Ctx) -> ApiResult<Response> {
+    // refused before anything is done when the streams open are at the bound (2b names row 130)
+    crate::system::streams_gate(ctx.api)?;
     let (dbh, p, sess) = (ctx.dbh()?.clone(), ctx.principal()?.clone(), ctx.ident()?.session.clone());
     let last = match ctx.req.header("last-event-id").map(str::to_string).or_else(|| ctx.req.query_param("since")) {
         None => None,

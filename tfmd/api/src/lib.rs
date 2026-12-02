@@ -119,6 +119,12 @@ pub struct Config {
     /// Requests to `/mcp` per minute per API token (each tool call is also an API request of the
     /// token's and counts against `api_per_min`).
     pub mcp_per_min: u32,
+    /// The bytes of request bodies over 1 MiB in memory at once: the server's own (`http::Limits::bodies`), which the API sets from the machine
+    /// and reports (self-configuration 2b names rows 112, 123).  The default bounds nothing.
+    pub bodies: Arc<http::BodyAllowance>,
+    /// The streams open now: the server's own (`http::Limits::streams`); a route that answers a stream is refused before it does any work
+    /// when they are full (names rows 130, 131).
+    pub streams: Arc<http::StreamGate>,
     /// A directory of interface catalogs (`<lang>.json`) served beside the built-in English one, so an
     /// operator adds a language without rebuilding (None: English only).
     pub i18n_dir: Option<std::path::PathBuf>,
@@ -134,6 +140,10 @@ pub struct Config {
     /// `run.wait_seconds` (60).
     #[cfg(any(test, feature = "test-hooks"))]
     pub heavy_wait_ms: u64,
+    /// How many records a file holds before a scan of it is a large query (the tests lower it).  Not in a release build: 100,000
+    /// (`query.large_records`).
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub large_records: usize,
     /// How long an agent's pending approval lives, in milliseconds (the tests shorten it). Not in
     /// a release build: an approval lives 15 minutes (`approvals::APPROVAL_MS`).
     #[cfg(any(test, feature = "test-hooks"))]
@@ -161,6 +171,8 @@ impl Default for Config {
             run_output_bytes: limits::RUN_OUTPUT_BYTES,
             basic_check_per_min: limits::BASIC_CHECK_PER_MIN,
             mcp_per_min: limits::MCP_PER_MIN,
+            bodies: http::BodyAllowance::unlimited(),
+            streams: http::StreamGate::new(limits::HTTP_STREAMS),
             i18n_dir: None,
             #[cfg(any(test, feature = "test-hooks"))]
             test_hook: None,
@@ -168,6 +180,8 @@ impl Default for Config {
             bulk_plan_ms: BULK_PLAN_MS,
             #[cfg(any(test, feature = "test-hooks"))]
             heavy_wait_ms: limits::RUN_WAIT_SECS * 1000,
+            #[cfg(any(test, feature = "test-hooks"))]
+            large_records: limits::QUERY_LARGE_RECORDS,
             #[cfg(any(test, feature = "test-hooks"))]
             approval_ms: approvals::APPROVAL_MS,
         }
@@ -224,6 +238,8 @@ pub struct Api {
     pub dir: std::path::PathBuf,
     /// The held results of the tables (sorted, filtered lists kept for `offset` access).
     pub(crate) tables: table::Held,
+    /// The cells held for paging, query results and tables together, all databases (self-configuration 2b names rows 113, 124).
+    pub held: Arc<query::HeldBudget>,
     rate: Rate,
     shutdown: AtomicBool,
     /// False while the server is starting (or held for maintenance): `GET /health/ready` answers 503.
@@ -419,7 +435,10 @@ enum Need {
 impl Api {
     /// `_master` is kept for the callers' sake: the databases are opened through `sys`, which holds the key.
     pub fn new(sys: Arc<System>, dir: &std::path::Path, _master: crypto::SecretKey, cfg: Config) -> Arc<Api> {
-        let dbs = Databases::new(dir, sys.clone());
+        let held = query::HeldBudget::new(limits::HELD_RESULT_CELLS as u64);
+        let dbs = Databases::new(dir, sys.clone(), held.clone());
+        #[cfg(any(test, feature = "test-hooks"))]
+        dbs.set_large_records(cfg.large_records);
         let sessions = sessions::Registry::new(cfg.idle, cfg.absolute);
         let api = Arc::new_cyclic(|me| Api {
             sys,
@@ -427,7 +446,8 @@ impl Api {
             sessions,
             cfg,
             dir: dir.to_path_buf(),
-            tables: table::Held::default(),
+            tables: table::Held::with_budget(held.clone()),
+            held,
             rate: Rate { map: Mutex::new(HashMap::new()) },
             shutdown: AtomicBool::new(false),
             ready: AtomicBool::new(true),
@@ -615,6 +635,17 @@ impl Api {
         // and whether its client is still there (a request waiting for a slot whose client went away never runs)
         let _client = heavy::set_client(req.client.shared());
         let _gate = self.me.upgrade().map(|api| catalog::computed::set_gate(Arc::new(move || api.heavy_slot_for_request().map(|s| Box::new(s) as Box<dyn std::any::Any>).map_err(|e| format!("server.busy: {}", e.detail)))));
+        // a large query (a scan of more than 100,000 records) takes a slot of its own for as long as it runs (self-configuration 2b names rows 133-135);
+        // work already inside a slot (a program run, a job) shares it
+        let _scan = self.me.upgrade().map(|api| {
+            catalog::computed::set_scan_gate(Arc::new(move || {
+                let slot = api.heavy_slot_for_request().map_err(|e| e.detail.replace(" Nothing was done: try again in a few seconds.", ""))?;
+                if slot.own() {
+                    api.heavy.note_large_query();
+                }
+                Ok(Box::new(slot) as Box<dyn std::any::Any>)
+            }))
+        });
         // phase 1 of a rekey of this database: a write is refused for the seconds the copy takes (reads continue)
         if let Some(h) = &ctx.db {
             // (a read of a sensitive file writes an audit entry, so it is refused too)

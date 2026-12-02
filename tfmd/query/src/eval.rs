@@ -102,11 +102,13 @@ pub struct Limits {
     pub max_scanned: u64,
     pub max_cells: usize,
     pub probe_cap: usize,
+    /// A scan of a file of more than this many records is a large query: it takes a heavy slot (names row 133).
+    pub large_records: usize,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { max_seconds: limits::QUERY_SECONDS, max_scanned: limits::QUERY_SCANNED, max_cells: limits::QUERY_CELLS, probe_cap: limits::QUERY_PROBE }
+        Limits { max_seconds: limits::QUERY_SECONDS, max_scanned: limits::QUERY_SCANNED, max_cells: limits::QUERY_CELLS, probe_cap: limits::QUERY_PROBE, large_records: limits::QUERY_LARGE_RECORDS }
     }
 }
 

@@ -210,12 +210,13 @@ fn limits_stop_the_query_with_an_error_and_never_shorten_an_answer() {
     e3.op(r#"{"op":"create_file","file":"BIG"}"#);
     e3.put("BIG", &big);
     assert_eq!(e3.err("COUNT BIG").code, "query.limit");
-    // Held results are bounded too, and say so.
+    // Held results are bounded too, and say so: the server is busy (the cap is the server's and shared; 2b names row 125), the answer is never shortened.
     let mut e4 = Env::shop();
     e4.eng = Engine { results: query::Results::new(Duration::from_secs(60), 50), ..Engine::new() };
     let r = e4.q("LIST ORDERS AMOUNT");
     let err = e4.eng.results.put("tester", r).unwrap_err();
-    assert_eq!(err.code, "query.limit");
+    assert_eq!(err.code, "server.busy");
+    assert!(err.message.contains("held") && err.message.contains("narrow the query"), "{}", err.message);
 }
 
 #[test]

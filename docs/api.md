@@ -493,6 +493,24 @@ answers it, with no sign-in), so it cannot drift from the server; each route's o
 | 507 | `backup.space` | There is not enough free space for the backup: nothing was written. Free space where the backups are kept, or prune older backups. |
 <!-- problems:end -->
 
+**The residents of memory.** `GET /system/capacity` has, besides `machine`, `derived` and `estimate`, a `residents` member: every resident
+of memory with its bound, `[{name, bound, unit, source}]`, for `request_bodies` (`http_body_allowance`, bytes), `held_cells`
+(`query_held_cells`, cells), `event_streams` (`http.streams`), `sessions` (no server-wide bound: `bound` is null, `source` says "no
+server-wide bound; 200 a person") and `heavy_runs` (`heavy_slots` times the cost of a run, bytes); and its `derived` gains
+`http_body_allowance` and `query_held_cells`, each with the `value`, `formula`, `inputs` (`memory_bytes`, `baseline_bytes`,
+`residents_share_bytes`, and `cell_bytes` for the cells) and `source` the others have (`tfmd capacity --explain` prints both, and a line
+for each resident). `GET /system/usage` has, besides `heavy` (which gains `large_queries`) and `sessions`: `bodies` (`in_use_bytes`,
+`allowance_bytes`, `counted`, `waiting`, `refused`, `peak_in_use_bytes`), `held` (`cells`, `cap`, `results`, `tables`, `refused`,
+`table_fallbacks`) and `streams` (`open`, `max`, `refused`, `peak_open`).
+
+**When `server.busy` is given** (always with a `Retry-After`, and always before anything was done): the queue of connections is full; a heavy
+request found no slot within `run.wait_seconds`; a request body over 1 MiB found no room in the body allowance (`http_body_allowance`)
+within 10 seconds - it is answered before its body is read, and the connection closes; a query's answer would pass the server's held cells
+(`query_held_cells`, held query results and held tables together; the answer is never shortened - fetch or let the earlier results
+expire, or narrow the query; a table that does not fit is not refused: it pages by cursor, its `held` member is `null`); a large query
+(a scan, by a condition or a sort no index serves, of a file of more than 100,000 records) found no heavy slot; and a stream route (the
+events route, the live change feed, an export) is asked for while the streams open (`http.streams`) are at the bound.
+
 ## Files and records
 
 A record is **the same object everywhere** a record of a file is shown or taken:
@@ -1038,7 +1056,10 @@ The answer: `items` (the records, as on the records route, each with its keyed `
   would not count. It is never a guess. A request that follows a cursor does not count again and carries no `count`.
 - **`mode`** is `snapshot` when the count is exact: the sorted list is **held** for the session (`held.id`, `held.expires_at`) and any page
   is reached by `offset` - a true scroll bar. Above the cap it is `keyset`: nothing is held, pages follow by `cursor`, `offset` is refused
-  (`422 table.offset_unavailable`) and a client jumps with `seek`.
+  (`422 table.offset_unavailable`) and a client jumps with `seek`. The same happens, with an exact count, when the server's held cells
+  (`query_held_cells`, shared by every held table and held query result) have no room for the list: it is not held (`held` is `null`),
+  nobody else's held list is dropped for it, and it pages by `cursor`. A session keeps at most 6 held lists; a seventh lets go of its
+  own oldest.
 - **A cursor** is opaque: the sort values and the id of a row, with a MAC, bound to the person, the form's version and the exact sort,
   filters and search. A cursor that was changed, belongs to another person, or is used with another sort or filter is
   `400 table.cursor_invalid`. Paging by cursor is the same order the held result has, ties included (a test walks both).
@@ -1347,6 +1368,8 @@ ones, and **setting the delivered value removes the override**. A duration is al
 | `heavy_slots` | system | count or auto (requests) | `auto` | auto, or 1 to 256 | neither | How many heavy requests (program runs, and handlers and computed fields marked heavy) run at once; the rest wait their turn. auto works it out from the machine's CPUs and memory. |
 | `http_workers` | system | count or auto (threads) | `auto` | auto, or 4 to 1024 | neither | How many worker threads serve requests; takes effect at the next start. auto works it out from the machine's CPUs. |
 | `http_wait_queue` | system | count or auto (connections) | `auto` | auto, or 16 to 65536 | neither | How many connections may wait for a worker before the server answers busy; takes effect at the next start. auto is four times the workers. |
+| `http_body_allowance` | system | count or auto (bytes) | `auto` | auto, or 1048576 to 68719476736 | neither | How many bytes of request bodies larger than 1 MiB may be in memory at once; the next one waits up to 10 seconds, then the server answers busy before it reads the body. auto is half of what memory leaves for the server's other residents, at least 64 MiB. |
+| `query_held_cells` | system | count or auto (cells) | `auto` | auto, or 1000 to 100000000 | neither | How many cells of held query results and held tables the whole server keeps for paging, all databases and all people together; a result that would pass it is answered busy and never shortened. auto works it out from the machine's memory (1,000,000 to 20,000,000). |
 | `users_read_raw` | database | boolean | `false` | true or false | off | Users (not only developers) may read raw records. Opening it: Every user of the database may read, directly and by query, the records of the files their grants allow; the narrowing of an application does not apply to that reading. |
 | `developers_promote` | database | boolean | `false` | true or false | off | Developers may make a deployment live. Opening it: Any developer of the database, signed in, may make a deployed version live, which changes what every user of the applications runs. |
 | `apps_enabled` | database | boolean | `false` | true or false | off | Published applications are served. Opening it: Published applications are served to the people they were published to. |
@@ -1483,8 +1506,8 @@ The table below is generated from the routing table that also serves the API and
 | `elevate` | `POST /api/v1/system/session/elevate` | create | any signed-in user or token | Enter admin mode: give the admin password and a current second-factor code. The session then has the person's admin rights for a window (elevate_window_seconds, 15 minutes as delivered). Five failures in a row lock elevation for 15 minutes. A token cannot be elevated. |
 | `leaveElevation` | `DELETE /api/v1/system/session/elevate` | read | any signed-in user or token | Leave admin mode; the session goes on with the person's developer / user rights only. |
 | `setAdminPassword` | `POST /api/v1/system/session/admin-password` | create | a session, even before its second factor | Set the admin password of a person who holds the admin role (it must differ from the sign-in password). Required at the first sign-in, after the password change and the second-factor enrolment; the sign-in password is asked again. Changing an existing admin password needs admin mode. |
-| `systemCapacity` | `GET /api/v1/system/capacity` | read | the admin role, in admin mode (elevated) | What the machine is as the server sees it, the values tfmd works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. Admin mode. |
-| `systemUsage` | `GET /api/v1/system/usage` | read | the admin role, in admin mode (elevated) | Heavy work now: the slots running and waiting, started, peaks, and the running and waiting of each person or token. Live figures, never stored; polling it does not renew the session's idle time. Admin mode. |
+| `systemCapacity` | `GET /api/v1/system/capacity` | read | the admin role, in admin mode (elevated) | What the machine is as the server sees it, the values tfmd works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. The residents of memory are listed with their bounds. Admin mode. |
+| `systemUsage` | `GET /api/v1/system/usage` | read | the admin role, in admin mode (elevated) | What is in use now: the heavy slots, the live sessions, the request bodies in memory, the held results and tables, and the open streams. Live figures, never stored; polling it does not renew the session's idle time. Admin mode. |
 | `systemHealth` | `GET /api/v1/system/health` | read | the admin role, in admin mode (elevated) | What needs an administrator's attention about the machine and its sizing: each item has a code, the setting it concerns, a severity, plain words and a remedy. Admin mode. |
 | `getSystemSettings` | `GET /api/v1/system/settings` | read | the admin role, in admin mode (elevated) | The system settings an admin may change, each with its value now (the registry says which there are: GET /system/settings/registry; the docs table is made from it). |
 | `patchSystemSettings` | `PATCH /api/v1/system/settings` | update | the admin role, in admin mode (elevated) | Change system settings: a name that is not a setting, a value that does not read and a value out of range are refused (422) and nothing changes; setting the delivered value removes the override; each change is one audit entry with the old and the new value. |

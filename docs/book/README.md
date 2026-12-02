@@ -7,9 +7,9 @@ application. It stands beside the reference documentation ([docs](../README.md))
 what to do first, and why.
 
 **State, 1 December 2026.** Chapters 1-7, 11, 14-18, 20 and 21 are written; the rest are marked *coming* below and are written
-after the features they teach are settled. Coming from another multivalue system? Read [chapter 18](18-coming-from-multivalue.md)
-and the reference guide [Coming from multivalue](../coming-from-multivalue.md), and keep [Appendix B](appendix-b-new-to-mv.md) at
-hand.
+after the features they teach are settled. Coming from another multivalue system? Read [chapter 18](18-coming-from-multivalue.md),
+which points to the one document for you, [TFMD for Multi-value Programmers](../tfmd-for-multivalue-programmers.md) (a reference, the
+steps of a conversion and a worked example), and keep [Appendix B](appendix-b-new-to-mv.md) at hand.
 
 ## Who it is for
 
@@ -55,7 +55,7 @@ chapter ends with the shop in a known state, so you can start at any chapter. Th
 | 15 | [Projects and deployment](15-projects-and-deployment.md) | written |
 | 16 | [Security in practice](16-security-in-practice.md) | written |
 | 17 | [Jobs and the scheduler](17-jobs-and-the-scheduler.md) | written |
-| 18 | [Coming from multivalue](18-coming-from-multivalue.md) | written |
+| 18 | [Coming from multivalue](18-coming-from-multivalue.md) (a pointer to [TFMD for Multi-value Programmers](../tfmd-for-multivalue-programmers.md)) | written |
 | 19 | Running it | coming |
 | 20 | [The web, JSON and the API](20-the-web-json-and-the-api.md) | written |
 | 21 | [Testing your programs](21-testing-your-programs.md) | written |

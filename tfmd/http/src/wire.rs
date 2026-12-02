@@ -4,6 +4,7 @@
 
 //! HTTP/1.1 on the wire: reading one request under limits and deadlines, writing one response.
 
+use crate::gate::BodyGuard;
 use crate::{reason, timefmt, Conn, Limits, Request};
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,8 @@ pub(crate) enum Fail {
     Silent,
     /// The request is refused with this status; the connection closes after the answer.
     Refuse { status: u16, code: &'static str, detail: &'static str },
+    /// The body allowance had no room for the request within its wait: `503 server.busy`, given before the body is read (names row 120).
+    Busy,
 }
 
 fn refuse<T>(status: u16, code: &'static str, detail: &'static str) -> Result<T, Fail> {
@@ -28,6 +31,8 @@ pub(crate) struct Parsed {
     pub req: Request,
     pub keep_alive: bool,
     pub head_only: bool,
+    /// What the request drew from the body allowance: given back when this drops (the answer sent, or the connection gone).
+    pub _guard: BodyGuard,
 }
 
 enum Wait {
@@ -238,6 +243,16 @@ pub(crate) fn read_request(
     if length.is_some_and(|n| n > lim.max_body) {
         return refuse(413, "http.body_too_large", "The request body is larger than the server accepts. Send less in one request.");
     }
+    // a body of more than 1 MiB draws its declared length from the body allowance BEFORE it is read (and before the client is told to send it);
+    // when the allowance has not enough it waits, reading nothing, then the request is refused busy
+    let mut guard = lim.bodies.guard();
+    if te.is_none() {
+        if let Some(n) = length.filter(|n| *n as u64 > limits::BODY_COUNTED_FROM) {
+            if !guard.draw(n as u64, stop) {
+                return Err(Fail::Busy);
+            }
+        }
+    }
     let body_deadline = Instant::now() + lim.body_timeout;
     let expect_continue = get("expect").is_some_and(|e| e.eq_ignore_ascii_case("100-continue"));
     let wants_body = te.is_some() || length.is_some_and(|n| n > 0);
@@ -246,7 +261,7 @@ pub(crate) fn read_request(
         let _ = conn.flush();
     }
     let body = if te.is_some() {
-        read_chunked(conn, buf, lim, body_deadline, stop)?
+        read_chunked(conn, buf, lim, body_deadline, stop, &mut guard)?
     } else {
         let n = length.unwrap_or(0);
         while buf.len() < n {
@@ -271,10 +286,11 @@ pub(crate) fn read_request(
         admin: chan.admin,
         client: crate::ClientProbe::default(),
     };
-    Ok(Parsed { req, keep_alive, head_only })
+    Ok(Parsed { req, keep_alive, head_only, _guard: guard })
 }
 
-fn read_chunked(conn: &mut dyn Conn, buf: &mut Vec<u8>, lim: &Limits, deadline: Instant, stop: &AtomicBool) -> Result<Vec<u8>, Fail> {
+/// A chunked body draws from the body allowance in steps (of 1 MiB) from the moment it grows past 1 MiB.
+fn read_chunked(conn: &mut dyn Conn, buf: &mut Vec<u8>, lim: &Limits, deadline: Instant, stop: &AtomicBool, guard: &mut BodyGuard) -> Result<Vec<u8>, Fail> {
     let mut body = Vec::new();
     // One line (up to its CRLF) from the buffer, reading more as needed.
     fn line(conn: &mut dyn Conn, buf: &mut Vec<u8>, deadline: Instant, stop: &AtomicBool) -> Result<String, Fail> {
@@ -310,6 +326,15 @@ fn read_chunked(conn: &mut dyn Conn, buf: &mut Vec<u8>, lim: &Limits, deadline: 
         }
         if body.len().saturating_add(size) > lim.max_body {
             return refuse(413, "http.body_too_large", "The request body is larger than the server accepts. Send less in one request.");
+        }
+        // the body so far plus this chunk is held in memory: past 1 MiB it is counted, in steps of 1 MiB
+        let need = (body.len() + size) as u64;
+        if need > limits::BODY_COUNTED_FROM && need > guard.drawn() {
+            let step = limits::BODY_COUNTED_FROM;
+            let target = need.div_ceil(step) * step;
+            if !guard.draw(target - guard.drawn(), stop) {
+                return Err(Fail::Busy);
+            }
         }
         while buf.len() < size + 2 {
             match fill(conn, buf, deadline, stop, false) {

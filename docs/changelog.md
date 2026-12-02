@@ -6,6 +6,35 @@ What changed between releases, for the people and programs that use tfmd. This p
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## The other residents of memory: request bodies, held results and tables, streams, large queries (self-configuration stage 2b)
+
+Old -> new:
+
+- Every worker could buffer a request body of up to 64 MiB (so workers times 64 MiB). A request body **larger than 1 MiB** now draws its
+  declared length from `http_body_allowance` before it is read (a chunked body draws in steps from the moment it grows past 1 MiB), and gives
+  it back when its answer is sent. When the allowance has not enough, the request waits 10 seconds, reading nothing, then is answered `503
+  server.busy` with a `Retry-After`, **before its body is read**, and the connection closes. With no large body in memory one is always
+  admitted, whatever its size (up to `http_max_body`). A body of 1 MiB or less is never counted. `http_body_allowance` is a new setting:
+  `auto` (as delivered: half of what memory leaves for the server's other residents, at least 64 MiB) or 1,048,576 to 68,719,476,736 bytes.
+- **A held query result past the cap is `503 server.busy`**, not `422 query.limit`; the answer is still never shortened (fetch or let the
+  earlier results expire, or narrow the query), and the answer is not held. The cap is now the **server's**, one count of cells for every
+  held query result and every held table, all databases and all people together (it was 20,000,000 cells for each database, and the page
+  said "a session's"). It is the new setting `query_held_cells`: `auto` (1,000,000 to 20,000,000, from the machine's memory) or 1,000 to
+  100,000,000. `tfmd limits` row `query.held_cells` is worked out (`source.kind` `auto`).
+- **Held tables no longer drop other people's snapshots.** The limit `table.held_total` (2,000 held tables for the server) is removed:
+  each id a held table keeps is one cell of the server's held cells. A table that does not fit is **not held** (`held` is `null`, nothing is
+  refused): it pages by cursor like a table over `table_count_cap`, with its exact count, and `offset` is refused (`422
+  table.offset_unavailable`). A session still keeps 6 held tables; a seventh lets go of its own oldest.
+- **A stream route is refused before it does its work.** The events route, the live change feed (`GET .../changes` as a stream) and the
+  CSV / NDJSON exports answer `503 server.busy` when `http.streams` (256) are open, before the route runs (it was after).
+- **A large scan takes a heavy slot.** A query the planner answers by scanning a file of **more than 100,000 records** (`query.large_records`),
+  because of a condition or a sort no index serves, waits for a heavy slot like a program run does (`run.wait_seconds`, then `503
+  server.busy`) and holds it while it runs. An indexed or id query of any size, a scan of up to 100,000 records, and a list with no
+  condition (or sorted by the id) take none. Its memory is still its cell limit, `query.cells`.
+- New: `GET /api/v1/system/usage` gains `bodies`, `held` and `streams` (and `heavy.large_queries`); the capacity document gains
+  `residents` (every resident of memory with its bound) and the two new entries of `derived`; `tfmd capacity --explain` prints both and a
+  line for each resident. New limits rows: `http.body_counted_from`, `http.body_wait_seconds`, `http.body_allowance`, `query.large_records`.
+
 ## Report CSV in ISO dates, natural breaks, `query --as csv` booleans (the owed report round, 2 Dec 2026)
 
 Old -> new:

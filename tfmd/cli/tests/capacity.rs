@@ -144,6 +144,42 @@ fn rows_6_9_58_the_derived_settings_are_shown_with_their_rule_pinned_and_returne
 }
 
 #[test]
+fn rows_112_117_the_two_residents_settings_and_the_residents_lines_of_explain() {
+    // self-configuration 2b: the two derived settings are shown at auto with their rule, pinned in plain digits, refused outside their range,
+    // and `--explain` says what lives in memory and what bounds each (one line a resident; sessions has no server-wide bound)
+    let d = Dir::new();
+    for n in ["http_body_allowance", "query_held_cells"] {
+        let one = d.ok(&["settings", "show", n]);
+        assert!(one.starts_with(&format!("  {} = auto (= ", n)) && one.contains("residents_share_bytes"), "{}", one);
+    }
+    let t = d.ok(&["capacity", "--explain"]);
+    for n in ["http_body_allowance = ", "query_held_cells = ", "\nrequest_bodies: ", "\nheld_cells: ", "\nevent_streams: 256 streams (http.streams)\n", "\nheavy_runs: "] {
+        assert!(t.contains(n), "{:?} in {}", n, t);
+    }
+    assert!(t.contains("\nsessions: none (no server-wide bound; 200 a person)\n"), "{}", t);
+    assert!(!d.ok(&["capacity"]).contains("request_bodies"), "the lines are for --explain");
+    // a pin is plain digits; the capacity document shows it pinned and the residents follow it
+    assert!(d.ok(&["settings", "set", "http_body_allowance", "4194304"]).contains("-> 4194304"));
+    assert_eq!(d.ok(&["settings", "show", "http_body_allowance"]).trim_end(), "  http_body_allowance = 4194304");
+    d.ok(&["settings", "set", "query_held_cells", "5000"]);
+    let j = json::parse(&d.ok(&["capacity", "--format", "json"])).unwrap();
+    let der = get(&j, "derived");
+    assert_eq!((get(get(der, "http_body_allowance"), "value"), get(get(der, "http_body_allowance"), "source")), (&Json::Num("4194304".into()), &Json::Str("pinned".into())));
+    assert_eq!(get(get(der, "query_held_cells"), "value"), &Json::Num("5000".into()));
+    let Json::Arr(res) = get(&j, "residents") else { panic!("a list") };
+    assert_eq!(get(&res[0], "bound"), &Json::Num("4194304".into()));
+    assert_eq!(get(&res[1], "bound"), &Json::Num("5000".into()));
+    assert_eq!(get(&res[3], "bound"), &Json::Null);
+    // outside the range (row 112, 113): refused, exit 1; `auto` and `reset` return them
+    for (n, v) in [("http_body_allowance", "1048575"), ("http_body_allowance", "68719476737"), ("query_held_cells", "999"), ("query_held_cells", "100000001"), ("query_held_cells", "lots")] {
+        assert_eq!(d.run(&["settings", "set", n, v]).status.code(), Some(1), "{} {}", n, v);
+    }
+    assert!(d.ok(&["settings", "set", "http_body_allowance", "auto"]).contains("-> auto (delivered)"));
+    assert!(d.ok(&["settings", "reset", "query_held_cells"]).contains("-> auto (delivered)"));
+    assert!(d.ok(&["settings", "show", "query_held_cells"]).contains("= auto (= "));
+}
+
+#[test]
 fn rows_10_65_68_the_limits_json_gives_the_rows_of_the_sizing_their_value_here() {
     let d = Dir::new();
     let j = json::parse(&d.ok(&["limits", "--format", "json"])).unwrap();

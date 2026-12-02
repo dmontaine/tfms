@@ -322,13 +322,23 @@ pub struct Databases {
     /// database's settings is the open database this registry serves.
     sys: Arc<auth::System>,
     open: Mutex<HashMap<String, Arc<DbHandle>>>,
+    /// The cells held for paging, the one budget every database's held results draw from (the whole server's).
+    held: Arc<query::HeldBudget>,
+    /// How many records a file holds before a scan of it is a large query (`query.large_records`; only the tests change it).
+    large_records: std::sync::atomic::AtomicUsize,
 }
 
 impl Databases {
     /// The keys of a database come from its own handle (`Database::crypt`: the master key and the
     /// database's id); the databases are opened through `sys`.
-    pub fn new(dir: &Path, sys: Arc<auth::System>) -> Databases {
-        Databases { dir: dir.to_path_buf(), sys, open: Mutex::new(HashMap::new()) }
+    pub fn new(dir: &Path, sys: Arc<auth::System>, held: Arc<query::HeldBudget>) -> Databases {
+        Databases { dir: dir.to_path_buf(), sys, open: Mutex::new(HashMap::new()), held, large_records: std::sync::atomic::AtomicUsize::new(limits::QUERY_LARGE_RECORDS) }
+    }
+
+    /// A debug build's seam: the records a scan passes to be large.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fn set_large_records(&self, n: usize) {
+        self.large_records.store(n, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// The names of the databases in the data directory (the system database excluded).
@@ -370,7 +380,11 @@ impl Databases {
             running: programs::jobs::Running::default(),
             basic_cache: Mutex::new(HashMap::new()),
             catalog,
-            engine: query::Engine::new(),
+            engine: {
+                let mut e = query::Engine::with_budget(self.held.clone());
+                e.limits.large_records = self.large_records.load(std::sync::atomic::Ordering::SeqCst);
+                e
+            },
         });
         m.insert(name.to_string(), h.clone());
         // The computed fields of this database may call its deployed functions from the start.

@@ -64,6 +64,11 @@ impl query::Host for ApiHost<'_> {
 
 /// A query error as the API shows it: its own code, position and suggestions.
 pub fn query_error(e: QueryError) -> ApiError {
+    // the server is busy: the held results are full, or a large query found no heavy slot - a passing state, answered `503 server.busy`
+    // with a Retry-After (self-configuration 2b names rows 125, 134)
+    if e.code == "server.busy" {
+        return crate::system::busy_with(&sentence_of(&e.message));
+    }
     let status = match e.code {
         "query.permission" => 403,
         "query.limit" | "query.natural_not_text" => 422,

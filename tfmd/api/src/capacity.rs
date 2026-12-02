@@ -366,6 +366,21 @@ pub struct Pins {
     pub heavy_slots: Option<u64>,
     pub http_workers: Option<u64>,
     pub http_wait_queue: Option<u64>,
+    pub http_body_allowance: Option<u64>,
+    pub query_held_cells: Option<u64>,
+}
+
+impl Pins {
+    /// The pins an administrator has set in the system database (None is `auto`).
+    pub fn read(sys: &auth::System) -> Pins {
+        Pins {
+            heavy_slots: sys.system_value("heavy_slots").as_u64(),
+            http_workers: sys.system_value("http_workers").as_u64(),
+            http_wait_queue: sys.system_value("http_wait_queue").as_u64(),
+            http_body_allowance: sys.system_value("http_body_allowance").as_u64(),
+            query_held_cells: sys.system_value("query_held_cells").as_u64(),
+        }
+    }
 }
 
 /// One derived setting.
@@ -409,6 +424,10 @@ pub struct Derived {
     pub http_workers: Entry,
     pub http_wait_queue: Entry,
     pub heavy_slots: Entry,
+    /// The bytes of request bodies over 1 MiB that may be in memory at once (2b names row 112).
+    pub http_body_allowance: Entry,
+    /// The cells of held query results and held tables, server-wide (2b names row 113).
+    pub query_held_cells: Entry,
     /// Heavy requests waiting or running may hold at most half the workers (names row 104).
     pub heavy_bound: u64,
 }
@@ -421,6 +440,12 @@ pub fn heavy_share(m: &Machine) -> u64 {
     } else {
         usable
     }
+}
+
+/// The residents' share: a quarter of what memory leaves after tfmd's own (the 512 MiB for the system and Caddy off inside the brackets only
+/// when the machine's memory binds), so half of `heavy_share` (2b names row 111, clarification (a)).
+pub fn residents_share(m: &Machine) -> u64 {
+    heavy_share(m) / 2
 }
 
 /// The slots memory allows, floor 1: `fits`.
@@ -469,7 +494,50 @@ pub fn derive(m: &Machine, run_cost: u64, pins: &Pins) -> Derived {
         pinned,
         held_by,
     };
-    Derived { heavy_bound: (w_value / 2).max(1), http_workers, http_wait_queue, heavy_slots }
+    // the other residents of memory (2b): the share is split in half, request bodies and held cells
+    let rs = residents_share(m);
+    let share_inputs = |extra: Option<(&'static str, u64)>| {
+        let mut v = vec![("memory_bytes", m.memory_bytes), ("baseline_bytes", m.baseline_bytes), ("residents_share_bytes", rs)];
+        v.extend(extra);
+        v
+    };
+    let body_auto = (rs / 2).max(limits::BODY_ALLOWANCE_MIN);
+    let http_body_allowance = Entry {
+        value: pins.http_body_allowance.unwrap_or(body_auto),
+        formula: limits::BODY_ALLOWANCE_FORMULA.into(),
+        inputs: share_inputs(None),
+        pinned: pins.http_body_allowance,
+        held_by: None,
+    };
+    let cells_auto = ((rs - rs / 2) / limits::HELD_CELL_BYTES).clamp(limits::HELD_CELLS_AUTO_MIN, limits::HELD_RESULT_CELLS as u64);
+    let query_held_cells = Entry {
+        value: pins.query_held_cells.unwrap_or(cells_auto),
+        formula: limits::HELD_CELLS_FORMULA.into(),
+        inputs: share_inputs(Some(("cell_bytes", limits::HELD_CELL_BYTES))),
+        pinned: pins.query_held_cells,
+        held_by: None,
+    };
+    Derived { heavy_bound: (w_value / 2).max(1), http_workers, http_wait_queue, heavy_slots, http_body_allowance, query_held_cells }
+}
+
+/// The residents of memory, each with its bound (2b names row 116), in this order.
+pub fn residents(d: &Derived, run_cost: u64) -> Vec<(&'static str, Option<u64>, &'static str, String)> {
+    vec![
+        ("request_bodies", Some(d.http_body_allowance.value), "bytes", "http_body_allowance".to_string()),
+        ("held_cells", Some(d.query_held_cells.value), "cells", "query_held_cells".to_string()),
+        ("event_streams", Some(limits::HTTP_STREAMS as u64), "streams", "http.streams".to_string()),
+        ("sessions", None, "sessions", format!("no server-wide bound; {} a person", limits::SESSIONS_PER_PERSON)),
+        ("heavy_runs", Some(d.heavy_slots.value.saturating_mul(run_cost)), "bytes", "heavy_slots x run_cost_bytes".to_string()),
+    ]
+}
+
+fn residents_json(d: &Derived, run_cost: u64) -> Json {
+    Json::Arr(
+        residents(d, run_cost)
+            .into_iter()
+            .map(|(name, bound, unit, source)| jx::obj(vec![("name", jx::s(name)), ("bound", opt_num(bound)), ("unit", jx::s(unit)), ("source", jx::s(&source))]))
+            .collect(),
+    )
 }
 
 // ---- the document ------------------------------------------------------------------------------------------
@@ -561,7 +629,17 @@ pub fn document(source: &str, m: &Machine, d: &Derived, p: &Profile) -> Json {
     jx::obj(vec![
         ("source", jx::s(source)),
         ("machine", machine),
-        ("derived", jx::obj(vec![("http_workers", d.http_workers.to_json()), ("http_wait_queue", d.http_wait_queue.to_json()), ("heavy_slots", d.heavy_slots.to_json())])),
+        (
+            "derived",
+            jx::obj(vec![
+                ("http_workers", d.http_workers.to_json()),
+                ("http_wait_queue", d.http_wait_queue.to_json()),
+                ("heavy_slots", d.heavy_slots.to_json()),
+                ("http_body_allowance", d.http_body_allowance.to_json()),
+                ("query_held_cells", d.query_held_cells.to_json()),
+            ]),
+        ),
+        ("residents", residents_json(d, p.run_cost())),
         ("estimate", estimate(m, d, p)),
     ])
 }
@@ -605,7 +683,13 @@ pub fn text(source: &str, m: &Machine, d: &Derived, p: &Profile, explain: bool) 
         _ => s.push_str("  People at once:    not known until `tfmd capacity measure` has run; what limits them (limited by cpu, the one writer or the heavy slots) is told then\n"),
     }
     s.push_str(&format!("  Heavy work at once: {}, then they wait\n", d.heavy_slots.value));
-    for (name, e) in [("heavy_slots", &d.heavy_slots), ("http_workers", &d.http_workers), ("http_wait_queue", &d.http_wait_queue)] {
+    for (name, e) in [
+        ("heavy_slots", &d.heavy_slots),
+        ("http_workers", &d.http_workers),
+        ("http_wait_queue", &d.http_wait_queue),
+        ("http_body_allowance", &d.http_body_allowance),
+        ("query_held_cells", &d.query_held_cells),
+    ] {
         if explain {
             s.push_str(&format!("\n{} = {} ({})\n  rule: {}\n  inputs: {}\n", name, thousands(e.value), e.source(), e.formula, e.inputs.iter().map(|(k, v)| format!("{} = {}", k, thousands(*v))).collect::<Vec<_>>().join(", ")));
             if let Some(by) = e.held_by {
@@ -613,6 +697,15 @@ pub fn text(source: &str, m: &Machine, d: &Derived, p: &Profile, explain: bool) 
             }
             if name == "heavy_slots" {
                 s.push_str(&format!("  (the divisor stands for {} CPUs and a run of 256 MiB at its limit, which costs {} on this machine)\n", m.cpus, gib(jx_input(e, "run_cost_bytes"))));
+            }
+        }
+    }
+    if explain {
+        s.push_str("\nWhat lives in memory, and what bounds each (name: bound unit (where it comes from)):\n");
+        for (name, bound, unit, source) in residents(d, p.run_cost()) {
+            match bound {
+                Some(b) => s.push_str(&format!("{}: {} {} ({})\n", name, thousands(b), unit, source)),
+                None => s.push_str(&format!("{}: none ({})\n", name, source)),
             }
         }
     }
@@ -843,6 +936,74 @@ mod tests {
         let h: Vec<String> = health(&m, &d, &m).iter().map(|j| j.to_text()).collect();
         assert!(h.iter().any(|t| t.contains("\"code\":\"pin_held\"") && t.contains("pinned 5, held to 1: memory")), "{:?}", h);
         assert!(h.iter().any(|t| t.contains("below_minimum")), "{:?}", h);
+    }
+
+    #[test]
+    fn the_residents_share_and_its_two_derived_settings_follow_rows_111_to_117() {
+        // row 111 and clarification (a): a quarter of (memory - baseline [- 512 MiB when MemTotal binds]), so half of heavy_share
+        let gib = 1u64 << 30;
+        for (mem, binds) in [(16 * gib, true), (16 * gib, false), (4 * gib, true)] {
+            let m = machine(4, mem, binds);
+            let want = (mem - m.baseline_bytes - if binds { 512 << 20 } else { 0 }) / 4;
+            assert_eq!(residents_share(&m), want, "{} {}", mem, binds);
+            assert_eq!(residents_share(&m), heavy_share(&m) / 2);
+            let d = derive(&m, DEFAULT_RUN_COST_BYTES, &Pins::default());
+            // row 112: half the share for bodies, at least 64 MiB; row 113: the other half over 64 bytes a cell, from 1,000,000 to 20,000,000
+            assert_eq!(d.http_body_allowance.value, (want / 2).max(64 << 20));
+            assert_eq!(d.query_held_cells.value, ((want - want / 2) / 64).clamp(1_000_000, 20_000_000));
+            assert_eq!((d.http_body_allowance.source(), d.query_held_cells.source()), ("auto", "auto"));
+            let inp = |e: &Entry, k: &str| e.inputs.iter().find(|(n, _)| *n == k).map(|(_, v)| *v);
+            assert_eq!(inp(&d.http_body_allowance, "residents_share_bytes"), Some(want));
+            assert_eq!(inp(&d.query_held_cells, "cell_bytes"), Some(64));
+            assert_eq!(inp(&d.query_held_cells, "memory_bytes"), Some(mem));
+        }
+        // a small machine takes the floors; a pin is the value, whatever the machine (it is never held to memory)
+        let small = machine(1, 1 << 30, true);
+        let d = derive(&small, DEFAULT_RUN_COST_BYTES, &Pins::default());
+        assert_eq!((d.http_body_allowance.value, d.query_held_cells.value), (64 << 20, 1_000_000));
+        let pinned = derive(&small, DEFAULT_RUN_COST_BYTES, &Pins { http_body_allowance: Some(4 << 20), query_held_cells: Some(5000), ..Default::default() });
+        assert_eq!((pinned.http_body_allowance.value, pinned.query_held_cells.value), (4 << 20, 5000));
+        assert_eq!((pinned.http_body_allowance.source(), pinned.http_body_allowance.held_by), ("pinned", None));
+        // row 115 and clarification (f): a pinned byte value is plain digits
+        assert_eq!(settings_line("http_body_allowance", &pinned.http_body_allowance), "  http_body_allowance = 4194304");
+        assert!(settings_line("query_held_cells", &d.query_held_cells).starts_with("  query_held_cells = auto (= 1,000,000: "));
+    }
+
+    #[test]
+    fn the_document_names_every_resident_with_its_bound_and_the_text_says_so() {
+        // rows 114, 116, 117 and clarification (c)
+        let m = machine(4, 8 << 30, true);
+        let d = derive(&m, DEFAULT_RUN_COST_BYTES, &Pins::default());
+        let doc = document("server", &m, &d, &Profile::default());
+        let der = jx::Get::get(&doc, "derived").cloned().unwrap();
+        for k in ["http_workers", "http_wait_queue", "heavy_slots", "http_body_allowance", "query_held_cells"] {
+            assert!(jx::Get::get(&der, k).is_some(), "{}", k);
+        }
+        let Some(Json::Arr(res)) = jx::Get::get(&doc, "residents").cloned() else { panic!("residents is a list") };
+        let names: Vec<&str> = res.iter().map(|r| jx::Get::str(r, "name").unwrap()).collect();
+        assert_eq!(names, ["request_bodies", "held_cells", "event_streams", "sessions", "heavy_runs"]);
+        let unit_source: Vec<(&str, &str)> = res.iter().map(|r| (jx::Get::str(r, "unit").unwrap(), jx::Get::str(r, "source").unwrap())).collect();
+        assert_eq!(
+            unit_source,
+            [
+                ("bytes", "http_body_allowance"),
+                ("cells", "query_held_cells"),
+                ("streams", "http.streams"),
+                ("sessions", "no server-wide bound; 200 a person"),
+                ("bytes", "heavy_slots x run_cost_bytes")
+            ]
+        );
+        assert_eq!(jx::Get::num(&res[0], "bound"), Some(d.http_body_allowance.value));
+        assert_eq!(jx::Get::num(&res[1], "bound"), Some(d.query_held_cells.value));
+        assert_eq!(jx::Get::num(&res[2], "bound"), Some(256));
+        assert_eq!(jx::Get::get(&res[3], "bound"), Some(&Json::Null));
+        assert_eq!(jx::Get::num(&res[4], "bound"), Some(d.heavy_slots.value * DEFAULT_RUN_COST_BYTES));
+        // the text: one line for each resident, only with --explain
+        let t = text("server", &m, &d, &Profile::default(), true);
+        assert!(t.contains("\nsessions: none (no server-wide bound; 200 a person)\n"), "{}", t);
+        assert!(t.contains("\nevent_streams: 256 streams (http.streams)\n") && t.contains("\nheld_cells: "), "{}", t);
+        assert!(t.contains("http_body_allowance = ") && t.contains("query_held_cells = "), "{}", t);
+        assert!(!text("server", &m, &d, &Profile::default(), false).contains("request_bodies"));
     }
 
     #[test]

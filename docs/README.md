@@ -109,5 +109,6 @@ of rows). The three levels - fields, values, subvalues - are what is stored, and
     keeping off-site copies and the kit with another provider
 21. [changelog.md](changelog.md) - what changed between releases, as old -> new lists (the one page that keeps the old words)
 22. [oauth.md](oauth.md) - signing in for apps: OAuth with PKCE and the device flow, off as delivered
+23. [tfmd-for-multivalue-programmers.md](tfmd-for-multivalue-programmers.md) - TFMD for Multi-value Programmers: each traditional feature, what TFMD does instead and how to get the same result; what was unsafe; the steps of a conversion and a worked one
 
 Every example in these pages was run against the built program; the output shown is the output it gave.

@@ -46,8 +46,6 @@ use text::json::{self, Json};
 pub const HELD_TTL: Duration = Duration::from_secs(limits::HELD_TABLE_SECS);
 /// Held results one session keeps at a time (the oldest is let go for a new one).
 const HELD_PER_SESSION: usize = limits::HELD_PER_SESSION;
-/// Held results over the whole server.
-const HELD_TOTAL: usize = limits::HELD_TOTAL;
 const MAX_LIMIT: usize = limits::TABLE_PAGE_MAX;
 const MAX_SORT: usize = limits::TABLE_SORT_KEYS;
 const MAX_FILTERS: usize = limits::TABLE_FILTERS;
@@ -66,42 +64,61 @@ struct HeldSet {
 }
 
 /// The held snapshots of sorted / filtered lists: the ids in order, kept per session with a quota and an
-/// expiry; a page of one is `offset` access.
-#[derive(Default)]
+/// expiry; a page of one is `offset` access.  Each id is one cell of the server's one held-cells budget (shared with the held query results):
+/// a table that does not fit is not held, and pages by keyset (self-configuration 2b names rows 124, 126, 127).
 pub struct Held {
     sets: Mutex<HashMap<String, HeldSet>>,
+    budget: Arc<query::HeldBudget>,
+}
+
+impl Default for Held {
+    fn default() -> Held {
+        Held::with_budget(query::HeldBudget::new(limits::HELD_RESULT_CELLS as u64))
+    }
 }
 
 impl Held {
-    fn sweep(m: &mut HashMap<String, HeldSet>) {
-        let now = Instant::now();
-        m.retain(|_, s| now.duration_since(s.last) < HELD_TTL);
+    pub fn with_budget(budget: Arc<query::HeldBudget>) -> Held {
+        Held { sets: Mutex::new(HashMap::new()), budget }
     }
 
-    fn put(&self, owner: &str, digest: &str, ids: Vec<Vec<u8>>) -> String {
-        let mut m = self.sets.lock().unwrap_or_else(|e| e.into_inner());
-        Held::sweep(&mut m);
-        let drop_oldest = |m: &mut HashMap<String, HeldSet>, mine: bool| {
-            let oldest = m.iter().filter(|(_, s)| !mine || s.owner == owner).min_by_key(|(_, s)| s.last).map(|(k, _)| k.clone());
-            if let Some(k) = oldest {
-                m.remove(&k);
+    /// Lets go of what has expired, giving its cells back.
+    fn sweep(&self, m: &mut HashMap<String, HeldSet>) {
+        let now = Instant::now();
+        m.retain(|_, s| {
+            let keep = now.duration_since(s.last) < HELD_TTL;
+            if !keep {
+                self.budget.give_back(query::Holder::Table, s.ids.len() as u64);
             }
-        };
+            keep
+        });
+    }
+
+    /// Holds the ids; None when they do not fit the server's cells (the caller pages by keyset).  At the session's own quota its own oldest
+    /// is let go - never another person's.
+    fn put(&self, owner: &str, digest: &str, ids: Vec<Vec<u8>>) -> Option<String> {
+        let mut m = self.sets.lock().unwrap_or_else(|e| e.into_inner());
+        self.sweep(&mut m);
         while m.values().filter(|s| s.owner == owner).count() >= HELD_PER_SESSION {
-            drop_oldest(&mut m, true);
+            let oldest = m.iter().filter(|(_, s)| s.owner == owner).min_by_key(|(_, s)| s.last).map(|(k, _)| k.clone());
+            match oldest.and_then(|k| m.remove(&k)) {
+                Some(s) => self.budget.give_back(query::Holder::Table, s.ids.len() as u64),
+                None => break,
+            }
         }
-        while m.len() >= HELD_TOTAL {
-            drop_oldest(&mut m, false);
+        if !self.budget.take(query::Holder::Table, ids.len() as u64) {
+            self.budget.note_table_fallback();
+            return None;
         }
         let id = crypto::to_hex(&crypto::random_bytes(16));
         m.insert(id.clone(), HeldSet { owner: owner.to_string(), digest: digest.to_string(), ids: Arc::new(ids), last: Instant::now() });
-        id
+        Some(id)
     }
 
     /// The held ids of `id` for this owner; `digest` (when given) must be the source's.
     fn get(&self, owner: &str, id: &str, digest: Option<&str>) -> Option<Arc<Vec<Vec<u8>>>> {
         let mut m = self.sets.lock().unwrap_or_else(|e| e.into_inner());
-        Held::sweep(&mut m);
+        self.sweep(&mut m);
         let s = m.get_mut(id)?;
         if s.owner != owner || digest.is_some_and(|d| d != s.digest) {
             return None;
@@ -113,7 +130,18 @@ impl Held {
     fn release(&self, owner: &str, id: &str) {
         let mut m = self.sets.lock().unwrap_or_else(|e| e.into_inner());
         if m.get(id).is_some_and(|s| s.owner == owner) {
-            m.remove(id);
+            if let Some(s) = m.remove(id) {
+                self.budget.give_back(query::Holder::Table, s.ids.len() as u64);
+            }
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let m = self.sets.get_mut().unwrap_or_else(|e| e.into_inner());
+        for s in m.values() {
+            self.budget.give_back(query::Holder::Table, s.ids.len() as u64);
         }
     }
 }
@@ -789,8 +817,16 @@ pub fn query(ctx: &mut Ctx) -> ApiResult<Response> {
                 let mut ids = ids_of(&rs);
                 if ids.len() as u64 <= cap {
                     count = count_json("exact", Some(ids.len() as u64), cap);
-                    let held_id = if hold { Some(ctx.api.tables.put(&owner, &digest, ids.clone())) } else { None };
-                    snapshot = Some((Arc::new(ids), held_id));
+                    if hold {
+                        match ctx.api.tables.put(&owner, &digest, ids.clone()) {
+                            Some(held_id) => snapshot = Some((Arc::new(ids), Some(held_id))),
+                            // the server's held cells have no room for it: it is not held, it pages by keyset like a table over the cap
+                            // (the count is exact all the same, and the person gets every row)
+                            None => first = Some(ids),
+                        }
+                    } else {
+                        snapshot = Some((Arc::new(ids), None));
+                    }
                 } else {
                     ids.truncate(cap as usize + 1);
                     count = count_json("capped", None, cap);
@@ -854,7 +890,7 @@ pub fn query(ctx: &mut Ctx) -> ApiResult<Response> {
     } else {
         // keyset mode: above the cap, or the engine would not count
         if offset_req.is_some_and(|o| o > 0) {
-            return Err(ApiError::new(422, "table.offset_unavailable", format!("This list has more than {} records, or could not be counted, so it goes by cursor and seek and not by offset. Go on by the next page or jump to a value.", cap)));
+            return Err(ApiError::new(422, "table.offset_unavailable", format!("This list has more than {} records, or could not be counted, or is too big for the server to hold for you just now, so it goes by cursor and seek and not by offset. Go on by the next page or jump to a value.", cap)));
         }
         let mut page_ids: Vec<Vec<u8>>;
         let more;
@@ -1382,14 +1418,41 @@ mod tests {
     #[test]
     fn a_held_result_is_the_owners_and_the_oldest_goes_over_the_quota() {
         let h = Held::default();
-        let first = h.put("me", "d", vec![b"a".to_vec()]);
+        let first = h.put("me", "d", vec![b"a".to_vec()]).unwrap();
         assert!(h.get("me", &first, Some("d")).is_some());
         assert!(h.get("you", &first, Some("d")).is_none(), "another owner");
         assert!(h.get("me", &first, Some("other")).is_none(), "another source");
         for _ in 0..HELD_PER_SESSION {
-            h.put("me", "d", vec![]);
+            h.put("me", "d", vec![]).unwrap();
         }
         assert!(h.get("me", &first, None).is_none(), "the oldest was let go for the sixth");
         h.release("me", "nothing");
+    }
+
+    #[test]
+    fn held_tables_draw_cells_from_the_one_budget_and_never_drop_another_persons() {
+        // rows 124, 126, 127: one cell for each id; a table that does not fit is not held (no one else's is dropped for it)
+        let budget = query::HeldBudget::new(10);
+        let h = Held::with_budget(budget.clone());
+        let ids = |n: usize| (0..n).map(|i| format!("r{}", i).into_bytes()).collect::<Vec<_>>();
+        let ann = h.put("ann", "d", ids(6)).expect("fits");
+        assert_eq!(budget.usage().cells, 6);
+        assert!(h.put("bob", "d", ids(5)).is_none(), "6 + 5 passes 10: not held");
+        assert!(h.get("ann", &ann, None).is_some(), "ann's table is still there: nothing of hers was dropped for bob's");
+        let u = budget.usage();
+        assert_eq!((u.cells, u.tables, u.table_fallbacks), (6, 1, 1));
+        let bob = h.put("bob", "d", ids(4)).expect("4 fits beside 6");
+        assert_eq!(budget.usage().cells, 10);
+        // letting one go gives its cells back
+        h.release("ann", &ann);
+        assert_eq!((budget.usage().cells, budget.usage().tables), (4, 1));
+        // the session's own quota drops its own oldest, and gives its cells back
+        for _ in 0..HELD_PER_SESSION {
+            h.put("cy", "d", ids(0)).unwrap();
+        }
+        assert_eq!(budget.usage().tables, 1 + HELD_PER_SESSION as u64);
+        assert!(h.get("bob", &bob, None).is_some());
+        drop(h);
+        assert_eq!((budget.usage().cells, budget.usage().tables), (0, 0), "a dropped table store gives everything back");
     }
 }

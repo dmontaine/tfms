@@ -558,7 +558,8 @@ that is not open is an error (B0172). Plain `EXIT` and `CONTINUE` take the inner
 The language has one spelling for each operation. The older spellings are **compile errors that name the one to write**, and
 `tfmd basic convert PATH... [--write] [--format json]` rewrites a program to the current language (without `--write` it only shows
 the edits; what it cannot rewrite with certainty it lists with the file, the line and the reason, and leaves alone; the result is
-checked, and a rewrite that makes the program gain an error of its own is not written).
+checked, and a rewrite that makes the program gain an error of its own is not written). With `--catalog FILE` (the saved `tfmd catalog
+show --format json`) the converter also renames the positions of described files (`order<2>` becomes `order.order_date`).
 
 | Write | Instead of |
 |---|---|

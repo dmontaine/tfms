@@ -40,6 +40,34 @@ impl Drop for GateGuard {
     }
 }
 
+thread_local! {
+    static SCAN_GATE: std::cell::RefCell<Option<Gate>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What the request being served on this thread does to take a heavy slot for a LARGE query (a scan of a file of more than 100,000
+/// records, self-configuration 2b names rows 133-135): the router sets it for the length of the request.  `Err` is the whole detail of the
+/// `server.busy` answer.
+pub struct ScanGateGuard(Option<Gate>);
+
+pub fn set_scan_gate(g: Gate) -> ScanGateGuard {
+    ScanGateGuard(SCAN_GATE.with(|c| c.borrow_mut().replace(g)))
+}
+
+impl Drop for ScanGateGuard {
+    fn drop(&mut self) {
+        SCAN_GATE.with(|c| *c.borrow_mut() = self.0.take());
+    }
+}
+
+/// Takes the heavy slot a large query needs, held until the returned value drops; `Ok(None)` when this thread has no gate (the command
+/// line, a job's own thread).
+pub fn scan_slot() -> Result<Option<Box<dyn std::any::Any>>, String> {
+    match SCAN_GATE.with(|c| c.borrow().clone()) {
+        Some(g) => g().map(Some),
+        None => Ok(None),
+    }
+}
+
 /// True while a computed field marked heavy is being worked out on this thread: the VM gives its run the full memory of a run.
 pub fn heavy_now() -> bool {
     HEAVY_NOW.with(|c| c.get())
