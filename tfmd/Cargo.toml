@@ -1,6 +1,16 @@
 [workspace]
 resolver = "2"
-members = ["http", "auth", "api", "server", "oslayer", "console", "dh", "record", "conv", "dump", "cli", "crypto", "store", "locks", "journal", "txn", "db", "text", "unicode-gen", "basic-syntax", "basic-check", "catalog", "query", "querycli", "basic-compile", "basic-vm", "basic-lsp", "install", "programs", "studio", "mcpcli", "report", "mail", "settings", "limits"]
+members = ["http", "auth", "api", "server", "oslayer", "console", "dh", "record", "conv", "dump", "cli", "crypto", "store", "locks", "journal", "txn", "db", "text", "unicode-gen", "basic-syntax", "basic-check", "catalog", "query", "querycli", "basic-compile", "basic-vm", "basic-lsp", "install", "programs", "studio", "mcpcli", "report", "mail", "settings", "limits", "browser-basic"]
 
 [profile.release]
 opt-level = 2
+
+# The browser-BASIC trial (2 Dec 2026): `cargo build --target wasm32-unknown-unknown -p browser-basic --profile wasm-trial`.  Its own
+# profile; the default profiles are as they were.
+[profile.wasm-trial]
+inherits = "release"
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true

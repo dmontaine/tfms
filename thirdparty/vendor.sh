@@ -10,7 +10,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 esb=$here/extracted/_esbuild_linux-x64-0.28.2/package/bin/esbuild
 [ -d "$here/build/node_modules" ] || bash "$here/mklayout.sh"
-rm -rf "$here/dist" "$here/build/meta"
+rm -rf "$here/dist" "$here/build/meta" "$here/build/meta-echarts"
 mkdir -p "$here/dist" "$here/build/meta"
 cd "$here"
 export NODE_PATH=$here/build/node_modules
@@ -41,11 +41,19 @@ js mammoth.js      mammoth.js
 js docx.js         docx.js
 js xlsx.js         xlsx.js
 
+# ECharts (the studio's charts): its own package tree (zrender needs tslib 2.3.0, the lists above carry 2.9.1), the same entry and flags
+# as vendor-ui5.sh, so the file is byte-identical to dist-ui5/echarts.js.
+[ -d "$here/build-ui5/node_modules" ] || bash "$here/mklayout-ui5.sh"
+mkdir -p "$here/build/meta-echarts"
+NODE_PATH=$here/build-ui5/node_modules "$esb" entries/echarts.js "${common[@]}" --platform=browser \
+    --metafile=build/meta-echarts/echarts.js.json --outfile=dist/echarts.js
+
 # Splitting emits a chunk for a dynamic import whose caller tree shaking removed: drop what the entry cannot reach.
 python3 -I "$here/pruneorphans.py" "$here/dist" univer.js univer
 
 # Every bundled package's licence text.
-python3 -I "$here/mknotices.py" "$here/build/meta" "$here/build/node_modules" "$here/dist/NOTICES.txt"
+python3 -I "$here/mknotices.py" "$here/build/meta" "$here/build/node_modules" "$here/dist/NOTICES.txt" \
+    "$here/build/meta-echarts" "$here/build-ui5/node_modules"
 
 printf '%-18s %10s %10s\n' file bytes gzip
 for f in dist/*.js dist/*.css dist/NOTICES.txt; do

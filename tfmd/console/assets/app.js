@@ -16,6 +16,7 @@ import { leavePage } from './actionui.js';
 import { appPage, appQueryPage, appsPage, formEditPage, formListPage } from './forms.js';
 import { reportPage } from './report.js';
 import { reportListPage, reportViewPage } from './reportview.js';
+import { dashboardListPage, dashboardPage } from './dashboard.js';
 import { approvalCount, approvalsPage, canHaveApprovals, onApprovalChange, startApprovalWatch, stopApprovalWatch } from './approvals.js';
 import { barCount } from './approvalslib.js';
 import { peoplePage, personPage } from './people.js';
@@ -182,11 +183,13 @@ async function route() {
       if (parts[2] === 'audit') return await auditPage(main, db);
       if (parts[2] === 'report') return await reportPage(main, db, parts[3] || '');
       if (parts[2] === 'reports') return await (parts[3] ? reportViewPage(main, db, parts[3], '') : reportListPage(main, db));
+      if (parts[2] === 'dashboards') return await (parts[3] ? dashboardPage(main, db, parts[3], '') : dashboardListPage(main, db));
       if (parts[2] === 'apps' && parts[3]) {
         const app = parts[3];
         if (parts.length === 4) return await appPage(main, db, app);
         if (parts[4] === 'q' && parts[5]) return await appQueryPage(main, db, app, parts[5]);
         if (parts[4] === 'rep' && parts[5]) return await reportViewPage(main, db, parts[5], app);
+        if (parts[4] === 'd' && parts[5]) return await dashboardPage(main, db, parts[5], app);
         if (parts[4] === 'f' && parts[5]) {
           const form = parts[5];
           if (parts.length === 6) return await formListPage(main, db, app, form, params);

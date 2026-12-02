@@ -15,7 +15,12 @@ use crate::loc::{Kind, Node};
 use auth::jx;
 use text::json::Json;
 
-pub const KINDS: &[&str] = &["query", "form", "app", "report", "file"];
+pub const KINDS: &[&str] = &["query", "form", "app", "report", "dashboard", "file"];
+
+/// The chart types the web interface draws (a report draws the first five: `report::chart::TYPES`).
+pub const CHART_TYPES: &[&str] = &["bar", "line", "area", "pie", "scatter", "heatmap", "gauge", "funnel", "treemap"];
+/// What a figure tile works out of a column.
+pub const FIGURE_AGGREGATES: &[&str] = &["count", "sum", "mean", "min", "max"];
 
 /// The key that WebMV's project files were written with while the project was called "tfmd" (RN14): a file that still has it is
 /// REFUSED, naming the one-line fix - never silently read.
@@ -75,6 +80,8 @@ pub struct StrTy {
     pub max: usize,
     pub pattern: Option<&'static str>,
     pub one_of: Vec<&'static str>,
+    /// Values the schema lists as `examples` (a hint to a reader; never checked, so another text still reaches its own code).
+    pub examples: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone)]
@@ -110,15 +117,20 @@ pub enum Ty {
 }
 
 fn string(min: usize, max: usize) -> Ty {
-    Ty::Str(StrTy { min, max, pattern: None, one_of: Vec::new() })
+    Ty::Str(StrTy { min, max, pattern: None, one_of: Vec::new(), examples: Vec::new() })
 }
 
 fn pat(p: &'static str, max: usize) -> Ty {
-    Ty::Str(StrTy { min: 1, max, pattern: Some(p), one_of: Vec::new() })
+    Ty::Str(StrTy { min: 1, max, pattern: Some(p), one_of: Vec::new(), examples: Vec::new() })
 }
 
 fn one_of(vals: &[&'static str]) -> Ty {
-    Ty::Str(StrTy { min: 1, max: 64, pattern: None, one_of: vals.to_vec() })
+    Ty::Str(StrTy { min: 1, max: 64, pattern: None, one_of: vals.to_vec(), examples: Vec::new() })
+}
+
+/// A text of 1 to `max` characters that the schema says is usually one of `examples` (any other text is judged by its own check).
+fn string_like(max: usize, examples: &[&'static str]) -> Ty {
+    Ty::Str(StrTy { min: 1, max, pattern: None, one_of: Vec::new(), examples: examples.to_vec() })
 }
 
 fn arr(item: Ty, min: usize, max: usize) -> Ty {
@@ -269,9 +281,10 @@ fn app_ty() -> Ty {
                             p("form", pat(P_NAME, 64), false, "The name of a form of the project."),
                             p("query", pat(P_NAME, 64), false, "The name of a saved query of the project."),
                             p("report", pat(P_NAME, 64), false, "The name of a report of the project: the entry runs it, as the person who opens it."),
+                            p("dashboard", pat(P_NAME, 64), false, "The name of a dashboard of the project: the entry shows it, each tile run as the person who opens it."),
                             p("scope_form", pat(P_NAME, 64), false, "With a report: a form of this app (also in its menu) on the file the report reads; the form's row scope (`where`) then limits the report's records."),
                         ],
-                        vec![vec!["form", "query", "report"]],
+                        vec![vec!["form", "query", "report", "dashboard"]],
                     ),
                     1,
                     50,
@@ -313,7 +326,7 @@ fn element_ty() -> Ty {
             p("border", Ty::Bool, false, "A box around the element."),
             p("size", Ty::Int { min: 6, max: 48 }, false, "Font size in points."),
             p("row", Ty::Int { min: 1, max: 10 }, false, "The row of the band the element is on (1 is the first)."),
-            p("chart", string(1, 40), false, "A chart WebMV draws itself (SVG in the page, vector paths in the PDF, the data table in text): bar, line, area, pie or scatter. It is drawn from the rows the band covers, so it goes in the report footer or a break footer. Give x and y."),
+            p("chart", string_like(40, &["bar", "line", "area", "pie", "scatter"]), false, "A chart WebMV draws itself (SVG in the page, vector paths in the PDF, the data table in text): \"bar\", \"line\", \"area\", \"pie\" or \"scatter\". It is drawn from the rows the band covers, so it goes in the report footer or a break footer. Give x and y."),
             p("x", string(1, 300), false, "Chart: the column along the bottom (the slices of a pie; a number or date for a scatter chart)."),
             p("y", arr(string(1, 300), 1, 10), false, "Chart: the number columns drawn (a pie draws the first)."),
             p("series_by", string(1, 300), false, "Chart: a column whose values split the rows into one series each."),
@@ -325,6 +338,86 @@ fn element_ty() -> Ty {
             p("show_values", Ty::Bool, false, "Chart: true writes each value on the picture."),
         ],
         vec![vec!["text", "field", "formula", "aggregate", "line", "page", "chart"]],
+    )
+}
+
+/// The chart definition (names C1): one shape for a dashboard tile, the studio's "chart this result" and the saved tile.
+fn chart_def_ty() -> Ty {
+    obj(
+        vec![
+            p("chart", one_of(CHART_TYPES), true, "The kind of chart: bar, line, area, pie, scatter, heatmap, gauge, funnel or treemap."),
+            p("title", string(1, 200), false, "The title above the picture."),
+            p("x", string(1, 300), true, "The column along the bottom (the slices of a pie, the names of a funnel or treemap, the label of a gauge; a number or a date for a scatter chart). A column of the query's answer, by name."),
+            p("y", arr(string(1, 300), 1, 10), true, "The number columns drawn (a pie, gauge, funnel or treemap draws the first; a heatmap's second is its colour). Columns of the query's answer, by name."),
+            p("series_by", string(1, 300), false, "A column whose values split the rows into one series each."),
+            p("stacked", Ty::Bool, false, "true stacks the series of a bar or area chart."),
+            p("horizontal", Ty::Bool, false, "true draws a bar chart's bars from left to right."),
+            p("x_label", string(1, 200), false, "The name of the x axis."),
+            p("y_label", string(1, 200), false, "The name of the y axis."),
+            p("show_values", Ty::Bool, false, "true writes each value on the picture."),
+        ],
+        vec![],
+    )
+}
+
+fn dashboard_ty() -> Ty {
+    let tile = obj(
+        vec![
+            p("title", string(1, 200), true, "What the tile is called."),
+            p("query", pat(P_NAME, 64), true, "The saved query the tile shows the answer of."),
+            p("params", Ty::Map { key_pattern: P_PARAM, value: Box::new(Ty::Scalar), max: 50 }, false, "Values for the query's parameters: a value, or the text :name to take the dashboard's own parameter of that name."),
+            p("chart", chart_def_ty(), false, "The tile is a chart of the query's answer."),
+            p(
+                "figure",
+                obj(
+                    vec![
+                        p("column", string(1, 300), true, "A column of the query's answer (a number column, except for count)."),
+                        p("aggregate", one_of(FIGURE_AGGREGATES), true, "count, sum, mean, min or max of the column over all the rows."),
+                        p("format", string(1, 100), false, "A named display format (money, number, percent)."),
+                    ],
+                    vec![],
+                ),
+                false,
+                "The tile is one big number.",
+            ),
+            p(
+                "table",
+                obj(vec![p("columns", arr(string(1, 300), 1, 50), false, "The columns shown (all of them when left out)."), p("rows", Ty::Int { min: 1, max: 1000 }, false, "The most rows shown (10 when left out).")], vec![]),
+                false,
+                "The tile is the first rows of the query's answer as a table.",
+            ),
+            p("width", Ty::Int { min: 1, max: 4 }, false, "Columns of the 4-column grid the tile spans (2 when left out); one column on a phone."),
+            p("height", Ty::Int { min: 1, max: 4 }, false, "Rows of the grid the tile spans (1 when left out)."),
+        ],
+        vec![vec!["chart", "figure", "table"]],
+    );
+    obj(
+        vec![
+            webmv_prop("dashboard"),
+            p("title", string(1, 200), true, "What the dashboard is called for people."),
+            p(
+                "params",
+                arr(
+                    obj(
+                        vec![
+                            p("name", pat(P_PARAM, 64), true, "The parameter's name, as :name in a tile's params."),
+                            p("type", one_of(PARAM_TYPES), true, "The type of the value."),
+                            p("required", Ty::Bool, false, "True when a value must be given."),
+                            p("label", string(1, 200), false, "What the person is asked for."),
+                            p("default", Ty::Scalar, false, "The value used when none is given."),
+                        ],
+                        vec![],
+                    ),
+                    0,
+                    50,
+                ),
+                false,
+                "The values a person gives when the dashboard opens; tiles pass them on to their queries.",
+            ),
+            p("tiles", arr(tile, 1, 24), true, "The tiles, in reading order, on a 4-column grid."),
+            p("refresh_seconds", Ty::Int { min: 60, max: 86400 }, false, "Draw the tiles again every so many seconds (never when left out)."),
+        ],
+        vec![],
     )
 }
 
@@ -500,6 +593,7 @@ pub fn ty_of(kind: &str) -> Option<Ty> {
         "form" => form_ty(),
         "app" => app_ty(),
         "report" => report_ty(),
+        "dashboard" => dashboard_ty(),
         "file" => file_ty(),
         _ => return None,
     })
@@ -522,6 +616,9 @@ fn schema_of(ty: &Ty, doc: Option<&str>) -> Json {
             }
             if !s.one_of.is_empty() {
                 put("enum", jx::arr_s(s.one_of.iter().copied()));
+            }
+            if !s.examples.is_empty() {
+                put("examples", jx::arr_s(s.examples.iter().copied()));
             }
         }
         Ty::Bool => put("type", jx::s("boolean")),

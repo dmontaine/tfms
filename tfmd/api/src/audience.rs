@@ -126,6 +126,7 @@ fn describe(loaded: &Loaded, sources: &BTreeMap<String, String>, app: &str, app_
     let mut out_forms = Vec::new();
     let mut out_queries = Vec::new();
     let mut out_reports = Vec::new();
+    let mut out_dashboards: Vec<Json> = Vec::new();
     for e in app_json.arr("menu").map(|v| v.as_slice()).unwrap_or(&[]) {
         if let Some(fname) = e.str("form") {
             let Some(fj) = forms.iter().find(|f| f.str("name") == Some(fname)) else { continue };
@@ -157,11 +158,18 @@ fn describe(loaded: &Loaded, sources: &BTreeMap<String, String>, app: &str, app_
             ]));
         } else if let Some(q) = e.str("query") {
             out_queries.push(jx::s(q));
+        } else if let Some(d) = e.str("dashboard") {
+            let tiles: Vec<Json> = loaded.file("dashboard", d).and_then(|f| json::parse(&f.text).ok()).and_then(|dj| dj.arr("tiles").cloned()).unwrap_or_default().iter().filter_map(|t| t.str("query")).map(jx::s).collect();
+            out_dashboards.push(jx::obj(vec![("name", jx::s(d)), ("queries", Json::Arr(tiles))]));
         } else if let Some(r) = e.str("report") {
             out_reports.push(jx::obj(vec![("name", jx::s(r)), ("scope_form", e.str("scope_form").map_or(Json::Null, jx::s))]));
         }
     }
-    jx::obj(vec![("app", jx::s(app)), ("version", jx::n(loaded.version)), ("forms", Json::Arr(out_forms)), ("queries", Json::Arr(out_queries)), ("reports", Json::Arr(out_reports))])
+    let mut out = vec![("app", jx::s(app)), ("version", jx::n(loaded.version)), ("forms", Json::Arr(out_forms)), ("queries", Json::Arr(out_queries)), ("reports", Json::Arr(out_reports))];
+    if !out_dashboards.is_empty() {
+        out.push(("dashboards", Json::Arr(out_dashboards)));
+    }
+    jx::obj(out)
 }
 
 /// What would hold the audience back: forms whose file (or a file reached by a path) a member
@@ -194,6 +202,16 @@ fn problems(ctx: &Ctx, dbh: &DbHandle, st: &State, loaded: &Loaded, app_json: &J
                 let Ok(qj) = json::parse(&f.text) else { continue };
                 if let Err(m) = query_ok(st, &p, &qj) {
                     out.push(jx::obj(vec![("who", jx::s(&who)), ("query", jx::s(q)), ("error", jx::s(&m))]));
+                }
+            } else if let Some(d) = e.str("dashboard") {
+                // every saved query a tile of the dashboard runs
+                let Some(dj) = loaded.file("dashboard", d).and_then(|f| json::parse(&f.text).ok()) else { continue };
+                for q in dj.arr("tiles").map(|v| v.as_slice()).unwrap_or(&[]).iter().filter_map(|t| t.str("query")) {
+                    let Some(f) = loaded.file("query", q) else { continue };
+                    let Ok(qj) = json::parse(&f.text) else { continue };
+                    if let Err(m) = query_ok(st, &p, &qj) {
+                        out.push(jx::obj(vec![("who", jx::s(&who)), ("dashboard", jx::s(d)), ("query", jx::s(q)), ("error", jx::s(&m))]));
+                    }
                 }
             }
         }

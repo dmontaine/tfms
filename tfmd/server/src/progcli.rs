@@ -421,26 +421,24 @@ pub fn run_pull(raw: &[Vec<u8>]) -> i32 {
         Err(m) => return fail("pull", &m),
     };
     let (version, sources) = (meta.live, &data.sources);
-    for sub in ["programs", "forms", "apps", "queries", "reports", "files"] {
-        if let Err(e) = std::fs::create_dir_all(dir.join(sub)) {
-            return fail("pull", &format!("{}: {}", dir.join(sub).display(), db::master::reason(&e)));
-        }
+    // a folder is made when a file is written into it: no empty folders, and a kind added later is pulled too
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return fail("pull", &format!("{}: {}", dir.display(), db::master::reason(&e)));
     }
     for (name, src) in sources {
-        if let Err(e) = std::fs::write(dir.join("programs").join(format!("{}.bas", name)), src) {
+        let at = dir.join("programs").join(format!("{}.bas", name));
+        if let Err(e) = at.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&at, src)) {
             return fail("pull", &format!("{}.bas: {}", name, db::master::reason(&e)));
         }
     }
     for f in &data.files {
         let rel = studio::check::project_path(f);
-        if let Err(e) = std::fs::write(dir.join(&rel), &f.text) {
+        let at = dir.join(&rel);
+        if let Err(e) = at.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&at, &f.text)) {
             return fail("pull", &format!("{}: {}", rel, db::master::reason(&e)));
         }
     }
     // the catalog, as files/NAME.file.json (the declarations a deploy applies on promote)
-    if let Err(e) = std::fs::create_dir_all(dir.join("files")) {
-        return fail("pull", &format!("{}: {}", dir.join("files").display(), db::master::reason(&e)));
-    }
     let st = d.catalog().state();
     let mut declared = 0;
     for (name, meta) in st.files.iter() {
@@ -495,7 +493,7 @@ pub fn run_pull(raw: &[Vec<u8>]) -> i32 {
             doc.push(("groups", text::json::Json::Arr(groups)));
         }
         let rel = format!("files/{}.file.json", name.to_ascii_lowercase());
-        if let Err(e) = std::fs::write(dir.join(&rel), format!("{}\n", auth::jx::obj(doc).to_text())) {
+        if let Err(e) = std::fs::create_dir_all(dir.join("files")).and_then(|_| std::fs::write(dir.join(&rel), format!("{}\n", auth::jx::obj(doc).to_text()))) {
             return fail("pull", &format!("{}: {}", rel, db::master::reason(&e)));
         }
         declared += 1;

@@ -259,23 +259,64 @@ pub fn run_query(ctx: &mut Ctx) -> ApiResult<Response> {
     let (dbh, p) = (ctx.dbh()?.clone(), ctx.principal()?.clone());
     let b = ctx.json_body()?;
     let (sentence, tree) = input_of(&b)?;
-    let mut params = params_of(&b)?;
-    let page = page_size_of(&b)?;
-    let format = b.str("format").unwrap_or("json").to_string();
-    if !matches!(format.as_str(), "json" | "csv" | "text") {
-        return Err(ApiError::bad("The format is json, csv or text. Send one of them."));
-    }
-    let width = limit_of(&b, "width", 100, limits::QUERY_WIDTH_MAX)?;
-    let raw = ctx.raw_view()?;
-    let st = dbh.catalog_state()?;
-    session_params(&mut params, &p.user, &st);
-    let host = ApiHost { dbh: &dbh, p: &p, client: ctx.client.clone() };
-    let snap = dbh.db.store().snapshot()?;
+    let params = params_of(&b)?;
     let input = match (sentence, tree) {
         (Some(s), _) => Input::Sentence(s),
         (_, Some(t)) => Input::Tree(t),
         _ => unreachable!("checked"),
     };
+    answer(ctx, &dbh, &p, &b, input, params)
+}
+
+/// `POST /dbs/{db}/queries/{name}/run` (`{params?, page_size?}`): a saved query of the LIVE version, with its fixed condition and
+/// typed parameters, run as the developer who asks (their rights, as `POST /query`); answered exactly as that route answers.
+/// A dashboard of the developer view and the chart panel use it.
+pub fn run_saved(ctx: &mut Ctx) -> ApiResult<Response> {
+    let (dbh, p) = (ctx.dbh()?.clone(), ctx.principal()?.clone());
+    let name = ctx.param("name").to_ascii_lowercase();
+    let b = ctx.json_body_or_empty()?;
+    let st = dbh.catalog_state()?;
+    let l = dbh.programs.current(&dbh.db, st.version).map_err(|e| ApiError::internal(format!("programs: {}", e)))?;
+    let f = l.file("query", &name).ok_or_else(|| ApiError::new(404, "query.not_found", "There is no such saved query in the live deployment. List the project's queries first.").with("query", jx::s(&name)))?;
+    let qj = text::json::parse(&f.text).map_err(|e| ApiError::internal(format!("the saved query {} is damaged: {}", name, e)))?;
+    let given = params_of(&b)?;
+    let sq = report::model::SavedQuery::from_json(&qj);
+    for k in given.keys() {
+        if !sq.params.iter().any(|d| d.name == *k) {
+            return Err(ApiError::new(400, "query.unknown_param", format!("The query has no parameter {}. Send only the parameters it names.", k)).with("param", jx::s(k)));
+        }
+    }
+    let mut params = Params::new();
+    for d in &sq.params {
+        match given.get(&d.name) {
+            Some(v) => {
+                params.insert(d.name.clone(), v.clone());
+            }
+            None if d.required => return Err(ApiError::new(400, "query.missing_param", format!("The parameter {} is required. Send it in params.", d.name)).with("param", jx::s(&d.name))),
+            None => {
+                if let Some(v) = &d.default {
+                    params.insert(d.name.clone(), v.clone());
+                }
+            }
+        }
+    }
+    let tree = sq.to_tree().map_err(query_error)?;
+    answer(ctx, &dbh, &p, &b, Input::Tree(&tree), params)
+}
+
+/// The answer of a run: one snapshot, the rows as JSON (or csv or text), a held result paged by `next`.
+fn answer(ctx: &Ctx, dbh: &std::sync::Arc<DbHandle>, p: &Principal, b: &Json, input: Input, mut params: Params) -> ApiResult<Response> {
+    let page = page_size_of(b)?;
+    let format = b.str("format").unwrap_or("json").to_string();
+    if !matches!(format.as_str(), "json" | "csv" | "text") {
+        return Err(ApiError::bad("The format is json, csv or text. Send one of them."));
+    }
+    let width = limit_of(b, "width", 100, limits::QUERY_WIDTH_MAX)?;
+    let raw = ctx.raw_view()?;
+    let st = dbh.catalog_state()?;
+    session_params(&mut params, &p.user, &st);
+    let host = ApiHost { dbh, p, client: ctx.client.clone() };
+    let snap = dbh.db.store().snapshot()?;
     // List 0 belongs to a run or console session; an API call is a run of its own.
     let mut run_ctx = RunCtx::default();
     let out = dbh.engine.run(&snap.as_ref(), &st, &host, &p.user, input, &params, &mut run_ctx).map_err(query_error)?;
@@ -291,7 +332,7 @@ pub fn run_query(ctx: &mut Ctx) -> ApiResult<Response> {
             if rows > page || out.result.selected.is_some() {
                 // A SELECT's list, a sorted, grouped or large answer is held (within its lifetime) and paged from there.
                 let secs = dbh.engine.results.ttl_secs();
-                let id = dbh.engine.results.put(&result_owner(&p), out.result).map_err(query_error)?;
+                let id = dbh.engine.results.put(&result_owner(p), out.result).map_err(query_error)?;
                 let cursor = paging::encode_cursor(&format!("o:{}", page));
                 extra.push(("result_id".into(), jx::s(&id)));
                 extra.push(("expires_at".into(), jx::s(&http::timefmt::iso8601(audit::now_ms() + secs * 1000))));

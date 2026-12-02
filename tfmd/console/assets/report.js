@@ -7,13 +7,16 @@
 // with paging, export CSV, print (the browser's "Save as PDF").  The page sends the JSON query tree
 // (POST /db/{db}/query), so nothing typed is ever spliced into query text.
 
-import { setFlags, useTable } from './actionui.js';
+import { setFlags, useTable, whenLeaving } from './actionui.js';
 import { BASE, call, listAll, session } from './api.js';
+import { chartPanel, loadAll } from './chart.js';
 import { announce, button, enc, errorBox, h, mount, problemText, rich } from './dom.js';
 import { t } from './i18n.js';
 import { downloadText } from './forms.js';
 import { buildTree, conditionProblems, opsFor, pathChoices, runnable, sentenceTree, toCsv, cellString } from './reportlib.js';
 import { REPORT } from './tables.js';
+
+const CHART_ROWS = 5000;
 
 const PAGE = 25;
 
@@ -28,6 +31,9 @@ export async function reportPage(main, db, file) {
   const sentenceEl = h('pre', { id: 'rb-sentence', class: 'wrap sentence', 'aria-live': 'polite' });
   const form = h('div', { id: 'rb-form' });
   const result = h('div', { id: 'rb-result' });
+  const chartHost = h('div', { id: 'rb-chart' });
+  let panel = null; // the chart panel of "Chart this result", while it is open
+  whenLeaving(() => { if (panel) panel.dispose(); });
   const labelOf = (p) => p.join('.');
   const choice = (path) => choices.find((c) => labelOf(c.path) === labelOf(path));
 
@@ -60,7 +66,7 @@ export async function reportPage(main, db, file) {
   }
 
   function draw() {
-    const fileSel = h('select', { id: 'rb-file', 'aria-label': t('adm.audit.f.file'), onchange: (e) => { st.file = e.target.value; st.columns = []; st.conditions = []; st.sort = []; answer = null; setup(); } },
+    const fileSel = h('select', { id: 'rb-file', 'aria-label': t('adm.audit.f.file'), onchange: (e) => { st.file = e.target.value; st.columns = []; st.conditions = []; st.sort = []; answer = null; closeChart(); setup(); } },
       h('option', { value: '' }, t('rb.pick_file')), files.data.items.map((f) => h('option', { value: f.name }, f.name)));
     fileSel.value = st.file;
     const cols = st.columns.map((c, i) => h('div', { class: 'rb-row', 'data-col': String(i) },
@@ -138,6 +144,7 @@ export async function reportPage(main, db, file) {
     const rows = more ? [...answer.rows, ...r.data.rows] : r.data.rows;
     answer = { columns: r.data.columns, rows, next: r.data.next || null, resultId: r.data.result_id || (more ? answer.resultId : null), totals: r.data.totals || [], count: r.data.row_count };
     mount(status);
+    if (!cursor) closeChart();
     showAnswer();
     announce(t('rb.rows_shown', { n: answer.rows.length }));
     changed();
@@ -151,7 +158,26 @@ export async function reportPage(main, db, file) {
         h('tbody', {}, answer.rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, cellString(c)))))))),
       answer.totals.length ? h('p', { id: 'rb-totals' }, answer.totals.map((tot) => t('rb.total_line', { fn: tot.function, column: tot.column, value: tot.value })).join('')) : null,
       h('p', { id: 'rb-count' }, t('rb.count', { count: answer.count, shown: answer.rows.length })),
-      answer.next ? button(t('action.report.next.label'), () => run(answer.next), { id: 'rb-next' }) : null);
+      answer.next ? button(t('action.report.next.label'), () => run(answer.next), { id: 'rb-next' }) : null,
+      h('div', { class: 'toolbar' }, button(t('action.report.chart.label'), openChart, { id: 'rb-chart-open' })));
+  }
+
+  /** "Chart this result": the whole answer of the query on screen (every page of a held answer, up to the chart limit), drawn. */
+  function closeChart() {
+    if (panel) panel.dispose();
+    panel = null;
+    mount(chartHost);
+  }
+  function openChart() {
+    if (!answer || !runnable(st)) return;
+    closeChart();
+    const tree = buildTree(st);
+    panel = chartPanel({
+      load: async () => loadAll(await call('POST', `/dbs/${enc(db)}/query`, { tree, page_size: 1000 }), (id, cursor) => `/dbs/${enc(db)}/results/${enc(id)}?cursor=${enc(cursor)}&page_size=1000`, CHART_ROWS),
+      saver: { db, query: null, tree, params: {} },
+    });
+    mount(chartHost, panel.el);
+    panel.el.scrollIntoView({ block: 'nearest' });
   }
 
   async function csv() {
@@ -173,13 +199,14 @@ export async function reportPage(main, db, file) {
           button(t('action.report.csv.label'), csv, { id: 'rb-csv' }),
           button(t('action.report.print.label'), () => window.print(), { id: 'rb-print' }))),
     ),
-    status, result);
+    status, result, chartHost);
   useTable(REPORT, {
     run: () => run(),
     csv,
     print: () => window.print(),
     'add.column': addColumn,
     'add.condition': addCondition,
+    chart: openChart,
     next: () => answer && answer.next && run(answer.next),
     back: () => { location.hash = `#/db/${enc(db)}`; },
     home: () => { location.hash = '#/'; },

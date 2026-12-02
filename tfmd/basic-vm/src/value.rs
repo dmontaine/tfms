@@ -215,7 +215,7 @@ pub struct SimpleCatalog {
 
 impl SimpleCatalog {
     pub fn add(&mut self, name: &str, fields: Vec<FieldInfo>) -> u32 {
-        let ks = store::ks::FIRST_USER + self.files.len() as u32;
+        let ks = limits::FIRST_FILE_NUMBER + self.files.len() as u32;
         self.files.push(FileInfo { name: name.to_ascii_lowercase(), keyspace: ks, fields, shapes: Vec::new(), computed: Vec::new(), folds: Vec::new() });
         ks
     }
@@ -224,7 +224,7 @@ impl SimpleCatalog {
 impl SimpleCatalog {
     /// A file whose fields also have shapes (lists, groups, refs): `shapes` by field position.
     pub fn add_shaped(&mut self, name: &str, fields: Vec<FieldInfo>, shapes: Vec<FieldShape>) -> u32 {
-        let ks = store::ks::FIRST_USER + self.files.len() as u32;
+        let ks = limits::FIRST_FILE_NUMBER + self.files.len() as u32;
         self.files.push(FileInfo { name: name.to_ascii_lowercase(), keyspace: ks, fields, shapes, computed: Vec::new(), folds: Vec::new() });
         ks
     }

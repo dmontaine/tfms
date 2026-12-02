@@ -9,11 +9,12 @@
 // or a label that holds markup is shown as text, never run.
 
 import { useTable, setFlags, confirmBox, whenLeaving } from './actionui.js';
-import { BASE, call, listAll, loadRoles, session } from './api.js';
+import { BASE, atLeast, call, listAll, loadRoles, session } from './api.js';
+import { chartPanel, loadAll } from './chart.js';
 import { announce, button, enc, errorBox, h, mount, problemText } from './dom.js';
 import { t } from './i18n.js';
 import * as rules from './rules.js';
-import { APP_HOME, FORM_EDIT, FORM_LIST } from './tables.js';
+import { APP_HOME, FORM_EDIT, FORM_LIST, QUERYVIEW } from './tables.js';
 import {
   blankValues, cellText, changedFields, clone, conflictRows, controlKind, groupLines, groupMembers, isEditable,
   layout, lookupOptions, missingRequired, ruleStates, savedIso, savedLine, setGroupLines, valuesOf,
@@ -78,7 +79,10 @@ export async function appPage(main, db, app) {
       : m.report
         // a report of the project (report/1): the page shows the server's PDF of it, with print and download
         ? h('a', { href: `${link(db, app)}/rep/${enc(m.report)}`, class: 'card-link', 'data-report': m.report }, h('strong', {}, m.label), h('span', { class: 'tag' }, t('rv.tag')))
-        : h('a', { href: `${link(db, app)}/q/${enc(m.query)}`, class: 'card-link', 'data-query': m.query }, h('strong', {}, m.label), h('span', { class: 'tag' }, t('frm.app.tag_report')))))));
+        : m.dashboard
+          // a dashboard of the project (dashboard/1): tiles of saved queries, each run as the person through this app
+          ? h('a', { href: `${link(db, app)}/d/${enc(m.dashboard)}`, class: 'card-link', 'data-dashboard': m.dashboard }, h('strong', {}, m.label), h('span', { class: 'tag' }, t('dash.tag')))
+          : h('a', { href: `${link(db, app)}/q/${enc(m.query)}`, class: 'card-link', 'data-query': m.query }, h('strong', {}, m.label), h('span', { class: 'tag' }, t('frm.app.tag_report')))))));
   main.focus();
 }
 
@@ -344,7 +348,24 @@ export async function formEditPage(main, db, app, formName, id) {
 // ---- a saved query of an app -------------------------------------------------------------------------
 
 export async function appQueryPage(main, db, app, query) {
-  useTable(APP_HOME, { refresh: () => appQueryPage(main, db, app, query), home: () => { location.hash = '#/'; } }, {});
+  let panel = null; // the chart panel of "Chart this result", while it is open
+  const chartHost = h('div', { id: 'query-chart' });
+  whenLeaving(() => { if (panel) panel.dispose(); });
+  let chartParams = null;
+  /** "Chart this result": the whole answer of the query as asked (every page of a held answer, up to the chart limit), drawn. */
+  const openChart = () => {
+    if (!chartParams) return;
+    if (panel) panel.dispose();
+    const params = chartParams;
+    panel = chartPanel({
+      load: async () => loadAll(await call('POST', `${base(db, app)}/queries/${enc(query)}/run`, { params, page_size: 1000 }), (id, cursor) => `${base(db, app)}/results/${enc(id)}?cursor=${enc(cursor)}&page_size=1000`, 5000),
+      // a developer may save the chart as a tile of a dashboard; a person who only uses the app cannot deploy
+      saver: atLeast(db, 'developer') ? { db, query, tree: null, params } : null,
+    });
+    mount(chartHost, panel.el);
+    panel.el.scrollIntoView({ block: 'nearest' });
+  };
+  useTable(QUERYVIEW, { refresh: () => appQueryPage(main, db, app, query), chart: openChart, home: () => { location.hash = '#/'; } }, { hasAnswer: false });
   const r = await call('GET', base(db, app));
   if (!r.ok) return mount(main, errorBox(problemText(r)));
   const m = r.data.menu.find((x) => x.query === query);
@@ -355,10 +376,16 @@ export async function appQueryPage(main, db, app, query) {
   const run = async () => {
     const a = await call('POST', `${base(db, app)}/queries/${enc(query)}/run`, { params: params() });
     if (!a.ok) return mount(out, errorBox(problemText(a)));
+    chartParams = params();
+    if (panel) panel.dispose();
+    panel = null;
+    mount(chartHost);
+    setFlags({ hasAnswer: true });
     mount(out, h('div', { class: 'scroll' }, h('table', { id: 'query-table' },
       h('thead', {}, h('tr', {}, a.data.columns.map((c) => h('th', {}, c.heading || c.name)))),
       h('tbody', {}, a.data.rows.map((row) => h('tr', {}, row.map((c) => h('td', {}, cellText(c, false)))))))),
-    h('p', {}, t('frm.query.rows', { n: a.data.row_count })));
+    h('p', {}, t('frm.query.rows', { n: a.data.row_count })),
+    h('div', { class: 'toolbar' }, button(t('action.queryview.chart.label'), openChart, { id: 'query-chart-open' })));
   };
   mount(main,
     h('nav', { 'aria-label': t('crumbs.label'), class: 'crumbs' }, h('a', { href: '#/apps' }, t('page.apps')), ' / ', h('a', { href: link(db, app) }, r.data.title || app), ' / ', m.label),
@@ -370,6 +397,6 @@ export async function appQueryPage(main, db, app, query) {
         const a = await fetch(`${BASE}${base(db, app)}/queries/${enc(query)}/run?format=csv`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf }, body: JSON.stringify({ params: params() }) });
         if (a.ok) downloadText(`${query}.csv`, await a.text(), 'text/csv');
       }, { id: 'export-query' })),
-    out);
+    out, chartHost);
   main.focus();
 }

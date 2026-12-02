@@ -369,7 +369,7 @@ fn messages_without_initialize_discover_list_and_call_match_the_schema() {
     assert!(d.get("capabilities").unwrap().get("tools").is_some() && d.get("capabilities").unwrap().get("resources").is_some());
     assert!(d.get("capabilities").unwrap().get("prompts").is_none(), "no prompts");
     assert_eq!(d.get("_meta").unwrap().get("io.modelcontextprotocol/serverInfo").unwrap().str("name"), Some("webmv"));
-    // tools/list: the fourteen read tools, in order, each with a schema and an example
+    // tools/list: the sixteen read tools, in order, each with a schema and an example
     let l = ok_result(&rpc(a, 2, "tools/list", "", None), "ListToolsResult");
     let names: Vec<&str> = l.arr("tools").unwrap().iter().map(|t| t.str("name").unwrap()).collect();
     assert_eq!(names, api::TOOL_NAMES.to_vec());
@@ -871,6 +871,59 @@ fn held_results_are_bound_to_the_token_not_to_a_session_or_the_person() {
     assert!(!e && t.contains("\"ok\":false"), "{}", t);
 }
 
+/// W1: dashboards for agents - `list_dashboards` gives the definitions of the live version, `run_dashboard` runs every tile's saved
+/// query as the person with the dashboard's parameters (`:name` in a tile takes the dashboard's value, a default fills a gap), a tile
+/// that fails answers its own problem and the others still answer, and an unknown dashboard or a missing value is a refusal.
+#[test]
+fn an_agent_lists_and_runs_dashboards_as_the_person() {
+    let r = rig();
+    let src = "subroutine hello(b as text out) api\n   b = 'x'\n   return\nend\n";
+    let files = [
+        ("queries/open.query.json", r#"{"webmv":1,"title":"Things","sentence":"LIST THINGS NAME","params":[]}"#),
+        ("queries/named.query.json", r#"{"webmv":1,"title":"One","sentence":"LIST THINGS NAME WHERE NAME = :n","params":[{"name":"n","type":"text","required":true}]}"#),
+        ("dashboards/board.dashboard.json", r#"{"webmv":1,"title":"Board","params":[{"name":"n","type":"text","default":"thing 2"}],"tiles":[{"title":"How many","query":"open","figure":{"column":"NAME","aggregate":"count"}},{"title":"One","query":"named","params":{"n":":n"},"table":{}},{"title":"Fixed","query":"named","params":{"n":"thing 4"},"table":{}}]}"#),
+        ("dashboards/second.dashboard.json", r#"{"webmv":1,"title":"Second","params":[{"name":"n","type":"text","required":true}],"tiles":[{"title":"One","query":"named","params":{"n":":n"},"table":{}}]}"#),
+    ];
+    let f: Vec<String> = files.iter().map(|(n, t)| format!("{}:{}", esc(n), esc(t))).collect();
+    let dep = r.dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{\"hello\":{}}},\"files\":{{{}}}}}", esc(src), f.join(",")));
+    assert_eq!(dep.status, 201, "{}", dep.text());
+    assert_eq!(r.dev.promote_as_dev1("main", dep.json().num("version").unwrap()).status, 200);
+    let (e, t) = tool_out(&tool(&r.agent, "list_dashboards", r#"{"db":"main"}"#));
+    assert!(!e && t.contains("\"name\":\"board\"") && t.contains("\"name\":\"second\"") && t.contains("How many"), "{}", t);
+    // the default of the dashboard's parameter, the given value, the fixed value of a tile
+    let (e, t) = tool_out(&tool(&r.agent, "run_dashboard", r#"{"db":"main","name":"board"}"#));
+    assert!(!e, "{}", t);
+    let j = json::parse(&t).unwrap();
+    assert_eq!(j.str("dashboard"), Some("board"));
+    let tiles = j.arr("tiles").unwrap();
+    assert_eq!(tiles.len(), 3);
+    assert_eq!(tiles[0].get("result").unwrap().num("row_count"), Some(5));
+    let rows_of = |i: usize| tiles[i].get("result").unwrap().get("rows").unwrap().to_text();
+    assert_eq!(rows_of(1), r#"[["t2","thing 2"]]"#, "{}", t);
+    assert_eq!(rows_of(2), r#"[["t4","thing 4"]]"#, "{}", t);
+    let (_, t) = tool_out(&tool(&r.agent, "run_dashboard", r#"{"db":"main","name":"board","params":{"n":"thing 5"}}"#));
+    let j = json::parse(&t).unwrap();
+    assert_eq!(j.arr("tiles").unwrap()[1].get("result").unwrap().get("rows"), json::parse(r#"[["t5","thing 5"]]"#).ok().as_ref(), "{}", t);
+    // a required value nobody gave, an unknown dashboard
+    let (e, t) = tool_out(&tool(&r.agent, "run_dashboard", r#"{"db":"main","name":"second"}"#));
+    assert!(e && t.contains("query.missing_param"), "{}", t);
+    let (e, t) = tool_out(&tool(&r.agent, "run_dashboard", r#"{"db":"main","name":"nothing"}"#));
+    assert!(e && t.contains("dashboard.not_found"), "{}", t);
+    // the value of a dashboard's parameter reaches the tile's query
+    let (e, t) = tool_out(&tool(&r.agent, "run_dashboard", r#"{"db":"main","name":"second","params":{"n":"thing 1"}}"#));
+    assert!(!e && t.contains("thing 1"), "{}", t);
+    // another person runs the same dashboard under their own grants
+    let dev2 = r.env.token_client_scoped("dev2", "main", Level::Developer, &[]);
+    r.env.sys().set_ai("dev2", true, "test").unwrap();
+    let (e, t) = tool_out(&tool(&dev2, "run_dashboard", r#"{"db":"main","name":"board"}"#));
+    assert!(!e && json::parse(&t).unwrap().arr("tiles").unwrap().len() == 3, "{}", t);
+    // a read tool: nothing is written, and the tools are read-only for the client
+    let l = ok_result(&rpc(&r.agent, 2, "tools/list", "", None), "ListToolsResult");
+    for t in l.arr("tools").unwrap().iter().filter(|t| matches!(t.str("name"), Some("list_dashboards" | "run_dashboard"))) {
+        assert_eq!(t.get("annotations").unwrap().boolean("readOnlyHint"), Some(true));
+    }
+}
+
 #[test]
 fn the_audit_names_the_person_the_protocol_and_the_unverified_client() {
     let r = rig();
@@ -949,14 +1002,14 @@ fn structured(r: &Resp) -> Json {
 #[test]
 fn the_tool_set_is_small_and_each_description_leads_with_its_use_and_ends_with_an_example() {
     let r = rig();
-    // 14 read tools; with every write scope 19; never more than 20.
+    // 16 read tools; with every write scope 21; never more than 24 (W1 added list_dashboards and run_dashboard).
     let all = ["create", "update", "delete", "run", "deploy"].map(String::from);
     let wide = r.env.token_client_scoped("dev1", "main", Level::Developer, &all);
-    for (c, want) in [(&r.agent, 14), (&wide, 19)] {
+    for (c, want) in [(&r.agent, 16), (&wide, 21)] {
         let l = ok_result(&rpc(c, 1, "tools/list", "", None), "ListToolsResult");
         let tools = l.arr("tools").unwrap();
         assert_eq!(tools.len(), want);
-        assert!(tools.len() <= 20, "{} tools", tools.len());
+        assert!(tools.len() <= 24, "{} tools", tools.len());
     }
     let l = ok_result(&rpc(&r.agent, 1, "tools/list", "", None), "ListToolsResult");
     assert!(l.arr("tools").unwrap().iter().any(|t| t.str("name") == Some("count_records")));
@@ -1195,7 +1248,7 @@ fn count_records_takes_the_query_condition_me_and_today_a_tree_and_a_list_compar
 #[test]
 fn a_read_tool_is_named_for_its_routes_operation_id_and_the_route_is_marked_agent_callable() {
     // every tool is a route (named by its operation id) or one of the fixed eight; every act tool is among the eight
-    let no_route = ["count_records", "list_saved_queries", "run_saved_query"];
+    let no_route = ["count_records", "list_saved_queries", "run_saved_query", "list_dashboards", "run_dashboard"];
     for w in api::write_tool_names() {
         assert!(api::FIXED_TOOLS.contains(&w), "the act tool {} is not in the fixed set", w);
     }

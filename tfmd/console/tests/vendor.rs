@@ -115,6 +115,37 @@ fn the_univer_entry_is_small_and_every_chunk_it_names_is_served() {
 }
 
 #[test]
+fn echarts_is_vendored_tree_shaken_with_its_licences_and_only_the_chart_module_loads_it() {
+    let lib = console::find("/vendor/echarts.js").expect("ECharts is served");
+    let src = String::from_utf8_lossy(lib.bytes);
+    // the whole library is 1.13 MB: this is the entry's own set of charts and components
+    assert!(lib.bytes.len() > 400_000 && lib.bytes.len() < 900_000, "{} bytes", lib.bytes.len());
+    for chart in ["pie", "scatter", "heatmap", "gauge", "funnel", "treemap", "bar", "line"] {
+        assert!(src.contains(&format!("\"{}\"", chart)), "the {} series is not in the bundle", chart);
+    }
+    for part in ["dataset", "visualMap", "richText"] {
+        assert!(src.contains(part), "{} is not in the bundle", part);
+    }
+    assert!(src.starts_with("var ") || src.starts_with("export") || src.starts_with("import") || src.contains("export{"), "an ES module");
+    // its licences are in the notices (Apache-2.0 with its NOTICE, zrender's BSD, tslib's 0BSD)
+    let notices = String::from_utf8_lossy(console::find("/vendor/NOTICES.txt").unwrap().bytes).into_owned();
+    assert!(notices.contains("WebMV studio"));
+    for line in ["echarts 6.1.0 - licence: Apache-2.0", "zrender 6.1.0 - licence: BSD-3-Clause", "tslib 2.3.0 - licence: 0BSD"] {
+        assert!(notices.contains(line), "{} is not in the notices", line);
+    }
+    assert!(notices.contains("Apache ECharts") && notices.contains("NOTICE:"), "the Apache NOTICE file is carried");
+    // only chart.js asks for it, and it asks at run time (a dynamic import), so a page without a chart never loads it
+    for a in console::ASSETS {
+        let text = String::from_utf8_lossy(a.bytes);
+        if a.path == "chart.js" {
+            assert!(text.contains("import('/vendor/echarts.js')"));
+        } else {
+            assert!(!text.contains("vendor/echarts"), "{} loads ECharts", a.path);
+        }
+    }
+}
+
+#[test]
 fn the_served_copies_match_the_vendored_directory_when_it_is_there() {
     let dist_sums = concat!(env!("CARGO_MANIFEST_DIR"), "/../../thirdparty/dist/SHA256SUMS");
     let Ok(text) = std::fs::read_to_string(dist_sums) else {

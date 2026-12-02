@@ -179,6 +179,12 @@ const GOOD: &[(&str, &str)] = &[
     ("app", r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"}]}"#),
     ("app", r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"Open","query":"open_orders"}]}"#),
     ("report", r#"{"webmv":1,"title":"Orders","data":{"query":"open_orders"}}"#),
+    ("app", r#"{"webmv":1,"title":"Sales","menu":[{"label":"Board","dashboard":"board"}]}"#),
+    ("dashboard", r#"{"webmv":1,"title":"Board","tiles":[{"title":"T","query":"q","table":{}}]}"#),
+    (
+        "dashboard",
+        r#"{"webmv":1,"title":"Board","params":[{"name":"year","type":"integer","required":true,"label":"Year","default":2026}],"refresh_seconds":300,"tiles":[{"title":"By region","query":"sales","params":{"year":":year","fixed":"x"},"chart":{"chart":"bar","title":"Sales","x":"REGION","y":["AMOUNT","QTY"],"series_by":"CHANNEL","stacked":true,"horizontal":false,"x_label":"Region","y_label":"Amount","show_values":true},"width":3,"height":2},{"title":"Total","query":"sales","figure":{"column":"AMOUNT","aggregate":"sum","format":"money"},"width":1},{"title":"Recent","query":"sales","table":{"columns":["REGION"],"rows":20},"width":4}]}"#,
+    ),
     (
         "report",
         r##"{"webmv":1,"title":"Orders","data":{"tree":{"verb":"list","file":"ORDERS"}},"params":[{"name":"d","type":"date","default":"2026-01-01","label":"From","required":true}],"page":{"size":"Letter","orientation":"landscape","margin":10},"computed":[{"name":"LINE_TOTAL","expr":"QTY * PRICE","decimals":2}],"report_header":[{"text":"Orders from {:d}","bold":true}],"page_header":[{"text":"{title}","bold":true,"width":70},{"page":true,"align":"right","width":30}],"breaks":[{"field":"CUSTOMER","header":[{"field":"CUSTOMER"}],"footer":[{"aggregate":{"fn":"sum","field":"AMOUNT"},"format":"money","decimals":2,"thousands":true,"negative":"parentheses","currency":true,"fill":" ","chars":12}],"new_page":true}],"detail":[{"field":"ID"},{"line":true,"row":2}],"nested":[{"group":"LINES","detail":[{"field":"QTY","label":"Qty","size":9}]}],"page_footer":[{"page":"{page}/{pages}"}],"report_footer":[{"text":"{count} records","italic":true,"border":true}]}"##,
@@ -275,6 +281,19 @@ fn bad() -> Vec<(&'static str, String, &'static str)> {
         ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"nested":[{"detail":[]}]}"#.into(), "format.missing_key"),
         ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"params":[{"name":"Bad","type":"text"}]}"#.into(), "format.pattern"),
         ("report", r#"{"webmv":1,"title":"t","data":{"query":"q"},"detail":"id"}"#.into(), "format.type"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[]}"#.into(), "format.too_few"),
+        ("dashboard", r#"{"webmv":1,"tiles":[{"title":"t","query":"q","table":{}}]}"#.into(), "format.missing_key"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","table":{}}]}"#.into(), "format.missing_key"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"Q","table":{}}]}"#.into(), "format.pattern"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q"}]}"#.into(), "format.exactly_one"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q","chart":{"chart":"cone","x":"a","y":["b"]}}]}"#.into(), "format.enum"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q","chart":{"chart":"bar","y":["b"]}}]}"#.into(), "format.missing_key"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q","chart":{"chart":"bar","x":"a","y":[]}}]}"#.into(), "format.too_few"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q","table":{},"width":0}]}"#.into(), "format.range"),
+        ("dashboard", r#"{"webmv":1,"title":"t","refresh_seconds":59,"tiles":[{"title":"t","query":"q","table":{}}]}"#.into(), "format.range"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q","figure":{"column":"a","aggregate":"median"}}]}"#.into(), "format.enum"),
+        ("dashboard", r#"{"webmv":1,"title":"t","tiles":[{"title":"t","query":"q","table":{},"colour":"red"}]}"#.into(), "format.unknown_key"),
+        ("app", r#"{"webmv":1,"title":"t","menu":[{"label":"x","dashboard":"d","form":"f"}]}"#.into(), "format.exactly_one"),
     ];
     b
 }

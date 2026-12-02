@@ -66,6 +66,7 @@ pub fn iso_to_mv(s: &str) -> Option<i64> {
 // same value, so the readers below take either; what a program is given and what it writes is the
 // stored form.
 
+#[cfg(feature = "store")]
 fn catalog_type(kind: crate::value::TagKind) -> Option<catalog::FieldType> {
     match kind {
         crate::value::TagKind::Date => Some(catalog::FieldType::Date),
@@ -78,6 +79,7 @@ fn catalog_type(kind: crate::value::TagKind) -> Option<catalog::FieldType> {
 /// The stored form of text given for a date, time or datetime value: the text when it is the stored
 /// form, the converted text when it is ISO, None when it is neither (a time with more than two
 /// fraction digits is not converted: it would be rounded).
+#[cfg(feature = "store")]
 pub fn temporal_stored(kind: crate::value::TagKind, s: &str) -> Option<String> {
     let t = catalog_type(kind)?;
     if t.validity(s) == catalog::Validity::Value {
@@ -87,6 +89,7 @@ pub fn temporal_stored(kind: crate::value::TagKind, s: &str) -> Option<String> {
 }
 
 /// The ISO form of a stored date, time or datetime (None when `s` is not a valid stored value).
+#[cfg(feature = "store")]
 pub fn temporal_iso(kind: crate::value::TagKind, s: &str) -> Option<String> {
     catalog::value::to_iso(&catalog_type(kind)?, s)
 }

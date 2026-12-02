@@ -96,6 +96,18 @@ pub(crate) const TOOLS: &[Tool] = &[
         schema: r#"{"type":"object","properties":{"db":{"type":"string","description":"The database name."},"name":{"type":"string","description":"The saved query's name, from list_saved_queries."},"params":{"type":"object","description":"Values for the saved query's parameters."},"page_size":{"type":"integer","minimum":1,"maximum":500,"description":"Rows in the first page (default 100)."}},"required":["db","name"],"additionalProperties":false}"#,
     },
     Tool {
+        name: "list_dashboards",
+        title: "List dashboards",
+        description: r#"Lists the dashboards of the database's live version with their definitions: the tiles (each a saved query shown as a chart, a figure or a table) and the parameters the dashboard asks for. Example arguments: {"db":"main"}"#,
+        schema: r#"{"type":"object","properties":{"db":{"type":"string","description":"The database name."}},"required":["db"],"additionalProperties":false}"#,
+    },
+    Tool {
+        name: "run_dashboard",
+        title: "Run a dashboard",
+        description: r#"Runs every tile of a dashboard of the live version as the person, with the dashboard's parameters, and answers each tile's rows (a tile that fails answers its own problem and the others still run). Example arguments: {"db":"main","name":"sales","params":{"year":2026}}"#,
+        schema: r#"{"type":"object","properties":{"db":{"type":"string","description":"The database name."},"name":{"type":"string","description":"The dashboard's name, from list_dashboards."},"params":{"type":"object","description":"Values for the dashboard's parameters."},"page_size":{"type":"integer","minimum":1,"maximum":500,"description":"Rows of each tile (default 100)."}},"required":["db","name"],"additionalProperties":false}"#,
+    },
+    Tool {
         name: "list_programs",
         title: "List programs",
         description: r#"Lists the programs of the database's live version: name, kind, signature and whether it is trusted (for definer rights or os access), without source; the answer is {"items":[...],"next"}. Example arguments: {"db":"main"}"#,
@@ -129,6 +141,8 @@ pub(crate) const EXAMPLES: &[(&str, &str)] = &[
     ("get_query_result", r#"{"db":"main","result_id":"RESULT_ID_FROM_RUN_QUERY","cursor":"NEXT_FROM_RUN_QUERY"}"#),
     ("list_saved_queries", r#"{"db":"main"}"#),
     ("run_saved_query", r#"{"db":"main","name":"open_orders","params":{"min":100}}"#),
+    ("list_dashboards", r#"{"db":"main"}"#),
+    ("run_dashboard", r#"{"db":"main","name":"sales","params":{"year":2026}}"#),
     ("list_programs", r#"{"db":"main"}"#),
     ("get_program", r#"{"db":"main","name":"hello"}"#),
     ("check", r#"{"db":"main","programs":{"hello":"subroutine hello() api\n return\nend\n"}}"#),
@@ -379,6 +393,16 @@ fn saved_tree(def: &Json) -> Result<Json, &'static str> {
 
 /// The saved queries of the live version: (name, definition). Err is the answer to give instead.
 fn saved_queries(c: &Caller, db: &str) -> Result<Vec<(String, Json)>, Outcome> {
+    live_files(c, db, "query")
+}
+
+/// The dashboards of the live version: (name, definition).
+fn dashboards(c: &Caller, db: &str) -> Result<Vec<(String, Json)>, Outcome> {
+    live_files(c, db, "dashboard")
+}
+
+/// The JSON files of one kind of the live version: (name, definition). Err is the answer to give instead.
+fn live_files(c: &Caller, db: &str, kind: &str) -> Result<Vec<(String, Json)>, Outcome> {
     let (st, body) = c.go("GET", &dbp(db, "/deployments"), &[], None);
     if st != 200 {
         return Err(outcome_of(st, body));
@@ -394,7 +418,7 @@ fn saved_queries(c: &Caller, db: &str) -> Result<Vec<(String, Json)>, Outcome> {
     let j = json::parse(&body).map_err(|_| refused("server.internal", "The deployment answer could not be read."))?;
     let mut out = Vec::new();
     for f in j.arr("files").into_iter().flatten() {
-        if f.str("kind") == Some("query") {
+        if f.str("kind") == Some(kind) {
             if let (Some(name), Some(text)) = (f.str("name"), f.str("text")) {
                 if let Ok(def) = json::parse(text) {
                     out.push((name.to_string(), def));
@@ -403,6 +427,71 @@ fn saved_queries(c: &Caller, db: &str) -> Result<Vec<(String, Json)>, Outcome> {
         }
     }
     Ok(out)
+}
+
+/// A dashboard run as the person: each tile's saved query through `POST /query`, so the person's grants decide what a tile shows.  The
+/// dashboard's parameters are the given ones, else their defaults; a tile's `:name` takes the dashboard's value.  A tile that fails answers
+/// its own problem (`error`) and the others still answer.
+fn run_dashboard(c: &Caller, db: &str, name: &str, given: Option<Json>, page: u64) -> Outcome {
+    let list = match dashboards(c, db) {
+        Ok(l) => l,
+        Err(o) => return o,
+    };
+    let Some((_, dash)) = list.into_iter().find(|(n, _)| n == name) else {
+        return refused("dashboard.not_found", "There is no such dashboard in the live version. Call list_dashboards for the names.");
+    };
+    let queries = match saved_queries(c, db) {
+        Ok(l) => l,
+        Err(o) => return o,
+    };
+    let mut values: Vec<(String, Json)> = Vec::new();
+    for d in dash.arr("params").map(|v| v.as_slice()).unwrap_or(&[]) {
+        let Some(n) = d.str("name") else { continue };
+        let v = given.as_ref().and_then(|g| g.get(n)).cloned().or_else(|| d.get("default").cloned());
+        match v {
+            Some(v) => values.push((n.to_string(), v)),
+            None if d.boolean("required").unwrap_or(false) => return refused("query.missing_param", &format!("The dashboard needs the parameter {}. Send it in params.", n)),
+            None => {}
+        }
+    }
+    let mut tiles = Vec::new();
+    for t in dash.arr("tiles").map(|v| v.as_slice()).unwrap_or(&[]) {
+        let title = t.str("title").unwrap_or("");
+        let qname = t.str("query").unwrap_or("");
+        let head = |extra: (&str, Json)| jx::obj(vec![("title", jx::s(title)), ("query", jx::s(qname)), extra]);
+        let Some((_, def)) = queries.iter().find(|(n, _)| n == qname) else {
+            tiles.push(head(("error", jx::obj(vec![("code", jx::s("query.not_found")), ("detail", jx::s("The tile's saved query is not in the live version."))]))));
+            continue;
+        };
+        let tree = match saved_tree(def) {
+            Ok(t) => t,
+            Err(m) => {
+                tiles.push(head(("error", jx::obj(vec![("code", jx::s("query.tree")), ("detail", jx::s(m))]))));
+                continue;
+            }
+        };
+        let mut params: Vec<(String, Json)> = Vec::new();
+        if let Some(Json::Obj(ms)) = t.get("params") {
+            for (k, v) in ms {
+                let v = match v {
+                    Json::Str(s) if s.starts_with(':') => values.iter().find(|(n, _)| *n == s[1..]).map(|(_, x)| x.clone()),
+                    other => Some(other.clone()),
+                };
+                if let Some(v) = v {
+                    params.push((k.clone(), v));
+                }
+            }
+        }
+        let body = jx::obj(vec![("tree", tree), ("params", Json::Obj(params)), ("page_size", jx::n(page))]);
+        let (st, text) = c.go("POST", &dbp(db, "/query"), &[], Some(body.to_text()));
+        let j = json::parse(&text).unwrap_or(Json::Null);
+        if (200..300).contains(&st) {
+            tiles.push(head(("result", j)));
+        } else {
+            tiles.push(head(("error", jx::obj(vec![("status", jx::n(st as u64)), ("code", j.get("code").cloned().unwrap_or(Json::Null)), ("detail", j.get("detail").cloned().unwrap_or(Json::Null))]))));
+        }
+    }
+    ok_json(jx::obj(vec![("dashboard", jx::s(name)), ("title", dash.get("title").cloned().unwrap_or(Json::Null)), ("tiles", Json::Arr(tiles))]))
 }
 
 /// The catalog page of one file (its entry in the catalog the person may see), as JSON text; None
@@ -733,6 +822,20 @@ fn run(c: &Caller, name: &str, a: &Args) -> Result<Outcome, String> {
                     }
                 },
             }
+        }
+        "list_dashboards" => {
+            a.only(&["db"])?;
+            match dashboards(c, &a.db()?) {
+                Ok(list) => ok_json(jx::obj(vec![("dashboards", Json::Arr(list.into_iter().map(|(n, d)| jx::obj(vec![("name", Json::Str(n)), ("definition", d)])).collect()))])),
+                Err(o) => o,
+            }
+        }
+        "run_dashboard" => {
+            a.only(&["db", "name", "params", "page_size"])?;
+            let (db, name) = (a.db()?, a.text("name", 64)?);
+            let page = a.opt_int("page_size", 1, 500)?.unwrap_or(100);
+            let given = a.opt_obj("params")?.cloned();
+            run_dashboard(c, &db, &name, given, page)
         }
         "list_programs" => {
             a.only(&["db"])?;

@@ -28,6 +28,8 @@ behalf, so the person's file grants, masked fields, audit and rate limits apply 
 | `get_query_result` | A page of a held query answer (bound to the token that ran the query) |
 | `list_saved_queries` | The saved queries of the live version |
 | `run_saved_query` | Runs a saved query as the person, with parameters; the query's fixed condition (`where_fixed`) always applies and narrows the answer |
+| `list_dashboards` | The dashboards of the live version, with their tiles (a saved query shown as a chart, a figure or a table) and the values they ask for |
+| `run_dashboard` | Runs every tile of a dashboard as the person: the dashboard's values go to each tile's saved query (`:name` in a tile takes the dashboard's value), each tile answers its rows or its own problem, and the tiles that can still answer do |
 | `list_programs` | The programs of the live version |
 | `get_program` | One program's source |
 | `check` | Checks program and project text and reports diagnostics; stores nothing |
@@ -37,12 +39,12 @@ behalf, so the person's file grants, masked fields, audit and rate limits apply 
 A read tool that is one API route is named for that route's operation id in snake case (`getQueryResult` is `get_query_result`), and the route is
 marked `x-webmv-agent-callable: true` in the OpenAPI document ([api.md](api.md#every-operation)): `list_databases`, `get_catalog`, `list_files`,
 `get_record`, `list_records`, `run_query`, `explain_query`, `get_query_result`, `list_programs`, `get_program` and `check`. There is no other
-tool but those and a **fixed set** of eight that are no single route: `count_records`, `list_saved_queries` and `run_saved_query`
+tool but those and a **fixed set** of ten that are no single route: `count_records`, `list_saved_queries`, `run_saved_query`, `list_dashboards` and `run_dashboard`
 (read tools that combine routes) and the act tools `put_record`, `delete_record`, `deploy_candidate`, `call_subroutine` and
 `get_approval` (they ask a person to approve rather than run the route, and stored approvals hold their names). A test holds this. The way in
 for an agent that does not use MCP is the same document: `GET /api/v1/` links the entry points and `GET /llms.txt` says where.
 
-There are 14 read tools, and 19 with every scope that asks for an act: few enough for a small model to choose between. Each description says what
+There are 16 read tools, and 21 with every scope that asks for an act: few enough for a small model to choose between. Each description says what
 the tool is for first and ends with one example of its arguments, for instance
 
 ```

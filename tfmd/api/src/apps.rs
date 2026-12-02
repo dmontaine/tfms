@@ -231,6 +231,22 @@ fn menu_has(a: &AppCtx, key: &str, name: &str) -> bool {
     a.app_json.arr("menu").is_some_and(|m| m.iter().any(|e| e.str(key) == Some(name)))
 }
 
+/// The dashboard of the project named, as JSON, when the app's menu lists it.
+fn menu_dashboard(a: &AppCtx, name: &str) -> Option<Json> {
+    if !menu_has(a, "dashboard", name) {
+        return None;
+    }
+    a.loaded.file("dashboard", name).and_then(|f| json::parse(&f.text).ok())
+}
+
+/// A saved query a tile of a dashboard in the app's menu runs: it is the app's to run, with the app's rights, though the menu names
+/// the dashboard and not the query.
+fn dashboard_runs(a: &AppCtx, query: &str) -> bool {
+    a.app_json.arr("menu").is_some_and(|m| {
+        m.iter().filter_map(|e| e.str("dashboard")).any(|d| a.loaded.file("dashboard", d).and_then(|f| json::parse(&f.text).ok()).is_some_and(|dj| dj.arr("tiles").is_some_and(|ts| ts.iter().any(|t| t.str("query") == Some(query)))))
+    })
+}
+
 /// A form of the app, with the file's catalog row, for a caller who may read the file.
 pub(crate) fn open_form(a: &AppCtx, form: &str) -> ApiResult<(FF, FileInfo)> {
     let no = || ApiError::new(404, "form.not_found", "There is no such form in this app. Read the app to see its forms.");
@@ -848,6 +864,18 @@ pub fn get_app(ctx: &mut Ctx) -> ApiResult<Response> {
                 ("title", rj.as_ref().and_then(|j| j.get("title").cloned()).unwrap_or(Json::Null)),
                 ("params", params.unwrap_or(Json::Arr(vec![]))),
             ]));
+        } else if let Some(d) = e.str("dashboard") {
+            // a dashboard of the app's menu: its definition; each tile's saved query is run at .../queries/{query}/run, as the person
+            if let Some(dj) = menu_dashboard(&a, d) {
+                menu.push(jx::obj(vec![
+                    ("label", jx::s(label)),
+                    ("dashboard", jx::s(d)),
+                    ("title", dj.get("title").cloned().unwrap_or(Json::Null)),
+                    ("params", dj.get("params").cloned().unwrap_or(Json::Arr(vec![]))),
+                    ("tiles", dj.get("tiles").cloned().unwrap_or(Json::Arr(vec![]))),
+                    ("refresh_seconds", dj.get("refresh_seconds").cloned().unwrap_or(Json::Null)),
+                ]));
+            }
         } else if let Some(q) = e.str("query") {
             let qj = a.loaded.file("query", q).and_then(|f| json::parse(&f.text).ok());
             menu.push(jx::obj(vec![
@@ -1537,7 +1565,7 @@ fn set_member(j: &mut Json, key: &str, v: Json) {
 pub fn run_saved_query(ctx: &mut Ctx) -> ApiResult<Response> {
     let a = open_app(ctx, ctx.param("app"))?;
     let name = ctx.param("query").to_string();
-    if !menu_has(&a, "query", &name) {
+    if !menu_has(&a, "query", &name) && !dashboard_runs(&a, &name) {
         return Err(ApiError::new(404, "query.not_found", "There is no such query in this app. Read the app to see its menu."));
     }
     let f = a.loaded.file("query", &name).ok_or_else(|| ApiError::new(404, "query.not_found", "There is no such query in this app. Read the app to see its menu."))?;

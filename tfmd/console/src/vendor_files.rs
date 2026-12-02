@@ -6,6 +6,7 @@
 &[
     Asset { path: "NOTICES.txt", content_type: "text/plain; charset=utf-8", bytes: include_bytes!("../vendor/NOTICES.txt"), cache: Some(YEAR) },
     Asset { path: "cspstyle.js", content_type: JS, bytes: include_bytes!("../vendor/cspstyle.js"), cache: Some(YEAR) },
+    Asset { path: "echarts.js", content_type: JS, bytes: include_bytes!("../vendor/echarts.js"), cache: Some(YEAR) },
     Asset { path: "pdf.js", content_type: JS, bytes: include_bytes!("../vendor/pdf.js"), cache: Some(YEAR) },
     Asset { path: "pdf.worker.js", content_type: JS, bytes: include_bytes!("../vendor/pdf.worker.js"), cache: Some(YEAR) },
     Asset { path: "univer-af-CYmDZ4fF-FB7P2X3L.js", content_type: JS, bytes: include_bytes!("../vendor/univer-af-CYmDZ4fF-FB7P2X3L.js"), cache: Some(YEAR) },

@@ -435,6 +435,11 @@ fn check_project(ctx: &mut Ctx, b: &Json) -> ApiResult<Response> {
         match path.strip_suffix(".bas") {
             Some(stem) => studio::check_one("program", stem.rsplit('/').next().unwrap_or(stem), text, Some(&st)),
             None => match programs::deploy::classify_project_path(path) {
+                // a dashboard's queries and their columns are the live deployment's saved queries
+                Ok(("dashboard", name)) => {
+                    let live = dbh.programs.current(&dbh.db, st.version).map(|l| l.files.clone()).unwrap_or_default();
+                    studio::check_one_against("dashboard", &name, text, Some(&st), &live)
+                }
                 Ok((kind, name)) => studio::check_one(kind, &name, text, Some(&st)),
                 Err((code, msg)) => vec![studio::diag::Diag::file(path, code, msg)],
             },

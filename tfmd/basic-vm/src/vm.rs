@@ -13,6 +13,9 @@ use std::time::Instant;
 use text::compare::is_true;
 use text::Decimal;
 
+#[cfg(not(feature = "store"))]
+use crate::nostore::txn;
+
 pub type R<T> = Result<T, Raise>;
 
 /// The database side of a run: a transaction session and the catalog.
@@ -194,6 +197,10 @@ pub fn sv(v: &Value) -> R<&str> {
 
 impl Vm {
     pub fn new(cfg: Config, deployment: Arc<Deployment>, prog: Arc<Program>, args: Vec<String>) -> Vm {
+        // the browser build has no `Instant` (it panics on wasm32-unknown-unknown): its bound is the step budget, `limits.steps`
+        #[cfg(not(feature = "store"))]
+        let deadline: Option<Instant> = None;
+        #[cfg(feature = "store")]
         let deadline = cfg.limits.time.map(|d| Instant::now() + d);
         let seed = cfg.seed.max(1);
         let mut session = SessionState::default();
@@ -1383,10 +1390,19 @@ impl Vm {
             Instr::Sleep => {
                 let secs = self.pop()?;
                 let d = self.dec(&secs)?.to_f64().clamp(0.0, 3600.0);
-                let end = Instant::now() + std::time::Duration::from_secs_f64(d);
-                while Instant::now() < end {
-                    self.tick()?;
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                // the browser has no clock to wait on (`Instant::now()` panics there) and must never block the page
+                #[cfg(not(feature = "store"))]
+                {
+                    let _ = d;
+                    return Err(Raise::new("browser.no_sleep", "SLEEP is not available in the browser: a page never waits (use a server event or a timer of the form)"));
+                }
+                #[cfg(feature = "store")]
+                {
+                    let end = Instant::now() + std::time::Duration::from_secs_f64(d);
+                    while Instant::now() < end {
+                        self.tick()?;
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
                 }
             }
             Instr::File(op, cl) => self.file_op(op, *cl)?,

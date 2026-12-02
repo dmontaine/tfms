@@ -9,21 +9,24 @@ import os
 import sys
 
 meta_dir, nm, out = sys.argv[1:4]
+# Further META_DIR NODE_MODULES pairs may follow (a second package tree, e.g. ECharts' own tslib 2.3.0).
+pairs = [(meta_dir, nm)] + [(sys.argv[i], sys.argv[i + 1]) for i in range(4, len(sys.argv) - 1, 2)]
 pkgs = {}
-for f in sorted(os.listdir(meta_dir)):
-    with open(os.path.join(meta_dir, f)) as fh:
-        meta = json.load(fh)
-    for path in meta["inputs"]:
-        parts = path.split("node_modules/")
-        if len(parts) < 2:
-            continue
-        rest = parts[-1].split("/")
-        name = "/".join(rest[:2]) if rest[0].startswith("@") else rest[0]
-        pkgs.setdefault(name, set()).add(f)
+for meta_dir, nm in pairs:
+    for f in sorted(os.listdir(meta_dir)):
+        with open(os.path.join(meta_dir, f)) as fh:
+            meta = json.load(fh)
+        for path in meta["inputs"]:
+            parts = path.split("node_modules/")
+            if len(parts) < 2:
+                continue
+            rest = parts[-1].split("/")
+            name = "/".join(rest[:2]) if rest[0].startswith("@") else rest[0]
+            pkgs.setdefault((name, nm), set()).add(f)
 
 lines = ["Third-party software bundled into the WebMV studio's vendor files (thirdparty/dist/).", ""]
 missing = []
-for name in sorted(pkgs):
+for name, nm in sorted(pkgs):
     d = os.path.join(nm, name)
     with open(os.path.join(d, "package.json")) as fh:
         pj = json.load(fh)
@@ -33,7 +36,7 @@ for name in sorted(pkgs):
             lic = cand
             break
     lines.append("=" * 78)
-    lines.append("%s %s - licence: %s - bundled in: %s" % (name, pj.get("version"), pj.get("license"), ", ".join(sorted(pkgs[name]))))
+    lines.append("%s %s - licence: %s - bundled in: %s" % (name, pj.get("version"), pj.get("license"), ", ".join(sorted(pkgs[(name, nm)]))))
     lines.append("=" * 78)
     extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), "notices-extra", name.replace("/", "__") + ".LICENSE")
     if lic:
@@ -46,6 +49,11 @@ for name in sorted(pkgs):
     else:
         lines.append("(the package ships no licence file; declared licence: %s)" % pj.get("license"))
         missing.append(name)
+    if os.path.isfile(os.path.join(d, "NOTICE")):   # Apache-2.0 section 4(d): a NOTICE file is carried along
+        with open(os.path.join(d, "NOTICE"), encoding="utf-8", errors="replace") as fh:
+            lines.append("")
+            lines.append("NOTICE:")
+            lines.append(fh.read().strip())
     lines.append("")
 with open(out, "w", encoding="utf-8") as fh:
     fh.write("\n".join(lines))

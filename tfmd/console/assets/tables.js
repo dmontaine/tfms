@@ -48,9 +48,23 @@ export const REPORT = defineTable('report', [
   { name: 'run', key: 'ctrl+enter', menu: 'File', when: 'ready', why: true },
   { name: 'csv', key: 'alt+c', menu: 'File', when: 'ready', why: true },
   { name: 'print', menu: 'File', when: 'hasAnswer', why: true },
+  { name: 'chart', key: 'alt+g', menu: 'View', when: 'hasAnswer', why: true },
   { name: 'add.column', key: 'alt+k', menu: 'Edit', when: 'ready', why: true },
   { name: 'add.condition', key: 'alt+w', menu: 'Edit', when: 'ready', why: true },
   { name: 'next', key: 'alt+j', menu: 'Go', when: 'hasNext', why: true },
+  { name: 'back', menu: 'Go' },
+], GLOBAL);
+
+/** A saved query of an app: its answer, and "Chart this result". */
+export const QUERYVIEW = defineTable('queryview', [
+  { name: 'refresh', key: 'alt+r', menu: 'View' },
+  { name: 'chart', key: 'alt+g', menu: 'View', when: 'hasAnswer', why: true },
+], GLOBAL);
+
+/** A dashboard of the project (dashboard/1): its tiles drawn again, the data behind every chart. */
+export const DASHBOARD = defineTable('dashboard', [
+  { name: 'refresh', key: 'alt+r', menu: 'View' },
+  { name: 'data', key: 'alt+t', menu: 'View', when: 'hasCharts', why: true },
   { name: 'back', menu: 'Go' },
 ], GLOBAL);
 
@@ -138,4 +152,4 @@ export const AIADMIN = defineTable('aiadmin', [
 ], GLOBAL);
 
 /** Every table, by name, for the test that checks them all. */
-export const ALL_TABLES = { global: GLOBAL, apphome: APP_HOME, formlist: FORM_LIST, formedit: FORM_EDIT, report: REPORT, reportview: REPORTVIEW, sheet: SHEET, approvals: APPROVALS, people: PEOPLE, person: PERSON, access: ACCESS, activity: ACTIVITY, system: SYSTEM, ai: AI, aiadmin: AIADMIN };
+export const ALL_TABLES = { global: GLOBAL, apphome: APP_HOME, formlist: FORM_LIST, formedit: FORM_EDIT, report: REPORT, queryview: QUERYVIEW, dashboard: DASHBOARD, reportview: REPORTVIEW, sheet: SHEET, approvals: APPROVALS, people: PEOPLE, person: PERSON, access: ACCESS, activity: ACTIVITY, system: SYSTEM, ai: AI, aiadmin: AIADMIN };

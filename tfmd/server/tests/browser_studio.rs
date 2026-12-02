@@ -1382,6 +1382,8 @@ fn is_data(s: &str) -> bool {
     const DATA: &[&str] = &[
         "admin1", "admin2", "dev1", "dev2", "user1", "nobody", "main", "other", "ORDERS", "CUSTOMERS", "PAT", "O1", "O2", "O3", "C1", "Acme", "open", "closed", "n-1", "t1", "t2", "a", "b", "Sales", "Orders", "By status", "Status", "STATUS", "QTY",
         "NOTE", "CUSTOMER", "ITEM", "LQTY", "TAGS", "LINES", "NAME", "ID", "DX", "WebMV",
+        // names a developer wrote: the dashboard's menu label, its file name and the app's name
+        "Board", "board", "sales",
         // a language is named in itself (the catalog's own meta.name)
         "English", "Test language",
     ];
@@ -1489,7 +1491,8 @@ fn every_page_of_the_studio_shows_only_catalog_words_proved_with_a_test_language
 }
 
 fn every_page_in_xx(dir: &PathBuf) {
-    let Some((_env, mut b, url, _dev)) = setup_in(Some(dir.clone())) else { return };
+    let Some((_env, mut b, url, dev)) = setup_in(Some(dir.clone())) else { return };
+    deploy_board(&dev, SMALL_BOARD);
     // The browser asks for the test language, as a person's browser asks for theirs.
     b.call("Page.addScriptToEvaluateOnNewDocument", &format!("{{\"source\":{}}}", Json::Str("Object.defineProperty(Navigator.prototype, 'languages', { get: () => ['xx'] }); Object.defineProperty(Navigator.prototype, 'language', { get: () => 'xx' });".into()).to_text()), true);
     csp_watch(&mut b);
@@ -1531,6 +1534,9 @@ fn every_page_in_xx(dir: &PathBuf) {
         ("#/db/main/apps/sales/q/bystatus", "#run-query", "a saved query"),
         ("#/db/main/report/ORDERS", "#rb-run", "the report builder"),
         ("#/approvals", "#approvals-history", "the approvals"),
+        ("#/db/main/dashboards", "#dashboard-list", "the dashboards"),
+        ("#/db/main/dashboards/board", "#dash-done", "a dashboard"),
+        ("#/db/main/apps/sales/d/board", "#dash-done", "a dashboard through an app"),
     ] {
         page!(hash, ready, what);
     }
@@ -1541,6 +1547,10 @@ fn every_page_in_xx(dir: &PathBuf) {
     b.click("#rb-run");
     b.wait_sel("#rb-table");
     see!("the report with an answer");
+    b.click("#rb-chart-open");
+    b.wait_sel("#rb-chart .chart-box svg");
+    b.eval("document.querySelector('#rb-chart .chart-data-toggle').click(); true");
+    see!("the chart panel");
     b.click("#add-condition");
     see!("the report with a condition");
     b.blur();
@@ -1772,6 +1782,198 @@ fn the_table_shows_paged_cards_on_a_phone_and_a_keyset_list_a_page_at_a_time() {
     assert_eq!(b.eval_str("String(document.querySelector('.tbl-grid').hidden)"), "true");
     assert_eq!(b.eval_str("document.querySelector('.tbl-cards').getAttribute('role')"), "list");
     assert_eq!(b.eval_str("String(document.documentElement.scrollWidth > window.innerWidth + 1)"), "false", "no sideways scrolling on a phone");
+    let bad = b.problems();
+    assert!(bad.is_empty(), "the page reported problems: {:?}", bad);
+}
+
+// ---- charts and dashboards (W1a) ----------------------------------------------------------------------------
+
+const DASH_QUERY: &str = r#"{"webmv":1,"title":"All orders","sentence":"LIST ORDERS STATUS QTY"}"#;
+const DASH_BOARD: &str = r#"{"webmv":1,"title":"Board","params":[{"name":"status","type":"text","default":"open","label":"Status"}],"tiles":[
+ {"title":"Quantity","query":"allorders","figure":{"column":"QTY","aggregate":"sum"},"width":1},
+ {"title":"Bars","query":"allorders","chart":{"chart":"bar","x":"STATUS","y":["QTY"],"title":"Quantity by status","x_label":"Status","y_label":"Quantity"},"width":3},
+ {"title":"Lines","query":"allorders","chart":{"chart":"line","x":"STATUS","y":["QTY"]}},
+ {"title":"Areas","query":"allorders","chart":{"chart":"area","x":"STATUS","y":["QTY"]}},
+ {"title":"Pie","query":"allorders","chart":{"chart":"pie","x":"STATUS","y":["QTY"]}},
+ {"title":"Scatter","query":"allorders","chart":{"chart":"scatter","x":"QTY","y":["QTY"]}},
+ {"title":"Heat","query":"allorders","chart":{"chart":"heatmap","x":"STATUS","y":["QTY"],"series_by":"STATUS"}},
+ {"title":"Gauge","query":"allorders","chart":{"chart":"gauge","x":"STATUS","y":["QTY"]}},
+ {"title":"Funnel","query":"allorders","chart":{"chart":"funnel","x":"STATUS","y":["QTY"]}},
+ {"title":"Tree","query":"allorders","chart":{"chart":"treemap","x":"STATUS","y":["QTY"]}},
+ {"title":"Rows","query":"allorders","table":{"columns":["STATUS","QTY"],"rows":5},"width":4},
+ {"title":"Chosen","query":"bystatus","params":{"status":":status"},"table":{},"width":4}]}"#;
+const DASH_APP: &str = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"By status","query":"bystatus"},{"label":"Board","dashboard":"board"}]}"#;
+
+/// The project of `setup` with the dashboard files added (and the app that lists the board), made live.
+fn deploy_board(dev: &Client, board: &str) {
+    let files = [("forms/orders.form.json", ORDERS_FORM), ("queries/bystatus.query.json", OPEN_QUERY), ("queries/allorders.query.json", DASH_QUERY), ("dashboards/board.dashboard.json", board), ("apps/sales.app.json", DASH_APP)];
+    let f: Vec<String> = files.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
+    let r = dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{}},\"files\":{{{}}}}}", f.join(",")));
+    assert_eq!(r.status, 201, "{}", r.text());
+    assert_eq!(dev.promote_as_dev1("main", r.json().num("version").unwrap()).status, 200);
+}
+
+/// A small board whose titles are names the studio's test language leaves as data.
+const SMALL_BOARD: &str = r#"{"webmv":1,"title":"Orders","tiles":[
+ {"title":"Orders","query":"allorders","chart":{"chart":"bar","x":"STATUS","y":["QTY"]}},
+ {"title":"Status","query":"allorders","figure":{"column":"QTY","aggregate":"sum"},"width":1},
+ {"title":"By status","query":"allorders","table":{}}]}"#;
+
+fn csp_listener(b: &mut Browser) {
+    b.call("Page.addScriptToEvaluateOnNewDocument", &format!("{{\"source\":{}}}", Json::Str("window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI), true);".into()).to_text()), true);
+}
+
+fn media(b: &mut Browser, dark: bool) {
+    b.call("Emulation.setEmulatedMedia", &format!("{{\"features\":[{{\"name\":\"prefers-color-scheme\",\"value\":\"{}\"}}]}}", if dark { "dark" } else { "light" }), true);
+}
+
+/// Waits until the dashboard's twelve tiles are there and the nine charts are drawn, with none refused.
+fn dashboard_drawn(b: &mut Browser) {
+    b.wait_sel("#dash-done");
+    b.wait_for("document.querySelectorAll('.chart-box svg').length === 9", "the nine charts drawn");
+    assert_eq!(b.count("#dash-grid > section"), 12);
+    let errors = b.eval_str("[...document.querySelectorAll('#dash-grid .error')].map((e) => e.textContent).join(' | ')");
+    assert_eq!(errors, "", "a tile failed");
+}
+
+#[test]
+fn a_dashboard_and_the_chart_panel_draw_in_the_console_with_no_csp_violation_in_light_dark_phone_and_rtl() {
+    let Some((_env, mut b, url, dev)) = setup() else { return };
+    csp_listener(&mut b);
+    deploy_board(&dev, DASH_BOARD);
+    let live_before = dev.get(&format!("{}/deployments", DB)).json().num("live").unwrap();
+
+    // a developer: the list of dashboards, then the board - twelve tiles, nine charts, a figure and two tables
+    user_into_form(&mut b, &url, "dev1", "#/db/main", "#dashboards-link");
+    b.click("#dashboards-link");
+    b.wait_sel("#dashboard-list");
+    assert_eq!(b.count("#dashboard-list li"), 1);
+    b.click("a[data-dashboard=board]");
+    dashboard_drawn(&mut b);
+    assert_eq!(b.text("[data-figure='0'] .figure-value"), "18", "5 + 6 + 7");
+    assert_eq!(b.eval_str("document.querySelector('#dash-grid > section:nth-child(11) tbody').children.length.toString()"), "3");
+    // the tile that took the dashboard's own value ("open") shows two orders
+    assert_eq!(b.eval_str("document.querySelector('#dash-grid > section:nth-child(12) tbody').children.length.toString()"), "2");
+    // every chart is an image with a name and a summary, in a box that reads left to right
+    assert_eq!(b.eval_str("String([...document.querySelectorAll('.chart-box')].every((e) => e.getAttribute('role') === 'img' && e.getAttribute('aria-label').length > 30 && e.getAttribute('dir') === 'ltr'))"), "true");
+    assert!(b.text("#tile-1 .chart-summary").starts_with("Bar chart (Quantity by status): 3 rows of QTY by STATUS."), "{}", b.text("#tile-1 .chart-summary"));
+    // the data behind a chart is one button away, as a table of text; the key shows them all
+    assert_eq!(b.count(".chart-table:not([hidden])"), 0);
+    b.eval("document.querySelector('#tile-1 .chart-data-toggle').click(); true");
+    assert_eq!(b.eval_str("document.querySelector('#tile-1 .chart-data-toggle').getAttribute('aria-expanded')"), "true");
+    assert_eq!(b.count("#tile-1 .chart-table:not([hidden]) tbody tr"), 3);
+    assert_eq!(b.eval_str("[...document.querySelectorAll('#tile-1 .chart-table tbody tr')].map((r) => r.textContent).join('/')"), "open5/open6/closed7");
+    b.blur();
+    b.press_mod("t", "KeyT", 84, 1);
+    b.wait_for("document.querySelectorAll('.chart-table:not([hidden])').length === 9", "every chart's data shown by the key");
+    // a hover draws the tooltip inside the picture: no violation
+    b.eval("document.querySelector('#tile-1 .chart-box').scrollIntoView({block: 'center'}); true");
+    let at = b.eval_str("(() => { const r = document.querySelector('#tile-1 .chart-box').getBoundingClientRect(); return Math.round(r.x + r.width / 2) + ',' + Math.round(r.y + r.height / 2); })()");
+    let (x, y) = at.split_once(',').unwrap();
+    for dx in [0, 40, 80, 120] {
+        b.call("Input.dispatchMouseEvent", &format!("{{\"type\":\"mouseMoved\",\"x\":{},\"y\":{}}}", x.parse::<i64>().unwrap() - 60 + dx, y.parse::<i64>().unwrap() - 20), true);
+    }
+    assert_eq!(b.eval_str("JSON.stringify(window.__csp)"), "[]", "CSP violations after drawing and hovering");
+    // light and dark: the chart's text follows the page's colours
+    media(&mut b, false);
+    let light = b.eval_str("document.querySelector('#tile-1 svg text').getAttribute('fill')");
+    media(&mut b, true);
+    b.wait_for(&format!("document.querySelector('#tile-1 svg text').getAttribute('fill') !== {}", Json::Str(light.clone()).to_text()), "the chart redrawn in dark colours");
+    let dark = b.eval_str("document.querySelector('#tile-1 svg text').getAttribute('fill')");
+    assert_ne!(light, dark);
+    assert_eq!(b.eval_str("JSON.stringify(window.__csp)"), "[]");
+    // a phone: the grid is one column, nothing scrolls sideways, the charts still fit
+    b.call("Emulation.setDeviceMetricsOverride", "{\"width\":375,\"height\":700,\"deviceScaleFactor\":2,\"mobile\":true}", true);
+    b.click("#dash-run");
+    dashboard_drawn(&mut b);
+    assert_eq!(b.eval_str("String(document.documentElement.scrollWidth > window.innerWidth + 1)"), "false", "the dashboard scrolls sideways on a phone");
+    assert_eq!(b.eval_str("String(getComputedStyle(document.getElementById('dash-grid')).gridTemplateColumns.trim().split(/\\s+/).length)"), "1");
+    assert_eq!(b.eval_str("String([...document.querySelectorAll('.chart-box svg')].every((s) => s.getBoundingClientRect().width <= window.innerWidth + 1))"), "true");
+    assert_eq!(b.eval_str("String([...document.querySelectorAll('input, select, textarea')].filter((e) => e.type !== 'hidden' && !(e.labels && e.labels.length) && !e.getAttribute('aria-label')).length)"), "0", "a control without a name");
+    b.call("Emulation.clearDeviceMetricsOverride", "{}", true);
+    // a right-to-left page: the charts stay left to right
+    b.eval("document.documentElement.dir = 'rtl'; true");
+    b.click("#dash-run");
+    dashboard_drawn(&mut b);
+    assert_eq!(b.eval_str("String([...document.querySelectorAll('.chart-box')].every((e) => e.getAttribute('dir') === 'ltr'))"), "true");
+    b.eval("document.documentElement.dir = 'ltr'; true");
+    assert_eq!(b.eval_str("JSON.stringify(window.__csp)"), "[]");
+
+    // a person who only uses the app: the board through the app, each tile through the app's route
+    b.click("#signout");
+    b.wait_sel("#signin-name");
+    sign_in_ui(&mut b, "user1", PW);
+    b.wait_for("document.querySelector('main h1')?.textContent === 'Databases'", "databases");
+    b.eval("performance.clearResourceTimings(); true");
+    b.goto("#/db/main/apps/sales");
+    b.wait_sel("a[data-dashboard=board]");
+    b.click("a[data-dashboard=board]");
+    dashboard_drawn(&mut b);
+    assert_eq!(b.text("[data-figure='0'] .figure-value"), "18");
+    assert!(b.eval_str("performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/apps/sales/queries/')).length.toString()").parse::<i64>().unwrap() >= 12, "the tiles ran through the app's route");
+    assert_eq!(b.eval_str("String(performance.getEntriesByType('resource').some((e) => e.name.includes('/dbs/main/queries/')))"), "false", "no tile used the developer's route");
+    // "Chart this result" on a saved query of the app: type, columns, the data behind it; no way to save for a person who deploys nothing
+    b.goto("#/db/main/apps/sales/q/bystatus");
+    b.wait_sel("#run-query");
+    b.set("#qp-status", "open");
+    b.click("#run-query");
+    b.wait_sel("#query-table");
+    b.click("#query-chart-open");
+    b.wait_sel("#chart-area .chart-box svg");
+    assert_eq!(b.eval_str("document.querySelector('#chart-area figure').getAttribute('data-chart')"), "bar");
+    b.set("#chart-controls [data-control=type] select", "pie");
+    b.wait_sel("#chart-area figure[data-chart=pie] svg");
+    b.eval("document.querySelector('#chart-area .chart-data-toggle').click(); true");
+    assert_eq!(b.count("#chart-area .chart-table tbody tr"), 2);
+    assert_eq!(b.count("#chart-save-go"), 0);
+    // the keyboard: Alt+G on the page opens the panel again
+    b.set("#qp-status", "closed");
+    b.click("#run-query");
+    b.wait_for("document.querySelectorAll('#query-table tbody tr').length === 1 && !document.querySelector('#chart-area')", "the answer for closed orders, the chart put away");
+    b.blur();
+    b.press_mod("g", "KeyG", 71, 1);
+    b.wait_sel("#chart-area .chart-box svg");
+    assert_eq!(b.count("#chart-area .chart-table tbody tr"), 1);
+
+    // a developer charts the answer of the report builder and saves it as a tile: a candidate, never live on its own
+    b.click("#signout");
+    b.wait_sel("#signin-name");
+    sign_in_ui(&mut b, "dev1", PW);
+    b.wait_for("document.querySelector('main h1')?.textContent === 'Databases'", "databases");
+    b.goto("#/db/main/report/ORDERS");
+    b.wait_sel("#rb-run");
+    b.click("#rb-run");
+    b.wait_sel("#rb-table");
+    b.click("#rb-chart-open");
+    b.wait_sel("#rb-chart .chart-box svg");
+    b.set("#chart-controls [data-control=type] select", "line");
+    b.wait_sel("#chart-area figure[data-chart=line] svg");
+    b.set("#chart-save [data-control=dash] input", "saved");
+    b.set("#chart-save [data-control=tile] input", "Orders by status");
+    b.set("#chart-save [data-control=query] input", "by_builder");
+    b.click("#chart-save-go");
+    b.wait_sel("#chart-saved");
+    let latest = dev.get(&format!("{}/deployments", DB)).json();
+    assert_eq!(latest.num("live"), Some(live_before), "the saved tile did not go live");
+    let v = latest.num("latest").unwrap();
+    assert!(v > live_before);
+    let src = dev.get(&format!("{}/deployments/{}?source=true", DB, v)).json();
+    assert_eq!(src.get("deployment").unwrap().str("state"), Some("candidate"));
+    let paths: Vec<String> = src.arr("files").unwrap().iter().map(|f| f.str("path").unwrap().to_string()).collect();
+    for p in ["dashboards/saved.dashboard.json", "queries/by_builder.query.json", "dashboards/board.dashboard.json", "queries/allorders.query.json", "apps/sales.app.json", "forms/orders.form.json"] {
+        assert!(paths.contains(&p.to_string()), "{} is not in the candidate: {:?}", p, paths);
+    }
+    let saved = src.arr("files").unwrap().iter().find(|f| f.str("path") == Some("dashboards/saved.dashboard.json")).unwrap().str("text").unwrap().to_string();
+    let sj = json::parse(&saved).unwrap();
+    assert_eq!(sj.arr("tiles").unwrap()[0].str("title"), Some("Orders by status"));
+    assert_eq!(sj.arr("tiles").unwrap()[0].get("chart").unwrap().str("chart"), Some("line"));
+    assert_eq!(sj.arr("tiles").unwrap()[0].str("query"), Some("by_builder"));
+    // the candidate promotes like any change and the new dashboard then draws
+    assert_eq!(dev.promote_as_dev1("main", v).status, 200);
+    b.goto("#/db/main/dashboards/saved");
+    b.wait_sel("#dash-done");
+    b.wait_for("document.querySelectorAll('.chart-box svg').length === 1", "the saved tile drawn");
+    assert_eq!(b.eval_str("JSON.stringify(window.__csp)"), "[]");
     let bad = b.problems();
     assert!(bad.is_empty(), "the page reported problems: {:?}", bad);
 }

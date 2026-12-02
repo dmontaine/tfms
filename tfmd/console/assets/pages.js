@@ -178,7 +178,7 @@ export async function filesPage(main, db) {
   mount(main,
     h('nav', { 'aria-label': t('crumbs.label'), class: 'crumbs' }, h('a', { href: '#/' }, t('nav.databases')), ' / ', db),
     h('h1', {}, t('pg.files.title', { db })),
-    h('div', { class: 'toolbar' }, h('a', { href: `#/db/${enc(db)}/reports`, class: 'button', id: 'reports-link' }, t('rv.list.title')), ' ', isAdmin() ? h('a', { href: `#/db/${enc(db)}/audit`, class: isElevated() ? 'button' : 'button disabled', title: isElevated() ? null : t('admin.reason.enter') }, t('pg.audit_link')) : null),
+    h('div', { class: 'toolbar' }, h('a', { href: `#/db/${enc(db)}/reports`, class: 'button', id: 'reports-link' }, t('rv.list.title')), ' ', h('a', { href: `#/db/${enc(db)}/dashboards`, class: 'button', id: 'dashboards-link' }, t('dash.list.title')), ' ', isAdmin() ? h('a', { href: `#/db/${enc(db)}/audit`, class: isElevated() ? 'button' : 'button disabled', title: isElevated() ? null : t('admin.reason.enter') }, t('pg.audit_link')) : null),
     r.data.items.length === 0 ? h('p', {}, t('pg.files.none')) : h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('adm.audit.f.file')), h('th', {}, t('pg.files.col.flags')), h('th', {}, t('pg.files.col.rights')), h('th', {}, t('pg.files.col.open')), isElevated() ? h('th', {}, t('pg.files.col.audit')) : null)), h('tbody', {}, rows))),
     msg, create);
   main.focus();

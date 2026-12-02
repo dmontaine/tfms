@@ -27,7 +27,7 @@ use text::json::Json;
 pub const PROTOCOL_VERSION: &str = "2026-07-28";
 
 /// The tools, in the order `tools/list` gives them (a test holds this against the definitions).
-pub const TOOL_NAMES: [&str; 14] = [
+pub const TOOL_NAMES: [&str; 16] = [
     "list_databases",
     "get_catalog",
     "list_files",
@@ -39,6 +39,8 @@ pub const TOOL_NAMES: [&str; 14] = [
     "get_query_result",
     "list_saved_queries",
     "run_saved_query",
+    "list_dashboards",
+    "run_dashboard",
     "list_programs",
     "get_program",
     "check",
@@ -46,8 +48,8 @@ pub const TOOL_NAMES: [&str; 14] = [
 
 /// The tools that are no single route (interface-step.md 13a): the act tools, which ask for an approval instead of running the route (stored
 /// approvals hold their names), and the read tools that combine routes.  Every other tool is one route, named by its operation id in snake
-/// case (`openapi::AGENT_CALLABLE`); docs/agents.md lists these eight and a test holds the rule.
-pub const FIXED_TOOLS: [&str; 8] = ["put_record", "delete_record", "deploy_candidate", "call_subroutine", "get_approval", "count_records", "list_saved_queries", "run_saved_query"];
+/// case (`openapi::AGENT_CALLABLE`); docs/agents.md lists these ten and a test holds the rule.
+pub const FIXED_TOOLS: [&str; 10] = ["put_record", "delete_record", "deploy_candidate", "call_subroutine", "get_approval", "count_records", "list_saved_queries", "run_saved_query", "list_dashboards", "run_dashboard"];
 
 /// The largest request body `/mcp` takes.
 const MAX_BODY: usize = limits::MCP_BODY_BYTES;

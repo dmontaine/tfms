@@ -13,6 +13,18 @@ use std::cmp::Ordering;
 use text::json::{self, Json};
 use text::Decimal;
 
+#[cfg(feature = "store")]
+use catalog::value::text_sortkey;
+/// The sort key of a text (the same two calls as `catalog::value::text_sortkey`, which the browser build does not have).
+#[cfg(not(feature = "store"))]
+fn text_sortkey(s: &str, ci: bool) -> Vec<u8> {
+    if ci {
+        text::collate::sortkey(&text::compare::fold_full(s))
+    } else {
+        text::collate::sortkey(s)
+    }
+}
+
 /// The orders `insert.sorted` and `sort` take.
 pub const ORDERS: &[&str] = &["text", "text.desc", "number", "number.desc", "code", "code.desc", "natural", "natural.desc"];
 
@@ -91,7 +103,7 @@ impl Vm {
         if let Some(bits) = [a, b].iter().find_map(|v| if let Value::Tag(TagKind::Fold(bits), _) = v { Some(*bits) } else { None }) {
             let (x, y) = (sv(a)?, sv(b)?);
             let (ci, natural) = (bits & 1 != 0, bits & 2 != 0);
-            let key = |s: &str| if natural { text::natural::natural_key(s, ci) } else { catalog::value::text_sortkey(s, ci) };
+            let key = |s: &str| if natural { text::natural::natural_key(s, ci) } else { text_sortkey(s, ci) };
             return Ok(key(x).cmp(&key(y)));
         }
         let kind = |v: &Value| match v {

@@ -155,6 +155,7 @@ const NEEDS: &[(&str, Need)] = &[
     ("listReports", Dev),
     ("getReport", Dev),
     ("runReport", Dev),
+    ("runSavedQuery", Dev),
     ("defaultReport", Dev),
     ("appGetReport", User),
     ("appRunReport", User),

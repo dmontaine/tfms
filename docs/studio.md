@@ -133,6 +133,47 @@ of [query-tree.md](query-tree.md)), never as text, so nothing you type can chang
 shown) as a CSV file. **Print or save as PDF** opens the browser's print box; choose *Save as PDF* there (the page prints only the
 answer).
 
+## Charts and dashboards
+
+A chart is a picture of a query's answer, drawn in the page. Every chart has **its data**: *Show the data* (or Alt+T on a dashboard) puts
+the table of exactly the rows it was drawn from under it, as plain text, and the chart is named and described for a screen reader (its
+name, its type, how many rows, what it plots against what, the smallest and largest value). A chart is never the only way to read the numbers.
+
+### Chart this result
+
+In the report builder (*Run*, then **Chart this result**, Alt+G) and on a saved query of an application (the same button, Alt+G), a panel
+opens under the answer: the **type** (bar, line, area, pie, scatter, heat map, gauge, funnel, treemap), the column **along the bottom**, the
+**number columns** drawn, an optional column that splits the rows into one series each, stacked or sideways bars, values written on the
+chart, a title. It starts with a sensible chart and draws again at every choice. It is made of the whole answer on screen, not only the
+page shown: a held answer is read page by page. The rules are the same everywhere:
+
+- A number column is drawn as its value (a decimal arrives as text at its scale); a column that is not a number is refused as a `y`
+  (`chart.not_number`, naming it), and a column that holds several values per record is refused (`chart.many`).
+- A column of dates along the bottom is an axis of **time**; for a scatter chart the bottom is a number or a date.
+- A chart draws **at most 5,000 points** (rows times number columns; `wmv limits`, `chart.points`). Past it the chart is refused, naming the
+  limit and "group the query (PER ...)": it is never thinned, because a picture of part of the answer would be a wrong picture.
+- The rows of one x and one series add up. A gauge shows its first row (a second number column is its top); a heat map's series column is
+  its other axis.
+
+A developer also sees **Save as a dashboard tile**: the dashboard's name and the tile's title (and, in the report builder, a name to save the query under - a tile
+always shows a *saved* query). It writes the dashboard file and the query into a new **candidate** deployment made from the live version:
+nothing goes live until you promote it, like any change. A person who only uses an application has no such button.
+
+### Dashboards
+
+A **dashboard** (`dashboards/NAME.dashboard.json`, [api.md](api.md#the-file-formats)) is up to 24 tiles on a grid of four columns, each tile the
+answer of a saved query shown as a chart, one big figure (a count, sum, mean, smallest or largest of a column) or a table. A developer opens
+*Databases > a database > Dashboards*; a person opens the one an application lists in its menu. A dashboard may ask for values (a year, a
+region); each tile passes them to its query. Each tile runs separately: one that fails says why inside its own box and the others still
+draw. The grid is one column on a phone. **Through an application every tile runs as the person, through the application's route**: a field
+they may not read in clear shows `***`, and they see only the rows the application lets them. A dashboard may draw itself again every
+so many seconds (`refresh_seconds`); *Draw the tiles again* (Alt+R) does it at once.
+
+The charts are drawn by Apache ECharts (the vendored copy at `/vendor/echarts.js`, with its licence in `/vendor/NOTICES.txt`) as SVG, the
+tooltip written inside the picture, in a left-to-right box in every language, in the colours of the studio's own light or dark setting; the
+page runs under the same strict content security policy as the rest of the console. A report (PDF or HTML) draws its own charts on the
+server instead ([reports.md](reports.md)).
+
 ## The sheet view of a file (developers)
 
 *Databases > a database > a file > Sheet* opens a spreadsheet on its own page. **Rows are records, columns are the catalog's fields.**

@@ -11,22 +11,33 @@
 //! and CALL stubs) and [`Output`] (the run's output: a captured buffer or the operator's console).
 
 mod b2a;
+/// A browser program's form and `run_event` (the trial of 2 Dec 2026): in both builds, it needs no store.
+pub mod browserhost;
+#[cfg(feature = "store")]
 mod catalog_view;
+#[cfg(feature = "store")]
 pub mod computed;
 mod conv;
 mod enhance;
 mod error;
+#[cfg(feature = "store")]
 mod files;
 pub mod format;
 mod funcs;
 mod loops;
+#[cfg(feature = "store")]
 pub mod harness;
+/// The browser build (no `store` feature): what stands where the database's files and transactions would be.
+#[cfg(not(feature = "store"))]
+mod nostore;
 mod os;
 mod records;
 mod value;
 mod vm;
 
-pub use conv::{civil_from_days, days_from_civil, fmt as format_value, iso_time_to_secs, iso_to_mv, mv_to_iso, oconv, temporal_iso, temporal_stored};
+pub use conv::{civil_from_days, days_from_civil, fmt as format_value, iso_time_to_secs, iso_to_mv, mv_to_iso, oconv};
+#[cfg(feature = "store")]
+pub use conv::{temporal_iso, temporal_stored};
 pub use error::{Raise, RunError, StackEntry};
 pub use value::*;
 pub use vm::*;
@@ -63,6 +74,12 @@ pub struct Clock {
 }
 
 impl Clock {
+    /// The browser build has no `SystemTime` (it panics on wasm32-unknown-unknown): the host gives the clock (`Date.now()`).
+    #[cfg(not(feature = "store"))]
+    pub fn system() -> Clock {
+        Clock { unix_seconds: 0, utc_offset_seconds: 0 }
+    }
+    #[cfg(feature = "store")]
     pub fn system() -> Clock {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         Clock { unix_seconds: n, utc_offset_seconds: 0 }

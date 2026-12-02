@@ -15,6 +15,9 @@ use crate::Raise;
 use basic_compile::{BinOp, Loc};
 use std::cmp::Ordering;
 use std::sync::Arc;
+#[cfg(not(feature = "store"))]
+use crate::nostore::Direction;
+#[cfg(feature = "store")]
 use store::Direction;
 use text::json::Json;
 

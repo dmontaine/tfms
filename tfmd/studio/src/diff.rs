@@ -35,6 +35,17 @@ fn reach(l: &Loaded, app: &str) -> Option<String> {
             if let Some(q) = item.str("query") {
                 text.push_str(&format!("query {} {}\n", q, man.get(&format!("query/{}", q)).cloned().unwrap_or_else(|| "none".into())));
             }
+            // a dashboard: its own file and the saved queries its tiles run
+            if let Some(d) = item.str("dashboard") {
+                text.push_str(&format!("dashboard {} {}\n", d, man.get(&format!("dashboard/{}", d)).cloned().unwrap_or_else(|| "none".into())));
+                if let Some(dj) = l.file("dashboard", d).and_then(|df| json::parse(&df.text).ok()) {
+                    for t in dj.arr("tiles").map(|v| v.as_slice()).unwrap_or(&[]) {
+                        if let Some(q) = t.str("query") {
+                            text.push_str(&format!("query {} {}\n", q, man.get(&format!("query/{}", q)).cloned().unwrap_or_else(|| "none".into())));
+                        }
+                    }
+                }
+            }
         }
     }
     Some(crate::digest_of(&text))

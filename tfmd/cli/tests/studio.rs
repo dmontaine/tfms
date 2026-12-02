@@ -138,6 +138,58 @@ fn check_json_gives_structured_diagnostics_and_the_exit_status() {
     assert!(e.contains("error[form.unknown_field]") && e.contains("--> forms/orders.form.json:4:38"), "{}", e);
 }
 
+/// A dashboard is deployed and pulled like a form: pulling into a NEW, empty directory makes `dashboards/` and writes every
+/// dashboard back byte for byte.
+#[test]
+fn dashboards_are_pulled_into_a_new_directory_byte_for_byte() {
+    let fx = Fx::new();
+    let query = "{\"webmv\":1,\"title\":\"All\",\"sentence\":\"LIST ORDERS STATUS QTY\"}\n";
+    let dash = |title: &str| format!("{{\n  \"webmv\": 1,\n  \"title\": \"{}\",\n  \"tiles\": [\n    {{\"title\": \"Qty\", \"query\": \"all\", \"chart\": {{\"chart\": \"bar\", \"x\": \"STATUS\", \"y\": [\"QTY\"]}}}},\n    {{\"title\": \"Sum\", \"query\": \"all\", \"figure\": {{\"column\": \"QTY\", \"aggregate\": \"sum\"}}, \"width\": 1}}\n  ]\n}}\n", title);
+    let app = "{\"webmv\":1,\"title\":\"Orders\",\"menu\":[{\"label\":\"Board\",\"dashboard\":\"sales\"}]}\n";
+    let files = [
+        ("forms/orders.form.json", FORM.to_string()),
+        ("queries/all.query.json", query.to_string()),
+        ("dashboards/sales.dashboard.json", dash("Sales")),
+        ("dashboards/types.dashboard.json", dash("Types")),
+        ("dashboards/mine_dash.dashboard.json", dash("Mine")),
+        ("apps/orders.app.json", app.to_string()),
+    ];
+    let refs: Vec<(&str, &str)> = files.iter().map(|(p, t)| (*p, t.as_str())).collect();
+    let p = fx.project("withdash", &refs);
+    let out = fx.ok(&["project", "deploy", p.to_str().unwrap(), "--db", "main", "--promote"]);
+    assert!(out.contains("made it live"), "{}", out);
+    let back = fx.dir.join("newdir");
+    let out = fx.ok(&["project", "pull", "--db", "main", back.to_str().unwrap()]);
+    assert!(out.contains("pulled version 1"), "{}", out);
+    for (path, text) in &files {
+        assert_eq!(&std::fs::read_to_string(back.join(path)).unwrap(), text, "{} differs after the pull", path);
+    }
+}
+
+/// Pull makes a folder only when it writes a file into it: a project with no dashboards has no `dashboards/`, and a formulas block
+/// comes back in `formulas/`.
+#[test]
+fn a_pull_makes_no_empty_folders_and_brings_a_formulas_file_back() {
+    let fx = Fx::new();
+    let p = fx.project("plain", &[("forms/orders.form.json", FORM), ("apps/orders.app.json", APP)]);
+    fx.ok(&["project", "deploy", p.to_str().unwrap(), "--db", "main", "--promote"]);
+    let back = fx.dir.join("plainback");
+    fx.ok(&["project", "pull", "--db", "main", back.to_str().unwrap()]);
+    for none in ["dashboards", "reports", "queries", "programs", "formulas"] {
+        assert!(!back.join(none).exists(), "{}/ was made though nothing is written into it", none);
+    }
+    assert!(back.join("forms/orders.form.json").is_file());
+    let ship = r#"{"webmv":1,"fields":[{"name":"name","type":"text"},{"name":"qty","type":"integer"}],"computed":[{"name":"dbl","type":"integer"}]}"#;
+    let formulas = "formula dbl as integer\n   return qty * 2\nend formula\n";
+    let f = fx.project("withformulas", &[("files/ship.file.json", ship), ("formulas/ship.bas", formulas)]);
+    let out = fx.ok(&["project", "deploy", f.to_str().unwrap(), "--db", "main", "--promote"]);
+    assert!(out.contains("made it live"), "{}", out);
+    let back2 = fx.dir.join("formulasback");
+    fx.ok(&["project", "pull", "--db", "main", back2.to_str().unwrap()]);
+    assert_eq!(std::fs::read_to_string(back2.join("formulas/ship.bas")).unwrap(), formulas);
+    assert!(!back2.join("dashboards").exists());
+}
+
 #[test]
 fn deploy_makes_a_candidate_promote_makes_it_live_and_pull_brings_the_project_back() {
     let fx = Fx::new();

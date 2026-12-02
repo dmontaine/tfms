@@ -7,6 +7,7 @@
 //! compiled in memory, cached by source hash).  A [`Deployment`] is the set of programs one run
 //! resolves its CALLs against - one consistent snapshot per run.
 
+pub mod browser;
 mod gen;
 
 use basic_check::Diagnostic;

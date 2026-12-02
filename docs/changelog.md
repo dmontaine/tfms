@@ -6,6 +6,16 @@ What changed between releases, for the people and programs that use WebMV (calle
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## Charts and dashboards in the web interface (2 Dec 2026)
+
+New, nothing renamed: the **`dashboard`** project kind (`dashboards/NAME.dashboard.json`, `dashboard-1.json`, an app menu entry
+`{"label", "dashboard": NAME}`), the route **`POST /dbs/{db}/queries/{name}/run`** (a saved query by name, as the developer), "Chart this
+result" in the report builder and on an app's saved query, "Save as a dashboard tile" (a candidate deployment), the MCP tools
+**`list_dashboards`** and **`run_dashboard`** (16 read tools now, 21 with every write scope), and ECharts (bar, line, area, pie, scatter,
+heat map, gauge, funnel, treemap) in `/vendor/echarts.js`. New codes: `dashboard.unknown_query`, `dashboard.unknown_column`,
+`dashboard.unknown_param`, `dashboard.missing_param`, `app.unknown_dashboard`, and `chart.not_number`, `chart.many`, `chart.points` (the
+`wmv limits` row `chart.points`, 5,000). An app's saved-query route also runs a query that a dashboard of the app's menu names.
+
 ## No terminal applications: a program's input is its parameters (2 Dec 2026)
 
 WebMV is at home on the web: people use it through the web (the studio, forms, reports, apps) and programs through the API. There is no

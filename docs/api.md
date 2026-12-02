@@ -797,6 +797,16 @@ same tree**: a tree that is not a query is `400 query.tree`, and one with no fai
 value, a number the lexer does not read) is `400 query.not_expressible` with the reason. The studio's report builder shows this sentence,
 and builds none of its own.
 
+### A saved query by name
+
+`POST /dbs/{db}/queries/{name}/run` (developer; scope `read`) runs a saved query of the **live** deployment by its name, with typed
+`params` (`{"params":{"status":"open"},"page_size":1000}`), its fixed condition (`where_fixed`) and the **caller's** rights - exactly the
+rights of `POST /dbs/{db}/query`, so a field they may not read in clear shows `***`. The answer is that route's answer (typed columns, rows,
+`row_count`, a held answer paged by `next` and `GET /dbs/{db}/results/{id}`; `format` is `json`, `csv` or `text`). A name the live deployment
+does not have is `404 query.not_found`; a parameter the query does not declare is `400 query.unknown_param`, a required one left out is
+`400 query.missing_param`. A person who only uses applications has no such door: their route is the app's
+(`POST .../apps/{app}/queries/{query}/run`, below). The console's dashboards and its "Chart this result" panel use these two routes.
+
 ## The catalog
 
 - `GET /dbs/{db}/catalog` - the catalog as JSON: a JSON Schema per file, fields, relationships and their reverse names, groups,
@@ -933,7 +943,7 @@ version that no longer uses the field, then make the change.
 
 ### The file formats
 
-Their JSON Schemas (draft 2020-12) need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`, and
+Their JSON Schemas (draft 2020-12) need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`, `report-1.json`, `dashboard-1.json` and `file-1.json`, and
 `wmv schema DIR` writes the same three files for your editor. They are generated from the same description the validator uses, so
 they cannot differ from it.
 
@@ -945,7 +955,27 @@ they cannot differ from it.
   `handlers` (`load`, `save`: API subroutines with the parameters `(record AS JSON, result AS JSON OUT)`, each by name, or as
   `{"program": NAME, "heavy": true}` when it needs more than the light memory limit of 32 MiB: it then takes one heavy slot and has the
   full memory of a run). **A group is shown whole or read only**: a writable group lists all its columns.
-- **`app/1`**: `title`, `menu` (`label` and a `form` or a `query` of the project). The audience is not in the file: an admin chooses it.
+- **`app/1`**: `title`, `menu` (`label` and a `form`, a `query`, a `report` or a `dashboard` of the project). The audience is not in the file: an admin chooses it.
+- **`dashboard/1`** (`dashboards/NAME.dashboard.json`, schema `dashboard-1.json`): `title`; `params` (as a query's: `name`, `type`,
+  `required`, `label`, and a `default`); `tiles` (1 to 24), each `{"title", "query": NAME, "params"?, one of "chart" | "figure" | "table",
+  "width"?: 1-4, "height"?: 1-4}`; `refresh_seconds` (60 to 86,400; the page draws the tiles again that often, never when left out). A
+  tile **always shows the answer of a saved query** of the project (it never fetches anything else); its `params` give the query's
+  parameters a value, or the text `:name` to take the dashboard's own value of that name. The tile is
+  - a **chart** - the one chart definition used everywhere: `{"chart": bar | line | area | pie | scatter | heatmap | gauge | funnel |
+    treemap, "title"?, "x": COLUMN, "y": [COLUMN...], "series_by"?: COLUMN, "stacked"?, "horizontal"?, "x_label"?, "y_label"?,
+    "show_values"?}`; the columns are **names of the query answer's columns**. A pie, gauge, funnel and treemap draw the first `y`
+    (a gauge's second `y`, when given, is its top; a heat map's `series_by` is its other axis);
+  - a **figure** - `{"column", "aggregate": count | sum | mean | min | max, "format"?: money | number | percent}`: one number;
+  - a **table** - `{"columns"?: [...], "rows"?: N}` (the first 10 rows when left out).
+
+  The check (`wmv project check`, the deploy) refuses with a code naming what is wrong: `dashboard.unknown_query`,
+  `dashboard.unknown_column`, `dashboard.unknown_param`, `dashboard.missing_param`, `app.unknown_dashboard`, and - the same codes a report's
+  chart element gives - `chart.not_number` (a `y` or a figure that is no number; the `x` of a scatter chart that is no number or date) and
+  `chart.many` (a column that holds several values per record). A chart draws **at most 5,000 points** (the rows of the answer times its
+  `y` columns; the `wmv limits` row `chart.points`): past it the console refuses the chart, naming the limit and "group the query (PER
+  ...)", never drawing part of the answer. A date `x` is an axis of time. In an app, `{"label": ..., "dashboard": NAME}` shows it; every
+  tile runs through **the app's route** with the person's rights, so they see only what the app lets them (the audience check covers the
+  tiles' queries).
 
 A **rule** is `{"when": "...", "then": "show|hide|require|readonly", "fields": [...]}`. The `when` is a small language over the form's own
 single-valued fields and constants: `=` `<>` `<` `>` `<=` `>=`, `IN ('a','b')`, `IS EMPTY` / `IS NOT EMPTY`, `AND` `OR` `NOT`,
@@ -1000,6 +1030,7 @@ record is **the same shape as a file's** (`id`, `etag`, `fields` by name, `maske
 | `POST .../forms/{form}/records/batch` | `{"atomic":true,"records":[{"id","fields","if_match"} or {"id","fields","create":true}]}`, up to 1000, one transaction (nothing written if one fails) or `"atomic":false` one by one with a result each; the answer is `{"atomic","results":[...]}`; a row changes only the fields it names, like a `PATCH` |
 | `GET .../forms/{form}/lookup/{field}?q=` | a `ref` field's lookup: at most 20 ids with the target's title field only, under the caller's read grant on the target |
 | `POST .../queries/{query}/run` | a saved query with typed `params` (and its `where_fixed`) under the caller's grants; `?format=csv`; a large answer is held under a result id bound to the session, paged by `GET .../results/{id}?cursor=&page_size=` |
+| `GET .../apps/{app}` menu entry `{"label", "dashboard": NAME}` | a dashboard of the project: the entry carries its `title`, `params`, `tiles` and `refresh_seconds`; each tile's saved query is run at `POST .../queries/{query}/run` above, which accepts a query that a dashboard of the app's menu names as well as one the menu lists |
 | `GET .../reports/{name}`, `POST .../reports/{name}/run` | a report **the app lists** (a menu entry `{"label", "report": NAME, "scope_form": FORM?}`): its parameters, and a run under the caller's grants - see [Reports](#reports) |
 | `POST .../forms/{form}/table` and the routes under `.../table/` | the **table source contract** (below): sorted, filtered pages with an exact or honestly capped count, held results, cursors, seek, distinct values, totals and break rows, the person's layout and saved views |
 
@@ -1566,6 +1597,7 @@ The table below is generated from the routing table that also serves the API and
 | `getReport` | `GET /api/v1/dbs/{db}/reports/{name}` | read | role developer or higher in the database | A report of the live deployment: its file and the parameters it asks for (its own and its saved query's). |
 | `runReport` | `POST /api/v1/dbs/{db}/reports/{name}/run` | read | role developer or higher in the database | Run a report as the caller, with the caller's grants (a field they may not read in clear shows ***), and answer the laid-out document: text/html (a page with a style and no script), text/csv, text/plain or application/pdf (format pdf: deflated, deterministic, inline). |
 | `defaultReport` | `GET /api/v1/dbs/{db}/files/{file}/report` | read | role developer or higher in the database | The generated list report of a file (the id first, a column for each field), run as the caller. |
+| `runSavedQuery` | `POST /api/v1/dbs/{db}/queries/{name}/run` | read | role developer or higher in the database | Run a saved query of the live deployment by name, with typed params and its fixed condition, as the caller (the rights of POST /query; a field they may not read in clear shows ***). Answered as POST /query answers; a held answer is paged by next. 404 query.not_found for an unknown name. |
 | `appGetReport` | `GET /api/v1/dbs/{db}/apps/{app}/reports/{name}` | read | role user or higher in the database | A report of the app's menu: its label, the form whose row scope limits it (scope_form) and the parameters it asks for. A report the app does not list is 404 report.not_found. |
 | `appRunReport` | `POST /api/v1/dbs/{db}/apps/{app}/reports/{name}/run` | read | role user or higher in the database | Run a report of the app's menu as the caller (their grants; masked fields masked; the scope_form's row scope added when the entry names one) and answer text/html, text/csv, text/plain or application/pdf. |
 | `printReport` | `POST /api/v1/dbs/{db}/reports/{name}/print` | create | role developer or higher in the database | Run a report as the caller (the same run as .../run: grants, masking, audit) and print its PDF on a printer the database names: {printer, copies, duplex, params}. Audited: who, report, printer, pages, never the content. 409 report.printing_off when no printer is named. |

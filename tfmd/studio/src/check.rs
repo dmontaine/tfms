@@ -137,6 +137,7 @@ pub fn check_project(inp: &Input) -> Checked {
     let query_names: Vec<String> = inp.files.iter().filter(|f| f.kind == "query").map(|f| f.name.clone()).collect();
     let form_names: Vec<String> = inp.files.iter().filter(|f| f.kind == "form").map(|f| f.name.clone()).collect();
     let report_names: Vec<String> = inp.files.iter().filter(|f| f.kind == "report").map(|f| f.name.clone()).collect();
+    let dashboard_names: Vec<String> = inp.files.iter().filter(|f| f.kind == "dashboard").map(|f| f.name.clone()).collect();
     for p in parsed.values() {
         match p.file.kind.as_str() {
             "query" => {
@@ -151,7 +152,8 @@ pub fn check_project(inp: &Input) -> Checked {
                     }
                 }
             }
-            "app" => check_app(p, &form_names, &query_names, &report_names, &mut diags),
+            "app" => check_app(p, &form_names, &query_names, &report_names, &dashboard_names, &mut diags),
+            "dashboard" => check_dashboard(p, &parsed, &query_names, inp.catalog, &mut diags),
             "file" => check_declaration(p, inp, &mut diags),
             "report" => {
                 if let Some(st) = inp.catalog {
@@ -314,7 +316,7 @@ fn check_report(p: &Parsed, all: &BTreeMap<(String, String), Parsed>, query_name
 
 // ---- apps ----------------------------------------------------------------------------------------
 
-fn check_app(p: &Parsed, forms: &[String], queries: &[String], reports: &[String], diags: &mut Vec<Diag>) {
+fn check_app(p: &Parsed, forms: &[String], queries: &[String], reports: &[String], dashboards: &[String], diags: &mut Vec<Diag>) {
     let Some(menu) = p.node.get("menu").and_then(Node::as_arr) else { return };
     // the forms the app itself lists: a report's `scope_form` is one of them
     let listed: Vec<&str> = menu.iter().filter_map(|i| i.get("form").and_then(Node::as_str)).collect();
@@ -337,7 +339,7 @@ fn check_app(p: &Parsed, forms: &[String], queries: &[String], reports: &[String
                 }
             }
         }
-        for (key, names, code) in [("form", forms, "app.unknown_form"), ("query", queries, "app.unknown_query"), ("report", reports, "app.unknown_report")] {
+        for (key, names, code) in [("form", forms, "app.unknown_form"), ("query", queries, "app.unknown_query"), ("report", reports, "app.unknown_report"), ("dashboard", dashboards, "app.unknown_dashboard")] {
             if let Some(n) = item.get(key) {
                 let Some(name) = n.as_str() else { continue };
                 if !names.iter().any(|x| x == name) {
@@ -347,6 +349,142 @@ fn check_app(p: &Parsed, forms: &[String], queries: &[String], reports: &[String
                     }
                     diags.push(d);
                 }
+            }
+        }
+    }
+}
+
+// ---- dashboards ----------------------------------------------------------------------------------
+
+/// Where a dashboard's diagnostics are added.
+struct Out<'a, 'b> {
+    p: &'a Parsed<'a>,
+    diags: &'b mut Vec<Diag>,
+}
+
+impl Out<'_, '_> {
+    fn add(&mut self, n: &Node, code: &'static str, msg: String, fix: Option<String>) {
+        let mut d = Diag::at(&self.p.path, &self.p.file.text, n.at, code, msg);
+        if let Some(f) = fix {
+            d = d.fix(f);
+        }
+        self.diags.push(d);
+    }
+}
+
+/// A dashboard: every tile names a saved query of the project, passes it parameters it declares, and every column a tile names is a
+/// column of that query's answer; a chart draws numbers (`chart.not_number`) of one value per row (`chart.many`), a figure is a count or a
+/// number.  The same two chart codes as a report's chart element.
+fn check_dashboard(p: &Parsed, all: &BTreeMap<(String, String), Parsed>, query_names: &[String], st: Option<&State>, diags: &mut Vec<Diag>) {
+    let Some(tiles) = p.node.get("tiles").and_then(Node::as_arr) else { return };
+    let own: Vec<String> = p.node.get("params").and_then(Node::as_arr).map(|a| a.iter().filter_map(|x| x.get("name").and_then(Node::as_str).map(str::to_string)).collect()).unwrap_or_default();
+    let mut put = Out { p, diags };
+    for tile in tiles {
+        let Some(qn) = tile.get("query") else { continue };
+        let Some(qname) = qn.as_str() else { continue };
+        let Some(q) = all.get(&("query".to_string(), qname.to_string())) else {
+            if !query_names.iter().any(|x| x == qname) {
+                put.add(qn, "dashboard.unknown_query", format!("the project has no saved query {:?}", qname), nearest(qname, query_names).map(|s| format!("did you mean {:?}?", s)));
+            }
+            continue;
+        };
+        // the parameters: those the query declares, a value or `:name` of the dashboard's own
+        let declared: Vec<(String, String, bool)> = q
+            .node
+            .get("params")
+            .and_then(Node::as_arr)
+            .map(|a| a.iter().filter_map(|x| Some((x.get("name")?.as_str()?.to_string(), x.get("type").and_then(Node::as_str).unwrap_or("text").to_string(), x.get("required").is_some_and(|r| matches!(r.kind, Kind::Bool(true)))))).collect())
+            .unwrap_or_default();
+        let given: &[crate::loc::Member] = match tile.get("params").map(|n| &n.kind) {
+            Some(Kind::Obj(ms)) => ms,
+            _ => &[],
+        };
+        for m in given {
+            if !declared.iter().any(|(n, _, _)| *n == m.key) {
+                let names: Vec<String> = declared.iter().map(|d| d.0.clone()).collect();
+                put.add(&m.value, "dashboard.unknown_param", format!("the query {} has no parameter {:?}", qname, m.key), nearest(&m.key, &names).map(|s| format!("did you mean {:?}?", s)));
+            }
+            if let Some(r) = m.value.as_str().and_then(|s| s.strip_prefix(':')) {
+                if !own.iter().any(|n| n == r) {
+                    put.add(&m.value, "dashboard.unknown_param", format!("the dashboard has no parameter {:?} to pass on", r), nearest(r, &own).map(|s| format!("did you mean {:?}?", s)));
+                }
+            }
+        }
+        for (n, _, required) in &declared {
+            if *required && !given.iter().any(|m| m.key == *n) {
+                put.add(qn, "dashboard.missing_param", format!("the query {} needs the parameter {:?}: give it in this tile's params", qname, n), None);
+            }
+        }
+        // the columns of the answer
+        let Some(st) = st else { continue };
+        let sq = report::model::SavedQuery::from_json(&q.node.to_json());
+        let Ok(tree) = sq.to_tree() else { continue };
+        let mut qp = Params::new();
+        qp.insert("me".into(), Json::Str("x".into()));
+        qp.insert("today".into(), Json::Str("2026-01-01".into()));
+        for (n, t, _) in &declared {
+            qp.insert(n.clone(), placeholder(t));
+        }
+        let Ok(bound) = report::bind::bind(st, &query::OpenHost, &qp, &tree) else { continue };
+        let names = bound.names();
+        let column = |put: &mut Out, n: &Node| -> Option<usize> {
+            let word = n.as_str()?;
+            match bound.col(word) {
+                Some(i) => Some(i),
+                None => {
+                    put.add(n, "dashboard.unknown_column", format!("the answer of the query {} has no column {:?} (its columns: {})", qname, word, names.join(", ")), nearest(word, &names).map(|s| format!("did you mean {:?}?", s)));
+                    None
+                }
+            }
+        };
+        let many = |put: &mut Out, n: &Node, i: usize| {
+            let c = &bound.cols[i];
+            if c.many {
+                put.add(n, "chart.many", format!("{} holds several values per record: a chart draws one value for each row", c.name), None);
+            }
+        };
+        let number = |put: &mut Out, n: &Node, i: usize, what: &str| {
+            let c = &bound.cols[i];
+            if !c.many && c.family != report::fmt::Family::Number {
+                put.add(n, "chart.not_number", format!("{} is {}: {}", c.name, c.ty, what), None);
+            }
+        };
+        if let Some(c) = tile.get("chart") {
+            let kind = c.get("chart").and_then(Node::as_str).unwrap_or("");
+            if let Some(x) = c.get("x") {
+                if let Some(i) = column(&mut put, x) {
+                    many(&mut put, x, i);
+                    let col = &bound.cols[i];
+                    if kind == "scatter" && !col.many && !matches!(col.family, report::fmt::Family::Number | report::fmt::Family::Date | report::fmt::Family::DateTime) {
+                        put.add(x, "chart.not_number", format!("{} is {}: the x of a scatter chart is a number or a date", col.name, col.ty), None);
+                    }
+                }
+            }
+            for y in c.get("y").and_then(Node::as_arr).unwrap_or(&[]) {
+                if let Some(i) = column(&mut put, y) {
+                    many(&mut put, y, i);
+                    number(&mut put, y, i, "a chart draws numbers");
+                }
+            }
+            if let Some(s) = c.get("series_by") {
+                if let Some(i) = column(&mut put, s) {
+                    many(&mut put, s, i);
+                }
+            }
+        }
+        if let Some(f) = tile.get("figure") {
+            if let Some(cn) = f.get("column") {
+                if let Some(i) = column(&mut put, cn) {
+                    let agg = f.get("aggregate").and_then(Node::as_str).unwrap_or("");
+                    if agg != "count" {
+                        number(&mut put, cn, i, "a figure other than a count works on a number");
+                    }
+                }
+            }
+        }
+        if let Some(t) = tile.get("table") {
+            for cn in t.get("columns").and_then(Node::as_arr).unwrap_or(&[]) {
+                column(&mut put, cn);
             }
         }
     }

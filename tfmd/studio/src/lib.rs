@@ -83,7 +83,20 @@ pub fn check_one(kind: &str, name: &str, text: &str, catalog: Option<&catalog::S
     // handlers and menu entries cannot be checked against files that are not here
     let no_sources = std::collections::BTreeMap::new();
     let mut ds = check::check_project(&check::Input { files: &files, infos: &no_infos, program_names: &[], catalog, misplaced: &[], sources: &no_sources }).diags;
-    ds.retain(|d| !matches!(d.code, "form.handler_missing" | "app.unknown_form" | "app.unknown_query"));
+    ds.retain(|d| !matches!(d.code, "form.handler_missing" | "app.unknown_form" | "app.unknown_query" | "app.unknown_dashboard" | "dashboard.unknown_query"));
+    ds
+}
+
+/// `check_one` for a dashboard against the project's other files (the live deployment's saved queries): its query names, parameters
+/// and the columns of each query's answer resolve as a project check would, and only this file's diagnostics are returned.
+pub fn check_one_against(kind: &str, name: &str, text: &str, catalog: Option<&catalog::State>, others: &[ProjectFile]) -> Vec<Diag> {
+    let mut files: Vec<ProjectFile> = others.iter().filter(|f| !(f.kind == kind && f.name == name)).cloned().collect();
+    files.push(ProjectFile { kind: kind.to_string(), name: name.to_string(), text: text.to_string() });
+    let path = check::project_path(files.last().expect("just pushed"));
+    let no_infos = std::collections::BTreeMap::new();
+    let no_sources = std::collections::BTreeMap::new();
+    let mut ds = check::check_project(&check::Input { files: &files, infos: &no_infos, program_names: &[], catalog, misplaced: &[], sources: &no_sources }).diags;
+    ds.retain(|d| d.file == path && !matches!(d.code, "form.handler_missing" | "app.unknown_form" | "app.unknown_query" | "app.unknown_dashboard"));
     ds
 }
 

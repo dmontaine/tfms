@@ -1,0 +1,16 @@
+[package]
+name = "browser-basic"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+
+# The browser-BASIC trial (2 Dec 2026): WebMV's own BASIC compiler and VM as WebAssembly, with a hand-written C-ABI surface (no
+# wasm-bindgen, no npm).  `cdylib` is the .wasm file; `rlib` lets the same entry points be tested natively.
+[lib]
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+basic-vm = { path = "../basic-vm", default-features = false }
+basic-compile = { path = "../basic-compile" }
+text = { path = "../text" }

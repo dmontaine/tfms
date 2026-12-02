@@ -81,6 +81,8 @@ pub fn specific(id: &str) -> &'static [&'static str] {
         "updateJob" => &["job.not_found", "job.invalid"],
         "getJob" | "cancelJob" | "listJobRuns" | "jobNext" => &["job.not_found", "job.invalid"],
         "runJob" => &["job.not_found", "job.running", "job.cannot_run"],
+        // ---- a saved query by name, for a developer
+        "runSavedQuery" => &["query.not_found", "query.missing_param", "query.unknown_param", "query.limit"],
         // ---- reports and printing
         "getReport" => &["report.not_found"],
         "runReport" | "appRunReport" => &["report.not_found", "report.invalid", "report.unknown_query", "report.form_file", "app.not_found"],
