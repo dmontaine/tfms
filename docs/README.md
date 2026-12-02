@@ -76,7 +76,7 @@ of rows). The three levels - fields, values, subvalues - are what is stored, and
 - **The storage step**: fields by name in the catalog, groups as declared sub-tables, the stored date forms `YYYYMMDD` /
   `HHMMSSCC`, new encryption keys, the settings registry - a one-time move of each database (being built).
 - The table control, code on events, document handling and the report writer (PDF, invoices, labels, letters).
-- The terminal interface (`wmv term`), the scheduler's full calendar, mail and text messages, peers and replication.
+- The scheduler's full calendar, mail and text messages, peers and replication.
 - Importing an SD dictionary into the catalog, converting day numbers and scaled money on import, `catalog suggest`, the blind index
   for fast exact search on encrypted fields, scheduled backups and point-in-time recovery, key rotation.
 - A language server for editors; Python inside the database.

@@ -29,7 +29,6 @@ fn prints(old: &str) -> String {
     let mut vm = Vm::new(cfg(), Arc::new(Deployment::new()), prog, vec![]);
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(&[])));
     let res = vm.run();
     assert!(matches!(res, Ok(Outcome::Finished)), "{:?} (output {:?})\n{}", res, buf.text(), text);
     buf.text()

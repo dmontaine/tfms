@@ -47,7 +47,6 @@ fn a_called_program_that_does_not_compile_is_named_with_its_own_diagnostics() {
     let err = match vm.run() {
         Err(e) => e,
         Ok(Outcome::Finished) => panic!("the call must fail"),
-        other => panic!("{:?}", other.is_ok()),
     };
     assert_eq!(err.code, "sys.program.not_found");
     let why = callee_failure(&err.message, &derrs).expect("the callee's own errors are shown");

@@ -589,6 +589,10 @@ fn convert_inner(file: &str, src: &str, opts: &Options, validator: Option<Valida
         };
         reports.push(Report { code: d.code.to_string(), line: d.line, col: d.col, kind: kind_of(d.code).to_string(), why });
     }
+    // a program whose whole purpose is a screen (a position on a screen, a SCREEN dialogue): said once for the program (W0, T14)
+    if after.iter().any(|d| d.code == "B0276" && crate::terminal::is_screen_use(&d.message)) {
+        reports.push(Report { code: "B0276".into(), line: 1, col: 1, kind: "terminal".into(), why: crate::terminal::SCREEN_PROGRAM.to_string() });
+    }
     // the compiler's opinion of the result: an error it finds that the checker does not name (the code generator's own)
     // is reported, not undone: it may have been in the program all along, hidden behind the old forms
     if let Some(v) = validator {
@@ -767,6 +771,7 @@ pub fn kind_of(code: &str) -> &'static str {
         "B0246" => "catch form",
         "B0252" => "collection / list form",
         "B0254" => "by-reference parameter",
+        "B0276" => "terminal",
         _ => "other",
     }
 }

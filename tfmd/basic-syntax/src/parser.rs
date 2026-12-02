@@ -32,6 +32,9 @@ struct Parser<'a> {
     depth: usize,
     exec_seen: bool,
     header_seen: bool,
+    /// The header was `test 'name'`, and whether its one `subroutine NAME(a, b)` line for parameters has come.
+    test_header: bool,
+    test_params: bool,
     in_cond: bool,
     eof_reported: bool,
     /// Bracket nesting: inside brackets a reserved word may be a variable (`not(on)`).
@@ -102,6 +105,8 @@ pub fn parse_with_opts(src: &str, legacy_dots: bool, old_else: bool) -> Parsed {
         depth: 0,
         exec_seen: false,
         header_seen: false,
+        test_header: false,
+        test_params: false,
         in_cond: false,
         eof_reported: false,
         nest: 0,
@@ -1612,7 +1617,11 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_header(&mut self, kind: &str, start: Span, blank: bool) -> Stmt {
-        if self.header_seen {
+        // a test declares its parameters with one top-level `subroutine NAME(a, b)` right after its `test 'name'` line (W0)
+        let test_params = self.header_seen && self.test_header && !self.test_params && !self.exec_seen && kind == "subroutine";
+        if test_params {
+            self.test_params = true;
+        } else if self.header_seen {
             self.err("B0012", start, "a PROGRAM, SUBROUTINE, FUNCTION or TEST statement has already been processed");
         } else if self.exec_seen {
             if matches!(kind, "subroutine" | "function") {
@@ -1626,6 +1635,9 @@ impl<'a> Parser<'a> {
             }
         }
         self.header_seen = true;
+        if kind == "test" {
+            self.test_header = true;
+        }
         self.bump();
         let name = match self.tok() {
             Some(Token { tok: Tok::Name(n), .. }) => {
@@ -2776,6 +2788,8 @@ impl<'a> Parser<'a> {
                     depth: self.depth,
                     exec_seen: false,
                     header_seen: false,
+                    test_header: false,
+                    test_params: false,
                     in_cond: false,
                     eof_reported: false,
                     nest: 1,

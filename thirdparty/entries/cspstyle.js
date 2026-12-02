@@ -6,7 +6,7 @@
 // stylesheet adopted through `adoptedStyleSheets` is not (measured with CodeMirror in a shadow root). This shim makes every
 // <style> element a script creates behave the same way: the element is never inserted; its text goes into a CSSStyleSheet that
 // is adopted by the root the element would have been inserted into. Import this module FIRST, before the library that injects.
-// It covers the insertion paths and element members the measured libraries use (xterm.js, Univer, sonner); anything else
+// It covers the insertion paths and element members the measured libraries use (Univer, sonner); anything else
 // that inserts a style some other way is not covered.
 const SHEETS = new WeakMap();   // style element -> { sheet, root }
 const nativeCreate = Document.prototype.createElement;

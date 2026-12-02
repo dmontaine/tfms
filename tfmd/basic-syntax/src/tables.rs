@@ -245,8 +245,30 @@ pub const REMOVED_STATEMENTS: &[(&str, &str)] = &[
     ("enter", "call"),
     ("equate", "CONST"),
     ("locate", "find / insert.sorted"),
-    ("ttyset", "nothing: terminal modes belong to the browser terminal"),
+    ("ttyset", "nothing: WebMV has no terminal, so there are no terminal modes to set"),
     ("printer.pass", "a document (PDF or text)"),
+    // W0, no terminal applications: a value the program needs is a parameter, a person's answer is a form (B0276)
+    ("input", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("inputif", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("inputfield", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("inputnull", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("inputtrap", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("inputerr", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("clearinput", "a parameter for a value the program needs, a form for a person's answer (B0276)"),
+    ("data", "a parameter for a value the program needs (B0276)"),
+    ("cleardata", "a parameter for a value the program needs (B0276)"),
+    ("prompt", "a form for a person's answer (B0276)"),
+    ("keyedit", "a form for a person's answer (B0276)"),
+    ("keyexit", "a form for a person's answer (B0276)"),
+    ("keytrap", "a form for a person's answer (B0276)"),
+    ("bindkey", "a form for a person's answer (B0276)"),
+    ("screen", "a form (B0276)"),
+    ("save.screen", "a form (B0276)"),
+    ("restore.screen", "a form (B0276)"),
+    ("echo", "nothing: WebMV has no terminal (B0276)"),
+    ("break", "nothing: WebMV has no terminal (B0276)"),
+    ("set.break.handler", "nothing: WebMV has no terminal (B0276)"),
+    ("remove.break.handler", "nothing: WebMV has no terminal (B0276)"),
     ("debug", "`wmv basic test` and the structured run-time errors"),
     ("pdump", "`wmv basic test` and the structured run-time errors"),
     // batch 2b: matrices and common are gone
@@ -593,18 +615,30 @@ pub const DIRECTIVES: &[(&str, &str)] = &[
 pub const AT_VARS: &[(&str, bool)] = &[
     ("fm", false), ("vm", false), ("sm", false), ("tm", false), ("im", false), ("true", false), ("false", false),
     ("sdsys", false), ("userno", false), ("day", false), ("month", false), ("year", false), ("year4", false),
-    ("crtwide", false), ("crthigh", false), ("lptrwide", false), ("lptrhigh", false), ("level", false),
-    ("term.type", false), ("transaction.id", false), ("transaction.level", false), ("ip.addr", false),
+    ("lptrwide", false), ("lptrhigh", false), ("level", false),
+    ("transaction.id", false), ("transaction.level", false), ("ip.addr", false),
     ("hostname", false), ("uid", false), ("gid", false), ("line", false), ("build.time", false),
     ("exception", false), ("exception.data", false), ("exception.origin", false), ("exception.stack", false),
     ("seqno", false), ("abort.code", false), ("abort.message", false), ("ans", true), ("command", false),
     ("command.stack", false), ("sentence", false), ("parasentence", false), ("date", true), ("time", true),
     ("id", true), ("record", true), ("file.name", true), ("nd", false), ("ni", false), ("ns", false),
     ("nv", false), ("bpv", false), ("lpv", false), ("ds", false), ("conv", false), ("option", false),
-    ("itype.mode", false), ("logname", false), ("who", false), ("path", false), ("tty", false),
+    ("itype.mode", false), ("logname", false), ("who", false), ("path", false),
     ("selected", true), ("system.return.code", false), ("user.return.code", true), ("trigger.return.code", true),
     ("user0", true), ("user1", true), ("user2", true), ("user3", true), ("user4", true), ("pstat", true),
-    ("data.pending", false), ("sys.bell", false), ("sys0", false), ("voc", false),
+    ("sys0", false), ("voc", false),
+];
+
+/// The `@` names of the terminal (W0, no terminal applications): each is the compile error B0276.
+pub const TERMINAL_AT: &[&str] = &["crtwide", "crthigh", "term.type", "tty", "data.pending", "sys.bell"];
+
+/// The functions of the terminal (W0): each call is the compile error B0276.
+pub const TERMINAL_FUNCTIONS: &[&str] = &["keyin", "keyinc", "keyinr", "keyready", "keycode", "terminfo", "bindkey"];
+
+/// The statements of the terminal (W0): each is the compile error B0276.
+pub const TERMINAL_STATEMENTS: &[&str] = &[
+    "input", "inputif", "inputfield", "inputnull", "inputtrap", "inputerr", "clearinput", "data", "cleardata", "prompt", "keyedit", "keyexit", "keytrap",
+    "bindkey", "screen", "save.screen", "restore.screen", "echo", "break", "set.break.handler", "remove.break.handler",
 ];
 
 /// `@` names removed from SD (a compile error).
@@ -619,15 +653,15 @@ pub const FUNCTIONS: &[&str] = &[
     "element.exists", "enumerate", "env", "epoch", "eq", "eqs", "exchange", "exp", "extract", "field", "fieldstore", "file.status", "fileinfo",
     "find", "findstr", "fmt", "fmts", "fold", "fold.dcount", "formcsv", "ge", "ges", "getenv", "glen", "groupstore", "gt", "gts",
     "iconv", "iconvs", "idiv", "ifs", "index", "ins", "int", "inmat", "iso.date", "jboolean", "jbuild", "jmerge", "jnull", "jparse", "jpatch", "jpath", "jtype",
-    "jvalidate", "keycode", "keyin", "keyinc", "keyinr", "keyready", "le", "len", "lens", "ln", "locate", "lower", "lt", "lts", "mat",
+    "jvalidate", "le", "len", "lens", "ln", "locate", "lower", "lt", "lts", "mat",
     "matches", "maximum", "minimum", "mod", "mods", "mvdate", "mvdate.time", "mvepoch", "mvtime", "ne", "nes", "negs", "nfc", "nfd",
     "not", "nots", "now", "num", "nums", "objinfo", "object", "ocons", "oconv", "oconvs", "ors", "ospath", "pwr", "quote", "raise", "rdiv", "regex",
     "recordlocked", "remove", "rem", "reuse", "right", "rnd", "round", "seq", "seqs", "selectinfo", "setrem", "sentence", "sin", "sleep",
     "soundex", "space", "spaces", "splice", "sqrt", "squote", "ssub", "status", "str", "strs", "subs", "substrings", "sum", "sumall", "swap",
-    "swapcase", "system", "tan", "terminfo", "time", "timedate", "timeout", "today", "trim", "trimb", "trimf", "trimm", "trims", "unassigned",
+    "swapcase", "system", "tan", "time", "timedate", "timeout", "today", "trim", "trimb", "trimf", "trimm", "trims", "unassigned",
     "upcase", "vartype", "vocpath", "xlate", "xml", "xparse", "xbuild", "xpath", "mapmul", "frac", "fix", "ischar", "length", "ldiv", "bshift",
     "bxor", "ceil", "floor", "atan", "asin", "acos", "base64", "urlencode", "htmlescape", "fcontrol", "getrem", "gettime", "pyrun", "sortl", "sort", "sorts",
-    "getx", "timing", "dir", "mvdatefmt", "crop", "dcounts", "dsort", "fieldinfo", "bindkey", "jsonparse", "objinfo", "py_initialize", "py_runstring", "py_runfile",
+    "getx", "timing", "dir", "mvdatefmt", "crop", "dcounts", "dsort", "fieldinfo", "jsonparse", "objinfo", "py_initialize", "py_runstring", "py_runfile",
     "accept.socket.connection", "read.socket", "write.socket", "close.socket", "sdpyobj", "execute", "formlist", "getlist", "readnext", "sendmail", "spoolerinfo",
     // the first batch of enhancements (text, dates, collections)
     "split", "join", "starts.with", "ends.with", "replace", "min", "max", "clamp", "coalesce", "add.months", "year", "month", "day", "weekday",
@@ -647,8 +681,15 @@ pub const RESTRICTED_FUNCTIONS: &[&str] = &["kernel", "option", "pterm", "testlo
 
 /// Functions removed in WebMV, with the replacement the diagnostic names.
 pub const REMOVED_FUNCTIONS: &[(&str, &str)] = &[
-    ("ttyget", "terminal modes belong to the browser terminal; there is no replacement"),
-    ("debugging", "the debugging objects are removed; use `wmv basic test` and the structured run-time errors"),
+    ("ttyget", "WebMV has no terminal, so there are no terminal modes; there is no replacement"),
+    ("keyin", "a form for a person's answer (B0276)"),
+    ("keyinc", "a form for a person's answer (B0276)"),
+    ("keyinr", "a form for a person's answer (B0276)"),
+    ("keyready", "a form for a person's answer (B0276)"),
+    ("keycode", "a form for a person's answer (B0276)"),
+    ("terminfo", "nothing: WebMV has no terminal (B0276)"),
+    ("bindkey", "a form for a person's answer (B0276)"),
+    ("debugging","the debugging objects are removed; use `wmv basic test` and the structured run-time errors"),
 ];
 
 /// Types allowed on an API subroutine signature.

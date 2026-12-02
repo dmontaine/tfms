@@ -517,7 +517,7 @@ is **optimistic**: no lock is held between reading and saving, and a write says 
 in a `transaction` block. A write inside the block that meets a record another session holds **waits** (up to 5 seconds) and then
 raises `sys.lock.timeout`, which a program can catch; two sessions that wait for each other get `sys.lock.refused` at once. Where a
 program must lock across requests, the API has locks: a lock belongs to the session or token, waits a stated time (`423 lock.timeout`)
-and is gone when the session ends. A restart leaves no locks. A lock that a program held while it waited for input has no equal:
+and is gone when the session ends. A restart leaves no locks. A lock that a program held across other work has no equal:
 `wmv basic convert` lists it for a person.
 
 **How to do it in WebMV.** See [transactions](#transactions) for the block, and `POST /dbs/{db}/locks` with
@@ -987,23 +987,25 @@ administrator has named.
 **In multivalue.** `INPUT X` reads a line; `INPUT @(10, 5), X` and `PRINT @(10, 5): 'text'` place text on a screen; `PRINT @(-1)` clears it.
 `PROMPT` sets the prompt character; `ECHO OFF` hides the typing.
 
-**In WebMV.** `input` reads a line, and `wmv basic run --input LINE` supplies one for each `INPUT` (an `INPUT` with none left is an
-error, never a hang). `prompt`, `echo` and `hush` run. The full-screen terminal that the `@(x, y)` forms need is **not yet built**:
-the terminal interface is a later step, and a statement that only makes sense on a terminal raises
-`sys.feature.not_yet_available` when it is reached. In a web application, a screen is a **form**.
+**In WebMV.** There is no terminal, and no terminal application layer: WebMV is at home on the web, and the terminal world already has
+good multivalue systems. `INPUT`, `PROMPT`, `ECHO`, `DATA`, `SCREEN`, `KEYIN`, `@(x, y)`, `@(-n)` and the other terminal statements are
+the compile error **B0276**, which names the statement and the way out. A value the program needs is a **parameter**: it is filled by
+`wmv basic run FILE --arg VALUE`, by a job's `args` and by an API call. A person's answer is a **form**, in the studio, whose values the
+program is given. `print` stays (it is the run's output) and so does `hush`. `wmv basic convert` never drops a terminal line: it lists
+each one for a person, and says "this program is a screen: rebuild it as a form" once for a program that is a screen as a whole.
 
 **How to do it in WebMV.**
 
 ```text
-$ wmv basic run programs/ask.bas --input Ann
-?Hello Ann
+$ wmv basic run programs/ask.bas --arg Ann
+Hello Ann
 ```
 
 ```text
-// INPUT reads a line
-input name
-print 'Hello ':name
-end
+// the name comes in as a parameter, not from a keyboard
+subroutine ask(name)
+   print 'Hello ':name
+end subroutine
 ```
 
 Read more: [basic.md](basic.md), [studio.md](studio.md).
@@ -1056,7 +1058,7 @@ Read more: [basic.md](basic.md) (Programs in a project), [api.md](api.md), [book
 
 **In WebMV.** `debug` and `pdump` are removed. `wmv basic check` compiles without running (with a code, a line, a column and the fix
 for each finding), `wmv basic lint` gives advice, and `wmv basic test` runs a **test program** (its first line is `test 'name'`)
-with a frozen clock, a seeded random generator, scripted `INPUT` and an **in-memory** database filled from a file next to it, so it
+with a frozen clock, a seeded random generator, the program's parameters filled from the sidecar's `args` and an **in-memory** database filled from a file next to it, so it
 never touches real data. A language server checks a program as you type in VS Code, Neovim and Emacs.
 
 **How to do it in WebMV.** `wmv basic test tests/NAME_test.bas`; part 8, section 8.10 shows one. Read more: [basic.md](basic.md),
@@ -1493,8 +1495,8 @@ Read more: [editors.md](editors.md).
 **In multivalue.** The terminal session is the way in; `TERM`, `TERMINFO`, `SET-TERM-TYPE` and `TTYSET` set the terminal.
 
 **In WebMV.** The way in is a **server** with an HTTP / JSON API; the studio in a browser is one client, and a program with a token is
-another. A terminal interface over `ssh` and a browser terminal for screen programs are **not yet built**; `ttyget` and `ttyset` are
-compile errors.
+another. There is no terminal interface and no browser terminal (WebMV is at home on the web, and the terminal world has good
+multivalue systems already); `ttyget`, `ttyset`, `terminfo` and the other terminal statements are compile errors.
 
 **How to do it in WebMV.** Use the studio and the commands of `wmv`. Read more: [studio.md](studio.md), [api.md](api.md).
 
@@ -1686,8 +1688,7 @@ what can still be loosened. Where nothing can, it says so: some protections have
 - **WebMV.** The server listens on `127.0.0.1` and a Unix socket, and nothing else. The way in from outside is TLS at **Caddy**, a web
   server that the installer puts in front of WebMV. Sessions use a `__Host-` cookie that is `Secure`, `HttpOnly` and `SameSite=Strict`,
   with a token against cross-site requests.
-- **Loosen.** WebMV has no switch to listen on another address. You decide what Caddy shows to the network. (A terminal interface over
-  `ssh` is planned, not built.)
+- **Loosen.** WebMV has no switch to listen on another address. You decide what Caddy shows to the network.
 
 ### No field types: garbage accepted without a word
 
@@ -2027,8 +2028,7 @@ the files you name and only writes when you say `--write`.
 
 ### Not built yet, and said so
 
-`EXECUTE` of a sentence in BASIC, a formula over a group or through a reference to a list, permanent saved lists, `@(x,y)` screens and the
-terminal interface, `printer on`, SD index files and the `.out` / `BP` directory files (programs are brought in as source text, not by the importer),
+`EXECUTE` of a sentence in BASIC, a formula over a group or through a reference to a list, permanent saved lists, `printer on`, SD index files and the `.out` / `BP` directory files (programs are brought in as source text, not by the importer),
 passkeys, replication, and copies of backups to object storage. A program that uses one of these stops with `sys.feature.not_yet_available` and the line, or a compile
 error that names it. It never does nothing quietly.
 
@@ -2517,15 +2517,18 @@ query.mixed_and_or: AND and OR are mixed without parentheses: wmv will not choos
 
 ### 8.7 Convert a program: `ORDER.TOTAL`
 
-This is the first old program. It reads an order and its customer, prints the date, and adds up the lines.
+This is the first old program. It reads an order and its customer, prints the date, and adds up the lines. It took its order id
+with `INPUT` at a terminal; WebMV has no terminal, so here the id is a **parameter** of a subroutine (and a program that did ask a
+person a question is rebuilt around a form: the converter lists every `INPUT` and screen position it meets and never drops one).
 
 ```text
+SUBROUTINE ORDER.TOTAL(ORDER.ID)
 * ORDER.TOTAL - print one order and its total
 * Chapter 18: an old program, as it was written for an SD / QM / Pick system.
+* (It took its order id with INPUT at a terminal; WebMV has no terminal, so the id is a parameter.)
 EQUATE LINE.WIDTH TO 12
 OPEN 'ORDERS' TO ORDERS.F ELSE STOP 'NO ORDERS FILE'
 OPEN 'CUSTOMER' TO CUST.F ELSE STOP 'NO CUSTOMER FILE'
-INPUT ORDER.ID
 READ ORDER FROM ORDERS.F, ORDER.ID ELSE
    CRT 'NO SUCH ORDER ':ORDER.ID
    STOP
@@ -2539,7 +2542,7 @@ FOR I = 1 TO DCOUNT(ORDER<4>, @VM)
    TOTAL = TOTAL + AMOUNT
 NEXT I
 CRT 'TOTAL  ':OCONV(TOTAL, 'MD2')
-STOP
+RETURN
 LINE.AMOUNT:
    AMOUNT = ORDER<5,I> * ORDER<6,I>
    CRT '  ':ORDER<4,I> 'L#12':ORDER<5,I> 'R#4':OCONV(AMOUNT, 'MD2') 'R#10'
@@ -2564,8 +2567,8 @@ wmv basic convert work/bp | grep 'not rewritten'
   PRECISION                rewritten     0   left     1
   bare end                 rewritten     2   left     1
   collection / list form   rewritten     2   left     0
-  comment form             rewritten     6   left     0
-  dotted name              rewritten    12   left     0
+  comment form             rewritten     7   left     0
+  dotted name              rewritten    13   left     0
   file statement           rewritten     6   left     0
   format after a value     rewritten     6   left     0
   local routine            rewritten     1   left     0
@@ -2579,11 +2582,11 @@ work/bp/open.orders.bas:3:1: not rewritten [precision] PRECISION: PRECISION sets
 work/bp/open.orders.bas:4:1: not rewritten [B0202] COMMON: COMMON needs a person: which program owns each variable, and for how long it lives, decides the module
 work/bp/open.orders.bas:6:1: not rewritten [B0201] matrix (DIM / MAT): DIM needs a person: the shape of the data decides the list, collection or record value that replaces it
 work/bp/open.orders.bas:12:4: not rewritten [B0201] matrix (DIM / MAT): MATREAD needs a person: the shape of the data decides the list, collection or record value that replaces it
-work/bp/order.total.bas:19:17: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
-work/bp/order.total.bas:23:116: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
+work/bp/order.total.bas:20:17: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
+work/bp/order.total.bas:24:116: not rewritten [B0198] OCONV / ICONV: the money code MD2 needs to know the form of the value: a stored number (a decimal) is written format(x, decimals = 2) with no division, a scaled integer the program made (cents) is written format(x / 100, decimals = 2); the converter cannot tell which this value is, so write it by hand
 ```
 
-The first line of the full output counts 61 edits and 9 items left for a person (the tail above starts below it). `order.total.bas` took the dotted names, `CRT`, `EQUATE`, the two `OPEN`s (dropped: a file is named where it is used), the `READ ... ELSE` lines (now `has` and `read`), `DCOUNT` (now `count`), the `GOSUB` block (now a `subroutine` that is called, with a `shared` line for the variables it uses), the
+The first line of the full output counts 63 edits and 9 items left for a person (the tail above starts below it). `order.total.bas` took the dotted names, `CRT`, `EQUATE`, the two `OPEN`s (dropped: a file is named where it is used), the `READ ... ELSE` lines (now `has` and `read`), `DCOUNT` (now `count`), the `GOSUB` block (now a `subroutine` that is called, with a `shared` line for the variables it uses), the
 `@VM` and the masks. The comments changed too: a line that starts with `*` is the older form, which WebMV still reads, and the converter writes `//`. It left two `OCONV(..., 'MD2')` for a person, and the note says why: the converter cannot know whether the value
 is a stored decimal (`format(x, decimals = 2)`, no division) or a scaled integer that the program made (`x / 100`). That depends on your
 data, so it asks. Write the edits, and let `wmv basic fmt` set the layout and the lower case:
@@ -2596,10 +2599,11 @@ cat work/bp/order.total.bas
 
 ```output
   name spelling            rewritten     3   left     0
+subroutine order_total(order_id)
 // ORDER.TOTAL - print one order and its total
 // Chapter 18: an old program, as it was written for an SD / QM / Pick system.
+// (It took its order id with INPUT at a terminal; WebMV has no terminal, so the id is a parameter.)
 const line_width = 12
-input order_id
 if not has(orders, order_id) then
    print 'NO SUCH ORDER ' : order_id
    stop
@@ -2614,7 +2618,7 @@ for i = 1 to count(order<4>, vm)
    total = total + amount
 next i
 print 'TOTAL  ' : oconv(total, 'MD2')
-stop
+return
 subroutine line_amount
    shared amount, i, order
    amount = order<5, i> * order<6, i>
@@ -2624,14 +2628,14 @@ end subroutine
 end
 ```
 
-Two lines are still waiting for you. Run the program against the imported data, for order `O1`. `INPUT` takes its line from `--input`.
+Two lines are still waiting for you. Run the program against the imported data, for order `O1`. `--arg` gives the program's parameter its value.
 A program with an error is not run. There are two kinds of error: the two lines the converter listed, and every place that reads a
 field of an order by its position. `wmv basic run --db` knows the shop's catalog, and in a described file a field is read by its
 name (chapter 4, section 4.6), so `order<2>` is refused and the message names the field to write, `order.ORDER_DATE`. The converter
 does not turn a position into a name. The command below shows only the lines that start an error:
 
 ```wmv-run
-wmv basic run work/bp/order.total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1 2>&1 | grep '^error'
+wmv basic run work/bp/order.total.bas --db shop --data-dir work/data --key-file work/data/system.master --arg O1 2>&1 | grep '^error'
 ```
 
 ```output
@@ -2663,7 +2667,7 @@ reads every field by its name (`order.order_date` goes straight to `format`), an
 
 ```wmv-basic file=ch18_order_total.bas
 // Chapter 18, section 18.7: ORDER.TOTAL, converted
-input order_id
+subroutine order_total(order_id)
 if not has(ORDERS, order_id) then
    print 'no such order ':order_id
    stop
@@ -2683,7 +2687,7 @@ for i = 1 to order.lines..count
    total = total + amount
 next i
 print 'total  ':format(total, decimals = 2)
-stop
+return
 
 subroutine line_amount
    shared amount, i, order
@@ -2695,23 +2699,23 @@ end
 ```
 
 ```wmv-run
-wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O1
-wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O5
-wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --input O9
+wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --arg O1
+wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --arg O5
+wmv basic run programs/ch18_order_total.bas --db shop --data-dir work/data --key-file work/data/system.master --arg O9
 ```
 
 ```output
-?order O1 of Zürich Bikes
+order O1 of Zürich Bikes
 date   04/01/2026
   BIKE-R56       1    449.99
   HELMET-L       2     70.00
 total  519.99
-?order O5 of unknown customer
+order O5 of unknown customer
 date   <invalid: soon>
   BELL-1        12     54.00
 total  54.00
 invalid values: 1 read, 0 made, 0 written
-?no such order O9
+no such order O9
 ```
 
 The total is exact (`449.99 + 70.00`). Order `O5` shows the other change: the bad date is not hidden and does not stop the program. It is an **Invalid

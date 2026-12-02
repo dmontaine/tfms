@@ -5,12 +5,12 @@
 //! `wmv test` and `wmv basic run`.
 //!
 //! A TEST program (`test 'name'` as its header, with `ASSERT`) runs deterministically: a frozen clock,
-//! a seeded `RND`, scripted `INPUT`, captured output, fixtures loaded into an in-memory store, and
+//! a seeded `RND`, the program's parameters filled from `args`, captured output, fixtures loaded into an in-memory store, and
 //! stubs for CALL and EXECUTE, all from an optional sidecar JSON file next to the program
 //! (`name.bas` -> `name.json`):
 //!
 //! ```text
-//! {"clock":"2026-11-23T10:30:00", "offset":0, "seed":7, "input":["a","b"],
+//! {"clock":"2026-11-23T10:30:00", "offset":0, "seed":7, "args":["a","b"],
 //!  "files":{"orders":{"fields":[{"name":"ORDER.DATE","type":"date"},{"name":"AMOUNT","type":"number(2)"}]}},
 //!  "fixtures":[{"file":"orders","id":"1001","fields":["2026-11-23","12.00"]}],
 //!  "fixtures_file":"orders.jsonl",
@@ -156,9 +156,7 @@ impl Executor for StubExecutor {
         self.log.push(format!("execute {}", req.text));
         for (cmd, r) in &self.execs {
             if cmd.eq_ignore_ascii_case(&req.text) {
-                let mut r = r.clone();
-                r.consumed = req.data.len();
-                return Ok(r);
+                return Ok(r.clone());
             }
         }
         Err(format!("no EXECUTE stub for {:?}", req.text))
@@ -175,7 +173,8 @@ impl Executor for StubExecutor {
 pub struct TestSpec {
     pub clock: Option<Clock>,
     pub seed: u64,
-    pub input: Vec<String>,
+    /// The arguments the test gives the program's parameters, in order (`"args"`).
+    pub args: Vec<String>,
     pub catalog: SimpleCatalog,
     pub fixtures: Vec<Fixture>,
     pub stubs: StubExecutor,
@@ -196,7 +195,7 @@ fn fixture_of(j: &Json) -> Result<Fixture, String> {
 }
 
 /// The keys a test's sidecar file may hold (`load_spec` reads each of them).
-const SPEC_KEYS: &[&str] = &["offset", "clock", "seed", "input", "files", "fixtures", "fixtures_file", "stubs", "expect_output"];
+const SPEC_KEYS: &[&str] = &["offset", "clock", "seed", "args", "files", "fixtures", "fixtures_file", "stubs", "expect_output"];
 
 /// The number of single-character changes between two words (for "did you mean").
 fn edit_distance(a: &str, b: &str) -> usize {
@@ -220,6 +219,10 @@ pub fn load_spec(path: &Path) -> Result<TestSpec, String> {
     // a key that is not one of these would be ignored, and the test would run against a world the writer did not set up
     if let Json::Obj(members) = &j {
         for (k, _) in members {
+            // a program has no terminal (W0): what it is given goes in its parameters
+            if k == "input" {
+                return Err(format!("{}: \"input\" is not a key of a test setup: a test gives a program its arguments with `args` (a list, in the order of its parameters)", path.display()));
+            }
             if !SPEC_KEYS.contains(&k.as_str()) {
                 let near = SPEC_KEYS.iter().map(|c| (edit_distance(k, c), *c)).filter(|(d, _)| *d <= 3).min_by_key(|(d, _)| *d).map(|(_, c)| c);
                 return Err(format!(
@@ -239,8 +242,10 @@ pub fn load_spec(path: &Path) -> Result<TestSpec, String> {
     if let Some(s) = jget(&j, "seed").and_then(jstr) {
         spec.seed = s.parse().unwrap_or(1);
     }
-    if let Some(Json::Arr(a)) = jget(&j, "input") {
-        spec.input = a.iter().filter_map(jstr).collect();
+    match jget(&j, "args") {
+        Some(Json::Arr(a)) => spec.args = a.iter().filter_map(jstr).collect(),
+        Some(_) => return Err(format!("{}: \"args\" is a list of the values for the program's parameters, in order: [\"X\", \"Y\"]", path.display())),
+        None => {}
     }
     if let Some(Json::Obj(files)) = jget(&j, "files") {
         for (name, def) in files {
@@ -302,7 +307,6 @@ pub fn load_spec(path: &Path) -> Result<TestSpec, String> {
                                 Some(Json::Arr(a)) => Some(a.iter().filter_map(jstr).collect()),
                                 _ => None,
                             },
-                            consumed: 0,
                         };
                         spec.stubs.execs.push((name.clone(), r));
                     }
@@ -382,10 +386,9 @@ pub fn run_test_program(prog: Arc<Program>, deployment: Arc<Deployment>, mut spe
         return res;
     }
     let cfg = Config { clock: spec.clock.unwrap_or(Clock { unix_seconds: 1_700_000_000, utc_offset_seconds: 0 }), seed: spec.seed.max(1), coverage: true, ..Default::default() };
-    let mut vm = Vm::new(cfg, deployment, prog.clone(), Vec::new());
+    let mut vm = Vm::new(cfg, deployment, prog.clone(), std::mem::take(&mut spec.args));
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted(spec.input.drain(..).collect())));
     vm.set_executor(Box::new(std::mem::take(&mut spec.stubs)));
     vm.set_db(mem.context());
     let r = vm.run();
@@ -406,9 +409,6 @@ pub fn run_test_program(prog: Arc<Program>, deployment: Arc<Deployment>, mut spe
             }
             res.status = "passed".into();
         }
-        Ok(Outcome::Suspended { prompt }) => {
-            res.message = format!("the test waits for INPUT ({:?}) and the scripted input has no line for it", prompt);
-        }
         Err(e) => {
             res.status = if e.code == "test.assert" { "failed" } else { "error" }.into();
             res.message = e.message.clone();
@@ -420,6 +420,7 @@ pub fn run_test_program(prog: Arc<Program>, deployment: Arc<Deployment>, mut spe
 
 fn parse_common(args: &[Vec<u8>]) -> Result<(Vec<PathBuf>, Option<PathBuf>, bool, Vec<String>, Option<PathBuf>, Option<PathBuf>), String> {
     let (mut paths, mut project, mut json) = (Vec::new(), None, false);
+    // the `--arg` values: the program's parameters, in order
     let mut input = Vec::new();
     let (mut db, mut key) = (None::<PathBuf>, None);
     let mut data_dir = PathBuf::from("/var/lib/wmv");
@@ -455,10 +456,11 @@ fn parse_common(args: &[Vec<u8>]) -> Result<(Vec<PathBuf>, Option<PathBuf>, bool
                 i += 1;
                 key = Some(PathBuf::from(s.get(i).ok_or("--key-file needs a file")?));
             }
-            "--input" => {
+            "--arg" => {
                 i += 1;
-                input.push(s.get(i).ok_or("--input needs a line")?.clone());
+                input.push(s.get(i).ok_or("--arg needs a value")?.clone());
             }
+            "--input" => return Err("--input is removed: WebMV has no terminal, so a program is given its input as parameters: use --arg VALUE (repeat it for each parameter, in order)".into()),
             o if o.starts_with("--") => return Err(format!("unknown option {}", o)),
             o => paths.push(PathBuf::from(o)),
         }
@@ -499,7 +501,7 @@ pub fn run_test_cmd(args: &[Vec<u8>]) -> i32 {
         }
     };
     if paths.is_empty() {
-        eprintln!("usage: wmv basic test [--project DIR] [--format json|text] PATH...\n  Runs every TEST program under the paths; each may have a sidecar NAME.json (clock, seed, input, files, fixtures, stubs).");
+        eprintln!("usage: wmv basic test [--project DIR] [--format json|text] PATH...\n  Runs every TEST program under the paths; each may have a sidecar NAME.json (clock, seed, args, files, fixtures, stubs).");
         return 2;
     }
     // a path that is not there would run no test and still end "0 passed" with success: refuse it, naming the path
@@ -596,10 +598,10 @@ pub fn run_convert_cmd(args: &[String]) -> i32 {
     basic_check::cli::run_with("wmv basic", args, Some(&compiler))
 }
 
-/// `wmv basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--input LINE]... [--format json|text]`
+/// `wmv basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--arg VALUE]... [--format json|text]`
 pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
     let Some((first, rest)) = args.split_first() else {
-        eprintln!("usage: wmv basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--input LINE]... [--format json|text]");
+        eprintln!("usage: wmv basic run FILE [--project DIR] [--db NAME] [--data-dir DIR] [--key-file FILE] [--arg VALUE]... [--format json|text]");
         return 2;
     };
     if first.as_slice() == b"test" {
@@ -679,9 +681,18 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
     };
     let prog = Arc::new(compiled.program);
     dep.insert(&prog.name.clone(), (*prog).clone());
-    let mut vm = Vm::new(Config { ansi: true, ..Default::default() }, Arc::new(dep), prog, Vec::new());
+    // `--arg` fills the program's parameters in order, as a job's args do
+    if input.len() > prog.params.len() {
+        eprintln!(
+            "wmv basic run: {} --arg value(s) were given but the program takes {} parameter(s): declare them with `subroutine {}(a, b)`",
+            input.len(),
+            prog.params.len(),
+            prog.name
+        );
+        return 2;
+    }
+    let mut vm = Vm::new(Config::default(), Arc::new(dep), prog, input);
     vm.set_output(Box::new(StdoutOutput));
-    vm.set_input(if input.is_empty() { Box::new(StdinInput) } else { Box::new(Scripted(input.into_iter().collect())) });
     let _keep;
     if let Some(d) = opened {
         vm.set_db(DbContext { db: d.txn().clone(), session: d.session(), catalog: d.catalog().clone() });
@@ -699,10 +710,6 @@ pub fn run_basic_cmd(args: &[Vec<u8>]) -> i32 {
                 eprintln!("{}", w);
             }
             0
-        }
-        Ok(Outcome::Suspended { .. }) => {
-            eprintln!("the program waits for input that never comes");
-            1
         }
         Err(e) => {
             if let Some(why) = callee_failure(&e.message, &project_errors) {

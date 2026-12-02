@@ -293,7 +293,7 @@ fn peak_rss() -> u64 {
 pub fn measure_run_cost() -> Result<u64, String> {
     use basic_compile::{compile, CompileOptions, Deployment};
     let c = compile("measure.bas", RUN_AT_LIMIT, &CompileOptions::default()).map_err(|ds| ds.iter().map(|d| d.text()).collect::<Vec<_>>().join("; "))?;
-    let cfg = basic_vm::Config { limits: basic_vm::Limits { time: Some(Duration::from_secs(limits::RUN_SECONDS)), ..Default::default() }, api_run: true, ansi: false, ..Default::default() };
+    let cfg = basic_vm::Config { limits: basic_vm::Limits { time: Some(Duration::from_secs(limits::RUN_SECONDS)), ..Default::default() }, api_run: true, ..Default::default() };
     // the peak is reset (writing 5 to clear_refs) so the number is this run's
     let _ = std::fs::write("/proc/self/clear_refs", "5");
     let before = own_rss();

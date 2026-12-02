@@ -1,5 +1,5 @@
 // Chapter 18, section 18.7: ORDER.TOTAL, converted
-input order_id
+subroutine order_total(order_id)
 if not has(ORDERS, order_id) then
    print 'no such order ':order_id
    stop
@@ -19,7 +19,7 @@ for i = 1 to order.lines..count
    total = total + amount
 next i
 print 'total  ':format(total, decimals = 2)
-stop
+return
 
 subroutine line_amount
    shared amount, i, order

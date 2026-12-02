@@ -325,11 +325,10 @@ fn s9_execute_select_then_bare_readnext_sets_list_zero() {
 }
 
 #[test]
-fn s9_data_stacked_before_execute_must_be_consumed() {
+fn s9_execute_runs_its_stub_and_an_unknown_command_fails() {
     let mut st = StubExecutor::default();
     st.execs.push(("ASK".into(), ExecResult { output: "ok\n".into(), ..Default::default() }));
-    let r = run_with("data 'a'\nexecute 'ASK' capturing out\nprint out\n", cfg(), &[], &[], None, Some(st));
-    // the stub reports it consumed what it was handed: the DATA belongs to that EXECUTE
+    let r = run_with("execute 'ASK' capturing out\nprint out\n", cfg(), &[], &[], None, Some(st));
     assert_eq!(r.out, "ok\n");
     assert!(r.result.is_ok());
     let st2 = StubExecutor::default();

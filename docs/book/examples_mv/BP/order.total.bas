@@ -1,9 +1,10 @@
+SUBROUTINE ORDER.TOTAL(ORDER.ID)
 * ORDER.TOTAL - print one order and its total
 * Chapter 18: an old program, as it was written for an SD / QM / Pick system.
+* (It took its order id with INPUT at a terminal; WebMV has no terminal, so the id is a parameter.)
 EQUATE LINE.WIDTH TO 12
 OPEN 'ORDERS' TO ORDERS.F ELSE STOP 'NO ORDERS FILE'
 OPEN 'CUSTOMER' TO CUST.F ELSE STOP 'NO CUSTOMER FILE'
-INPUT ORDER.ID
 READ ORDER FROM ORDERS.F, ORDER.ID ELSE
    CRT 'NO SUCH ORDER ':ORDER.ID
    STOP
@@ -17,7 +18,7 @@ FOR I = 1 TO DCOUNT(ORDER<4>, @VM)
    TOTAL = TOTAL + AMOUNT
 NEXT I
 CRT 'TOTAL  ':OCONV(TOTAL, 'MD2')
-STOP
+RETURN
 LINE.AMOUNT:
    AMOUNT = ORDER<5,I> * ORDER<6,I>
    CRT '  ':ORDER<4,I> 'L#12':ORDER<5,I> 'R#4':OCONV(AMOUNT, 'MD2') 'R#10'

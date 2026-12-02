@@ -4,12 +4,11 @@
 
 //! `basic-vm`: the stack VM for WebMV BASIC (design sections 1, 5-9) and `wmv test`.
 //!
-//! The VM owns all of its state (no Rust recursion for CALL, GOSUB or TRY), so a program that waits
-//! for INPUT is *parked* by returning [`Outcome::Suspended`] and resumed with [`Vm::provide_line`].
+//! The VM owns all of its state (no Rust recursion for CALL, GOSUB or TRY).  A run finishes, stops or fails: there is no
+//! terminal, so a program never waits for a line (its input is its parameters, the records it reads and a form's values).
 //!
-//! Stub interfaces (the other parts are not built yet): [`value::CatalogView`] (the `catalog` crate
-//! will implement it), [`Executor`] (EXECUTE QUERY / COMMAND and CALL stubs; the query engine will
-//! implement it), [`InputSource`] and [`Output`] (the terminal or a captured buffer).
+//! Interfaces the host implements: [`value::CatalogView`] (the `catalog` crate), [`Executor`] (EXECUTE QUERY / COMMAND
+//! and CALL stubs) and [`Output`] (the run's output: a captured buffer or the operator's console).
 
 mod b2a;
 mod catalog_view;
@@ -32,7 +31,6 @@ pub use error::{Raise, RunError, StackEntry};
 pub use value::*;
 pub use vm::*;
 
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -94,9 +92,7 @@ pub struct Config {
     pub clock: Clock,
     pub seed: u64,
     pub coverage: bool,
-    /// Where `wmv` echoes screen codes: true writes ANSI sequences for `@(col,row)`.
-    pub ansi: bool,
-    /// Treat the run as reachable from the API: no list 0, no DATA, EXECUTE of built text refused.
+    /// Treat the run as reachable from the API: no list 0, EXECUTE of built text refused.
     pub api_run: bool,
     /// Lines on a printed page (HEADING / FOOTING break pages with it).
     pub page_length: usize,
@@ -109,7 +105,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { limits: Limits::default(), clock: Clock::system(), seed: 1, coverage: false, ansi: true, api_run: false, page_length: 66, read_only: false, no_os: false }
+        Config { limits: Limits::default(), clock: Clock::system(), seed: 1, coverage: false, api_run: false, page_length: 66, read_only: false, no_os: false }
     }
 }
 
@@ -238,57 +234,6 @@ impl Output for StdoutOutput {
     }
 }
 
-pub enum InputResult {
-    Line(String),
-    Eof,
-    /// Nothing yet: the VM parks and the caller resumes it with `provide_line`.
-    Pending,
-}
-
-pub trait InputSource: Send {
-    fn read_line(&mut self, prompt: &str) -> InputResult;
-}
-
-/// Scripted INPUT: each call takes the next line; running out is a loud error, never a hang.
-pub struct Scripted(pub VecDeque<String>);
-
-impl Scripted {
-    pub fn new(lines: &[&str]) -> Scripted {
-        Scripted(lines.iter().map(|s| s.to_string()).collect())
-    }
-}
-
-impl InputSource for Scripted {
-    fn read_line(&mut self, _prompt: &str) -> InputResult {
-        match self.0.pop_front() {
-            Some(l) => InputResult::Line(l),
-            None => InputResult::Eof,
-        }
-    }
-}
-
-/// Always parks (a browser terminal: the line arrives later).
-pub struct Parked;
-
-impl InputSource for Parked {
-    fn read_line(&mut self, _prompt: &str) -> InputResult {
-        InputResult::Pending
-    }
-}
-
-/// Standard input lines.
-pub struct StdinInput;
-
-impl InputSource for StdinInput {
-    fn read_line(&mut self, _prompt: &str) -> InputResult {
-        let mut s = String::new();
-        match std::io::stdin().read_line(&mut s) {
-            Ok(0) | Err(_) => InputResult::Eof,
-            Ok(_) => InputResult::Line(s.trim_end_matches(['\n', '\r']).to_string()),
-        }
-    }
-}
-
 /// One EXECUTE handed to the executor.
 #[derive(Clone, Debug, Default)]
 pub struct ExecRequest {
@@ -298,8 +243,6 @@ pub struct ExecRequest {
     pub using: Vec<String>,
     /// The values given by name (`using limit = lim`): the sentence's `:limit` takes the value, as a value, never as text of the sentence.
     pub named: Vec<(String, String)>,
-    /// The DATA queue, handed to the command; it must consume all of it.
-    pub data: Vec<String>,
     /// List 0 as the command sees it.
     pub list0: Option<Vec<String>>,
 }
@@ -311,8 +254,6 @@ pub struct ExecResult {
     pub returning: String,
     /// A list the command left active (`SELECT ...`): becomes list 0.
     pub list: Option<Vec<String>>,
-    /// How many DATA values it consumed.
-    pub consumed: usize,
 }
 
 /// EXECUTE and the stubs for CALL.  The query engine implements it later; `wmv test` implements it
@@ -340,5 +281,4 @@ pub struct SessionState {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Finished,
-    Suspended { prompt: String },
 }

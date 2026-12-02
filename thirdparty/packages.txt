@@ -15,5 +15,4 @@ style-mod 4.1.5 https://registry.npmjs.org/style-mod/-/style-mod-4.1.5.tgz sha51
 w3c-keyname 2.2.8 https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==
 crelt 1.0.7 https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==
 @marijn/find-cluster-break 1.0.4 https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==
-@xterm/xterm 6.0.0 https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==
 @esbuild/linux-x64 0.28.2 https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.28.2.tgz sha512-4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ==

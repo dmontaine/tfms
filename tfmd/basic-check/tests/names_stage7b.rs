@@ -182,8 +182,8 @@ fn item5_a_label_inside_a_routine_is_said_to_be_there() {
 
 #[test]
 fn item5_a_local_subroutine_named_like_a_built_in_function_is_renamed() {
-    let t = fully("for i = 1 to 2\n   call show(i)\nnext i\ncall add(5)\nstop\n\nlocal subroutine show(n)\n   print n\n   return\nend\n\nlocal subroutine add(n)\n   print n + 1\n   return\nend\n");
-    assert!(t.contains("subroutine show_(n)") && t.contains("call show_(i)") && t.contains("subroutine add_(n)") && t.contains("call add_(5)"), "{}", t);
+    let t = fully("for i = 1 to 2\n   call trim(i)\nnext i\ncall add(5)\nstop\n\nlocal subroutine trim(n)\n   print n\n   return\nend\n\nlocal subroutine add(n)\n   print n + 1\n   return\nend\n");
+    assert!(t.contains("subroutine trim_(n)") && t.contains("call trim_(i)") && t.contains("subroutine add_(n)") && t.contains("call add_(5)"), "{}", t);
 }
 
 // ---------------------------------------------------------------- item 6: fmt writes the current comment

@@ -8,7 +8,7 @@ use crate::error::*;
 use crate::value::*;
 use crate::*;
 use basic_compile::{BinOp, Chan, Deployment, Instr, Kind, Loc, Program};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 use text::compare::is_true;
 use text::Decimal;
@@ -73,7 +73,6 @@ pub(crate) struct TryEntry {
 
 pub(crate) enum Flow {
     Next,
-    Suspend,
     Done,
 }
 
@@ -84,9 +83,7 @@ pub struct Vm {
     pub(crate) tries: Vec<TryEntry>,
     pub(crate) run_commons: HashMap<String, Vec<Value>>,
     pub(crate) session: SessionState,
-    pub(crate) data: VecDeque<String>,
     pub(crate) out: Box<dyn Output>,
-    pub(crate) input: Box<dyn InputSource>,
     pub(crate) executor: Option<Box<dyn Executor>>,
     pub(crate) db: Option<DbContext>,
     pub(crate) access: Option<Arc<dyn Access>>,
@@ -103,9 +100,6 @@ pub struct Vm {
     pub(crate) out_bytes: usize,
     deadline: Option<Instant>,
     pub(crate) cancel: CancelToken,
-    pub(crate) prompt: String,
-    prompt_shown: bool,
-    pending_line: Option<String>,
     pub(crate) unit: Option<i64>,
     pub(crate) unit_out: HashMap<i64, String>,
     pub(crate) inmat: i64,
@@ -121,7 +115,6 @@ pub struct Vm {
     cur_pc: usize,
     pub(crate) system_return: i64,
     pub(crate) hush: bool,
-    pub(crate) echo: bool,
     pub(crate) pages: HashMap<i64, PageState>,
     /// What the first frame returned when it ended (a function run as the program).
     pub(crate) result: Option<Value>,
@@ -212,9 +205,7 @@ impl Vm {
             tries: Vec::new(),
             run_commons: HashMap::new(),
             session,
-            data: VecDeque::new(),
             out: Box::new(SharedBuffer::new()),
-            input: Box::new(Scripted::new(&[])),
             executor: None,
             db: None,
             access: None,
@@ -229,9 +220,6 @@ impl Vm {
             out_bytes: 0,
             deadline,
             cancel: CancelToken::new(),
-            prompt: "?".to_string(),
-            prompt_shown: false,
-            pending_line: None,
             unit: None,
             unit_out: HashMap::new(),
             inmat: 0,
@@ -244,7 +232,6 @@ impl Vm {
             cur_pc: 0,
             system_return: 0,
             hush: false,
-            echo: true,
             pages: HashMap::new(),
             result: None,
             pending_omit: 0,
@@ -265,9 +252,6 @@ impl Vm {
 
     pub fn set_output(&mut self, o: Box<dyn Output>) {
         self.out = o;
-    }
-    pub fn set_input(&mut self, i: Box<dyn InputSource>) {
-        self.input = i;
     }
     pub fn set_executor(&mut self, e: Box<dyn Executor>) {
         self.executor = Some(e);
@@ -670,13 +654,12 @@ impl Vm {
 
     // ---------------------------------------------------------------- running
 
-    /// Run until the program ends, waits for INPUT, or fails.
+    /// Run until the program ends or fails.
     pub fn run(&mut self) -> Result<Outcome, RunError> {
         loop {
             match self.step() {
                 Ok(Flow::Next) => {}
                 Ok(Flow::Done) => return self.finish(),
-                Ok(Flow::Suspend) => return Ok(Outcome::Suspended { prompt: self.prompt.clone() }),
                 Err(r) => {
                     if !self.handle(&r) {
                         return Err(self.run_error(r));
@@ -695,12 +678,6 @@ impl Vm {
                 return Err(self.run_error(e));
             }
         }
-        if !self.data.is_empty() {
-            let n = self.data.len();
-            self.data.clear();
-            let r = Raise::new("sys.data.unconsumed", format!("{} DATA value(s) were stacked and never consumed by an INPUT or an EXECUTE", n));
-            return Err(self.run_error(r));
-        }
         let base = self.base_depth;
         if let Some(d) = self.db.as_mut() {
             if d.session.depth() > base {
@@ -711,11 +688,6 @@ impl Vm {
             }
         }
         Ok(Outcome::Finished)
-    }
-
-    /// The line a suspended INPUT was waiting for.
-    pub fn provide_line(&mut self, line: &str) {
-        self.pending_line = Some(line.to_string());
     }
 
     /// Pop the current frame: the program ended or returned.  `value` is a function's result.
@@ -1011,15 +983,6 @@ impl Vm {
             }
             Instr::SubstrGet(n) => self.op_substr(*n as usize)?,
             Instr::SubstrSet(n) => self.op_substr_set(*n as usize)?,
-            Instr::ScreenCode(n) => {
-                let mut a = Vec::new();
-                for _ in 0..*n {
-                    a.push(self.pop_i()?);
-                }
-                a.reverse();
-                let s = self.screen_code(&a);
-                self.push(Value::Str(s));
-            }
             Instr::MatGet(m, n) => {
                 let mut subs = Vec::new();
                 for _ in 0..*n {
@@ -1332,10 +1295,6 @@ impl Vm {
                 let v = self.pop()?;
                 self.hush = is_true(sv(&v)?);
             }
-            Instr::Echo => {
-                let v = self.pop()?;
-                self.echo = is_true(sv(&v)?);
-            }
             Instr::Heading { footing, has_unit } => {
                 let u = if *has_unit { self.pop_i()? } else { self.unit.unwrap_or(0) };
                 let t = self.pop_s()?;
@@ -1430,20 +1389,6 @@ impl Vm {
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
             }
-            Instr::Data(n) => {
-                let mut v = Vec::new();
-                for _ in 0..*n {
-                    v.push(self.pop_s()?);
-                }
-                v.reverse();
-                self.data.extend(v);
-            }
-            Instr::ClearData => self.data.clear(),
-            Instr::Prompt => {
-                self.prompt = self.pop_s()?;
-            }
-            Instr::ClearInput => self.pending_line = None,
-            Instr::Input { upcase, hidden, only_if } => return self.op_input(*upcase, *hidden, *only_if),
             Instr::File(op, cl) => self.file_op(op, *cl)?,
             Instr::TxnBegin => {
                 let d = self.db.as_mut().ok_or_else(no_db)?;
@@ -1779,54 +1724,6 @@ impl Vm {
         Ok(())
     }
 
-    fn op_input(&mut self, upcase: bool, hidden: bool, only_if: bool) -> R<Flow> {
-        let len = self.pop_i()?;
-        let line = if let Some(d) = self.data.pop_front() {
-            if self.echo && !hidden {
-                self.write_out(&format!("{}\n", d))?;
-            }
-            d
-        } else if let Some(l) = self.pending_line.take() {
-            self.prompt_shown = false;
-            l
-        } else {
-            if !self.prompt_shown {
-                let p = self.prompt.clone();
-                self.write_out(&p)?;
-                self.prompt_shown = true;
-            }
-            match self.input.read_line(&self.prompt.clone()) {
-                InputResult::Line(l) => {
-                    self.prompt_shown = false;
-                    l
-                }
-                InputResult::Eof => {
-                    if only_if {
-                        self.flag = 1;
-                        self.push(Value::s(""));
-                        return Ok(Flow::Next);
-                    }
-                    return Err(Raise::new("sys.input.exhausted", "INPUT found no more input (the scripted input or the terminal ended)"));
-                }
-                InputResult::Pending => {
-                    // park: run this instruction again when the line arrives
-                    self.push(Value::int(len));
-                    self.fr().pc -= 1;
-                    return Ok(Flow::Suspend);
-                }
-            }
-        };
-        let mut l = line;
-        if len > 0 {
-            l = text::chars::substr(&l, 1, len).to_string();
-        }
-        if upcase {
-            l = text::textfn::upcase(&l);
-        }
-        self.push(Value::Str(l));
-        Ok(Flow::Next)
-    }
-
     fn op_execute(&mut self, kind: u8, nusing: usize, named: u32, capturing: bool, returning: bool, silent: bool) -> R<()> {
         if self.cfg.read_only {
             return Err(Raise::new("sys.read_only", "this run is read-only (a computed field): it cannot EXECUTE"));
@@ -1846,16 +1743,12 @@ impl Vm {
         using.reverse();
         pairs.reverse();
         let text_ = self.pop_s()?;
-        let data: Vec<String> = self.data.drain(..).collect();
         let list0 = self.session.lists[0].as_ref().map(|l| l.ids[l.pos..].to_vec());
-        let req = ExecRequest { kind, text: text_.clone(), using, named: pairs, data: data.clone(), list0 };
+        let req = ExecRequest { kind, text: text_.clone(), using, named: pairs, list0 };
         let Some(ex) = self.executor.as_mut() else {
             return Err(Raise::not_available("EXECUTE (the query engine and command processor)"));
         };
         let res = ex.execute(&req).map_err(|e| Raise::new("sys.execute.failed", e))?;
-        if data.len() > res.consumed {
-            return Err(Raise::new("sys.data.unconsumed", format!("{} DATA value(s) stacked before EXECUTE {:?} were not consumed by it", data.len() - res.consumed, clipped(&text_))));
-        }
         self.system_return = res.status;
         if let Some(l) = res.list {
             self.session.at_vars.insert("selected".into(), l.len().to_string());
@@ -2076,49 +1969,6 @@ impl Vm {
         Ok(())
     }
 
-    fn screen_code(&self, a: &[i64]) -> String {
-        if !self.cfg.ansi {
-            return String::new();
-        }
-        match a {
-            [col, row] if *col >= 0 && *row >= 0 => {
-                if *col > 9998 || *row > 9998 {
-                    String::new()
-                } else {
-                    format!("\x1b[{};{}H", row + 1, col + 1)
-                }
-            }
-            [c] if *c >= 0 => {
-                if *c == 0 {
-                    "\r".to_string()
-                } else {
-                    format!("\r\x1b[{}C", c)
-                }
-            }
-            [-1] => "\x1b[2J\x1b[H".to_string(),
-            [-2] => "\x1b[H".to_string(),
-            [-3] => "\x1b[J".to_string(),
-            [-4] => "\x1b[K".to_string(),
-            [-5] => "\x1b[5m".to_string(),
-            [-6] => "\x1b[25m".to_string(),
-            [-13] => "\x1b[7m".to_string(),
-            [-14] => "\x1b[27m".to_string(),
-            [-15] => "\x1b[4m".to_string(),
-            [-16] => "\x1b[24m".to_string(),
-            [-31] => "\x1b[?25h".to_string(),
-            [-32] => "\x1b[?25l".to_string(),
-            [-58] => "\x1b[1m".to_string(),
-            [-59] => "\x1b[22m".to_string(),
-            [-9, n] => format!("\x1b[{}D", n),
-            [-10, n] => format!("\x1b[{}A", n),
-            [-33, n] => format!("\x1b[{}B", n),
-            [-34, n] => format!("\x1b[{}C", n),
-            [-37, c] => format!("\x1b[{}m", 30 + (c % 8)),
-            [-38, c] => format!("\x1b[{}m", 40 + (c % 8)),
-            _ => String::new(),
-        }
-    }
-
     pub(crate) fn at_var(&mut self, name: &str) -> R<Value> {
         let c = self.cfg.clock;
         Ok(match name {
@@ -2140,12 +1990,8 @@ impl Vm {
             "exception.stack" => Value::s(""),
             "transaction.level" => Value::int(self.db.as_ref().map(|d| d.session.depth() as i64).unwrap_or(0)),
             "transaction.id" => Value::int(0),
-            "data.pending" => Value::int(self.data.len() as i64),
             "system.return.code" => Value::int(self.system_return),
             "selected" => Value::s(self.session.at_vars.get("selected").cloned().unwrap_or_else(|| "0".into())),
-            "sys.bell" => Value::s("\u{7}"),
-            "crtwide" => Value::int(80),
-            "crthigh" => Value::int(24),
             "lptrwide" => Value::int(80),
             "lptrhigh" => Value::int(66),
             "ans" | "user0" | "user1" | "user2" | "user3" | "user4" | "id" | "record" | "file.name" | "user.return.code" | "trigger.return.code" | "pstat" | "date" | "time" => {
@@ -2181,10 +2027,6 @@ impl Vm {
         }
         Ok(out)
     }
-}
-
-fn clipped(s: &str) -> String {
-    clip(s)
 }
 
 pub(crate) fn no_db() -> Raise {

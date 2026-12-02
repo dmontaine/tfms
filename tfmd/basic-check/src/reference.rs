@@ -24,7 +24,6 @@ macro_rules! e {
 
 pub const STATEMENTS: &[Entry] = &[
     e!("print", "print item [: item ...]", "Writes the items, then a line end; a trailing `:` keeps the cursor on the line.  An Invalid value prints as <invalid: text>.", "total = 3\nprint 'total ':total\n"),
-    e!("input", "input variable", "Reads a line from the terminal into the variable.", "input name\nprint name\n"),
     e!("read", "rec = read(file, id)", "Reads a record into the variable (a function now: `read x from f, id` is gone); `has(file, id)` asks first, and a record that is not there is `record.missing`.", "if has(customer, 'c1') then\n   rec = read(customer, 'c1')\n   print rec\nend if\n"),
     e!("write", "write value to file, id", "Writes a record; a value that does not fit a checked typed field raises record.invalid, naming the field.", "write 'x' to customer, 'c1'\n"),
     e!("delete", "delete file, id", "Deletes a record.", "delete customer, 'c1'\n"),
@@ -41,7 +40,6 @@ pub const STATEMENTS: &[Entry] = &[
     e!("shared", "shared name, name", "At the top of a routine: the program's or module's variables the routine reaches; every other name a routine assigns is its own.", "total = 0\nsubroutine bump()\n   shared total\n   total = total + 1\nend subroutine\ncall bump()\nprint total\n"),
     e!("local", "local name [as type] [= value], ...", "Declares variables of the routine, optionally typed with the catalog's types (text, number, number(n), integer, date, time, datetime, boolean, json).", "local qty as integer = 1\nlocal price as number(2) = 9.5\nprint qty * price\n"),
     e!("const", "const name = value", "A named constant, worked out when the program is compiled.", "const rate = 0.2\nprint rate\n"),
-    e!("data", "data value", "Queues a line for the next INPUT.", "data 'y'\ninput answer\nprint answer\n"),
 ];
 
 pub const FUNCTIONS: &[Entry] = &[

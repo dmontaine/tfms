@@ -102,7 +102,8 @@ The book builds one application, for a small bicycle shop. By the last chapter t
 7. a way to **deploy** and **roll back** its programs, and to **back up** and **upgrade** the whole thing.
 
 Some parts of that are not built yet (a table control that scrolls over thousands of records, code that runs on events, the report
-writer, the terminal screen). The book says so where it comes to them, and teaches the parts that are built first.
+writer). The book says so where it comes to them, and teaches the parts that are built first. WebMV has no terminal screen on purpose: it is
+at home on the web, so a person's answer to a program is a form and a program's input is its parameters.
 
 ## Coming from MV
 

@@ -168,7 +168,7 @@ fn basic(args: &[Vec<u8>]) -> i32 {
     if args.is_empty() || (args.len() == 1 && (args[0] == b"--help" || args[0] == b"help")) {
         let to_err = args.is_empty();
         let text = "Usage: wmv basic <command> [arguments]\n\
-                    \x20 run FILE [--project DIR] [--db NAME] [--input LINE]... [--format json|text]   run a program\n\
+                    \x20 run FILE [--project DIR] [--db NAME] [--arg VALUE]... [--format json|text]   run a program\n\
                     \x20 check PATH...      compile and check programs (structured diagnostics with --format json)\n\
                     \x20 lint PATH...       style and safety findings (--fix applies the mechanical ones)\n\
                     \x20 fmt PATH...        format programs\n\

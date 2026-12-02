@@ -23,9 +23,9 @@ fn a_label_with_statements_on_its_own_line_becomes_a_routine() {
 
 #[test]
 fn a_block_named_like_a_builtin_word_is_renamed_not_refused() {
-    let r = convert("total = 0\ngosub show\ngosub clear\nprint total\nend\nshow:\n   print total\n   return\nclear:\n   total = 0\n   return\n");
+    let r = convert("total = 0\ngosub trim\ngosub len\nprint total\nend\ntrim:\n   print total\n   return\nlen:\n   total = 0\n   return\n");
     assert!(r.reports.is_empty(), "{:?}\n{}", r.reports, r.text);
-    assert!(r.text.contains("call sub_show") && r.text.contains("call sub_clear"), "{}", r.text);
+    assert!(r.text.contains("call sub_trim") && r.text.contains("call sub_len"), "{}", r.text);
 }
 
 #[test]

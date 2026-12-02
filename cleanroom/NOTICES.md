@@ -41,9 +41,13 @@ sha512 integrity value: 17 of 17 OK on 23 Nov 2026), tarballs in `thirdparty/dow
 | Component | Used by | Licence | Compatible | Checked |
 |---|---|---|---|---|
 | CodeMirror 6: `@codemirror/` state 6.7.6, view 6.43.15, language 6.13.1, commands 6.11.1, search 6.7.2, autocomplete 6.20.4, lint 6.9.8, streamparser 6.0.0; `@lezer/` common 1.5.6, highlight 1.2.5, lr 1.4.12; style-mod 4.1.5, w3c-keyname 2.2.8, crelt 1.0.7, `@marijn/find-cluster-break` 1.0.4 (bundled into one file, served) | the studio's code editor | MIT (Marijn Haverbeke and others); the notice ships with the served bundle | yes | 23 Nov 2026, each package's `LICENSE` |
-| xterm.js `@xterm/xterm` 6.0.0 (served) | the studio's browser terminal | MIT (the xterm.js authors) | yes | 23 Nov 2026, its `LICENSE` |
 | esbuild 0.28.2 (`@esbuild/linux-x64`, build tool only; nothing of it ships) | bundling CodeMirror once | MIT (its `package.json`; the platform package carries no licence file) | yes | 23 Nov 2026 |
 | Deno 2.9.8 (`deno-x86_64-unknown-linux-gnu.zip`, development only; nothing of it ships) | JS tests and type checks | MIT | yes | 23 Nov 2026, sha256 matched its published `.sha256sum` |
+
+**REMOVED 2 Dec 2026 (W0, no terminal applications): xterm.js `@xterm/xterm` 6.0.0** (MIT, the xterm.js authors; it was the studio's
+planned browser terminal, never served). Its pinned line is gone from `thirdparty/packages.txt`, its entries (`xterm.js`, `xterm.css`),
+its `vendor.sh` lines and its downloaded archive are deleted, and its notice is gone from the console's `vendor/NOTICES.txt`. The spike's
+files stay in the private `thirdparty/spike/` as the record. Owner, 2 Dec 2026: *"I think we drop the terminal."*
 
 **Sheets and documents** (owner: "yes download the six sheet and document libraries", 23 Nov 2026). Dependency trees resolved without
 npm by `thirdparty/resolve.py`, which refuses any package whose declared licence is not MIT / ISC / BSD-2 / BSD-3 / Apache-2.0 / 0BSD /

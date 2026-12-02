@@ -17,9 +17,6 @@ use basic_syntax::walk::{walk_all_exprs, walk_stmts};
 use basic_syntax::*;
 use std::collections::BTreeSet;
 
-/// Names a routine may not take besides the library's functions: the terminal's and the run's own (`term..show` and the like).
-const EXTRA_BUILTIN_ROUTINE_NAMES: &[&str] = &["show", "run", "clear", "key", "at"];
-
 fn line_end(src: &str, pos: usize) -> usize {
     src[pos.min(src.len())..].find('\n').map(|i| pos + i).unwrap_or(src.len())
 }
@@ -214,7 +211,7 @@ fn local_fix(info: &SourceInfo, a: &Analysis, s: &Stmt, kind: &str, name: &str, 
 
 pub(crate) fn is_builtin_name(n: &str) -> bool {
     let c = tables::canonical(n).map(|c| c.to_string()).unwrap_or_else(|| n.to_string());
-    tables::FUNCTIONS.contains(&c.as_str()) || tables::FUNCTIONS.contains(&n) || EXTRA_BUILTIN_ROUTINE_NAMES.contains(&n)
+    tables::FUNCTIONS.contains(&c.as_str()) || tables::FUNCTIONS.contains(&n)
 }
 
 /// `wmv basic lint` (row 11): a value read from a field that is not `required` goes into arithmetic with no test that it is there

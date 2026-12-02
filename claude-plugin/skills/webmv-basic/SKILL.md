@@ -131,7 +131,8 @@ end
 | `$EXECUTE`, `$NOCASE_STRINGS`, `$MODE UV.LOCATE`, `$DEBUG`, `$INTERNAL` | compile error (B0101-B0103) | remove; for a case-blind comparison write `upcase(a) = upcase(b)` |
 | `CRT`, `DISPLAY`, `ABORT`, `EQUATE`, `CASE 1`, `LOCATE`, `GOTO`, `GOSUB`, labels, `x[1,2]`, `EQ` `NE` `#` `CAT` `&` `ANDALSO` `~=`, `;*` comments, `x 'R2'` | B0174-B0191 | the one current spelling each message names; `wmv basic convert PATH --write` rewrites a program and lists what needs a person |
 | `SYSTEM(n)` magic keys | B0106 | the named function in [reference.md](reference.md) (`wmv basic explain B0106`) |
-| `TTYGET` / `TTYSET`, printer pass-through | B0104, B0105 | none: terminal modes belong to the browser terminal |
+| `TTYGET` / `TTYSET`, printer pass-through | B0104, B0105 | none: WebMV has no terminal, so there are no terminal modes; produce a document instead of printer bytes |
+| `INPUT` (every form), `DATA`, `PROMPT`, `ECHO`, `BREAK`, `SCREEN`, `KEYIN`, `@(x,y)`, `@CRTWIDE` and the rest of the terminal | B0276 | a **parameter** for a value the program needs (`subroutine name(a, b)`), a **form** for a person's answer. WebMV has no terminal: never write one |
 | debugging objects | B0107 | `wmv basic test` and the structured run-time errors |
 | `@AM`, `@SVM`, `@USER`, `@FILENAME` and other removed `@` variables | B0109 | the `@` variables listed in [reference.md](reference.md) |
 | `KERNEL`, `OPTION`, `PTERM`, `TESTLOCK`, `GETLOCKS` | restricted (B0108) | not available to ordinary programs |
@@ -141,15 +142,15 @@ end
 | `date + 30`, `date > 20000` | `sys.tag.conversion` | `DATE_ADD`, `DAY_NUMBER` |
 | 19.999 into a 2-decimal field | `sys.data.scale` | `ROUND(x, 2)` first |
 
-Statements that only make sense on a printer or a terminal (`PRINTER`, `BREAK`, `COMO`, print units, screen save, NLS and time-zone statements) and
-sockets, embedded Python, mail raise `sys.feature.not_yet_available` naming the construct when reached, or are compile errors. `HUSH`, `ECHO`, `HEADING`, `FOOTING`,
-`PAGE`, `CLEARCOMMON`, `CLEARINPUT` and task `LOCK` / `UNLOCK` work. The full-screen `@(col,row)` and `INPUT @` programs have no host yet. Do not write them.
+Statements that only make sense on a printer (`PRINTER`, `COMO`, print units, NLS and time-zone statements) and
+sockets, embedded Python, mail raise `sys.feature.not_yet_available` naming the construct when reached, or are compile errors. `HUSH`, `HEADING`, `FOOTING`,
+`PAGE`, `CLEARCOMMON` and task `LOCK` / `UNLOCK` work. There is no terminal (WebMV is at home on the web): `INPUT`, `DATA`, `SCREEN`, `@(col,row)` and the other terminal statements are the compile error B0276, so a program's input is its parameters and a person's answer is a form. Do not write a terminal program.
 Most of SD's own system programs (dictionary editor, account tools, anything calling `KERNEL()` or `$INTERNAL`) are not BASIC here: do not port them.
 
 ## Tests: `wmv basic test`
 
-A TEST program starts with `test 'name'` (so `ASSERT` is allowed only there: B0164). It runs with a frozen clock, a seeded random generator, scripted
-`INPUT` and an **in-memory** database loaded from the sidecar `NAME.json`, so it never touches real data.
+A TEST program starts with `test 'name'` (so `ASSERT` is allowed only there: B0164). It runs with a frozen clock, a seeded random generator, the program's parameters
+filled from the sidecar's `args` and an **in-memory** database loaded from the sidecar `NAME.json`, so it never touches real data.
 
 ```
 test 'order total with tax'
@@ -170,12 +171,12 @@ with `NAME.json` next to it:
  "expect_output":"total    14.40\n"}
 ```
 
-Other sidecar keys: `input` (lines for `INPUT`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `wmv basic test DIR` runs every test under a directory; `--json` gives
+Other sidecar keys: `args` (a list of values for the program's parameters, in order; the test declares them with a top-level `subroutine NAME(a, b)` after its `test 'name'` line; `input` is refused), `stubs` (fixed answers for `CALL` and `EXECUTE`). `wmv basic test DIR` runs every test under a directory; `--json` gives
 structured results with line coverage.
 
 ## Running a program for real
 
-`wmv basic run FILE` runs it; `--input LINE` supplies each `INPUT`, `--project DIR` is where `CALL` and `USE` look. `--db FILE` opens a database,
+`wmv basic run FILE` runs it; `--arg VALUE` (repeatable) fills its parameters in order (`--input` is refused), `--project DIR` is where `CALL` and `USE` look. `--db FILE` opens a database,
 and **while `wmv serve` has the database the command is refused** (one owner per database). So with a running server you test with `wmv basic test`
 and `check`, and you try a deployed candidate through the API (`POST /api/v1/dbs/{db}/call/NAME?version=N`, a developer's own call), not with `basic run --db`.
 Never point `basic run --db` at a production data folder.

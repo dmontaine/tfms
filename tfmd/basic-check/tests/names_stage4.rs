@@ -161,7 +161,9 @@ fn row_171_the_old_collection_forms_are_refused() {
 
 #[test]
 fn rows_173_176_179_names_taken_twice_and_a_safe_functions_record() {
-    says("print show(1)\nfunction show(x) as number\n   return x\nend function\n", "B0247", &["SHOW"]);
+    says("print len(1)\nfunction len(x) as number\n   return x\nend function\n", "B0247", &["LEN"]);
+    // `show` was reserved for a planned terminal object: it is an ordinary name again (W0, T7)
+    clean("print show(1)\nfunction show(x) as number\n   return x\nend function\n");
     says("enum st\n   a, b\nend enum\nst = 5\nprint st\n", "B0248", &["ST"]);
     says("print f(1)\nsafe function f(o) as number\n   return o.amount\nend function\n", "B0249", &["as"]);
     clean("print f(1)\nsafe function f(o as text) as number\n   return 1\nend function\n");

@@ -303,12 +303,12 @@ wmv basic test --project shop21 tests21/ch21_typo_test.bas
 
 ```output exit=1
 ERROR   open orders total, with a misspelt key  (tests21/ch21_typo_test.bas)
-        tests21/ch21_typo_test.json: "fixture" is not a key of a test setup: did you mean "fixtures"? (the keys are offset, clock, seed, input, files, fixtures, fixtures_file, stubs, expect_output)
+        tests21/ch21_typo_test.json: "fixture" is not a key of a test setup: did you mean "fixtures"? (the keys are offset, clock, seed, args, files, fixtures, fixtures_file, stubs, expect_output)
 0 passed, 0 failed, 1 errors
 ```
 
 WebMV does not guess: it stops the test as an **ERROR** (section 21.5: the test could not run), names the file and the key, says which key
-it thinks you meant, and lists every key a sidecar may have. This chapter uses `clock`, `seed`, `input`, `files`, `fixtures`, `stubs` and
+it thinks you meant, and lists every key a sidecar may have. This chapter uses `clock`, `seed`, `files`, `fixtures`, `stubs` and
 `expect_output`; it does not teach the others in the list. The lesson is still general: **a test you have never seen fail has not been
 shown to be able to fail.** When a test passes the first time, break it on purpose (change an expected number) and watch it fail, as
 section 21.2 did.
@@ -411,8 +411,9 @@ ERROR   delivery with the real courier  (tests21/ch21_delivery_real_test.bas)
 The message names the missing subroutine and the line of the **program** that called it (`line 3 of ch21_delivery_cost`). An error says
 that something is wrong with the setup or the program, not with an expectation.
 
-The `stubs` key also takes an `execute` stub, a fixed answer for a sentence a program runs, and the sidecar takes `input`, the lines that
-an `input` statement reads, so that a program that asks a question can be tested without a person. This chapter does not show them; the
+The `stubs` key also takes an `execute` stub, a fixed answer for a sentence a program runs, and the sidecar takes `args`, a list of values for the
+program's parameters in order (a program has no terminal to ask a question at, so what it needs comes in as parameters; the test
+declares them with a top-level `subroutine NAME(a, b)` after its `test 'name'` line). This chapter does not show them; the
 reference page ([basic.md](../basic.md#tests-wmv-test)) lists them.
 
 **Try it.** Write a test, `ch21_ex4_test`, that stubs the courier at 10.00 for five kilograms and asserts that the delivery costs 12.50.
@@ -432,7 +433,7 @@ PASSED  delivery with the real courier  (tests21/ch21_delivery_real_test.bas)
 PASSED  late fee  (tests21/ch21_late_fee_test.bas)
 PASSED  open orders total  (tests21/ch21_open_orders_total_test.bas)
 ERROR   open orders total, with a misspelt key  (tests21/ch21_typo_test.bas)
-        tests21/ch21_typo_test.json: "fixture" is not a key of a test setup: did you mean "fixtures"? (the keys are offset, clock, seed, input, files, fixtures, fixtures_file, stubs, expect_output)
+        tests21/ch21_typo_test.json: "fixture" is not a key of a test setup: did you mean "fixtures"? (the keys are offset, clock, seed, args, files, fixtures, fixtures_file, stubs, expect_output)
 PASSED  vat on a hundred  (tests21/ch21_vat_total_test.bas)
 FAILED  vat on a hundred, with a wrong expectation  (tests21/ch21_vat_wrong_test.bas)
         ASSERT failed: total = 121 - a hundred plus twenty percent
@@ -516,7 +517,7 @@ A test is small and exact. Some habits that make tests worth having:
 - A test ends `PASSED`, `FAILED` (an `assert` was false) or `ERROR` (it could not run). The command's exit status is 0 when all passed.
 - A failed `assert` prints the condition, your message and the line; the test stops there. `--format json` gives the result, the output and the
   coverage as data.
-- The **clock** and the random numbers are frozen. A **sidecar** `NAME.json` beside the test gives the `clock`, `seed`, `input`,
+- The **clock** and the random numbers are frozen. A **sidecar** `NAME.json` beside the test gives the `clock`, `seed`, `args`,
   `files`, `fixtures`, `stubs` and `expect_output`.
 - **Fixtures** put made-up records in an in-memory file. A misspelt key in the sidecar is an ERROR that names the key it thinks you meant.
 - **Stubs** give a `call` or an `execute` a fixed answer.

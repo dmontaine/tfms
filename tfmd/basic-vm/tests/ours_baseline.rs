@@ -10,6 +10,8 @@
 //! measured on a converted copy of `ours/` (see the batch's record), never by changing `ours/`.  Rewritten again for names stage 3: the
 //! bare `matches` (B0233, 59 places) and the numbered select lists (B0236, 97 places) of the owner's programs are findings now, so 46
 //! programs have more of them (the converter writes `matches(x, pattern)`; the numbered lists are the converter's work in stage 7).
+//! Rewritten again for W0 (2 Dec 2026, no terminal applications): every use of a terminal statement, function, `@` name or screen
+//! position is the error B0276 (70 programs have more findings), and the retired lint codes B2010 / B2019 are no longer counted.
 use basic_check::Project;
 use basic_compile::{compile, CompileOptions};
 use std::path::PathBuf;

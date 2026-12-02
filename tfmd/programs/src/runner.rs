@@ -199,7 +199,6 @@ fn run_inner(req: RunRequest, within: &mut Option<txn::Session>) -> Result<RunRe
         limits: req.limits.clone(),
         clock: basic_vm::Clock { unix_seconds: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0), utc_offset_seconds: req.utc_offset },
         api_run: true,
-        ansi: false,
         no_os: !req.allow_os,
         ..Default::default()
     };
@@ -242,9 +241,6 @@ fn run_inner(req: RunRequest, within: &mut Option<txn::Session>) -> Result<RunRe
     }
     match ran {
         Ok(Outcome::Finished) => {}
-        Ok(Outcome::Suspended { prompt }) => {
-            return Err(RunFailure::Start(format!("the program waits for input ({:?}): programs run by the server cannot ask questions", prompt)));
-        }
         Err(e) => return Err(RunFailure::Vm(e)),
     }
     let params = (0..prog.params.len()).map(|i| if vm.arg_unassigned(i) { None } else { vm.out_arg(i) }).collect();

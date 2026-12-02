@@ -39,6 +39,7 @@ pub mod removed;
 pub mod routines;
 pub mod safedrop;
 pub mod structure;
+pub mod terminal;
 
 use basic_syntax::codes::Severity;
 use basic_syntax::{format_program, parse};

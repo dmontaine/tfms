@@ -459,7 +459,7 @@ wmv catalog computed orders cost --db shop --type "number(2)" --group lines --fo
 - **A row formula** (`--group lines`, or `formula lines.cost as number(2)` in a block) is worked out for each row of the group and
   reads the row's members bare; it is read as a list (a query shows `7.00;12.00` in a cell).
 - **A formula is safe.** It reads the record, the rows of its groups and the records its refs lead to, and nothing else: it may not
-  assign to a field, `read`, `write`, `delete`, open a `transaction`, `call`, `execute`, `print`, ask for `input`, `stop`, call `rnd` or
+  assign to a field, `read`, `write`, `delete`, open a `transaction`, `call`, `execute`, `print`, ask a question, `stop`, call `rnd` or
   `env`, run an open-ended `loop`, or reach a computed name (`catalog{...}`). Each is refused where it is written, naming why. The
   one function of yours it may call is a `safe function` of a module the formulas file `use`s (`safe function fee_for(n) as number`
   in `programs/formulas.bas`); a `safe` function that reads a record, writes or prints is itself an error (B0274).

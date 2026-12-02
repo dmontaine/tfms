@@ -88,7 +88,6 @@ fn go_with(src: &str, d: &MemDb, access: Option<Arc<dyn Access>>, exec: Option<B
     let mut vm = Vm::new(cfg(), Arc::new(Deployment::new()), prog, vec![]);
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(&[])));
     vm.set_db(d.context());
     if let Some(a) = access {
         vm.set_access(a);
@@ -354,7 +353,6 @@ fn row_193_the_untyped_dot_in_a_used_module_and_a_called_program_keeps_the_form(
     let mut vm = Vm::new(cfg(), Arc::new(dep), prog, vec![]);
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(&[])));
     vm.set_db(d.context());
     let r = vm.run();
     assert!(matches!(r, Ok(Outcome::Finished)), "{:?}", r);

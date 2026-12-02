@@ -74,7 +74,7 @@ fn the_design_section_12_codes_exist() {
     // mixed AND/OR, ** chains, substring assignment, array-times-scalar, day-number arithmetic, MD / D,
     // bare READNEXT, COMMON lifetimes, DATA, <name> forms, EXECUTE text, OS / sockets, objects, section 11
     let want = [
-        "B2001", "B2002", "B2003", "B2004", "B2005", "B2006", "B2007", "B2008", "B2009", "B2010", "B2011", "B2012", "B2013", "B2014", "B2015", "B2016", "B2017", "B2018", "B2019", "B2020", "B2021",
+        "B2001", "B2002", "B2003", "B2004", "B2005", "B2006", "B2007", "B2008", "B2009", "B2011", "B2012", "B2013", "B2014", "B2015", "B2016", "B2017", "B2018", "B2020", "B2021",
         "B2022",
     ];
     for w in want {

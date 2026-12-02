@@ -138,7 +138,6 @@ pub fn lint_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnos
                 "collection" | "jparse" | "jbuild" | "jpath" | "jpatch" | "jmerge" | "jvalidate" | "jtype" | "jboolean" | "jnull" | "xparse" | "xbuild" | "xpath" | "csvparse" | "csvbuild" | "element.exists" | "enumerate" => {
                     out.push(lint_diag(info, *sp, "B2016", "data collection, JSON, XML or CSV function"))
                 }
-                "keyin" | "keyinc" | "keyinr" | "keyready" | "keycode" | "bindkey" => out.push(lint_diag(info, *sp, "B2019", "terminal key input (kept for the browser terminal)")),
                 "pyrun" | "sdpyobj" | "ospath" | "env" | "getenv" | "py_initialize" | "py_runstring" | "py_runfile" => {
                     out.push(lint_diag(info, *sp, "B2013", "OS, shell, Python or file-system access"))
                 }
@@ -169,9 +168,6 @@ pub fn lint_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnos
         Expr::Member(..) | Expr::Dot(..) => {}
         Expr::Coll(_, _, sp) => out.push(lint_diag(info, *sp, "B2016", "data collection element")),
         Expr::AtCall(args, sp) => {
-            if matches!(args.first(), Some(Expr::Unary(UnOp::Neg, ..))) {
-                out.push(lint_diag(info, *sp, "B2019", "@(-n) terminal attribute code (kept for the browser terminal)"));
-            }
             if let Some(Expr::Unary(UnOp::Neg, inner, _)) = args.first() {
                 if matches!(&**inner, Expr::Num(n, _) if n == "23" || n == "24") {
                     out.push(lint_diag(info, *sp, "B2022", "printer pass-through is removed"));
@@ -273,7 +269,6 @@ pub fn lint_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnos
                 "readnext" if !items.iter().any(|i| matches!(i, Item::Kw(k) if k == "from")) => {
                     out.push(lint_diag(info, s.span, "B2008", "READNEXT with no FROM reads select list 0"))
                 }
-                "data" => out.push(lint_diag(info, s.span, "B2010", "DATA queues answers for a later INPUT")),
                 "execute" => {
                     let first = items.iter().find_map(|i| if let Item::Expr(e) = i { Some(e) } else { None });
                     let is_command = items.iter().any(|i| matches!(i, Item::Kw(k) if k == "command"));
@@ -293,8 +288,6 @@ pub fn lint_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis) -> Vec<Diagnos
                 "inherit" | "disinherit" => out.push(lint_diag(info, s.span, "B2015", "object inheritance")),
                 "chain" => out.push(lint_diag(info, s.span, "B2017", "CHAIN")),
                 "phantom" => out.push(lint_diag(info, s.span, "B2018", "PHANTOM is replaced by `wmv job`")),
-                "keyedit" | "keyexit" | "keytrap" | "bindkey" | "save.screen" | "restore.screen" => out.push(lint_diag(info, s.span, "B2019", "terminal feature kept for the browser terminal")),
-                "input" if matches!(items.first(), Some(Item::Expr(Expr::AtCall(..)))) => out.push(lint_diag(info, s.span, "B2019", "INPUT @ positioned input")),
                 "printer" | "heading" | "footing" | "page" | "setpu" | "getpu" | "printer.setting" => out.push(lint_diag(info, s.span, "B2020", "print unit / heading statement")),
                 "sendmail" => out.push(lint_diag(info, s.span, "B2021", "SENDMAIL")),
                 "ttyset" | "debug" | "pdump" | "printer.pass" => out.push(lint_diag(info, s.span, "B2022", format!("{} is removed", v.to_uppercase()))),

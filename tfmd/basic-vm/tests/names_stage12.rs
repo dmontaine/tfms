@@ -76,7 +76,6 @@ fn go_with(src: &str, d: &MemDb, with_catalog: bool) -> Run {
     let mut vm = Vm::new(cfg(), Arc::new(Deployment::new()), prog, vec![]);
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(&[])));
     vm.set_db(d.context());
     let result = vm.run();
     Run { result, out: buf.text(), vm }

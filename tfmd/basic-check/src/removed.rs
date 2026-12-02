@@ -37,6 +37,8 @@ pub const BATCH_CODES: &[&str] = &[
     "B0228", "B0229",
     // a numbered select list / saved list: rewritten where it is walked at once, listed with its line everywhere else
     "B0236", "B0238",
+    // W0: terminal input and screens have no rewrite; each use is listed for a person (kind `terminal`)
+    "B0276",
 ];
 
 pub(crate) fn removed_diag(file: &str, span: Span, code: &'static str, severity: Severity, msg: String, desc: &str, edits: impl Into<std::sync::Arc<[Edit]>>, why: Option<String>) -> Diagnostic {

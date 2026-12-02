@@ -347,7 +347,7 @@ impl Heavy {
         self.st.lock().unwrap_or_else(|e| e.into_inner()).large_queries += 1;
     }
 
-    /// The usage document (names rows 70-75).  `parked` is always 0 until the terminal's route exists.
+    /// The usage document (names rows 70-75; W0 removed `parked` and `parked_bytes`: a run never waits for a line).
     pub fn usage(&self) -> Json {
         let s = self.st.lock().unwrap_or_else(|e| e.into_inner());
         let waiting = s.queue.iter().filter(|t| !t.granted).count();
@@ -358,8 +358,6 @@ impl Heavy {
             jx::obj(vec![
                 ("running", jx::n(s.running as u64)),
                 ("waiting", jx::n(waiting as u64)),
-                ("parked", jx::n(0)),
-                ("parked_bytes", jx::n(0)),
                 ("max", jx::n(s.max as u64)),
                 ("started", jx::n(s.started)),
                 ("dropped", jx::n(s.dropped)),

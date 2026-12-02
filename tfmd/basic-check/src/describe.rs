@@ -173,7 +173,7 @@ pub fn describe_json() -> J {
 
 /// `explain CODE`.
 pub fn explain(code: &str) -> Option<String> {
-    let c = crate::codes::lookup(code)?;
+    let Some(c) = crate::codes::lookup(code) else { return crate::codes::explain_retired(code) };
     let mut s = format!("{} ({}): {}\n\n{}\n", c.code, c.severity.text(), c.title, crate::codes::with_cli(c.explanation));
     if !c.bad.is_empty() {
         s.push_str("\nExample that produces it:\n");
@@ -197,6 +197,14 @@ pub fn explain(code: &str) -> Option<String> {
 pub fn explain_removed(name: &str) -> Option<String> {
     let n = name.to_ascii_lowercase();
     let n = canonical(&n).map(String::from).unwrap_or(n);
+    if TERMINAL_STATEMENTS.contains(&n.as_str()) || TERMINAL_FUNCTIONS.contains(&n.as_str()) || TERMINAL_AT.contains(&n.trim_start_matches('@')) {
+        return Some(format!(
+            "{} is removed (B0276): WebMV has no terminal.  Write {} instead.\n\n`{} convert PATH...` never drops such a line: it lists it for a person.\n",
+            spelled(&n).to_uppercase(),
+            replacement(&n).unwrap_or_else(|| "a parameter for a value the program needs, a form for a person's answer".to_string()),
+            crate::codes::CLI
+        ));
+    }
     if let Some(r) = replacement(&n) {
         return Some(format!("{} is removed: write {} instead.\n\n`{} convert PATH... --write` rewrites it where it can.\n", spelled(&n).to_uppercase(), r, crate::codes::CLI));
     }

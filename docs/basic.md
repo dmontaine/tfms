@@ -63,9 +63,12 @@ A number is rounded only when it is **shown**: printed, joined with `:`, formatt
 a run, and `round(x, 2)` is the way to a given number of places in the value itself (`round(22 / 7, 2)` is `3.14`).
 `idiv(a, b)` is the whole part of a quotient. (The rule behind `(1 / 3) * 3`: a number with more than 20 decimals can only be a
 computed one, so a sum, difference or product that has one in it is settled to 20 places, which cancels the guard digits of the
-division. A typed number or money amount is never touched.) `wmv basic run FILE [--project DIR] [--db BASE] [--key FILE] [--input LINE]... [--format json]`:
+division. A typed number or money amount is never touched.) `wmv basic run FILE [--project DIR] [--db BASE] [--key FILE] [--arg VALUE]... [--format json]`:
 
-- `--input LINE` supplies one line for each `INPUT` (an `INPUT` with none left is an error, never a hang);
+- `--arg VALUE` (repeat it for each) fills the program's parameters in order, as a job's `args` do: the program is a top-level
+  `subroutine NAME(a, b)`, and `--arg X --arg Y` gives `a` the value `X` and `b` the value `Y`. There is no terminal, so a program is
+  never asked a question while it runs; more values than parameters is an error (exit 2). The old `--input` is refused (exit 2) and
+  names `--arg`;
 - `--json` gives errors as JSON;
 - `--project DIR` is where `CALL` and `USE` look for other programs and modules;
 - when the run met any [Invalid values](#formats-parsing-and-invalid-values) it ends with a line on standard error,
@@ -878,7 +881,17 @@ errors, not the warnings, and exits 1). The loud changes:
 - **`EXECUTE` of built-up text** is an error in code the API can reach (B0141); a sentence written in place with a name in each `{...}`
   is not built-up text ([names computed while the program runs](#names-computed-while-the-program-runs)). Identifiers are ASCII (B0110); strings are full
   Unicode. (`COMMON` is gone: [below](#named-values-modules-and-what-is-gone).)
-- Statements that only made sense on a printer or a real terminal raise a run-time error when reached, so nothing looks like it
+- **There is no terminal.** WebMV is used through the web and programs through the API, so a program never reads a line from a keyboard
+  and never draws on a screen. `INPUT` (every form), `INPUTIF`, `INPUTFIELD`, `INPUTNULL`, `INPUTTRAP`, `INPUTERR`, `CLEARINPUT`, `DATA`,
+  `CLEARDATA`, `PROMPT`, `KEYEDIT`, `KEYEXIT`, `KEYTRAP`, `BINDKEY`, `SCREEN`, `SAVE.SCREEN`, `RESTORE.SCREEN`, `ECHO`, `BREAK`,
+  `SET.BREAK.HANDLER` and `REMOVE.BREAK.HANDLER`; the functions `KEYIN`, `KEYINC`, `KEYINR`, `KEYREADY`, `KEYCODE` and `TERMINFO`; the
+  screen position `@(x, y)` and `@(-n)`; and the variables `@CRTWIDE`, `@CRTHIGH`, `@TERM.TYPE`, `@TTY`, `@DATA.PENDING` and `@SYS.BELL`
+  are each the compile error **B0276**, which names the statement in its own words. The way out is a **parameter** for a value the
+  program needs (`subroutine order_total(order_id)`, filled by `--arg`, a job's `args` or an API call) and a **form** for a person's
+  answer. `print` stays: it is the run's output. `wmv basic convert` never drops such a line: it lists each one (kind `terminal`) with
+  that reason, and says once for a program that is a screen as a whole, "this program is a screen: rebuild it as a form". The lint
+  codes B2010 and B2019 are retired (their cases are B0276 now), and the routine names `show`, `run`, `clear`, `key` and `at` are free.
+- Statements that only made sense on a printer raise a run-time error when reached, so nothing looks like it
   worked:
 
   ```
@@ -894,9 +907,9 @@ errors, not the warnings, and exits 1). The loud changes:
   ```
 
 **Statements that used to be ignored now work or say so.** Some old statements were accepted by SD on a machine where they could
-do nothing (a printer that is not there, a terminal setting). WebMV does not let a program look as if they worked. `HUSH`, `ECHO`,
-`HEADING`, `FOOTING`, `PAGE`, `CLEARCOMMON`, `CLEARINPUT` and task `LOCK` / `UNLOCK` are implemented; the others (`PRINTER`,
-`BREAK`, `COMO`, print units, break handlers, input traps, screen save, NLS and time-zone statements, and a number of clauses) raise
+do nothing (a printer that is not there). WebMV does not let a program look as if they worked. `HUSH`,
+`HEADING`, `FOOTING`, `PAGE`, `CLEARCOMMON` and task `LOCK` / `UNLOCK` are implemented; the others (`PRINTER`,
+`COMO`, print units, NLS and time-zone statements, and a number of clauses) raise
 `sys.feature.not_yet_available` naming the construct and the line, as above. `$MODE` and `$DICT` and a `CONTINUE` or `EXIT` outside a
 loop are compile errors.
 
@@ -1020,8 +1033,8 @@ file without storing anything, and `wmv project check DIR --format json` does th
 ## Tests: `wmv basic test`
 
 A **TEST program** is any file whose first line is `test 'name'`. It uses `ASSERT` (which is an error outside a test: B0164). Next to it,
-an optional `NAME.json` sets up the world. The test is deterministic: a frozen clock, a seeded random number generator, scripted
-`INPUT`, captured output, and an **in-memory** database loaded from fixtures, so nothing touches real data.
+an optional `NAME.json` sets up the world. The test is deterministic: a frozen clock, a seeded random number generator, the program's
+parameters filled from the sidecar's `args`, captured output, and an **in-memory** database loaded from fixtures, so nothing touches real data.
 
 ```
 test 'order total with tax'
@@ -1063,10 +1076,11 @@ FAILED  a deliberate failure  (tests/bad_test.bas)
 
 Exit status 1. A path that does not exist is refused (exit 2, naming it) - it never ends as "0 passed" - and a key in the sidecar file
 that the setup does not know (`expect_ouput`, `fixture`) is an error naming the nearest key, because an ignored key would run the
-test against a world you did not set up. The keys are `offset`, `clock`, `seed`, `input`, `files`, `fixtures`, `fixtures_file`, `stubs`
+test against a world you did not set up. The keys are `offset`, `clock`, `seed`, `args`, `files`, `fixtures`, `fixtures_file`, `stubs`
 and `expect_output`. `--json` gives the result as data, including the structured error (`code`, `line`, `stack`), the captured output
-and line coverage (for the passing test above, `"coverage":{"executed":7,"total":7,"percent":100.0,"missed":[]}`). Other sidecar keys: `input` (lines for
-`INPUT`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `wmv basic test` takes a directory and runs every test under it.
+and line coverage (for the passing test above, `"coverage":{"executed":7,"total":7,"percent":100.0,"missed":[]}`). Other sidecar keys: `args` (a list of strings that fill the
+program's parameters in order; the test declares them with a top-level `subroutine NAME(a, b)` after its `test 'name'` line; the old
+key `input` is refused naming `args`), `stubs` (fixed answers for `CALL` and `EXECUTE`). `wmv basic test` takes a directory and runs every test under it.
 
 ## Old programs: `$LEGACY_FORMS` is refused
 
@@ -1096,7 +1110,7 @@ Names stage 2 part B: a file is named where it is used, so `open` is gone (B0258
 `date_diff` and `date_format` are `add_days` / `add_months`, `days_between` and `format` (B0261); `is_empty(x)` and `is_invalid(x)`
 are `x is empty` and `x is invalid` (B0262). `wmv basic convert` writes each of these where the rewrite is mechanical (a READU ...
 WRITE pair becomes a `transaction`; an `open` whose file variable is used only as a file is dropped and the variable renamed to the
-file's name) and reports the rest with its reason: a lock held while the program waits for input, a `locked` clause, a `write ...
+file's name) and reports the rest with its reason: a lock held while the program does other work, a `locked` clause, a `write ...
 on error`, an id worked out by a call.
 
 ## Formulas and `safe` functions
@@ -1105,7 +1119,7 @@ A computed field is written in BASIC as a **formula**: a block `formula NAME as 
 (`formula GROUP.NAME as TYPE` for a row formula), or just an expression where a tool takes formula text. Its fields are bare
 (`amount`, `customer.vat_rate`, `lines.cost`); it ends in `return`; it may assign names of its own, use `if`, `begin case`,
 `for each` and the functions that touch nothing (`sum`, `count`, `max`, `any`/`every`/`no`, `first`, `join`, `round`, `add_days`,
-`format`, `today` ...). It has no side effects: `read`, `write`, `delete`, `transaction`, `call`, `execute`, `print`, `input`, `stop`,
+`format`, `today` ...). It has no side effects: `read`, `write`, `delete`, `transaction`, `call`, `execute`, `print`, `stop`,
 `rnd`, `env`, an open-ended `loop`, `@ans` and an assignment to a field are each refused where written. The one function of yours
 it may call is a `safe function` of a module it names with `use` (`use formulas` at the top of the file, the function in
 `programs/formulas.bas`); a `safe function` that reads a record, writes or prints is an error (B0274). `wmv basic check
@@ -1145,9 +1159,7 @@ A record's computed members are read in a program like fields (`order.order_tota
 - Calling API subroutines by a **user**: `POST /dbs/{db}/call/NAME` is the developer role's; a user reaches code through a published
   app (the app routes are not built yet).
 - The language server for editors (the diagnostics and the reference above are its parts).
-- The browser terminal for screen programs (`@(col,row)`, `INPUT @`); the statements parse, and the project's own full-screen
-  programs are not yet run.
-- Printing (`PRINTER`), `BREAK`, `COMO`, sockets, embedded Python, mail: each raises `sys.feature.not_yet_available` naming it, or is
+- Printing (`PRINTER`), `COMO`, sockets, embedded Python, mail: each raises `sys.feature.not_yet_available` naming it, or is
   a compile error.
 - `EXECUTE` of a sentence: the statement compiles, but a program run by the server or by `wmv basic run` has no command processor
   yet, so it raises `sys.feature.not_yet_available`. `wmv basic describe` says the same (`"status": "not_yet_available"`, with a

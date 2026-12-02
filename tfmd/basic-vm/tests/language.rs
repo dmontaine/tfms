@@ -278,15 +278,17 @@ fn s4_remove_and_convert_swap() {
 #[test]
 fn s6_output_forms() {
     assert_eq!(out("print 'a','b':'c'\nprint 'x':\nprint 'y'\nprint\nprint 1+1\n"), "a\tbc\nxy\n\n2\n");
-    assert_eq!(out("print @(0,0):'x'\n"), "\u{1b}[1;1Hx\n");
-    assert_eq!(out("print @(-1):@(5,2):'z'\n"), "\u{1b}[2J\u{1b}[H\u{1b}[3;6Hz\n");
+    // a screen position is not part of WebMV (W0): the checker refuses it, so no run ever draws on a screen
+    for src in ["print @(0,0):'x'\n", "print @(-1):@(5,2):'z'\n"] {
+        assert!(compile_err(src).iter().any(|m| m.starts_with("B0276") && m.contains("a screen position")), "{}", src);
+    }
 }
 
 #[test]
-fn s5_5_data_and_input() {
-    let r = run_with("input a\ninput b, 2\nprint a:'/':b\n", cfg(), &["first", "xyz"], &[], None, None);
+fn s5_5_values_come_in_as_parameters_not_as_input() {
+    let r = run_with("subroutine two(a, b)\n   print a:'/':left(b, 2)\nend subroutine\n", cfg(), &["first", "xyz"], &[], None, None);
     assert!(r.result.is_ok(), "{:?}", r.result);
-    assert_eq!(r.out, "??first/xy\n");
+    assert_eq!(r.out, "first/xy\n");
 }
 
 // ---- 8 limits and cancellation
@@ -357,38 +359,21 @@ fn s8_cancel_before_start_stops_at_the_first_back_edge() {
     assert_eq!(vm.run().unwrap_err().code, "sys.cancelled");
 }
 
-// ---- 8 suspension of INPUT
+// ---- 8 no suspension: a program never waits for a line (W0, no terminal applications)
 #[test]
-fn s8_input_suspends_and_resumes() {
-    let mut vm = Vm::new(cfg(), std::sync::Arc::new(Default::default()), build("input name\nprint 'hello ':name\ninput n2\nprint 'again ':n2\n"), vec![]);
-    let buf = SharedBuffer::new();
-    vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Parked));
-    assert_eq!(vm.run().unwrap(), Outcome::Suspended { prompt: "?".into() });
-    assert_eq!(buf.text(), "?", "the prompt is shown once");
-    // the VM is parked as plain data: move it to another thread, then resume it
-    let h = std::thread::spawn(move || {
-        vm.provide_line("don");
-        let r = vm.run().unwrap();
-        assert_eq!(r, Outcome::Suspended { prompt: "?".into() });
-        vm.provide_line("again");
-        assert_eq!(vm.run().unwrap(), Outcome::Finished);
-    });
-    h.join().unwrap();
-    assert_eq!(buf.text(), "?hello don\n?again again\n");
+fn s8_input_is_a_compile_error_and_a_run_never_waits() {
+    for src in ["input name\nprint 'hello ':name\n", "data 'x'\nprint 1\n", "print @(1, 1):'x'\n", "x = keyin()\nprint x\n", "print @crtwide\n"] {
+        let e = compile_err(src);
+        assert!(e.iter().any(|m| m.starts_with("B0276")), "{:?} for {:?}", e, src);
+    }
 }
 
-// ---- 9 the DATA rule
+// ---- 9 a program's input is its parameters
 #[test]
-fn s9_data_answers_input_and_leftovers_are_an_error() {
-    assert_eq!(out("data 'x', 'yz'\ninput a\ninput b\nprint a:b\n"), "x\nyz\nxyz\n");
-    let e = fails("data 'left over'\nprint 'done'\n");
-    assert_eq!(e.code, "sys.data.unconsumed");
-}
-
-#[test]
-fn s9_data_longer_than_length_is_cut() {
-    assert_eq!(out("data 'xyz'\ninput v, 2\nprint v\n"), "xyz\nxy\n");
+fn s9_parameters_take_what_input_took() {
+    let r = run_with("subroutine greet(name, other)\n   print 'hello ':name:' and ':other\nend subroutine\n", cfg(), &["don", "sam"], &[], None, None);
+    assert!(matches!(r.result, Ok(Outcome::Finished)), "{:?}", r.result.err());
+    assert_eq!(r.out, "hello don and sam\n");
 }
 
 // ---- 7 one clock per run

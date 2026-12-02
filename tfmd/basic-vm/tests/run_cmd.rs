@@ -10,6 +10,25 @@ fn args(v: &[&str]) -> Vec<Vec<u8>> {
 }
 
 #[test]
+fn basic_run_fills_the_parameters_from_arg_and_refuses_input() {
+    let dir = std::env::temp_dir().join(format!("tfmd-run-arg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let prog = dir.join("greet.bas");
+    std::fs::write(&prog, "subroutine greet(a, b)\n   print 'hello ':a:' ':b\nend subroutine\n").unwrap();
+    let p = prog.to_str().unwrap();
+    // the values fill the parameters in order
+    assert_eq!(run_basic_cmd(&args(&["run", p, "--arg", "Ann", "--arg", "Bo"])), 0);
+    // more values than parameters: refused, exit 2
+    assert_eq!(run_basic_cmd(&args(&["run", p, "--arg", "1", "--arg", "2", "--arg", "3"])), 2);
+    // a value is needed after --arg
+    assert_eq!(run_basic_cmd(&args(&["run", p, "--arg"])), 2);
+    // --input is gone: refused, exit 2, naming --arg
+    assert_eq!(run_basic_cmd(&args(&["run", p, "--input", "Ann"])), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn basic_run_writes_to_a_real_database_and_reports_errors() {
     let dir = std::env::temp_dir().join(format!("tfmd-run-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

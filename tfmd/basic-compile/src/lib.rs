@@ -30,7 +30,7 @@ pub enum Loc {
 pub enum Chan {
     /// PRINT: the current print unit.
     Print,
-    /// CRT / DISPLAY: always the terminal.
+    /// CRT / DISPLAY: always the run's own output.
     Crt,
 }
 
@@ -106,7 +106,6 @@ pub enum Instr {
     ReplaceField(u8),
     SubstrGet(u8),
     SubstrSet(u8),
-    ScreenCode(u8),
     MatGet(u32, u8),
     MatSet(u32, u8),
     MatDim(u32, u8),
@@ -143,12 +142,6 @@ pub enum Instr {
     TryEnd,
     Assert { text: u32, has_msg: bool },
     Sleep,
-    Data(u8),
-    ClearData,
-    Prompt,
-    ClearInput,
-    /// `[len]` -> line.
-    Input { upcase: bool, hidden: bool, only_if: bool },
     File(FileOp, Clauses),
     TxnBegin,
     TxnEnd,
@@ -182,8 +175,6 @@ pub enum Instr {
     SetStatus,
     /// `[flag]`: HUSH on / off (suppress all terminal output).
     Hush,
-    /// `[flag]`: ECHO on / off (echo of DATA values).
-    Echo,
     /// `[text, (unit)]`: HEADING / FOOTING of a print unit.
     Heading { footing: bool, has_unit: bool },
     /// `[(unit), (n)]`: eject the page.

@@ -21,7 +21,7 @@ steps of a conversion and a worked example), and keep [Appendix B](appendix-b-ne
 ## The running example: a bicycle shop
 
 One small business grows through the book into a working application: **customers**, **bikes and parts**, **orders with their
-lines**, and **repairs**; later a form to take an order, a report that prints an invoice, a terminal screen and an AI helper. Every
+lines**, and **repairs**; later a form to take an order, a report that prints an invoice and an AI helper. Every
 chapter ends with the shop in a known state, so you can start at any chapter. The data is made up.
 
 ## How to read it
@@ -50,7 +50,6 @@ chapter ends with the shop in a known state, so you can start at any chapter. Th
 | 10 | The table | coming (not yet built) |
 | 11 | [Reports](11-reports.md) | written |
 | 12 | Formulas | coming |
-| 13 | The terminal | coming (not yet built) |
 | 14 | [Working with AI](14-working-with-ai.md) | written |
 | 15 | [Projects and deployment](15-projects-and-deployment.md) | written |
 | 16 | [Security in practice](16-security-in-practice.md) | written |

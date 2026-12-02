@@ -351,16 +351,22 @@ pub(crate) fn generate(file: &str, program: &ast::Program, copts: &basic_check::
     let mut typed_params: Vec<(u32, String, String, u32)> = Vec::new();
     // header
     let mut main: Vec<Stmt> = Vec::new();
+    let mut test_routine = false;
     for s in &body {
         match &s.kind {
             StmtKind::Header { kind: k, name: n, params: ps, flags } => {
-                kind = match k.as_str() {
-                    "subroutine" => Kind::Subroutine,
-                    "function" => Kind::Function,
-                    "test" => Kind::Test,
-                    _ => Kind::Program,
-                };
-                name = n.clone();
+                // a test declares its parameters with a top-level `subroutine NAME(a, b)` after its `test 'name'` line: it stays a test
+                // under the test's own name, and the sidecar's `args` fill the parameters (W0)
+                let test_params = kind == Kind::Test && k == "subroutine";
+                if !test_params {
+                    kind = match k.as_str() {
+                        "subroutine" => Kind::Subroutine,
+                        "function" => Kind::Function,
+                        "test" => Kind::Test,
+                        _ => Kind::Program,
+                    };
+                    name = n.clone();
+                }
                 var_args = flags.iter().any(|f| f == "var.args");
                 api = flags.iter().any(|f| f == "api");
                 runs_as = flags.iter().find_map(|f| f.strip_prefix("runs as ")).map(str::to_string);
@@ -379,6 +385,22 @@ pub(crate) fn generate(file: &str, program: &ast::Program, copts: &basic_check::
                 }
                 g.cur_params = ps.iter().map(|p| (p.name.clone(), p.default.is_some())).collect();
                 g.is_function = kind == Kind::Function;
+            }
+            // a test whose parameters are declared `subroutine NAME(a, b)` ... `end subroutine` right after its `test 'name'` line: the
+            // block is the test's own body, run with the sidecar's `args` as its parameters (W0)
+            StmtKind::Routine { prefix, kind: rk, params: rp, body: rb, .. } if kind == Kind::Test && rk == "subroutine" && prefix.is_empty() && !test_routine && main.iter().all(|m| matches!(m.kind, StmtKind::Comment { .. })) => {
+                test_routine = true;
+                for p in rp {
+                    let slot = g.var_slot(&p.name);
+                    let default = p.default.as_ref().and_then(|d| g.default_text(d));
+                    params.push(crate::Param { name: p.name.clone(), slot, is_mat: p.is_mat, default, ty: p.ty.clone(), dir: p.dir.clone(), by: p.by.clone() });
+                    if let Some(t) = &p.ty {
+                        g.types.insert(p.name.clone(), t.clone());
+                        typed_params.push((slot, p.name.clone(), t.clone(), s.span.line));
+                    }
+                }
+                g.cur_params = rp.iter().map(|p| (p.name.clone(), p.default.is_some())).collect();
+                main.extend(rb.iter().cloned());
             }
             StmtKind::Routine { prefix, kind: rk, name: rn, params: rp, body: rb, flags } => {
                 if let Some(t) = flags.iter().find_map(|f| f.strip_prefix("as ")) {
@@ -1479,7 +1501,7 @@ impl Gen {
     fn gen_generic(&mut self, s: &Stmt, verb: &str, items: &[Item], clauses: &[Clause]) {
         let v = ast::tables::verb(verb);
         let cat = v.map(|v| v.category).unwrap_or("");
-        if !matches!(verb, "equate" | "dim" | "file" | "deffun" | "precision" | "casing" | "private" | "public" | "restricted" | "end" | "heading" | "footing" | "page" | "printer" | "hush" | "echo" | "break" | "como" | "setpu" | "getpu" | "inputtrap" | "inputnull" | "inputerr" | "keyedit" | "keyexit" | "keytrap") {
+        if !matches!(verb, "equate" | "dim" | "file" | "deffun" | "precision" | "casing" | "private" | "public" | "restricted" | "end" | "heading" | "footing" | "page" | "printer" | "hush" | "como" | "setpu" | "getpu") {
             self.exec_lines.insert(s.span.line);
         }
         let (g, colon) = groups(items);
@@ -1488,7 +1510,6 @@ impl Gen {
             "open" | "openpath" | "opentemp" => &["readonly", "non.transactional", "sync"],
             "select" | "sselect" => &["right.aligned", "descending"],
             "write" | "writeu" => &["creating.seqkey"],
-            "input" | "inputif" => &["waiting", "raw", "overlay"],
             "execute" => &["passlist", "rtnlist", "stacklist", "trapping", "aborts"],
             _ => &[],
         };
@@ -1539,7 +1560,7 @@ impl Gen {
                     self.emit(Instr::EmitNl(chan));
                 }
             }
-            "hush" | "echo" => {
+            "hush" => {
                 let v = if grp(&g, "on").is_some() {
                     self.push_str("1");
                     true
@@ -1553,7 +1574,7 @@ impl Gen {
                     false
                 };
                 if v {
-                    self.emit(if verb == "hush" { Instr::Hush } else { Instr::Echo });
+                    self.emit(Instr::Hush);
                 }
             }
             "heading" | "footing" => {
@@ -1593,7 +1614,7 @@ impl Gen {
                 }
                 self.emit(Instr::Page { has_unit: unit.is_some(), has_n: n.is_some() });
             }
-            "printer" | "break" | "como" | "setpu" | "getpu" | "printer.setting" | "set.break.handler" | "remove.break.handler" | "inputtrap" | "inputnull" | "inputerr" | "keyedit" | "keyexit" | "keytrap" | "save.screen" | "restore.screen" | "casing" | "setnls" | "set.timezone" | "mark.mapping" | "csv.mode" | "set.trigger" => {
+            "printer" | "como" | "setpu" | "getpu" | "printer.setting" | "casing" | "setnls" | "set.timezone" | "mark.mapping" | "csv.mode" | "set.trigger" => {
                 self.not_avail(s.span, &format!("the {} statement", verb.to_uppercase()));
             }
             "file" | "public" | "restricted" | "private" | "null" | "shared" => {}
@@ -1895,51 +1916,6 @@ impl Gen {
                 }
                 let text = self.konst(&ast::format_expr(e));
                 self.emit(Instr::Assert { text, has_msg });
-            }
-            "data" => {
-                let n = g.first().map(|x| x.args.len()).unwrap_or(0);
-                for a in g.first().map(|x| x.args.clone()).unwrap_or_default() {
-                    self.expr(a);
-                }
-                self.emit(Instr::Data(n as u8));
-            }
-            "cleardata" => {
-                self.emit(Instr::ClearData);
-            }
-            "clearinput" => {
-                self.emit(Instr::ClearInput);
-            }
-            "prompt" => {
-                if let Some(e) = first(&g) {
-                    self.expr(e);
-                    self.emit(Instr::Prompt);
-                }
-            }
-            "input" | "inputif" => {
-                let args = g.first().map(|x| x.args.clone()).unwrap_or_default();
-                let mut target = None;
-                let mut len = None;
-                for a in &args {
-                    if let Expr::AtCall(..) = a {
-                        self.expr(a);
-                        self.emit(Instr::Emit(Chan::Crt));
-                    } else if target.is_none() && self.is_lvalue(a) {
-                        target = Some(*a);
-                    } else if len.is_none() {
-                        len = Some(*a);
-                    }
-                }
-                match len {
-                    Some(l) => self.expr(l),
-                    None => self.push_str("0"),
-                }
-                self.emit(Instr::Input { upcase: grp(&g, "upcase").is_some(), hidden: grp(&g, "hidden").is_some() || grp(&g, "no.echo").is_some(), only_if: verb == "inputif" });
-                if let Some(t) = target {
-                    self.store_top(t);
-                } else {
-                    self.emit(Instr::Pop);
-                }
-                self.gen_branch(clauses);
             }
             "dim" | "redim" => {
                 for it in items {
@@ -2674,11 +2650,10 @@ impl Gen {
                     self.emit(Instr::LoadAt(c));
                 }
             },
-            Expr::AtCall(args, _) => {
-                for a in args {
-                    self.expr(a);
-                }
-                self.emit(Instr::ScreenCode(args.len() as u8));
+            // a screen position is the checker's error B0276 and never reaches here; the value stays well formed all the same
+            Expr::AtCall(_, sp) => {
+                self.not_avail(*sp, "a screen position");
+                self.push_str("");
             }
             Expr::Paren(x, _) => self.expr(x),
             Expr::Unary(op, x, _) => {

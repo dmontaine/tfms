@@ -112,8 +112,12 @@ fn rows_41_43_the_capacity_usage_and_health_routes_are_an_admins_in_admin_mode()
     // row 42: the usage
     let u = admin.get("/api/v1/system/usage").json();
     let heavy = u.get("heavy").expect("heavy");
-    for k in ["running", "waiting", "parked", "parked_bytes", "max", "started", "dropped", "peak_running", "peak_waiting", "by_principal"] {
+    for k in ["running", "waiting", "max", "started", "dropped", "peak_running", "peak_waiting", "by_principal"] {
         assert!(heavy.get(k).is_some(), "heavy.{} in {}", k, u.to_text());
+    }
+    // W0 (no terminal applications): a run never waits for a line, so nothing is parked
+    for k in ["parked", "parked_bytes"] {
+        assert!(heavy.get(k).is_none(), "heavy.{} is gone: {}", k, u.to_text());
     }
 }
 

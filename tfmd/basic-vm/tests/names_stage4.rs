@@ -38,7 +38,6 @@ fn go(src: &str, d: Option<&MemDb>) -> Run {
     let mut vm = Vm::new(cfg(), Arc::new(Deployment::new()), prog, vec![]);
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(&[])));
     if let Some(d) = d {
         vm.set_db(d.context());
     }
@@ -157,7 +156,7 @@ fn the_old_routine_forms_are_refused_naming_the_new_one() {
     assert!(refused("print pair(c = 5, b = 6)\nfunction pair(a, b) as text\n   return a:'-':b\nend function\n").iter().any(|m| m.starts_with("B0167") && m.contains("PAIR")));
     assert!(refused("safe function f(byref a) as number\n   return a\nend function\nx = 1\nprint f(x)\n").iter().any(|m| m.to_ascii_lowercase().contains("byref")));
     // a routine named like a built-in function; an enum and a function of one name
-    assert!(refused("print show(1)\nfunction show(x) as number\n   return x\nend function\n").iter().any(|m| m.starts_with("B0247") && m.to_ascii_lowercase().contains("show")));
+    assert!(refused("print len(1)\nfunction len(x) as number\n   return x\nend function\n").iter().any(|m| m.starts_with("B0247") && m.to_ascii_lowercase().contains("len")));
     assert!(refused("enum st\n   a, b\nend enum\nst = 5\nprint st\n").iter().any(|m| m.starts_with("B0248")));
     // a safe function that is given a record untyped
     assert!(refused("print f(1)\nsafe function f(o) as number\n   return o.amount\nend function\n").iter().any(|m| m.starts_with("B0249") && m.contains("as")));

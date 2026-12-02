@@ -1,5 +1,5 @@
-{"clock":"2026-11-23T10:30:00","seed":3,"input":["yes"],
+{"clock":"2026-11-23T10:30:00","seed":3,"args":["yes"],
  "files":{"orders":{"fields":[{"name":"order_date","type":"date"},{"name":"amount","type":"number(2)"},{"name":"state","type":"text"}]}},
  "fixtures":[{"file":"orders","id":"1001","fields":["2026-11-20","12.00","TX"]}],
  "stubs":{"call":{"tax_rate":{"outs":[null,"0.2"]}},"execute":{"LIST ORDERS":{"output":"orders listed\n"}}},
- "expect_output":"total    14.40\n?"}
+ "expect_output":"total    14.40\n"}

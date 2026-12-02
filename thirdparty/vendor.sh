@@ -30,9 +30,7 @@ css() {  # css <entry> <output-name>
 }
 
 js codemirror.js   codemirror.js
-js xterm.js        xterm.js
 js cspstyle.js     cspstyle.js
-css xterm.css      xterm.css
 jssplit univer.js  univer.js
 css univer.css     univer.css
 js pdf.js          pdf.js

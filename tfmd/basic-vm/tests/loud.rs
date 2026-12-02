@@ -8,9 +8,10 @@ use basic_vm::*;
 use common::*;
 
 #[test]
-fn hush_suppresses_terminal_output_and_echo_controls_data_echo() {
+fn hush_suppresses_the_runs_output() {
     assert_eq!(out("print 'a'\nhush on\nprint 'b'\nhush off\nprint 'c'\nhush 1\nprint 'd'\nhush 0\nprint 'e'\n"), "a\nc\ne\n");
-    assert_eq!(out("data 'x'\ninput a\necho off\ndata 'y'\ninput b\necho on\nprint a:b\n"), "x\nxy\n");
+    // ECHO went with the terminal (W0)
+    assert!(compile_err("echo off\nprint 1\n").iter().any(|m| m.starts_with("B0276")));
 }
 
 #[test]
@@ -57,7 +58,6 @@ fn keywords_that_would_be_ignored_are_errors() {
         "execute 'x' passlist l\n",
         "readnext id, vp, sp else null\n",
         "precision inherit\n",
-        "input a waiting 5\n",
     ];
     for src in db_src {
         let full = format!("l = ''\nvp = ''\nsp = ''\n{}", src);

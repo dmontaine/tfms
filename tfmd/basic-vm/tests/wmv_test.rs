@@ -29,13 +29,28 @@ fn args(v: &[&str]) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn a_test_with_fixtures_stubs_clock_input_and_output_passes() {
+fn a_test_with_fixtures_stubs_clock_args_and_output_passes() {
     let r = run_one("good", "order_total.bas");
     assert_eq!(r.status, "passed", "{} {:?}", r.message, r.error);
-    assert_eq!(r.output, "total    14.40\n?");
+    assert_eq!(r.output, "total    14.40\n");
     // line coverage: every executable line of the test ran
     assert_eq!(r.executed, r.total, "missed lines {:?}", r.missed);
     assert!(r.to_json().contains("\"status\":\"passed\"") && r.to_json().contains("\"coverage\""));
+}
+
+#[test]
+fn a_tests_subroutine_block_runs_with_the_sidecar_args_as_its_parameters() {
+    let r = run_one("good", "t_args.bas");
+    assert_eq!(r.status, "passed", "{} {:?}", r.message, r.error);
+    assert_eq!(r.output, "X Y\n");
+    // a wrong argument fails the assert inside it: the body really ran
+    let tmp = std::env::temp_dir().join(format!("tfmd-targs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::copy(dir("good").join("t_args.bas"), tmp.join("t_args.bas")).unwrap();
+    std::fs::write(tmp.join("t_args.json"), "{\"args\":[\"Z\",\"Y\"]}").unwrap();
+    assert_eq!(run_test_cmd(&args(&[tmp.to_str().unwrap()])), 1);
+    let _ = std::fs::remove_dir_all(&tmp);
 }
 
 #[test]
@@ -98,6 +113,12 @@ fn a_misspelt_sidecar_key_is_refused_naming_the_nearest_key() {
     // a key that is nothing like any gets the list of keys
     std::fs::write(&side, "{\"zzzzzzzzzzzz\":1}").unwrap();
     assert!(load_spec(&side).err().unwrap().contains("the keys are"));
+    // W0: the sidecar's `input` is refused naming `args`
+    std::fs::write(&side, "{\"input\":[\"a\"]}").unwrap();
+    let e = load_spec(&side).err().expect("input is refused");
+    assert!(e.contains("\"input\"") && e.contains("`args`"), "{}", e);
+    std::fs::write(&side, "{\"args\":[\"a\",\"b\"]}").unwrap();
+    assert_eq!(load_spec(&side).unwrap().args, vec!["a".to_string(), "b".to_string()]);
     // the right keys are accepted
     std::fs::write(&side, "{\"clock\":\"2026-11-23T10:30:00\",\"seed\":3,\"expect_output\":\"x\"}").unwrap();
     assert!(load_spec(&side).is_ok());

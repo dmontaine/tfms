@@ -70,17 +70,16 @@ fn converted(old: &str) -> String {
     r.text
 }
 
-fn run_on(text: &str, d: &MemDb, input: &[&str]) -> (String, Result<Outcome, RunError>) {
+fn run_on(text: &str, d: &MemDb, args: &[&str]) -> (String, Result<Outcome, RunError>) {
     let mut co = CompileOptions::default();
     co.check.catalog = Some(catalog());
     let prog = match compile("t.bas", text, &co) {
         Ok(c) => Arc::new(c.program),
         Err(ds) => panic!("compile failed:\n{}\n{}", ds.iter().map(|x| x.text()).collect::<Vec<_>>().join("\n"), text),
     };
-    let mut vm = Vm::new(cfg(), Arc::new(Deployment::new()), prog, vec![]);
+    let mut vm = Vm::new(cfg(), Arc::new(Deployment::new()), prog, args.iter().map(|s| s.to_string()).collect());
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(input)));
     vm.set_db(d.context());
     let result = vm.run();
     (buf.text(), result)

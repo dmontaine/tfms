@@ -466,7 +466,7 @@ impl<'a> Tr<'a> {
             "loop" => "an open-ended `loop` is not allowed in a formula: it may not end (use `for each` over the record's lists, or `loop` with `bound`)".to_string(),
             "read" | "readv" | "readu" | "write" | "writev" | "delete" | "clear" | "clearfile" | "transaction" | "execute" | "os_execute" | "call" | "print" | "display" | "input" | "stop" | "abort" | "sleep"
             | "chain" | "perform" | "rollback" | "send" | "sendmail" => {
-                format!("`{}` is not allowed in a formula: a formula is safe, it may not have side effects (it cannot read other records, write, print, ask for input or stop)", t.text)
+                format!("`{}` is not allowed in a formula: a formula is safe, it may not have side effects (it cannot read other records, write, print, ask a person a question or stop)", t.text)
             }
             _ => format!("`{}` is not allowed in a formula: a formula is safe, it may not have side effects, and only assignments to its own names, `if`, `begin case`, `for each` and `return` are statements it has", t.text),
         };

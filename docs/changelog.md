@@ -6,6 +6,32 @@ What changed between releases, for the people and programs that use WebMV (calle
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## No terminal applications: a program's input is its parameters (2 Dec 2026)
+
+WebMV is at home on the web: people use it through the web (the studio, forms, reports, apps) and programs through the API. There is no
+terminal application layer, no full-screen BASIC, no browser terminal, and the `wmv` command line stays for operators. Old -> new:
+
+- **Terminal statements** `INPUT` (every form), `INPUTIF`, `INPUTFIELD`, `INPUTNULL`, `INPUTTRAP`, `INPUTERR`, `CLEARINPUT`, `DATA`,
+  `CLEARDATA`, `PROMPT`, `KEYEDIT`, `KEYEXIT`, `KEYTRAP`, `BINDKEY`, `SCREEN`, `SAVE.SCREEN`, `RESTORE.SCREEN`, `ECHO`, `BREAK`,
+  `SET.BREAK.HANDLER`, `REMOVE.BREAK.HANDLER`, the functions `KEYIN`, `KEYINC`, `KEYINR`, `KEYREADY`, `KEYCODE`, `TERMINFO`, the screen
+  position `@(x, y)` / `@(-n)` and the variables `@CRTWIDE`, `@CRTHIGH`, `@TERM.TYPE`, `@TTY`, `@DATA.PENDING`, `@SYS.BELL` -> the
+  compile error **B0276**, which names the statement in its own words and the way out: a **parameter** for a value the program needs, a
+  **form** for a person's answer. `print` is unchanged. `@(-23)` / `@(-24)` stay B0105.
+- **`wmv basic run FILE --input LINE`** -> **`--arg VALUE`** (repeat it): the values fill the program's parameters in order, as a job's
+  `args` do (a program is a top-level `subroutine NAME(a, b)`). `--input` is refused (exit 2) and names `--arg`; more values than
+  parameters is an error (exit 2).
+- **The test sidecar key `input`** -> **`args`**: a list of strings that fill the test program's parameters in order. A test declares
+  them with a top-level `subroutine NAME(a, b)` after its `test 'name'` line. `input` is refused as a key of a test setup, naming `args`.
+- **`GET /system/usage`**: `heavy.parked` and `heavy.parked_bytes` are gone (a run never waits for a line). A run that used to stop
+  with "waits for input" no longer exists.
+- **The lint codes B2010 (DATA) and B2019 (terminal codes)** are retired: their cases are B0276, and `wmv basic explain B2010` says so.
+  B0104 and B0105 no longer mention a browser terminal. `wmv basic explain input` (and the other terminal words) names B0276.
+- **The routine names `show`, `run`, `clear`, `key` and `at`**, which were reserved for a planned terminal object, are free again.
+- **`wmv basic convert`** never drops a terminal line: each use is reported (kind `terminal`, code B0276) with the reason, and a program
+  that is a screen as a whole is told once, "this program is a screen: rebuild it as a form".
+- **Removed from the product**: the unused `term` crate (screen buffer, renderer, key decoder) and the xterm.js entry of the vendored
+  libraries.
+
 ## A report can carry a chart (2 Dec 2026)
 
 A report element `{"chart": "bar" | "line" | "area" | "pie" | "scatter", "x": COLUMN, "y": [COLUMN...], ...}` in the report footer or a break footer: WebMV draws it itself (an inline SVG with no script in the HTML, vector paths and real text in the PDF, the data table in text, nothing in CSV). New codes: `report.chart_type`, `report.chart_band`, `report.chart_y`, `chart.not_number`, `chart.many`, `chart.masked`, `chart.negative` and `chart.points` (the limit `chart.points`, 5,000 points, in `wmv limits`). See [reports.md](reports.md#charts).

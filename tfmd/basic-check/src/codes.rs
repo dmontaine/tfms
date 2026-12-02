@@ -37,8 +37,8 @@ pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0101", "$EXECUTE is removed", "Compile-time commands are gone.  Run the command before compiling, or use EXECUTE at run time.", "$execute 'ls'\nx = 1\n", "x = 1\n"),
     e!("B0102", "$NOCASE.STRINGS is removed", "Case-blind comparison for a whole program is gone.  Use the ~= operator, or UPCASE() / DOWNCASE() where the comparison is made.", "$nocase.strings\nx = 1\n", "x = 1\n"),
     e!("B0103", "$MODE UV.LOCATE is removed", "LOCATE has one grammar in WebMV; the other order codes are gone.", "$mode uv.locate\nx = 1\n", "$mode explicit\nx = 1\n"),
-    e!("B0104", "TTYGET / TTYSET are removed", "Terminal modes belong to the browser terminal; a program does not save and restore them.", "x = ttyget()\n", "x = 1\n"),
-    e!("B0105", "printer pass-through is removed", "@(-23) and @(-24) sent raw bytes to a printer.  Produce a document (PDF or text) instead.", "print @(-23)\n", "print @(-1)\n"),
+    e!("B0104", "TTYGET / TTYSET are removed", "WebMV has no terminal, so there are no terminal modes to save, set or restore; a program does not ask for them (see B0276).", "x = ttyget()\n", "x = 1\n"),
+    e!("B0105", "printer pass-through is removed", "@(-23) and @(-24) sent raw bytes to a printer.  Produce a document (PDF or text) instead: a report, or `print` for the run's output.", "print @(-23)\n", "print 1\n"),
     e!("B0106", "system(n) magic keys are removed", "Named functions replace the numbered keys: @userno for system(18), now() and today() for the clock, and so on.", "x = system(18)\n", "x = @userno\n"),
     e!("B0107", "the debugging objects are removed", "Use `wmv basic test` and the structured run-time errors instead of the debugger statements and objects.", "debug\n", "x = 1\n"),
     e!("B0108", "restricted function or directive", "The name is for system programs only and is refused in a user program.", "x = kernel(1, 2)\n", "x = 1\n"),
@@ -134,7 +134,7 @@ pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0244", "a name of the program read in a routine without `shared`", "A routine's names are its own: a variable of the program or of the module is reached with `shared NAME` at the top of the routine, in the one place that shows what the routine touches.", "total = 5\ncall show_it()\nsubroutine show_it()\n   print total\nend subroutine\n", "total = 5\ncall show_it()\nsubroutine show_it()\n   shared total\n   print total\nend subroutine\n"),
     e!("B0245", "a developer's error code that forges WebMV's", "`throw 'record.missing'` and `throw 'sys.x'` are refused: a program's own error code begins with its own word (`shop.oops`), never `sys` or the first word of a code WebMV raises (`record`, `permission`, `value`, `field`, ...).  A code built at run time that does is `throw.forged_code`.", "throw 'record.x', 'm'\n", "throw 'shop.x', 'm'\n"),
     e!("B0246", "catch written the old way", "`catch record.missing` (no quotes) and `@exception` are gone: `catch 'record.missing' as err`, then `err.code`, `err.message`, `err.field` and `err.line`.  A bare `catch` takes the codes data and the system answer (`record.*`, `value.*` ...), never a `sys.*` mistake of the program; `catch 'sys.*' as err` names those.  `{CLI} convert` rewrites it.", "try\n   throw 'shop.x'\ncatch shop.x\n   print 1\nend try\n", "try\n   throw 'shop.x'\ncatch 'shop.x' as err\n   print err.code\nend try\n"),
-    e!("B0247", "a routine named like a built-in function", "A routine may not take the name of a function of the language (`show`, `run`, `clear`, `key`, `at`, `len`, ...): a call would be ambiguous.", "print show(1)\nfunction show(x) as number\n   return x\nend function\n", "print shown(1)\nfunction shown(x) as number\n   return x\nend function\n"),
+    e!("B0247", "a routine named like a built-in function", "A routine may not take the name of a function of the language (`len`, `left`, `trim`, ...): a call would be ambiguous.", "print len(1)\nfunction len(x) as number\n   return x\nend function\n", "print shown(1)\nfunction shown(x) as number\n   return x\nend function\n"),
     e!("B0248", "a name taken twice", "An enum, a constant, a module, a routine and a variable each have their own name: the same word cannot be two of them.", "enum st\n   a, b\nend enum\nprint st.a\nfunction st() as number\n   return 1\nend function\n", "enum st\n   a, b\nend enum\nprint st.a\nfunction stage() as number\n   return 1\nend function\n"),
     e!("B0249", "a safe function's record parameter is not typed", "A `safe function` reads its arguments and nothing else, so a record it is given must say which file it is from: `safe function vat(o as orders) as number`.", "print f(1)\nsafe function f(o) as number\n   return o.amount\nend function\n", "print f(1)\nsafe function f(o as text) as number\n   return o.amount\nend function\n"),
     e!("B0250", "a condition that is a number or a text", "Every test is a boolean (a comparison, `and` / `or` / `not`, `between`, `in`, `is ...`, `has`, `starts_with`), and a condition may also be 1, 0 or empty (an unset flag read from a record is data).  A number or a text of a known kind is not: write what it asks, `len(x) > 0` or `name <> ''`.  Anything else met while running stops the program.", "x = 'abc'\nif len(x) then print 1\n", "x = 'abc'\nif len(x) > 0 then print 1\n"),
@@ -158,6 +158,7 @@ pub const CHECK_CODES: &[CodeInfo] = &[
     e!("B0272", "a formula's answer does not fit its type", "A formula is declared `as TYPE`; the answer it gives must be of that kind (a date is not added to a number to give a number, a text is not a number).", "formula x as integer\n   return 'abc'\nend formula\n", "formula x as text\n   return 'abc'\nend formula\n"),
     e!("B0273", "a formulas file that is not well formed", "`formulas/FILE.bas` is named for the file its formulas belong to; it holds `use MODULE` lines and blocks `formula NAME as TYPE` ... `end formula` (a row formula is `formula GROUP.NAME as TYPE`), and nothing else.", "formula x as integer\n   return 1\n", "formula x as integer\n   return 1\nend formula\n"),
     e!("B0274", "a safe function that is not safe", "A function marked `safe` can be called from a formula, so it must have no side effects: it reads nothing but its arguments, and calls only built-in functions that touch nothing and other `safe` functions.", "safe function fee(n)\n   o = read(orders, 'A')\n   return 1\nend function\n", "safe function fee(n)\n   if n > 10 then return 0\n   return 2.5\nend function\n"),
+    e!("B0276", "terminal input and screens are not part of WebMV", "WebMV has no terminal: people use it through the web and programs through the API, so a program never reads a line from a keyboard and never draws on a screen.  INPUT (every form), INPUTIF, INPUTFIELD, INPUTNULL, INPUTTRAP, INPUTERR, CLEARINPUT, DATA, CLEARDATA, PROMPT, KEYEDIT, KEYEXIT, KEYTRAP, BINDKEY, SCREEN, SAVE.SCREEN, RESTORE.SCREEN, ECHO, BREAK, SET.BREAK.HANDLER and REMOVE.BREAK.HANDLER, the functions KEYIN, KEYINC, KEYINR, KEYREADY, KEYCODE and TERMINFO, the screen position `@(x, y)` and the variables @CRTWIDE, @CRTHIGH, @TERM.TYPE, @TTY, @DATA.PENDING and @SYS.BELL are all refused with this code.  The fix is a parameter for a value the program needs (`subroutine order_total(order_id)`; `wmv basic run FILE --arg VALUE`, a job's args and an API call fill it) and a form for a person's answer (a form built in the studio, whose values the program is given).  `print` stays: it is the run's output.  `{CLI} convert` never drops such a line: it lists each one for a person.", "input name\nprint name\n", "subroutine greet(name)\n   print name\nend subroutine\n"),
     CodeInfo { code: "B0257", severity: Severity::Info, title: "names checked when the program runs", explanation: "A written name (`order.amount`, `read(orders, id)`) is checked when the program compiles.  A computed one - `order{f}`, `catalog{fname}`, `form{'qty_' : i}`, a `{...}` in `execute $'LIST {fname}'` - only when it runs: a wrong spelling stops the run with name.invalid, file.unknown or field.unknown, with the nearest name.  `{CLI} check` counts these places per program (`N places checked when the program runs`) and the language server marks each with a hint.", bad: "", good: "", fixable: false },
     w!("B0197", "the FOR variable is assigned inside its loop", "Assigning the control variable of a FOR inside its loop changes the sequence of the loop.", "for i = 1 to 3\n   i = 5\nnext i\n", "for i = 1 to 3\n   print i\nnext i\n"),
 ];
@@ -172,7 +173,6 @@ pub const LINT_CODES: &[CodeInfo] = &[
     l!("B2007", false, "MD / MR / D conversion", "OCONV / ICONV with a D, MD or MR code on a value that may come from a typed catalog field: an error (a date is a date, a number is a number): write format(x, ...) to show a value and parse(text, 'date') or parse(text, 'number(2)') to read one.", "x = oconv(d, 'D4/')\n", "x = oconv(d, 'MCU')\n"),
     l!("B2008", false, "bare READNEXT", "READNEXT with no FROM reads select list 0, which a previous SELECT or a console command left active.  Kept within a run; never across API calls.", "readnext id else null\n", "readnext id from 1 else null\n"),
     l!("B2009", true, "COMMON without a lifetime", "Same construct as B0130.  --fix adds SESSION.", "common /blk/ a\n", "common /blk/ a session\n"),
-    l!("B2010", false, "DATA statement", "The DATA queue answers a later INPUT anywhere in the session.  WebMV scopes it to the EXECUTE that consumes it; unconsumed values are an error.", "data 'y'\n", "print 'y'\n"),
     l!("B2011", false, "<name> looks like a catalog field", "rec<order.date> reads the field whose number is the VARIABLE named order.date.  The catalog form is rec<orders::order.date>.", "x = rec<order.date>\n", "x = rec<3>\n"),
     l!("B2012", false, "EXECUTE of built text", "EXECUTE of text assembled at run time can be injected through a data value.  Use EXECUTE QUERY \"literal\" USING params or EXECUTE COMMAND name WITH args.", "execute 'list ' : f\n", "execute 'list orders'\n"),
     l!("B2013", false, "OS, shell, Python or file-system access", "os.execute, embedded Python, OPENPATH, OSREAD, OSWRITE and friends need the `os` grant and an admin's approval of the program.", "os.execute 'ls'\n", "print 1\n"),
@@ -181,7 +181,6 @@ pub const LINT_CODES: &[CodeInfo] = &[
     l!("B2016", false, "data collections", "Data collections ({...} elements, COLLECTION(), JSON and XML functions) map to JSON and are kept.", "c = collection()\n", "c = 1\n"),
     l!("B2017", false, "CHAIN", "CHAIN is kept within a run.", "chain 'x'\n", "print 1\n"),
     l!("B2018", false, "PHANTOM", "Phantoms are replaced by `wmv job`.", "phantom 'x'\n", "print 1\n"),
-    l!("B2019", false, "terminal input and screen codes", "KEYIN, BINDKEY, SAVE.SCREEN, INPUT @ and @(-n) codes are kept for the browser terminal.", "x = keyin()\n", "x = 1\n"),
     l!("B2020", false, "print units and headings", "PRINTER, HEADING, FOOTING, PAGE and print units become documents offered in the console.", "heading 'p'\n", "print 'p'\n"),
     l!("B2021", false, "SENDMAIL", "SENDMAIL becomes a mail helper through a configured relay, with the `mail` grant.", "sendmail m\n", "print 1\n"),
     l!("B2022", false, "removed feature", "The construct is a compile error in WebMV (see B0101-B0108); counted here for the porting decision.", "x = system(18)\n", "x = @userno\n"),
@@ -206,11 +205,28 @@ pub fn all_codes() -> Vec<CodeInfo> {
         // checks that carry a suggested edit
         c.fixable = matches!(c.code, "B0111" | "B0120" | "B0121" | "B0122" | "B0130");
         // the batch-2a codes carry the converter's rewrite (`wmv basic convert`)
-        c.fixable = c.fixable || crate::removed::BATCH_CODES.contains(&c.code) && !matches!(c.code, "B0174" | "B0186" | "B0192" | "B0201" | "B0202");
+        c.fixable = c.fixable || crate::removed::BATCH_CODES.contains(&c.code) && !matches!(c.code, "B0174" | "B0186" | "B0192" | "B0201" | "B0202" | "B0276");
         v.push(c);
     }
     v.extend_from_slice(LINT_CODES);
     v
+}
+
+/// The codes that were retired, each with the code that replaced it: `explain` of one says so.
+pub const RETIRED_CODES: &[(&str, &str)] = &[("B2010", "B0276"), ("B2019", "B0276")];
+
+/// `explain CODE` for a retired code: which code took its cases.
+pub fn explain_retired(code: &str) -> Option<String> {
+    let (old, new) = RETIRED_CODES.iter().find(|(o, _)| o.eq_ignore_ascii_case(code))?;
+    let info = lookup(new)?;
+    Some(format!(
+        "{} is retired: WebMV has no terminal, and what it counted (terminal input, DATA, screens and the codes of a screen) is the compile error {} now.\n\n{}: {}\n\n{}\n",
+        old,
+        new,
+        new,
+        info.title,
+        with_cli(info.explanation)
+    ))
 }
 
 pub fn lookup(code: &str) -> Option<CodeInfo> {

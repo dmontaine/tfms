@@ -13,7 +13,7 @@ use crate::exprcheck::{expr_findings, FindingKind};
 use crate::{Options, SourceInfo};
 use basic_syntax::codes::Severity;
 use basic_syntax::lexer::{lex, Tok};
-use basic_syntax::tables::{split_local_type, API_TYPES, AT_REMOVED, AT_VARS, LOCAL_TYPES, REMOVED_FUNCTIONS, RESTRICTED_FUNCTIONS};
+use basic_syntax::tables::{split_local_type, API_TYPES, AT_REMOVED, AT_VARS, LOCAL_TYPES, REMOVED_FUNCTIONS, RESTRICTED_FUNCTIONS, TERMINAL_AT, TERMINAL_FUNCTIONS, TERMINAL_STATEMENTS};
 use basic_syntax::walk::{walk_all_exprs, walk_stmts};
 use basic_syntax::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -204,7 +204,9 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
             _ => {}
         },
         StmtKind::Generic { verb, .. } => match verb.as_str() {
-            "ttyset" => out.push(mk(file, s.span, "B0104", Severity::Error, "TTYSET is removed: terminal modes belong to the browser terminal")),
+            "ttyset" => out.push(mk(file, s.span, "B0104", Severity::Error, "TTYSET is removed: WebMV has no terminal, so there are no terminal modes to set")),
+            // W0: no terminal applications - keyboard input, stacked answers, screens and the break key
+            v if TERMINAL_STATEMENTS.contains(&v) => out.push(crate::terminal::statement(file, s.span, v)),
             "debug" | "pdump" => out.push(mk(file, s.span, "B0107", Severity::Error, "the debugging statements are removed; use `wmv basic test` and the structured run-time errors")),
             "printer.pass" => out.push(mk(file, s.span, "B0105", Severity::Error, "printer pass-through is removed: produce a document (PDF or text) instead")),
             "assert" if !is_test => out.push(mk(file, s.span, "B0164", Severity::Error, "ASSERT belongs in a TEST program (start the file with TEST name)")),
@@ -221,7 +223,9 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
                 if name == "system" && matches!(args.first(), Some(Expr::Num(..))) {
                     out.push(mk(file, *sp, "B0106", Severity::Error, "system(n) magic keys are removed: use a named function (for example @userno for system(18))"));
                 }
-                if let Some((_, why)) = REMOVED_FUNCTIONS.iter().find(|(n, _)| n == name) {
+                if TERMINAL_FUNCTIONS.contains(&name.as_str()) {
+                    out.push(crate::terminal::function(file, *sp, name));
+                } else if let Some((_, why)) = REMOVED_FUNCTIONS.iter().find(|(n, _)| n == name) {
                     let code = if name == "ttyget" { "B0104" } else { "B0107" };
                     out.push(mk(file, *sp, code, Severity::Error, format!("{}() is removed: {}", name.to_uppercase(), why)));
                 }
@@ -230,16 +234,23 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
                 }
             }
             Expr::AtCall(args, sp) => {
+                let mut printer = false;
                 if let Some(Expr::Unary(UnOp::Neg, inner, _)) = args.first() {
                     if let Expr::Num(n, _) = &**inner {
                         if n == "23" || n == "24" {
+                            printer = true;
                             out.push(mk(file, *sp, "B0105", Severity::Error, "printer pass-through (@(-23), @(-24)) is removed: produce a document (PDF or text) instead"));
                         }
                     }
                 }
+                if !printer {
+                    out.push(crate::terminal::position(file, *sp));
+                }
             }
             Expr::At(n, sp) => {
-                if AT_REMOVED.contains(&n.as_str()) {
+                if TERMINAL_AT.contains(&n.as_str()) {
+                    out.push(crate::terminal::at_name(file, *sp, n));
+                } else if AT_REMOVED.contains(&n.as_str()) {
                     out.push(mk(file, *sp, "B0109", Severity::Error, format!("@{} is removed", n.to_uppercase())));
                 } else if !at_vars.contains_key(n.as_str()) {
                     out.push(mk(file, *sp, "B0109", Severity::Error, format!("unrecognized @ variable @{}", n.to_uppercase())));
@@ -271,7 +282,7 @@ pub fn check_all(info: &SourceInfo, parsed: &Parsed, a: &Analysis, opts: &Option
     // unknown functions
     let mut seen_fn: BTreeSet<&str> = BTreeSet::new();
     for (n, sp) in &a.fn_refs {
-        if is_known_function(a, n) || RESTRICTED_FUNCTIONS.contains(&n.as_str()) || REMOVED_FUNCTIONS.iter().any(|(r, _)| r == n) {
+        if is_known_function(a, n) || RESTRICTED_FUNCTIONS.contains(&n.as_str()) || REMOVED_FUNCTIONS.iter().any(|(r, _)| r == n) || TERMINAL_FUNCTIONS.contains(&n.as_str()) {
             continue;
         }
         if seen_fn.insert(n) {

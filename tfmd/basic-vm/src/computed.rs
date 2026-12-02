@@ -133,7 +133,6 @@ impl VmEvaluator {
                 Some(Value::Str(s)) | Some(Value::Tag(_, s)) | Some(Value::Rec(s, _)) => Ok((s, false)),
                 _ => Ok((String::new(), false)),
             },
-            Ok(Outcome::Suspended { .. }) => Err("the formula waits for input".into()),
             Err(e) => Err(e.to_string()),
         }
     }

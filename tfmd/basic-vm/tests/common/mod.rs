@@ -50,16 +50,16 @@ pub fn compile_err(src: &str) -> Vec<String> {
     }
 }
 
-pub fn run_with(src: &str, cfg: Config, input: &[&str], deps: &[(&str, &str)], db: Option<&MemDb>, exec: Option<StubExecutor>) -> Run {
+/// `args` are the values of the program's parameters, in order (there is no terminal to type at).
+pub fn run_with(src: &str, cfg: Config, args: &[&str], deps: &[(&str, &str)], db: Option<&MemDb>, exec: Option<StubExecutor>) -> Run {
     let prog = build(src);
     let mut d = Deployment::new();
     for (n, s) in deps {
         d.add(n, &format!("{}.bas", n), &modern(s), &CompileOptions::default()).unwrap_or_else(|e| panic!("dep {}: {:?}", n, e.iter().map(|x| x.text()).collect::<Vec<_>>()));
     }
-    let mut vm = Vm::new(cfg, Arc::new(d), prog, vec![]);
+    let mut vm = Vm::new(cfg, Arc::new(d), prog, args.iter().map(|s| s.to_string()).collect());
     let buf = SharedBuffer::new();
     vm.set_output(Box::new(buf.clone()));
-    vm.set_input(Box::new(Scripted::new(input)));
     if let Some(db) = db {
         vm.set_db(db.context());
     }

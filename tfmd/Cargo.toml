@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["http", "auth", "api", "server", "oslayer", "console", "dh", "record", "conv", "dump", "cli", "crypto", "store", "locks", "journal", "txn", "db", "text", "unicode-gen", "basic-syntax", "basic-check", "catalog", "query", "querycli", "basic-compile", "basic-vm", "basic-lsp", "install", "programs", "term", "studio", "mcpcli", "report", "mail", "settings", "limits"]
+members = ["http", "auth", "api", "server", "oslayer", "console", "dh", "record", "conv", "dump", "cli", "crypto", "store", "locks", "journal", "txn", "db", "text", "unicode-gen", "basic-syntax", "basic-check", "catalog", "query", "querycli", "basic-compile", "basic-vm", "basic-lsp", "install", "programs", "studio", "mcpcli", "report", "mail", "settings", "limits"]
 
 [profile.release]
 opt-level = 2
