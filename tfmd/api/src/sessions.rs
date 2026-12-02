@@ -138,8 +138,11 @@ pub struct Registry {
     map: Mutex<HashMap<String, Arc<ApiSession>>>,
     /// Sessions that ended while in admin mode (user, client), waiting to be audited.
     ended_in_admin_mode: Mutex<Vec<(String, String)>>,
-    pub idle: Duration,
-    pub absolute: Duration,
+    /// The idle and absolute times in milliseconds; an administrator's change of `session_idle_seconds` / `session_absolute_seconds`
+    /// is followed at once (`set_times`), the ones the server started with are the base.
+    idle_ms: AtomicU64,
+    absolute_ms: AtomicU64,
+    base: (u64, u64),
 }
 
 /// The registry key of a session id or token: a hash, so a copy of the registry holds no usable id.
@@ -149,7 +152,14 @@ pub fn key_of(id: &str) -> String {
 
 impl Registry {
     pub fn new(idle: Duration, absolute: Duration) -> Registry {
-        Registry { map: Mutex::new(HashMap::new()), ended_in_admin_mode: Mutex::new(Vec::new()), idle, absolute }
+        let (i, a) = (idle.as_millis() as u64, absolute.as_millis() as u64);
+        Registry { map: Mutex::new(HashMap::new()), ended_in_admin_mode: Mutex::new(Vec::new()), idle_ms: AtomicU64::new(i), absolute_ms: AtomicU64::new(a), base: (i, a) }
+    }
+
+    /// Follows the settings: `Some(seconds)` is what the administrator set, `None` is the delivered value (the times the server started with).
+    pub fn set_times(&self, idle_seconds: Option<u64>, absolute_seconds: Option<u64>) {
+        self.idle_ms.store(idle_seconds.map_or(self.base.0, |s| s.saturating_mul(1000)), Ordering::SeqCst);
+        self.absolute_ms.store(absolute_seconds.map_or(self.base.1, |s| s.saturating_mul(1000)), Ordering::SeqCst);
     }
 
     /// What the audit trail is owed about admin mode that nobody asked to leave: windows that ran
@@ -187,7 +197,7 @@ impl Registry {
 
     fn expired(&self, s: &ApiSession, now: u64) -> bool {
         let last = s.last_ms.load(Ordering::SeqCst);
-        now.saturating_sub(last) > self.idle.as_millis() as u64 || now.saturating_sub(s.created_ms) > self.absolute.as_millis() as u64 || !s.alive()
+        now.saturating_sub(last) > self.idle_ms.load(Ordering::SeqCst) || now.saturating_sub(s.created_ms) > self.absolute_ms.load(Ordering::SeqCst) || !s.alive()
     }
 
     /// The live session for a cookie value; an expired one is ended and removed.

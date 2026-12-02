@@ -77,6 +77,9 @@ pub enum Check {
 pub enum Ty {
     Seconds { min: u64, max: u64 },
     Count { min: u64, max: u64 },
+    /// A whole number in the range, or the word `auto` (the delivered value: tfmd works the number out from the machine).
+    /// `auto` is `Value::Text("auto")`; a pin is `Value::Num`.
+    CountAuto { min: u64, max: u64 },
     Bytes { min: u64, max: u64 },
     Bool,
     Choice(&'static [&'static str]),
@@ -90,6 +93,7 @@ impl Ty {
         match self {
             Ty::Seconds { .. } => "seconds",
             Ty::Count { .. } => "count",
+            Ty::CountAuto { .. } => "count or auto",
             Ty::Bytes { .. } => "bytes",
             Ty::Bool => "boolean",
             Ty::Choice(_) => "choice",
@@ -249,6 +253,7 @@ impl Def {
     pub fn allowed(&self) -> String {
         match &self.ty {
             Ty::Seconds { min, max } | Ty::Count { min, max } | Ty::Bytes { min, max } => format!("{} to {}", min, max),
+            Ty::CountAuto { min, max } => format!("auto, or {} to {}", min, max),
             Ty::Bool => "true or false".to_string(),
             Ty::Choice(c) => c.join(", "),
             Ty::TimeZone => "UTC, an offset such as +02:00, or a zone name such as Europe/Paris".to_string(),
@@ -271,6 +276,7 @@ impl Def {
             Ty::Seconds { min, max } => format!("{} is a whole number of seconds, {} to {}", self.name, min, max),
             Ty::Count { min, max } => format!("{} is a whole number{}, {} to {}", self.name, if self.unit.is_empty() { String::new() } else { format!(" of {}", self.unit) }, min, max),
             Ty::Bytes { min, max } => format!("{} is a whole number of bytes, {} to {}", self.name, min, max),
+            Ty::CountAuto { min, max } => format!("{} is auto, or a whole number{}, {} to {}", self.name, if self.unit.is_empty() { String::new() } else { format!(" of {}", self.unit) }, min, max),
             _ => format!("{}: {}", self.name, self.allowed()),
         }
     }
@@ -279,6 +285,19 @@ impl Def {
     pub fn parse(&self, text: &str) -> Result<Value, String> {
         match &self.ty {
             Ty::Seconds { min, max } | Ty::Count { min, max } | Ty::Bytes { min, max } => {
+                if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) || text.len() > 19 {
+                    return Err(self.range_error());
+                }
+                let n: u64 = text.parse().map_err(|_| self.range_error())?;
+                if n < *min || n > *max {
+                    return Err(self.range_error());
+                }
+                Ok(Value::Num(n))
+            }
+            Ty::CountAuto { min, max } => {
+                if text == "auto" {
+                    return Ok(Value::Text("auto".to_string()));
+                }
                 if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) || text.len() > 19 {
                     return Err(self.range_error());
                 }
@@ -356,6 +375,9 @@ impl Def {
     /// Reads a value of a JSON document: a number for a count, a boolean for a switch, text otherwise.
     pub fn from_json(&self, j: &Json) -> Result<Value, String> {
         match (&self.ty, j) {
+            (Ty::CountAuto { .. }, Json::Num(n)) => self.parse(n),
+            (Ty::CountAuto { .. }, Json::Str(s)) => self.parse(s),
+            (Ty::CountAuto { .. }, _) => Err(format!("{} is a number, or the word auto", self.name)),
             (Ty::Seconds { .. } | Ty::Count { .. } | Ty::Bytes { .. }, Json::Num(n)) => self.parse(n),
             (Ty::Seconds { .. } | Ty::Count { .. } | Ty::Bytes { .. }, _) => Err(format!("{} is a number", self.name)),
             (Ty::Bool, Json::Bool(b)) => Ok(Value::Bool(*b)),
@@ -580,6 +602,9 @@ pub const ALL: &[Def] = &[
     def("backup_kit_proof", SYS, Ty::Choice(&["open", "stick", "passphrase", "paper"]), Dflt::Text("stick"), Tighter::Later, "", "A lower level asks less to prove the recovery kit kept. stick: the kit may be kept on the same stick as the backups, so whoever holds the stick reads every backup, and nothing reminds you to make a kit (backups are sealed, so a lost machine with no kit leaves backups that can never be read). open: the backups carry their own keys, so whoever has a backup reads its database. The tighter alternative is the next level up; paper is the tightest: only the key typed back from the paper counts. Open can be set only at the machine's terminal.", "How the recovery kit must be proven kept, loosest to tightest: open (the backups are open: no kit is needed), stick (delivered: the kit may be kept with the backups), passphrase (a key typed from paper, or a sealed kit file opened with its passphrase at a terminal) or paper (only the key typed from the paper)."),
     def("backup_offsite_folder", SYS, Ty::Text { max: 1024, check: Check::OffsiteFolder }, Dflt::Text(""), Tighter::Empty, "", "Every verified backup is copied into the folder as it is made; sealed copies cannot be read without the master key, open ones can be read by anyone who reaches the folder. Database names, sizes and times are readable by whoever reaches the folder, and with open backups everything is (the key travels with them, to a cloud provider too).", "The folder off-site copies of the backups are made in (empty = off as delivered): the full path of a folder made ready by `tfmd backup offsite init`."),
     def("cors_origins", SYS, Ty::Text { max: 4000, check: Check::Origins }, Dflt::Text("[]"), Tighter::Empty, "", "Web pages of the origins listed may call the API, the MCP door and the sign-in endpoints from a browser (never with cookies).", "The exact origins whose browser pages may call tfmd (a JSON list); none as delivered."),
+    def("heavy_slots", SYS, Ty::CountAuto { min: 1, max: 256 }, Dflt::Text("auto"), Tighter::Neither, "requests", "", "How many heavy requests (program runs, and handlers and computed fields marked heavy) run at once; the rest wait their turn. auto works it out from the machine's CPUs and memory."),
+    def("http_workers", SYS, Ty::CountAuto { min: 4, max: 1024 }, Dflt::Text("auto"), Tighter::Neither, "threads", "", "How many worker threads serve requests; takes effect at the next start. auto works it out from the machine's CPUs."),
+    def("http_wait_queue", SYS, Ty::CountAuto { min: 16, max: 65536 }, Dflt::Text("auto"), Tighter::Neither, "connections", "", "How many connections may wait for a worker before the server answers busy; takes effect at the next start. auto is four times the workers."),
     def("users_read_raw", DB, Ty::Bool, Dflt::Bool(false), Tighter::Off, "", "Every user of the database may read, directly and by query, the records of the files their grants allow; the narrowing of an application does not apply to that reading.", "Users (not only developers) may read raw records."),
     def("developers_promote", DB, Ty::Bool, Dflt::Bool(false), Tighter::Off, "", "Any developer of the database, signed in, may make a deployed version live, which changes what every user of the applications runs.", "Developers may make a deployment live."),
     def("apps_enabled", DB, Ty::Bool, Dflt::Bool(false), Tighter::Off, "", "Published applications are served to the people they were published to.", "Published applications are served."),
@@ -605,6 +630,15 @@ pub fn renamed(name: &str) -> Option<&'static str> {
     let stem = name.strip_suffix("_secs").or_else(|| name.strip_suffix("_ms"))?;
     let new = format!("{}_seconds", stem);
     ALL.iter().find(|d| d.name == new).map(|d| d.name)
+}
+
+/// The names the self-configuration design retired before any release: the refusal names the new one (names table N17).
+pub fn retired(name: &str) -> Option<&'static str> {
+    match name {
+        "max_parallel_runs" => Some("heavy_slots"),
+        "wait_queue" => Some("http_wait_queue"),
+        _ => None,
+    }
 }
 
 /// The settings of one scope, in table order.
@@ -638,6 +672,9 @@ pub fn nearest(name: &str, scope: Option<Scope>) -> Option<&'static str> {
 /// The refusal for a name that is not a setting of `scope`: it says whether it is a setting of the
 /// other scope, or what the nearest name is.
 pub fn unknown(name: &str, scope: Scope) -> String {
+    if let Some(n) = retired(name) {
+        return format!("{} is now {}", name, n);
+    }
     if let Some(n) = renamed(name) {
         return format!("{} was renamed {}: durations are in seconds, fractions allowed", name, n);
     }

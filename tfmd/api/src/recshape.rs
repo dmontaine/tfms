@@ -194,6 +194,16 @@ struct Body {
     fields: Vec<(String, Json)>,
     masked: Vec<String>,
     invalid: Vec<(String, Vec<String>, bool)>,
+    /// A computed field stopped at a limit (or the server was busy): the read is refused, never shown with the field shortened to nothing.
+    refused: Option<String>,
+}
+
+/// The refusal of a read whose computed field passed a limit (names row 80) or found the server busy.
+fn refused_read(why: &str) -> ApiError {
+    if let Some(busy) = why.strip_prefix("server.busy: ") {
+        return ApiError::new(503, "server.busy", busy.to_string()).header("Retry-After", &crate::heavy::retry_after().to_string());
+    }
+    ApiError::new(422, "query.limit", format!("A computed field of this record passed a limit, and the answer is never shortened: {}.", why.trim_end_matches('.')))
 }
 
 impl<'a> Lens<'a> {
@@ -254,12 +264,27 @@ impl<'a> Lens<'a> {
 
     /// The record in the view asked for (`raw` for the positional form).
     pub fn show(&self, id: &[u8], stored: &[u8], raw: bool) -> ApiResult<Shown> {
+        self.show_inner(id, stored, raw, false)
+    }
+
+    /// The answer of a write that has committed: a computed field that stopped at a limit is shown `null` with the reason in
+    /// `invalid`, never an error after the commit (names section 5, item 9).
+    pub fn show_written(&self, id: &[u8], stored: &[u8], raw: bool) -> ApiResult<Shown> {
+        self.show_inner(id, stored, raw || !self.described(), true)
+    }
+
+    fn show_inner(&self, id: &[u8], stored: &[u8], raw: bool, committed: bool) -> ApiResult<Shown> {
         self.check_view(raw)?;
         let (data, masked_pos, clear) = self.dbh.present(self.p, self.file, id, stored);
         let id_text = String::from_utf8_lossy(id).into_owned();
         let (etag, json) = match self.def().filter(|d| !d.fields.is_empty()) {
             Some(def) => {
-                let body = Reading::new(&self.st, &self.file.name, def, id, &data, &masked_pos).run();
+                let mut reading = Reading::new(&self.st, &self.file.name, def, id, &data, &masked_pos);
+                reading.committed = committed;
+                let body = reading.run();
+                if let Some(why) = &body.refused {
+                    return Err(refused_read(why));
+                }
                 let canon = Json::Obj(vec![("fields".into(), Json::Obj(body.fields.clone())), ("masked".into(), names(&body.masked)), ("invalid".into(), invalid_json(&body.invalid))]).to_text();
                 let etag = record_etag(self.dbh, &self.file.name, id, &canon);
                 if raw {
@@ -598,12 +623,37 @@ struct Reading<'l> {
     masked_pos: &'l [u32],
     masked: Vec<String>,
     invalid: Vec<(String, Vec<String>, bool)>,
+    refused: Option<String>,
+    /// The record is already written: a limit shows the field `null` and says why in `invalid`, it never refuses.
+    committed: bool,
+    /// Set by `answer` when the field just asked for was nulled for a limit (committed mode).
+    nulled: bool,
 }
 
 impl<'l> Reading<'l> {
     fn new(st: &'l State, fname: &'l str, def: &'l FileDef, id: &'l [u8], data: &'l [u8], masked_pos: &'l [u32]) -> Reading<'l> {
         let cols = if data.is_empty() { Vec::new() } else { data.split(|&b| b == FIELD_MARK).collect() };
-        Reading { st, fname, def, id, data, cols, masked_pos, masked: Vec::new(), invalid: Vec::new() }
+        Reading { st, fname, def, id, data, cols, masked_pos, masked: Vec::new(), invalid: Vec::new(), refused: None, committed: false, nulled: false }
+    }
+
+    /// The answer of a virtual computed field.  A formula that stopped at a limit, or that found the server busy, refuses the whole read
+    /// (the first such reason is kept); any other failure shows the field empty, as before.
+    fn answer(&mut self, f: &FieldDef) -> Option<catalog::computed::Answer> {
+        match catalog::computed::compute_answer(self.st, self.fname, f, self.id, self.data, std::time::Duration::from_secs(5), 0) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                if e.contains("sys.limit.") || e.contains("server.busy:") {
+                    let why = e.rsplit_once("server.busy: ").map_or(e.clone(), |(_, w)| format!("server.busy: {}", w));
+                    if self.committed {
+                        self.bad(&f.name, &why, false);
+                        self.nulled = true;
+                    } else {
+                        self.refused.get_or_insert(why);
+                    }
+                }
+                None
+            }
+        }
     }
 
     fn run(mut self) -> Body {
@@ -622,7 +672,7 @@ impl<'l> Reading<'l> {
             let v = self.plain(f);
             fields.push((f.name.clone(), v));
         }
-        Body { fields, masked: self.masked, invalid: self.invalid }
+        Body { fields, masked: self.masked, invalid: self.invalid, refused: self.refused }
     }
 
     fn col(&self, pos: u32) -> &'l [u8] {
@@ -667,7 +717,12 @@ impl<'l> Reading<'l> {
     fn plain(&mut self, f: &FieldDef) -> Json {
         if f.is_virtual() {
             // the answer of the formula, shown as a stored value of its type is; an Invalid one is null and says why in `invalid`
-            let a = catalog::computed::compute_answer(self.st, self.fname, f, self.id, self.data, std::time::Duration::from_secs(5), 0).unwrap_or(catalog::computed::Answer { text: String::new(), invalid: false });
+            self.nulled = false;
+            let a = self.answer(f).unwrap_or(catalog::computed::Answer { text: String::new(), invalid: false });
+            if self.nulled {
+                self.nulled = false;
+                return Json::Null;
+            }
             if a.invalid {
                 self.bad(&f.name, &a.text, false);
                 return Json::Null;
@@ -715,7 +770,7 @@ impl<'l> Reading<'l> {
         let mut cells: Vec<Option<Vec<Cell>>> = Vec::new();
         for m in &members {
             if m.is_virtual() {
-                let a = catalog::computed::compute_answer(self.st, self.fname, m, self.id, self.data, std::time::Duration::from_secs(5), 0).ok();
+                let a = self.answer(m);
                 if a.as_ref().is_some_and(|a| a.invalid) {
                     self.invalid.push((m.name.clone(), Vec::new(), true));
                 }

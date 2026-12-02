@@ -217,7 +217,7 @@ phones: 3
 - `rec = read(customers, 'C1001')` fetches the record. `has(customers, 'C1001')` asks first whether there is one, so that the
   program can say `stop` with its own message when there is none.
 - `dcount(rec<4>, vm)` counts the values of field 4; `vm` is the value mark.
-- A **subvalue** is one level deeper still: a value that is itself a list. The shop does not need one yet, and chapter 7 uses them.
+- A **subvalue** is one level deeper still: a value that is itself a list. The shop does not need one yet.
 
 The date is `20260115`, eight digits. That is how tfmd stores a date; chapter 4 says why and how a person sees it as `2026-01-15`.
 

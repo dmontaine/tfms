@@ -14,6 +14,10 @@ pub trait Conn: Read + Write + Send + 'static {
     fn set_write_timeout(&self, d: Option<Duration>) -> io::Result<()>;
     fn try_clone_conn(&self) -> io::Result<Box<dyn Conn>>;
     fn shutdown_both(&self);
+    /// The descriptor of the socket (for asking, without reading, whether the other side has closed).
+    fn raw_fd(&self) -> Option<i32> {
+        None
+    }
     fn is_unix(&self) -> bool;
     fn peer_text(&self) -> String;
     /// The kernel's record of the peer's user id (Unix sockets only).
@@ -48,6 +52,9 @@ impl Conn for UnixStream {
     }
     fn shutdown_both(&self) {
         let _ = self.shutdown(std::net::Shutdown::Both);
+    }
+    fn raw_fd(&self) -> Option<i32> {
+        Some(std::os::unix::io::AsRawFd::as_raw_fd(self))
     }
     fn is_unix(&self) -> bool {
         true
@@ -91,6 +98,9 @@ impl Conn for AdminUnix {
     fn shutdown_both(&self) {
         let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
+    fn raw_fd(&self) -> Option<i32> {
+        Some(std::os::unix::io::AsRawFd::as_raw_fd(&self.0))
+    }
     fn is_unix(&self) -> bool {
         true
     }
@@ -117,6 +127,9 @@ impl Conn for TcpStream {
     }
     fn shutdown_both(&self) {
         let _ = self.shutdown(std::net::Shutdown::Both);
+    }
+    fn raw_fd(&self) -> Option<i32> {
+        Some(std::os::unix::io::AsRawFd::as_raw_fd(self))
     }
     fn is_unix(&self) -> bool {
         false

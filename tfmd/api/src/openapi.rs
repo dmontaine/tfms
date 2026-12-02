@@ -34,11 +34,14 @@ fn settings_schema(scope: settings::Scope, version: bool) -> Json {
     let mut props: Vec<(String, Json)> = settings::defs(scope)
         .map(|d| {
             let (kind, mut extra): (&str, Vec<(&str, Json)>) = match d.ty {
+                settings::Ty::CountAuto { min, max } => ("", vec![("oneOf", Json::Arr(vec![jx::obj(vec![("type", jx::s("integer")), ("minimum", jx::n(min)), ("maximum", jx::n(max))]), jx::obj(vec![("type", jx::s("string")), ("enum", Json::Arr(vec![jx::s("auto")]))])]))]),
                 settings::Ty::Seconds { min, max } | settings::Ty::Count { min, max } | settings::Ty::Bytes { min, max } => ("integer", vec![("minimum", jx::n(min)), ("maximum", jx::n(max))]),
                 settings::Ty::Bool => ("boolean", vec![]),
                 _ => ("string", vec![]),
             };
-            extra.insert(0, ("type", jx::s(kind)));
+            if !kind.is_empty() {
+                extra.insert(0, ("type", jx::s(kind)));
+            }
             let mut desc = d.meaning.to_string();
             desc.push_str(&format!(" Delivered: {}. Allowed: {}. Tighter: {}.", settings::docs_default(d), d.allowed(), d.tighter.word()));
             extra.push(("description", jx::s(&desc)));

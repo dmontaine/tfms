@@ -3,8 +3,8 @@ Copyright (c) Donald Montaine. Licensed under CC BY-SA 4.0.
 # Chapter 6. BASIC from the beginning
 
 **Part 1 of 2.** This half teaches the language itself: values, text, numbers, decisions, loops, procedures, names that do not change,
-and collections. Nothing here reads or writes a record. The second half (chapter 7, "BASIC with data") does that, once this half is
-familiar.
+and collections. Nothing here reads or writes a record. The second half ([chapter 7](07-basic-with-data.md), "BASIC with data") does
+that, once this half is familiar.
 
 **Goal.** By the end of this chapter you can write and run a small program of your own, read the message when it goes wrong, and
 split a long program into procedures that have names.
@@ -323,7 +323,7 @@ sys.program.div_zero: Divide by zero error at line 4 of ch06_divide
   called from ch06_divide line 4
 ```
 
-(Chapter 7 shows how a program can catch an error and carry on.)
+([Chapter 7](07-basic-with-data.md) shows how a program can catch an error and carry on.)
 
 **Try it.** What does `print 1 / 8` print? What about `print 1 / 3000`? Run them to see where the six places apply.
 
@@ -795,4 +795,4 @@ error[B0176]: a label is removed: labels existed only for GOTO and GOSUB; a bloc
 
 Answers: [appendix A](appendix-a-answers.md).
 
-*Next: chapter 7, BASIC with data (to be written after the storage step), reads and writes the shop's records from these programs.*
+*Next: [chapter 7, BASIC with data](07-basic-with-data.md), reads and writes the shop's records from these programs.*

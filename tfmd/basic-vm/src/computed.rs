@@ -97,7 +97,8 @@ impl VmEvaluator {
         let cfg = Config {
             limits: Limits {
                 time: Some(limit),
-                memory: limits::COMPUTED_MEMORY_BYTES,
+                // a field marked heavy (and so holding a heavy slot) gets the full memory of a run; every other formula the light allowance
+                memory: if catalog::computed::heavy_now() { limits::RUN_MEMORY_BYTES } else { limits::LIGHT_RUN_BYTES },
                 output: limits::COMPUTED_OUTPUT_BYTES,
                 call_depth: limits::COMPUTED_CALL_DEPTH,
                 gosub_depth: limits::COMPUTED_GOSUB_DEPTH,

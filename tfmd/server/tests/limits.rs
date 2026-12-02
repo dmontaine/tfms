@@ -327,7 +327,9 @@ fn the_endpoint_the_command_and_the_registry_are_one() {
     assert_eq!(j.get("next"), Some(&text::json::Json::Null));
     let items = j.arr("items").unwrap();
     assert_eq!(items.len(), limits::ALL.len());
-    let want = text::json::parse(&limits::json()).unwrap();
+    // (the rows worked out from the machine carry the value the server has for them now)
+    let api = env.server.as_ref().unwrap().api().clone();
+    let want = text::json::parse(&limits::json_with(&|s| api.derived_value(s))).unwrap();
     let want: Vec<String> = want.arr("limits").unwrap().iter().map(|x| x.to_text()).collect();
     assert_eq!(items.iter().map(|x| x.to_text()).collect::<Vec<_>>(), want);
     // it pages when asked to

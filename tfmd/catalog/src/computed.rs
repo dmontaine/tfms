@@ -18,6 +18,68 @@ use crate::value::FieldType;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+/// What the request being served on this thread does to take a heavy slot for a computed field marked heavy: the router sets it for the length
+/// of the request.  `Err` is the whole message the read or write is refused with (`server.busy: ...`).
+pub type Gate = Arc<dyn Fn() -> Result<Box<dyn std::any::Any>, String>>;
+
+thread_local! {
+    static GATE: std::cell::RefCell<Option<Gate>> = const { std::cell::RefCell::new(None) };
+    static HEAVY_NOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The gate of the request on this thread, until the guard drops.
+pub struct GateGuard(Option<Gate>);
+
+pub fn set_gate(g: Gate) -> GateGuard {
+    GateGuard(GATE.with(|c| c.borrow_mut().replace(g)))
+}
+
+impl Drop for GateGuard {
+    fn drop(&mut self) {
+        GATE.with(|c| *c.borrow_mut() = self.0.take());
+    }
+}
+
+/// True while a computed field marked heavy is being worked out on this thread: the VM gives its run the full memory of a run.
+pub fn heavy_now() -> bool {
+    HEAVY_NOW.with(|c| c.get())
+}
+
+struct HeavyScope {
+    _slot: Option<Box<dyn std::any::Any>>,
+    was: bool,
+}
+
+impl Drop for HeavyScope {
+    fn drop(&mut self) {
+        HEAVY_NOW.with(|c| c.set(self.was));
+    }
+}
+
+/// Enters the heavy part of a computed field marked heavy: takes the request's slot (work already inside one shares it).
+fn enter_heavy() -> Result<HeavyScope, String> {
+    let was = heavy_now();
+    if was {
+        return Ok(HeavyScope { _slot: None, was });
+    }
+    let gate = GATE.with(|c| c.borrow().clone());
+    let slot = match gate {
+        Some(g) => Some(g()?),
+        None => None,
+    };
+    HEAVY_NOW.with(|c| c.set(true));
+    Ok(HeavyScope { _slot: slot, was })
+}
+
+/// The words a formula's refusal gets when it passed the light memory limit: which limit it was and what to do about it.
+fn limit_hint(e: String, heavy: bool) -> String {
+    if !heavy && e.contains("sys.limit.memory") {
+        format!("{} (the formula passed run.light_memory, {} bytes: mark the computed field heavy)", e, limits::LIGHT_RUN_BYTES)
+    } else {
+        e
+    }
+}
+
 /// Functions a computed field may not call: they reach the operating system, other processes,
 /// the keyboard, the files of the run or the select lists.
 const OS_REACHING: &[&str] = &[
@@ -999,7 +1061,11 @@ pub fn compute_answer(st: &crate::state::State, file: &str, f: &FieldDef, id: &[
     let ev = evaluator().ok_or_else(|| "this process has no evaluator for computed fields".to_string())?;
     EVALUATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let offset = st.tz.offset_at(crate::value::now_secs());
-    let fail = |e: String| format!("computed field {} of {}, record {}: {}", f.name, file, String::from_utf8_lossy(id), e);
+    // a field marked heavy takes a heavy slot (when the request has a gate) and its run gets the full memory of a run; one that is not has
+    // the light allowance, whatever its formula's text suggests (names rows 94-96)
+    let _heavy = if c.heavy { Some(enter_heavy()?) } else { None };
+    let marked = c.heavy;
+    let fail = |e: String| format!("computed field {} of {}, record {}: {}", f.name, file, String::from_utf8_lossy(id), limit_hint(e, marked));
     // a row formula: one answer for each row of its group
     if let (Some(g), true) = (f.group.as_deref(), f.is_virtual()) {
         let rows = def.fields.iter().filter(|x| x.group.as_deref() == Some(g) && !x.is_virtual()).map(|x| values_of(x, data, &mut |_| Ok(String::new())).map(|v| v.len()).unwrap_or(0)).max().unwrap_or(0);

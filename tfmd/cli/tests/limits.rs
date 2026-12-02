@@ -18,7 +18,17 @@ fn run(args: &[&str]) -> (i32, String, String) {
 fn the_command_prints_the_registry() {
     let (code, out, err) = run(&["limits", "--format", "json"]);
     assert_eq!(code, 0, "{}", err);
-    assert_eq!(out.trim_end(), limits::json());
+    // (the rows worked out from the machine carry the value they have here, which the static registry cannot know: every other row is the registry's)
+    let shown = text::json::parse(out.trim_end()).unwrap();
+    let fixed = text::json::parse(&limits::json()).unwrap();
+    let (text::json::Json::Obj(a), text::json::Json::Obj(b)) = (&shown, &fixed) else { panic!("objects") };
+    let (text::json::Json::Arr(a), text::json::Json::Arr(b)) = (&a[0].1, &b[0].1) else { panic!("lists") };
+    assert_eq!(a.len(), b.len());
+    for (x, y) in a.iter().zip(b) {
+        if !x.to_text().contains("\"kind\":\"auto\"") {
+            assert_eq!(x, y);
+        }
+    }
     let (code, out, _) = run(&["limits", "table"]);
     assert_eq!(code, 0);
     assert_eq!(out, limits::docs_body());

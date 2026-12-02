@@ -343,6 +343,81 @@ fn the_unix_socket_serves_too_and_marks_its_peer() {
     let _ = std::fs::remove_file(&path);
 }
 
+fn retry_after(resp: &str) -> Option<u64> {
+    let lower = resp.to_ascii_lowercase();
+    let i = lower.find("retry-after:")? + 12;
+    lower[i..].lines().next()?.trim().parse().ok()
+}
+
+#[test]
+fn every_refusal_for_a_full_queue_is_the_registry_problem_with_an_integer_retry_after_and_none_is_reset() {
+    // fix 1 items 6 and 7: workers 1, queue 1, both held; many clients send whole requests with bodies, some while the overflow thread is
+    // busy with silent connections - each reads `503 server.busy` (JSON, the registry's shape) with `Retry-After` 2 to 5, never a reset
+    let (srv, a) = start(Limits { workers: 1, queue: 1, header_timeout: Duration::from_secs(8), ..small() });
+    let mut hold = TcpStream::connect(a).unwrap();
+    hold.write_all(b"GET / HTTP/1.1\r\nHost: h\r\nX-Part").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let mut queued = TcpStream::connect(a).unwrap();
+    queued.write_all(b"GET / HTTP/1.1\r\nHost: h\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let silent: Vec<TcpStream> = (0..9).map(|_| TcpStream::connect(a).unwrap()).collect();
+    let body = "x".repeat(900);
+    let req = format!("POST /p HTTP/1.1\r\nHost: h\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+    let mut threads = Vec::new();
+    for _ in 0..12 {
+        let req = req.clone();
+        threads.push(std::thread::spawn(move || {
+            let mut s = TcpStream::connect(a).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            s.write_all(req.as_bytes()).unwrap();
+            let mut out = Vec::new();
+            let r = s.read_to_end(&mut out);
+            (r.is_ok(), String::from_utf8_lossy(&out).into_owned())
+        }));
+    }
+    for t in threads {
+        let (ok, r) = t.join().unwrap();
+        assert!(ok, "the connection was reset or timed out: {}", r);
+        assert_eq!((status(&r), code(&r).as_str()), (503, "server.busy"), "{}", r);
+        let ra = retry_after(&r).unwrap_or(0);
+        assert!((2..=5).contains(&ra), "Retry-After {} in {}", ra, r);
+        assert!(r.to_ascii_lowercase().contains("application/problem+json") || r.to_ascii_lowercase().contains("application/json"), "{}", r);
+    }
+    drop(silent);
+    drop(hold);
+    drop(queued);
+    srv.stop();
+}
+
+#[test]
+fn the_administration_socket_is_served_outside_the_worker_pool() {
+    // fix 1 item 9b: the only worker and the one queue place are held by slow clients; a request on the administration socket is answered
+    let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
+    let a = tcp.local_addr().unwrap();
+    let path = std::path::PathBuf::from(format!("/tmp/tfmd-http-admin-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let l = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let srv = Server::start(Arc::new(Echo), vec![Listener::Tcp(tcp), Listener::UnixAdmin(l, path.clone())], Limits { workers: 1, queue: 1, header_timeout: Duration::from_secs(8), ..small() }).unwrap();
+    let mut hold = TcpStream::connect(a).unwrap();
+    hold.write_all(b"GET / HTTP/1.1\r\nHost: h\r\nX-Part").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let mut queued = TcpStream::connect(a).unwrap();
+    queued.write_all(b"GET / HTTP/1.1\r\nHost: h\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let r = exchange(a, b"GET / HTTP/1.1\r\nHost: h\r\n\r\n");
+    assert_eq!(status(&r), 503, "the pool is full: {}", r);
+    let mut s = std::os::unix::net::UnixStream::connect(&path).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(b"GET /admin HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n").unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    assert!(status(&out) == 200 && out.contains("\"path\":\"/admin\""), "{}", out);
+    drop(hold);
+    drop(queued);
+    srv.stop();
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn queries_and_percent_escapes_decode() {
     assert_eq!(http::percent_decode("a%20b%2Fc").unwrap(), b"a b/c");

@@ -38,7 +38,14 @@ pub struct Running {
     workers: Vec<JoinHandle<()>>,
     wakers: Vec<Box<dyn Fn() + Send>>,
     streams: Arc<AtomicUsize>,
+    /// The threads that serve the administration socket: outside the worker pool, so a full queue never turns the administrator away.
+    admin_threads: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
+
+/// Administration connections served at once (an administrator's command line, a few at a time).
+const ADMIN_MAX: usize = 16;
+/// Refusals being drained at once (see `refuse_busy`).
+static REFUSING: AtomicUsize = AtomicUsize::new(0);
 
 impl Server {
     pub fn start(handler: Arc<dyn Handler>, listeners: Vec<Listener>, limits: Limits) -> io::Result<Running> {
@@ -48,6 +55,11 @@ impl Server {
         let (tx, rx) = sync_channel::<Box<dyn Conn>>(limits.queue);
         let rx = Arc::new(Mutex::new(rx));
         let mut workers = Vec::new();
+        let (htx, hrx) = sync_channel::<Box<dyn Conn>>(8);
+        {
+            let (limits, stop) = (limits.clone(), stop.clone());
+            workers.push(std::thread::Builder::new().name("http-health".into()).spawn(move || health_thread(hrx, limits, stop))?);
+        }
         for i in 0..limits.workers {
             let (rx, handler, limits, stop, streams) = (rx.clone(), handler.clone(), limits.clone(), stop.clone(), streams.clone());
             // A worker runs the parsers (the query language, BASIC) on input from outside.  Each holds its own nesting limit
@@ -57,10 +69,13 @@ impl Server {
         }
         let mut acceptors = Vec::new();
         let mut wakers: Vec<Box<dyn Fn() + Send>> = Vec::new();
+        let admin_threads: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
         for l in listeners {
             let tx = tx.clone();
+            let htx = htx.clone();
             let stop2 = stop.clone();
             let is_admin = matches!(l, Listener::UnixAdmin(..));
+            let (handler, limits, streams, admin_threads) = (handler.clone(), limits.clone(), streams.clone(), admin_threads.clone());
             match l {
                 Listener::Unix(l, path) | Listener::UnixAdmin(l, path) => {
                     let admin = is_admin;
@@ -74,9 +89,20 @@ impl Server {
                             }
                             if let Ok(c) = c {
                                 if admin {
-                                    hand_over(&tx, Box::new(crate::conn::AdminUnix(c)));
+                                    // The administration socket is outside the worker pool: its own thread serves each connection.
+                                    let mut g = admin_threads.lock().unwrap_or_else(|e| e.into_inner());
+                                    g.retain(|h| !h.is_finished());
+                                    if g.len() >= ADMIN_MAX {
+                                        drop(g);
+                                        refuse_busy(Box::new(crate::conn::AdminUnix(c)));
+                                        continue;
+                                    }
+                                    let (handler, limits, stop, streams) = (handler.clone(), limits.clone(), stop2.clone(), streams.clone());
+                                    if let Ok(h) = std::thread::Builder::new().name("http-admin".into()).stack_size(WORKER_STACK_BYTES).spawn(move || serve(Box::new(crate::conn::AdminUnix(c)), &handler, &limits, &stop, &streams)) {
+                                        g.push(h);
+                                    }
                                 } else {
-                                    hand_over(&tx, Box::new(c));
+                                    hand_over(&tx, &htx, Box::new(c));
                                 }
                             }
                         }
@@ -93,7 +119,7 @@ impl Server {
                                 break;
                             }
                             if let Ok(c) = c {
-                                hand_over(&tx, Box::new(c));
+                                hand_over(&tx, &htx, Box::new(c));
                             }
                         }
                     })?);
@@ -101,21 +127,90 @@ impl Server {
             }
         }
         drop(tx);
-        Ok(Running { stop, acceptors, workers, wakers, streams })
+        drop(htx);
+        Ok(Running { stop, acceptors, workers, wakers, streams, admin_threads })
     }
 }
 
-/// Queues the connection for a worker; with every worker busy and the queue full, answers 503.
-fn hand_over(tx: &SyncSender<Box<dyn Conn>>, conn: Box<dyn Conn>) {
-    if let Err(TrySendError::Full(mut c)) | Err(TrySendError::Disconnected(mut c)) = tx.try_send(conn) {
-        let r = Response::problem(503, "server.busy", "the server is busy; try again shortly");
-        if let Body::Bytes(b) = &r.body {
-            let _ = c.set_write_timeout(Some(Duration::from_millis(200)));
-            let mut out = wire::head_text(503, &[r.headers[0].clone(), ("Retry-After".into(), "1".into())], Some(b.len()), false);
-            out.extend_from_slice(b);
-            let _ = wire::write_all(c.as_mut(), &out);
+/// Queues the connection for a worker; with every worker busy and the queue full, it goes to the one thread outside the pool, which
+/// answers `GET /health` and refuses the rest with 503 (so the liveness answer survives a burst).
+fn hand_over(tx: &SyncSender<Box<dyn Conn>>, health: &SyncSender<Box<dyn Conn>>, conn: Box<dyn Conn>) {
+    if let Err(TrySendError::Full(c)) | Err(TrySendError::Disconnected(c)) = tx.try_send(conn) {
+        if let Err(TrySendError::Full(c)) | Err(TrySendError::Disconnected(c)) = health.try_send(c) {
+            refuse_busy(c);
         }
+    }
+}
+
+/// `503 server.busy`, the registry's problem (JSON) with a `Retry-After` of 2 seconds and a random 0 to 3: what every refusal for want of
+/// room is - the full queue here, the open streams, a heavy request past its bound.
+pub fn busy_response(detail: &str) -> Response {
+    Response::problem(503, "server.busy", detail).header("Retry-After", &crate::retry_after_seconds().to_string())
+}
+
+/// Sends the 503 `busy_response` and closes.  A client that is still sending its request (a body, or a request the thread has not read) would be
+/// answered with a reset by the kernel if the connection were closed with its data unread, and it would lose the answer: so the answer is
+/// written, the sending side is closed, and what the client sends is read for a moment - on a thread of its own, so the acceptor goes on.
+fn refuse_busy(mut c: Box<dyn Conn>) {
+    let r = busy_response("The server is busy with other work, and nothing was done. Wait for the time in Retry-After and send the request again.");
+    if let Body::Bytes(b) = &r.body {
+        let _ = c.set_write_timeout(Some(Duration::from_millis(500)));
+        let mut out = wire::head_text(503, &r.headers, Some(b.len()), false);
+        out.extend_from_slice(b);
+        let _ = wire::write_all(c.as_mut(), &out);
+    }
+    if REFUSING.fetch_add(1, Ordering::SeqCst) < 64 {
+        let spawned = std::thread::Builder::new().name("http-refuse".into()).spawn(move || {
+            drain_and_close(c);
+            REFUSING.fetch_sub(1, Ordering::SeqCst);
+        });
+        if spawned.is_err() {
+            REFUSING.fetch_sub(1, Ordering::SeqCst);
+        }
+    } else {
+        REFUSING.fetch_sub(1, Ordering::SeqCst);
         c.shutdown_both();
+    }
+}
+
+/// Reads what the client still sends (at most 1 MiB, at most half a second) so that closing does not reset the connection, then closes.
+fn drain_and_close(mut c: Box<dyn Conn>) {
+    let end = Instant::now() + Duration::from_millis(500);
+    let mut left: usize = 1 << 20;
+    let mut buf = [0u8; 16 * 1024];
+    let _ = c.set_read_timeout(Some(Duration::from_millis(100)));
+    while left > 0 && Instant::now() < end {
+        match c.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => left = left.saturating_sub(n),
+            Err(_) => break,
+        }
+    }
+    c.shutdown_both();
+}
+
+/// The one thread outside the worker pool: a connection the full queue turned away is read here (with the same client timeouts, the
+/// header one capped at two seconds so a slow client cannot hold the thread); `GET /health` is answered `{"status":"ok"}`, anything
+/// else is `503 server.busy`.
+fn health_thread(rx: Receiver<Box<dyn Conn>>, limits: Arc<Limits>, stop: Arc<AtomicBool>) {
+    while let Ok(mut conn) = rx.recv() {
+        let mut lim = (*limits).clone();
+        lim.header_timeout = lim.header_timeout.min(Duration::from_secs(2));
+        let _ = conn.set_write_timeout(Some(lim.write_timeout));
+        let peer = conn.peer_text();
+        let chan = wire::Chan { via_unix: conn.is_unix(), peer_uid: conn.peer_uid(), admin: false };
+        let mut buf: Vec<u8> = Vec::new();
+        match wire::read_request(conn.as_mut(), &mut buf, &lim, &stop, true, &peer, chan) {
+            Ok(p) if p.req.method == "GET" && p.req.path == "/health" => {
+                let body = b"{\"status\":\"ok\"}".to_vec();
+                let mut out = wire::head_text(200, &[("Content-Type".into(), "application/json".into())], Some(body.len()), false);
+                out.extend_from_slice(&body);
+                let _ = wire::write_all(conn.as_mut(), &out);
+                conn.shutdown_both();
+            }
+            Ok(_) => refuse_busy(conn),
+            Err(_) => conn.shutdown_both(),
+        }
     }
 }
 
@@ -142,6 +237,10 @@ impl Running {
         }
         for w in self.workers {
             let _ = w.join();
+        }
+        let admin: Vec<JoinHandle<()>> = std::mem::take(&mut *self.admin_threads.lock().unwrap_or_else(|e| e.into_inner()));
+        for a in admin {
+            let _ = a.join();
         }
         let until = Instant::now() + Duration::from_secs(5);
         while self.streams.load(Ordering::SeqCst) > 0 && Instant::now() < until {
@@ -194,7 +293,7 @@ fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>,
     let mut buf: Vec<u8> = Vec::new();
     let mut first = true;
     loop {
-        let parsed = match wire::read_request(conn.as_mut(), &mut buf, lim, stop, first, &peer, chan) {
+        let mut parsed = match wire::read_request(conn.as_mut(), &mut buf, lim, stop, first, &peer, chan) {
             Ok(p) => p,
             Err(Fail::Silent) => break,
             Err(Fail::Refuse { status, code, detail }) => {
@@ -210,10 +309,18 @@ fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>,
             }
         };
         first = false;
+        // While the request is handled the handler may ask whether the client has hung up (a waiting request does); the descriptor is
+        // asked about only until the handler returns.
+        let handling = Arc::new(AtomicBool::new(true));
+        if let Some(fd) = conn.raw_fd() {
+            let h = handling.clone();
+            parsed.req.client = crate::ClientProbe::new(Arc::new(move || h.load(Ordering::SeqCst) && oslayer::peer_hung_up(fd)));
+        }
         let resp = match catch_unwind(AssertUnwindSafe(|| handler.handle(&parsed.req))) {
             Ok(r) => r,
             Err(_) => Response::problem(500, "server.internal", "an internal error occurred"),
         };
+        handling.store(false, Ordering::SeqCst);
         let keep = parsed.keep_alive && !stop.load(Ordering::SeqCst);
         match resp.body {
             Body::Bytes(b) => {
@@ -228,7 +335,7 @@ fn serve(mut conn: Box<dyn Conn>, handler: &Arc<dyn Handler>, lim: &Arc<Limits>,
             }
             Body::Stream(f) => {
                 if streams.load(Ordering::SeqCst) >= lim.max_streams {
-                    let r = Response::problem(503, "server.busy", "too many open streams");
+                    let r = busy_response("Too many streams are open, and nothing was done. Wait for the time in Retry-After and send the request again.");
                     if let Body::Bytes(b) = &r.body {
                         let mut out = wire::head_text(503, &r.headers, Some(b.len()), false);
                         out.extend_from_slice(b);

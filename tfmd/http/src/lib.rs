@@ -12,7 +12,7 @@ pub mod timefmt;
 mod wire;
 
 pub use conn::Conn;
-pub use server::{Listener, Running, Server};
+pub use server::{busy_response, Listener, Running, Server};
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,6 +45,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Limits {
         let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+        let workers = (cpus * 4).max(16);
         Limits {
             max_header: limits::HTTP_HEAD_BYTES,
             max_body: limits::BODY_BYTES as usize,
@@ -52,8 +53,8 @@ impl Default for Limits {
             body_timeout: Duration::from_secs(limits::HTTP_BODY_SECS),
             idle_timeout: Duration::from_secs(limits::HTTP_IDLE_SECS),
             write_timeout: Duration::from_secs(limits::HTTP_WRITE_SECS),
-            workers: (cpus * 4).max(16),
-            queue: limits::HTTP_QUEUE,
+            workers,
+            queue: workers * limits::HTTP_QUEUE_PER_WORKER,
             max_streams: limits::HTTP_STREAMS,
         }
     }
@@ -80,6 +81,36 @@ pub struct Request {
     pub peer_uid: Option<u32>,
     /// True only when the connection was accepted on the administration listener.
     pub admin: bool,
+    /// Whether the client has hung up, asked while the request is handled (a request that waits for a free slot looks at it).
+    pub client: ClientProbe,
+}
+
+/// Asks whether the client of a request has closed its connection: without waiting and without reading, so nothing the client sent is
+/// taken.  Valid while the request is being handled; afterwards it answers `false`.  (A client that only shut down its sending side and
+/// waits for the answer looks closed too.)
+#[derive(Clone, Default)]
+pub struct ClientProbe(Option<Arc<dyn Fn() -> bool + Send + Sync>>);
+
+impl ClientProbe {
+    pub fn new(f: Arc<dyn Fn() -> bool + Send + Sync>) -> ClientProbe {
+        ClientProbe(Some(f))
+    }
+
+    /// True when the client has gone.
+    pub fn gone(&self) -> bool {
+        self.0.as_ref().is_some_and(|f| f())
+    }
+
+    /// A handle that can be kept by something that runs on another thread for the length of the request.
+    pub fn shared(&self) -> Option<Arc<dyn Fn() -> bool + Send + Sync>> {
+        self.0.clone()
+    }
+}
+
+impl std::fmt::Debug for ClientProbe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "ClientProbe(connected)" } else { "ClientProbe(none)" })
+    }
 }
 
 impl Request {
@@ -223,6 +254,15 @@ pub fn new_request_id() -> String {
     h.write_u64(timefmt::now_ms());
     h.write_u32(std::process::id());
     format!("req_{:016x}", h.finish())
+}
+
+/// The seconds a `503 server.busy` tells the client to wait: 2 and a random 0 to 3, so a refused burst does not come back as one burst.
+pub fn retry_after_seconds() -> u64 {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = RandomState::new().build_hasher();
+    h.write_u64(timefmt::now_ms());
+    2 + h.finish() % 4
 }
 
 fn text_json_string(out: &mut String, s: &str) {

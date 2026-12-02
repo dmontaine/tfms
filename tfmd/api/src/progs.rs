@@ -740,7 +740,8 @@ fn limits_for(api: &Api, b: &Json) -> ApiResult<basic_vm::Limits> {
 /// not what the form says) is a FAULT: `500 handler.fault` with a generic text and a log id, and
 /// the detail (program, line, code, message, stack) goes to the server log under that id.  No VM
 /// message text reaches the person.
-pub(crate) fn run_form_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded: &Arc<Loaded>, st: &catalog::State, name: &str, record: &Json, within: Option<&mut txn::Session>) -> ApiResult<Json> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_form_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded: &Arc<Loaded>, st: &catalog::State, name: &str, heavy: bool, record: &Json, within: Option<&mut txn::Session>) -> ApiResult<Json> {
     if !p.rights_for_program(name).has(Right::Run) {
         return Err(ApiError::denied("grant", "You do not have the run right on the form's handler. Ask an administrator for it.").with("program", jx::s(name)));
     }
@@ -749,7 +750,15 @@ pub(crate) fn run_form_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded:
         return Err(fault("the handler is not an API subroutine of this version", vec![]));
     };
     let arg = apitypes::to_record_arg(&info.params[0], record).map_err(|e| fault("the input of the handler could not be built", vec![("param", jx::s(&e.param)), ("why", jx::s(&e.message))]))?;
-    let limits = limits_for(ctx.api, &Json::Obj(Vec::new()))?;
+    // A handler runs in the request with the light memory limit and takes no slot; one marked heavy takes a slot (taken here unless the
+    // request already holds one) and gets the full memory of a run (names rows 93, 95).
+    let mut limits = limits_for(ctx.api, &Json::Obj(Vec::new()))?;
+    let _slot = if heavy {
+        Some(ctx.api.heavy_slot(&crate::system::principal_key(ctx.ident()?), crate::heavy::Class::Person)?)
+    } else {
+        limits.memory = limits::LIGHT_RUN_BYTES;
+        None
+    };
     let env = env_of(ctx.api);
     let req = RunRequest {
         db: &dbh.db,
@@ -789,7 +798,14 @@ pub(crate) fn run_form_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded:
         }
         Err(RunFailure::Vm(e)) => {
             let stack: Vec<Json> = e.stack.iter().map(|s| jx::obj(vec![("program", jx::s(&s.program)), ("line", jx::n(s.line as u64))])).collect();
-            Err(fault("run-time error", vec![("code", jx::s(&e.code)), ("program", jx::s(&e.program)), ("line", jx::n(e.line as u64)), ("why", jx::s(&e.message)), ("stack", Json::Arr(stack))]))
+            let mut detail = vec![("code", jx::s(&e.code)), ("program", jx::s(&e.program)), ("line", jx::n(e.line as u64)), ("why", jx::s(&e.message)), ("stack", Json::Arr(stack))];
+            // the developer's surface (the person only gets the generic fault): which limit it was, and what to do about it
+            if e.code == "sys.limit.memory" && !heavy {
+                detail.push(("limit", jx::s("run.light_memory")));
+                detail.push(("limit_bytes", jx::n(limits::LIGHT_RUN_BYTES as u64)));
+                detail.push(("hint", jx::s("the handler passed the light memory limit of a run inside an ordinary request (32 MiB): mark the handler heavy")));
+            }
+            Err(fault("run-time error", detail))
         }
         Err(RunFailure::Start(m)) => Err(fault("the handler could not start", vec![("why", jx::s(&m))])),
     }
@@ -802,8 +818,8 @@ pub(crate) fn run_form_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded:
 /// as the person's own input.  A refusal (the `refuse` member) is `422 handler.refused`, anything else a
 /// fault (`500 handler.fault`); either way the caller rolls the transaction back.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn run_save_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded: &Arc<Loaded>, st: &catalog::State, name: &str, record: &Json, s: &mut txn::Session) -> ApiResult<Vec<(String, Json)>> {
-    match run_form_handler(ctx, dbh, p, loaded, st, name, record, Some(s))? {
+pub(crate) fn run_save_handler(ctx: &Ctx, dbh: &DbHandle, p: &Principal, loaded: &Arc<Loaded>, st: &catalog::State, name: &str, heavy: bool, record: &Json, s: &mut txn::Session) -> ApiResult<Vec<(String, Json)>> {
+    match run_form_handler(ctx, dbh, p, loaded, st, name, heavy, record, Some(s))? {
         Json::Obj(items) => Ok(items),
         Json::Null => Ok(Vec::new()),
         Json::Str(t) if t.trim().is_empty() => Ok(Vec::new()),
@@ -870,6 +886,8 @@ pub fn call(ctx: &mut Ctx) -> ApiResult<Response> {
     }
     let limits = limits_for(ctx.api, &b)?;
     let env = env_of(ctx.api);
+    // a program run is heavy work: one slot, taken before it starts (the wait is never part of the run's time); the run gets the full memory
+    let _slot = ctx.api.heavy_slot(&crate::system::principal_key(ctx.ident()?), crate::heavy::Class::Person)?;
     let res = runner::run(RunRequest {
         db: &dbh.db,
         loaded: loaded.clone(),
@@ -1025,6 +1043,14 @@ pub fn run_job_now(api: &Api, dbh: &Arc<DbHandle>, job: &Job, trigger: &str) -> 
     let st = dbh.catalog_state().map_err(|e| e.detail)?;
     let p = owner_principal(api, dbh, &job.owner).ok_or_else(|| format!("the job's owner {} has no standing in {} any more", job.owner, dbh.name))?;
     let cancel = dbh.running.begin(&job.id);
+    // a job is heavy work of the jobs class: it waits for a slot as long as it takes, and holds one slot fewer than there are while a person waits
+    let _slot = match api.heavy_slot(&job.owner, crate::heavy::Class::Job) {
+        Ok(s) => s,
+        Err(e) => {
+            dbh.running.end(&job.id);
+            return Err(e.detail);
+        }
+    };
     let env = env_of(api);
     let denied = dbh.files().map_err(|e| e.detail)?.into_iter().filter(|f| !f.encrypted.is_empty()).map(|f| f.name).collect();
     let next = next_of(&st, &job.schedule, journal::audit::now_ms());

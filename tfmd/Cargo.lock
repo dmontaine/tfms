@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "auth",
  "basic-check",
+ "basic-compile",
  "basic-vm",
  "catalog",
  "console",
@@ -23,6 +24,7 @@ dependencies = [
  "journal",
  "limits",
  "locks",
+ "oslayer",
  "programs",
  "query",
  "record",

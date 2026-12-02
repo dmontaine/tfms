@@ -47,7 +47,14 @@ pub fn get_registry(ctx: &mut Ctx) -> ApiResult<Response> {
 /// table is secret, so any signed-in person or token reads it.  The table is longer than a default page, so
 /// it is answered whole (`next` is null) unless the request asks for pages with `page_size` or `cursor`.
 pub fn get_limits(ctx: &mut Ctx) -> ApiResult<Response> {
-    let items: Vec<Json> = limits::ALL.iter().map(|l| text::json::parse(&limits::limit_json(l)).map_err(ApiError::internal)).collect::<ApiResult<Vec<Json>>>()?;
+    // the rows worked out from the machine (`auto`) carry the value they have now
+    let items: Vec<Json> = limits::ALL
+        .iter()
+        .map(|l| {
+            let effective = l.setting().filter(|_| matches!(l.source, limits::Source::Auto { .. })).and_then(|s| ctx.api.derived_value(s));
+            text::json::parse(&limits::limit_json_with(l, effective)).map_err(ApiError::internal)
+        })
+        .collect::<ApiResult<Vec<Json>>>()?;
     if ctx.req.query_param("page_size").is_some() || ctx.req.query_param("cursor").is_some() {
         return paging::respond_list(ctx, items);
     }
@@ -68,7 +75,7 @@ fn def_json(d: &Def) -> Json {
         ("unit", jx::s(d.unit)),
         ("allowed", jx::s(&d.allowed())),
     ];
-    if let Ty::Seconds { min, max } | Ty::Count { min, max } | Ty::Bytes { min, max } = d.ty {
+    if let Ty::Seconds { min, max } | Ty::Count { min, max } | Ty::CountAuto { min, max } | Ty::Bytes { min, max } = d.ty {
         items.push(("min", jx::n(min)));
         items.push(("max", jx::n(max)));
     }
@@ -112,7 +119,9 @@ fn parse_patch(ctx: &Ctx, scope: Scope) -> ApiResult<Vec<(&'static Def, Value)>>
 fn sentence(m: String) -> String {
     // A setting's name is never capitalised: the message that starts with one gets "The setting" before it.
     let first = m.split([' ', ':']).next().unwrap_or("");
-    let mut s = if settings::find(first).is_some() {
+    // (a name of a setting, or one that was retired or is none, is never re-cased: a word with an underscore is a name)
+    let a_name = first.contains('_') && first.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    let mut s = if settings::find(first).is_some() || settings::retired(first).is_some() || a_name {
         format!("The setting {}", m)
     } else {
         let mut c = m.chars();
@@ -137,6 +146,8 @@ pub fn patch_system(ctx: &mut Ctx) -> ApiResult<Response> {
     for (def, v) in changes {
         ctx.api.sys.set_system_setting_value(def.name, v, &actor, &ctx.client).map_err(|m| ApiError::new(422, "settings.invalid", sentence(m)).with("setting", jx::s(def.name)))?;
     }
+    // a pin of heavy_slots is followed at once (the machine is read again every few seconds besides)
+    ctx.api.refresh_capacity();
     Ok(Response::new(200).json(system_body(ctx)?))
 }
 

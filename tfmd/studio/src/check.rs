@@ -924,8 +924,14 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
         rules_out.push(jx::obj(vec![("when", jx::s(wtext)), ("tree", tree), ("then", jx::s(then)), ("fields", Json::Arr(names))]));
     }
     let mut handlers_out: Vec<(&str, Json)> = Vec::new();
+    let mut heavy_handlers: Vec<&str> = Vec::new();
     for hk in ["load", "save"] {
         let Some(hn) = p.node.get("handlers").and_then(|h| h.get(hk)) else { continue };
+        // the plain program name, or the object {"program", "heavy"} (the heavy mark: names row 93)
+        let (hn, heavy) = match hn.get("program") {
+            Some(pn) => (pn, hn.get("heavy").and_then(Node::as_bool).unwrap_or(false)),
+            None => (hn, false),
+        };
         let Some(name) = hn.as_str() else { continue };
         let lname = name.to_ascii_lowercase();
         if !inp.program_names.iter().any(|n| *n == lname) {
@@ -949,6 +955,9 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
             }
         }
         handlers_out.push((hk, jx::s(&lname)));
+        if heavy {
+            heavy_handlers.push(hk);
+        }
     }
     if errors > 0 {
         return None;
@@ -1005,6 +1014,9 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
         ("rules", Json::Arr(rules_out)),
         ("handlers", Json::Obj(handlers_out.into_iter().map(|(k, v)| (k.to_string(), v)).collect())),
     ];
+    if !heavy_handlers.is_empty() {
+        top.push(("heavy_handlers", jx::arr_s(heavy_handlers.iter().copied())));
+    }
     if let Some(t) = p.node.get("title").and_then(Node::as_str) {
         top.push(("title", jx::s(t)));
     }

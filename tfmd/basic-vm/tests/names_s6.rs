@@ -352,6 +352,31 @@ fn row_200_first_and_last_of_an_empty_group_are_empty_and_never_stop_a_query() {
 }
 
 #[test]
+fn rows_80_94_95_a_formula_past_the_light_memory_is_an_error_naming_the_limit_and_heavy_and_a_field_marked_heavy_runs() {
+    let e = Env::new();
+    e.more();
+    e.formula("orders", "big", "integer", "b = space(33554432) : '1'\nreturn len(b)", "").unwrap();
+    let st = e.db.catalog().state();
+    let f = st.files["orders"].def.as_ref().unwrap().field("big").unwrap().clone();
+    let r = rec(&["20261128", "60.00", "OPEN", "C1"]);
+    let err = catalog::computed::compute_answer(&st, "orders", &f, b"O6", &r, std::time::Duration::from_secs(5), 0).expect_err("32 MiB and a character is past the light limit: never an empty answer");
+    assert!(err.contains("sys.limit.memory") && err.contains("run.light_memory") && err.contains("heavy"), "{}", err);
+    // a query that needs it is refused too (never an empty column)
+    assert!(e.run("LIST orders big BY ID").is_err());
+    // declared heavy it has the memory of a run
+    e.op(r#"{"op":"alter_field","file":"orders","name":"big","computed":{"heavy":true}}"#);
+    let st = e.db.catalog().state();
+    let f = st.files["orders"].def.as_ref().unwrap().field("big").unwrap().clone();
+    let a = catalog::computed::compute_answer(&st, "orders", &f, b"O6", &r, std::time::Duration::from_secs(5), 0).expect("a heavy-marked field has the full memory");
+    assert_eq!(a.text, "33554433");
+    // and a formula that stays under the light limit needs no mark
+    e.formula("orders", "small", "integer", "b = space(1000000) : '1'\nreturn len(b)", "").unwrap();
+    let st = e.db.catalog().state();
+    let f = st.files["orders"].def.as_ref().unwrap().field("small").unwrap().clone();
+    assert_eq!(catalog::computed::compute_answer(&st, "orders", &f, b"O6", &r, std::time::Duration::from_secs(5), 0).unwrap().text, "1000001");
+}
+
+#[test]
 fn rows_214_216_230_heavy_and_volatile_are_read_from_the_formula() {
     let e = Env::new();
     e.formula("orders", "amount_x2", "number(2)", "amount * 2", "").unwrap();
@@ -380,12 +405,14 @@ fn rows_214_216_230_heavy_and_volatile_are_read_from_the_formula() {
         _ => unreachable!(),
     };
     // by the formula's own text - no flag was given
-    assert!(!flag("amount_x2", "heavy"), "a formula over the record's own scalars is not heavy");
-    assert!(flag("order_total", "heavy"), "a formula that walks a group is heavy");
-    assert!(flag("cust_name", "heavy"), "a formula that follows a ref is heavy");
+    // (N5, 1 Dec 2026: `heavy` is the declared mark only; the inference from the text is `heavy_suggested`)
+    assert!(!flag("amount_x2", "heavy_suggested"), "a formula over the record's own scalars is not heavy");
+    assert!(flag("order_total", "heavy_suggested"), "a formula that walks a group is heavy");
+    assert!(flag("cust_name", "heavy_suggested"), "a formula that follows a ref is heavy");
+    assert!(!flag("order_total", "heavy") && !flag("cust_name", "heavy"), "nothing was declared heavy");
     assert!(!flag("amount_x2", "volatile") && !flag("order_total", "volatile"));
     assert!(flag("today_f", "volatile"), "a formula that reads the clock is volatile");
-    assert!(!flag("today_f", "heavy"));
+    assert!(!flag("today_f", "heavy_suggested"));
 }
 
 #[test]

@@ -276,6 +276,139 @@ bike 2: 54 cm is medium
 bike 3: 58 cm is large
 ```
 
+## Chapter 7
+
+The programs read and write the shop of section 7.1, in the state the end of the chapter leaves it. Each is run like the programs of
+the chapter: `tfmd basic run programs/NAME.bas --db shop --data-dir data7 --key-file data7/system.master`.
+
+**1. Customers with a phone.** `count(customer.phone)` is 0 for a customer with none, such as `C1004`:
+
+```tfmd-basic file=ch07_ex1.bas
+// Chapter 7, exercise 1: every customer who has a phone
+for each customer in customers
+   if count(customer.phone) > 0 then
+      print customer.name:': ':join(customer.phone, ', ')
+   end if
+next customer
+end
+```
+
+```tfmd-run
+tfmd basic run programs/ch07_ex1.bas --db shop --data-dir data7 --key-file data7/system.master
+```
+
+```output
+Zürich Bikes: 555-0100, 555-0123, 555-0177
+Acme Tools: 555-0142
+Blue Fox: 555-0188, 555-0189
+zed cycles: 555-0166
+```
+
+**2. Paid orders.** `count(o in orders where ...)` counts the records of a selection, and `sum(... for o in orders where ...)` adds a
+field over the same selection:
+
+```tfmd-basic file=ch07_ex2.bas
+// Chapter 7, exercise 2: how many orders are paid, and what they come to
+paid = count(o in orders where o.status = 'PAID')
+total = sum(o.amount for o in orders where o.status = 'PAID')
+print paid:' paid orders, together ':format(total, 'money')
+end
+```
+
+```tfmd-run
+tfmd basic run programs/ch07_ex2.bas --db shop --data-dir data7 --key-file data7/system.master
+```
+
+```output
+5 paid orders, together $1,478.19
+```
+
+**3. Catching instead of asking.** The `try` block reads; `record.missing` is what a missing record raises:
+
+```tfmd-basic file=ch07_ex3.bas
+// Chapter 7, exercise 3: ask by catching instead of by has
+for each id in ['P100', 'P555', 'P202']
+   try
+      product = read(products, id)
+      print id:' ':product.name
+   catch 'record.missing' as err
+      print id:' is not a product'
+   end try
+next id
+end
+```
+
+```tfmd-run
+tfmd basic run programs/ch07_ex3.bas --db shop --data-dir data7 --key-file data7/system.master
+```
+
+```output
+P100 Roadster
+P555 is not a product
+P202 Lock
+```
+
+**4. Both or neither.** The two writes are one transaction. The first call meets `P999` after it has written `P100`, and the roadster
+is still 449.99 afterwards; the second call commits both:
+
+```tfmd-basic file=ch07_ex4.bas
+// Chapter 7, exercise 4: raise two prices together or not at all
+subroutine raise_both(first_id, second_id, amount)
+   try
+      transaction
+         for each id in [first_id, second_id]
+            product = read(products, id)
+            product.price = product.price + amount
+            write product
+         next id
+      end transaction
+      print 'both prices raised'
+   catch 'record.missing' as err
+      print 'no price changed: ':err.message
+   end try
+end subroutine
+
+call raise_both('P100', 'P999', 10)
+print 'the roadster costs ':read(products, 'P100').price
+call raise_both('P100', 'P101', 10)
+print 'the roadster costs ':read(products, 'P100').price
+end
+```
+
+```tfmd-run
+tfmd basic run programs/ch07_ex4.bas --db shop --data-dir data7 --key-file data7/system.master
+```
+
+```output
+no price changed: PRODUCTS has no record P999 (has(PRODUCTS, id) asks first; read_or_new(...) makes an empty one)
+the roadster costs 449.99
+both prices raised
+the roadster costs 459.99
+```
+
+**The "Try it" questions of chapter 7.**
+
+- 7.1: the query lists the five customers with their `SINCE` dates as `2026-01-15` and so on; the programs of chapter 3 wrote the same
+  customers.
+- 7.2: `print customer.name:' ':customer.phone[2]` gives `Blue Fox 555-0189`. Reading `C1006` stops the program with
+  `record.missing`.
+- 7.3: `print days_between('2026-05-01', order.order_date)` gives `22`: `days_between(a, b)` is `a` minus `b`, so the later date goes
+  first.
+- 7.4: `customer = read(customers, 'C1004')`, `customer.state = 'OR'`, `write customer`; the listing then shows `OR` for `C1004`.
+- 7.5: `p = read_or_new(products, 'P301')`, give it `name`, `kind` and `price`, `write p`, then `delete products, 'P301'`; `has` is `1`
+  after the write and `0` after the delete.
+- 7.6: `for each customer in customers where customer.state = 'CA'` prints `Zürich Bikes` and `Blue Fox`. `by order.amount desc` puts
+  `O3` (823.00) first.
+- 7.7: loop `for each line in order.lines`, read the product with `read(products, line.PRODUCT)` and print `product.name`,
+  `line.QTY` and `line.QTY * line.UNIT_PRICE`. For `O1`: Roadster 1 449.99, and Helmet 1 39.90.
+- 7.8: the status `'LOST'` is refused by the catalog's `--allowed` list, which raises `sys.trigger.refused`; a bare `catch` and
+  `catch 'record.invalid'` do not take it, so the program stops with that code until the `catch` names it.
+- 7.9: with `O99` first, nothing is written before the error, so the output has no `paid` line: `nothing paid: ...` and then
+  `O1 is PAID`. In both calls nothing is kept: here nothing was written before the error, and in the call of section 7.9 the
+  transaction took back what was written.
+- 7.10: call `take_order('O9', 'C1004', [{ product: 'P100', qty: 1 }, { product: 'P200', qty: 1 }])`. The amount is 493.88 (449.99 plus
+  43.89), and `O9` is in the list of open orders.
+
 ## Chapter 11
 
 These answers use the `shop` database and the deployed reports of chapter 11.

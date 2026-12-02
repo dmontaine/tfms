@@ -58,6 +58,7 @@ pub fn builtin_commands() -> Vec<(&'static str, CommandFn)> {
         ("db", crate::admin::run_db),
         ("backup", crate::backupcli::run_backup),
         ("settings", crate::admin::run_settings),
+        ("capacity", crate::admin::run_capacity),
         ("project", crate::progcli::run_project),
         ("deployment", crate::progcli::run_deployment),
         ("trust", crate::progcli::run_trust),
@@ -152,7 +153,7 @@ impl Admin {
         }
         self.api.log("info", "local administration", vec![("uid", auth::jx::n(uid as u64)), ("command", auth::jx::s(&cmd))]);
         oslayer::capture::begin(stdin, &format!("local administration, uid {}", uid));
-        let code = catch_unwind(AssertUnwindSafe(|| f(&args)));
+        let code = catch_unwind(AssertUnwindSafe(|| api::with_current_api(&self.api, || f(&args))));
         let (out, err) = oslayer::capture::end();
         let code = match code {
             Ok(c) => c,

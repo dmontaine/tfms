@@ -449,7 +449,7 @@ fn write_one(ctx: &Ctx, id: &[u8], fields: &Json, raw: bool, pre: &Pre, kind: Ki
             s.write(file.ks, id, &stored)?;
             // what the commit made of it (stored computed fields are brought up to date there)
             let now = s.read(file.ks, id)?.unwrap_or(stored);
-            Ok(Written { shown: lens.show_auto(id, &now, raw)?, created: existing.is_none() })
+            Ok(Written { shown: lens.show_written(id, &now, raw)?, created: existing.is_none() })
         })
     })?;
     dbh.hub.notify();
@@ -709,7 +709,7 @@ fn apply(ctx: &Ctx, s: &mut txn::Session, dbh: &DbHandle, p: &Principal, st: &st
             Some(d) => {
                 let now = s.read(o.file.ks, &o.id)?.unwrap_or_else(|| d.clone());
                 let raw = matches!(o.fields, Some(Json::Arr(_)));
-                let shown = Lens::with_state(dbh, p, &o.file, st.clone()).show_auto(&o.id, &now, raw)?;
+                let shown = Lens::with_state(dbh, p, &o.file, st.clone()).show_written(&o.id, &now, raw)?;
                 Done { status: if existing[i].is_none() { 201 } else { 200 }, body: shown.json }
             }
             None => Done { status: 204, body: Json::Null },

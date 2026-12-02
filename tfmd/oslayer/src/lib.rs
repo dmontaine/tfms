@@ -73,6 +73,31 @@ pub fn is_terminal(fd: i32) -> bool {
     unsafe { isatty(fd) == 1 }
 }
 
+#[repr(C)]
+struct PollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
+}
+
+extern "C" {
+    fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
+}
+
+const POLLERR: i16 = 0x008;
+const POLLHUP: i16 = 0x010;
+const POLLNVAL: i16 = 0x020;
+const POLLRDHUP: i16 = 0x2000;
+
+/// True when the other end of the socket `fd` has closed it (or the connection broke): asked without waiting and without reading, so nothing
+/// the client sent is taken from the connection.  A client that only shut down its sending side (it waits for the answer) looks closed too.
+pub fn peer_hung_up(fd: i32) -> bool {
+    let mut p = PollFd { fd, events: POLLRDHUP, revents: 0 };
+    // SAFETY: `p` is one properly aligned `struct pollfd` that lives for the call; the timeout is 0, so `poll` returns at once and keeps nothing.
+    let n = unsafe { poll(&mut p, 1, 0) };
+    n > 0 && p.revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL) != 0
+}
+
 /// The leading fields of the C library's `struct statvfs` on 64-bit Linux (glibc and musl), then
 /// room for the rest of it (the real structure is 112 bytes).
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
@@ -106,6 +131,75 @@ pub fn free_bytes(path: &Path) -> Option<u64> {
 
 #[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
 pub fn free_bytes(_path: &Path) -> Option<u64> {
+    None
+}
+
+/// The size in bytes of the file system that holds `path` (which must exist); None when the system does not say.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+pub fn total_bytes(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let p = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut s = StatVfs { f_bsize: 0, f_frsize: 0, f_blocks: 0, f_bfree: 0, f_bavail: 0, rest: [0; 16] };
+    // SAFETY: as in `free_bytes`: a valid NUL-terminated path and a writable buffer larger than the structure.
+    let r = unsafe { statvfs(p.as_ptr(), &mut s) };
+    (r == 0).then(|| s.f_blocks.saturating_mul(if s.f_frsize != 0 { s.f_frsize } else { s.f_bsize }))
+}
+
+#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+pub fn total_bytes(_path: &Path) -> Option<u64> {
+    None
+}
+
+/// Asks the C library to give freed memory back to the system (`malloc_trim(0)`): called when a heavy run has ended, so a burst
+/// does not leave the process holding what it no longer uses.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn give_memory_back() {
+    extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    // SAFETY: `malloc_trim` takes a number and only returns free heap pages to the kernel; it touches no memory the caller holds.
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn give_memory_back() {}
+
+#[repr(C)]
+struct RLimit {
+    cur: u64,
+    max: u64,
+}
+
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+extern "C" {
+    fn getrlimit(resource: i32, rlim: *mut RLimit) -> i32;
+    fn setrlimit(resource: i32, rlim: *const RLimit) -> i32;
+}
+
+/// Raises the soft limit on open files to the hard one (the server holds a file per connection and per database); returns the
+/// limit now in force, None when the system does not say.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+pub fn raise_open_files() -> Option<u64> {
+    const RLIMIT_NOFILE: i32 = 7;
+    let mut r = RLimit { cur: 0, max: 0 };
+    // SAFETY: `r` is a properly aligned writable structure of the two numbers `getrlimit` fills in.
+    if unsafe { getrlimit(RLIMIT_NOFILE, &mut r) } != 0 {
+        return None;
+    }
+    if r.cur < r.max {
+        let up = RLimit { cur: r.max, max: r.max };
+        // SAFETY: `up` is a valid structure that outlives the call; a refused raise leaves the limit as it was.
+        if unsafe { setrlimit(RLIMIT_NOFILE, &up) } == 0 {
+            return Some(up.cur);
+        }
+    }
+    Some(r.cur)
+}
+
+#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+pub fn raise_open_files() -> Option<u64> {
     None
 }
 

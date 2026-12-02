@@ -6,7 +6,7 @@ A tutorial book for **tfmd - The Free Multivalue Database**. It teaches tfmd fro
 application. It stands beside the reference documentation ([docs](../README.md)), which says what each part does; this book says
 what to do first, and why.
 
-**State, 24 November 2026.** Chapters 1-6, 11, 14-18, 20 and 21 are written; the rest are marked *coming* below and are written
+**State, 1 December 2026.** Chapters 1-7, 11, 14-18, 20 and 21 are written; the rest are marked *coming* below and are written
 after the features they teach are settled. Coming from another multivalue system? Read [chapter 18](18-coming-from-multivalue.md)
 and the reference guide [Coming from multivalue](../coming-from-multivalue.md), and keep [Appendix B](appendix-b-new-to-mv.md) at
 hand.
@@ -43,8 +43,8 @@ chapter ends with the shop in a known state, so you can start at any chapter. Th
 | 3 | [Records and files](03-records-and-files.md) | written |
 | 4 | [Describing your data](04-describing-your-data.md) | written |
 | 5 | [Asking questions](05-asking-questions.md) | written |
-| 6 | [BASIC from the beginning](06-basic-from-the-beginning.md) | first half written (language; chapter 7 holds the half that uses records) |
-| 7 | BASIC with data | coming |
+| 6 | [BASIC from the beginning](06-basic-from-the-beginning.md) | written (the language; chapter 7 is the half that uses records) |
+| 7 | [BASIC with data](07-basic-with-data.md) | written |
 | 8 | Forms and apps | coming |
 | 9 | Code on events | coming (not yet built) |
 | 10 | The table | coming (not yet built) |

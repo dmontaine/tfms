@@ -6,7 +6,7 @@
 //! drift: a route that is not in this table does not exist, and one that is, is documented.
 
 use crate::err::{ApiError, ApiResult};
-use crate::{ai, apps, approvals, audience, backups, batch, bulk, changes, doorway, files, openapi, operations, ops, progs, queries, records, reports, settings, signin, table, users, Ctx};
+use crate::{ai, apps, approvals, audience, backups, batch, bulk, changes, doorway, files, openapi, operations, ops, progs, queries, records, reports, settings, signin, system, table, users, Ctx};
 use auth::{Level, Right};
 use http::Response;
 
@@ -807,6 +807,45 @@ pub static ROUTES: &[Route] = &[
         request: Some("AdminPassword"),
         responses: &[(200, "The state of the session.", Some("Session")), (401, "Wrong sign-in password.", Some("Problem")), (422, "The admin password is not acceptable (too short, or equal to the sign-in password).", Some("Problem"))],
         handler: signin::set_admin_password,
+    },
+    Route {
+        id: "systemCapacity",
+        method: "GET",
+        path: "/system/capacity",
+        root: false,
+        access: Access::Admin,
+        summary: "What the machine is as the server sees it, the values tfmd works out from it (each with its formula and inputs, and whether it is pinned) and how many people can work at once. Admin mode.",
+        query: &[],
+        headers: &[],
+        request: None,
+        responses: &[(200, "The capacity document: {source, machine, derived, estimate}.", None)],
+        handler: system::get_capacity,
+    },
+    Route {
+        id: "systemUsage",
+        method: "GET",
+        path: "/system/usage",
+        root: false,
+        access: Access::Admin,
+        summary: "Heavy work now: the slots running and waiting, started, peaks, and the running and waiting of each person or token. Live figures, never stored; polling it does not renew the session's idle time. Admin mode.",
+        query: &[],
+        headers: &[],
+        request: None,
+        responses: &[(200, "The usage: {heavy: {...}, sessions}.", None)],
+        handler: system::get_usage,
+    },
+    Route {
+        id: "systemHealth",
+        method: "GET",
+        path: "/system/health",
+        root: false,
+        access: Access::Admin,
+        summary: "What needs an administrator's attention about the machine and its sizing: each item has a code, the setting it concerns, a severity, plain words and a remedy. Admin mode.",
+        query: &[],
+        headers: &[],
+        request: None,
+        responses: &[(200, "The items: {items, next}.", None)],
+        handler: system::get_health,
     },
     Route {
         id: "getSystemSettings",

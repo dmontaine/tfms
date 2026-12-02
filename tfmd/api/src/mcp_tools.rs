@@ -250,6 +250,7 @@ impl Caller<'_> {
             via_unix: self.req.via_unix,
             peer_uid: None,
             admin: false,
+            client: http::ClientProbe::default(),
         };
         let resp = self.api.route_as_mcp(&r);
         let text = match resp.body {

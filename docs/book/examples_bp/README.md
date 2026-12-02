@@ -31,8 +31,9 @@ cp -r programs myproject/
 tfmd project check myproject
 ```
 
-It compiles every program and prints `49 program(s), 0 file(s) checked: 0 error(s), 0 warning(s)`. Without `--db` it checks the
-programs and the shape of the files, and says so; it does not check them against a catalog.
+It compiles every program and prints `74 program(s), 0 file(s) checked: 0 error(s), 1 warning(s)`. Without `--db` it checks the
+programs and the shape of the files, and says so; it does not check them against a catalog. The one warning is `B0117` on the
+`select(...)` of `ch07_select.bas`: the checker knows that function only when it can read the catalog.
 
 This folder, `examples_bp`, holds more than one project: `ch15_shop` and `ch15_shop_totals` are small projects of their own, for
 chapter 15. A program of a project is always `programs/NAME.bas`, so `tfmd project check` of the whole of `examples_bp` reports the
@@ -47,6 +48,6 @@ added so that the system database exists), with the server stopped:
 tfmd project deploy myproject --db main --data-dir /srv/mydata
 ```
 
-It answers `deployed version 1 as a CANDIDATE: 49 programs, 0 files`. The candidate runs for nobody until it is made live with
+It answers `deployed version 1 as a CANDIDATE: 74 programs, 0 files`. The candidate runs for nobody until it is made live with
 `tfmd deployment promote 1 --db main`; the deploy prints that command
 ([basic.md](../../basic.md#programs-in-a-project-deployed-and-live)). The chapters that use a database say which examples need one.

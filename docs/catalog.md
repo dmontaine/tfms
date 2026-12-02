@@ -471,8 +471,11 @@ tfmd catalog computed orders cost --db shop --type "number(2)" --group lines --f
 - **Stored or virtual.** A virtual formula (the default) is worked out when it is read. `--stored` keeps the answer in the record,
   recomputed in the commit of every write, and lets `catalog index` index it; it is refused for a formula that reads the clock
   (`today()`: `volatile`), follows a ref, calls a function of yours or reads another computed field. `catalog show` says for each
-  computed field `stored`, `volatile` and `heavy` (all booleans). `--heavy` is the mark a person gives a formula that costs much
-  (selfconfig-design.md 3a); nothing guesses it.
+  computed field `stored`, `volatile`, `heavy` and `heavy_suggested` (all booleans). `--heavy` is the mark a person gives a formula that
+  needs more than the light memory limit (32 MiB of values, `run.light_memory`): a field marked heavy takes one heavy slot while it is
+  worked out and has the full memory of a run; one that is not marked has the light limit, and a formula that passes it refuses the read
+  or the write, naming `sys.limit.memory` and the word `heavy` - the answer is never shortened to nothing. `heavy` is only what a person
+  declared; `heavy_suggested` is what the formula's text suggests (it follows a ref or walks a group), shown and never acted on.
 - **Limits.** One run of a formula takes at most `formula_steps` steps and a path follows at most `formula_ref_hops` refs
   (`tfmd limits`).
 - **Dropping.** A field a formula reads, in its own file or through a ref, cannot be dropped: the answer names the formula. A stored

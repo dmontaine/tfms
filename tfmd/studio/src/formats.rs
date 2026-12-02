@@ -133,6 +133,15 @@ fn tfmd_prop(_kind: &'static str) -> Prop {
     Prop { name: "tfmd", ty: Ty::Int { min: 1, max: 1 }, required: true, doc: "The version of the file format: 1." }
 }
 
+/// A form's handler: the program's name (light: it runs in the request with the light memory limit), or the object that marks it heavy
+/// (it takes a heavy slot and gets the full run memory).  Selfconfig names row 93.
+fn handler_ty() -> Ty {
+    Ty::Union(vec![
+        pat(P_PROGRAM, 64),
+        obj(vec![p("program", pat(P_PROGRAM, 64), true, "The API subroutine."), p("heavy", Ty::Bool, false, "true: the request that runs it takes a heavy slot and its run gets the full memory of a run (false when absent).")], vec![]),
+    ])
+}
+
 fn where_ty() -> Ty {
     Ty::Union(vec![string(1, 4000), Ty::AnyObject])
 }
@@ -233,7 +242,7 @@ fn form_ty() -> Ty {
             ),
             p(
                 "handlers",
-                obj(vec![p("load", pat(P_PROGRAM, 64), false, "An API subroutine (IN record JSON, OUT result JSON) run when a record is opened."), p("save", pat(P_PROGRAM, 64), false, "An API subroutine run in the same transaction as a save.")], vec![]),
+                obj(vec![p("load", handler_ty(), false, "An API subroutine (IN record JSON, OUT result JSON) run when a record is opened: its name, or {\"program\": name, \"heavy\": true} when it needs more than the light memory limit (it then takes a heavy slot)."), p("save", handler_ty(), false, "An API subroutine run in the same transaction as a save: its name, or {\"program\": name, \"heavy\": true}.")], vec![]),
                 false,
                 "Deployed API subroutines the form calls.",
             ),
@@ -455,7 +464,7 @@ fn file_ty() -> Ty {
                             p("type", string(1, 40), true, "The type of its answer: text, number(N), integer, date, time, datetime or boolean."),
                             p("stored", Ty::Bool, false, "Keep the answer in the record (recomputed when it is written) instead of working it out when it is read."),
                             p("group", pat(P_FIELD, 64), false, "A row formula: the group whose rows it answers for."),
-                            p("heavy", Ty::Bool, false, "It costs much to work out: a bulk read can leave it out unless asked."),
+                            p("heavy", Ty::Bool, false, "It needs more than the light memory limit (32 MiB): it takes a heavy slot and its run has the full memory of a run."),
                             p("formula", string(1, 4096), false, "The formula, when it is not a block of formulas/FILE.bas."),
                         ],
                         vec![],

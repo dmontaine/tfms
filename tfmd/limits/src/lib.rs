@@ -192,8 +192,13 @@ pub const CALL_DEPTH: usize = 1000;
 pub const GOSUB_DEPTH: usize = 256;
 /// The longest string a BASIC program or the text layer builds, in bytes.
 pub const STRING_BYTES: usize = 64 * 1024 * 1024;
-/// The same, for the evaluation of one computed field.
-pub const COMPUTED_MEMORY_BYTES: usize = 32 << 20;
+/// The values a BASIC run inside an ordinary request may hold: a form handler not marked heavy, a computed field not marked heavy, a CALL from
+/// either - `light_run_bytes`, the same on every machine (selfconfig names row 61).  Past it the run stops with `sys.limit.memory`.
+pub const LIGHT_RUN_BYTES: usize = 32 << 20;
+/// The same, for the evaluation of one computed field (the light allowance).
+pub const COMPUTED_MEMORY_BYTES: usize = LIGHT_RUN_BYTES;
+/// The longest a heavy request waits for a slot, then `503 server.busy` (a job waits as long as it takes).
+pub const RUN_WAIT_SECS: u64 = 60;
 pub const COMPUTED_OUTPUT_BYTES: usize = 64 << 10;
 pub const COMPUTED_CALL_DEPTH: usize = 100;
 pub const COMPUTED_GOSUB_DEPTH: usize = 64;
@@ -260,7 +265,8 @@ pub const HTTP_HEADER_SECS: u64 = 10;
 pub const HTTP_BODY_SECS: u64 = 60;
 pub const HTTP_IDLE_SECS: u64 = 10;
 pub const HTTP_WRITE_SECS: u64 = 10;
-pub const HTTP_QUEUE: usize = 256;
+/// Connections that may wait for a worker: this many for each worker (selfconfig names N12; it was a constant 256).
+pub const HTTP_QUEUE_PER_WORKER: usize = 4;
 pub const HTTP_STREAMS: usize = 256;
 
 // ---- the table ---------------------------------------------------------------------------------------------
@@ -368,6 +374,9 @@ pub enum Source {
     Engine(&'static str),
     /// Worked out from other limits.
     Derived(&'static str),
+    /// Worked out from the machine by a formula (shown by `tfmd capacity --explain`), delivered as `auto` and pinnable with the setting; the
+    /// value of the row is the effective one, which only a running server knows (selfconfig names row 68).
+    Auto { setting: &'static str, formula: &'static str, min: u64, max: u64 },
 }
 
 /// How the limit is shown to be what the code enforces.
@@ -401,13 +410,14 @@ pub struct Limit {
 
 impl Limit {
     pub fn changeable(&self) -> bool {
-        matches!(self.source, Source::Setting { .. })
+        matches!(self.source, Source::Setting { .. } | Source::Auto { .. })
     }
 
     /// The setting that changes it.
     pub fn setting(&self) -> Option<&'static str> {
         match self.source {
             Source::Setting { name, .. } => Some(name),
+            Source::Auto { setting, .. } => Some(setting),
             _ => None,
         }
     }
@@ -430,6 +440,10 @@ const fn k(place: &'static str) -> Source {
 
 const fn setting(name: &'static str, min: u64, max: u64) -> Source {
     Source::Setting { name, min, max }
+}
+
+const fn auto(setting: &'static str, formula: &'static str, min: u64, max: u64) -> Source {
+    Source::Auto { setting, formula, min, max }
 }
 
 const fn n(v: u64) -> Value {
@@ -533,7 +547,10 @@ pub const ALL: &[Limit] = &[
     row("program.deployments_kept", Programs, "Deployment versions kept", "Versions kept besides the live one", n(DEPLOYMENTS_KEEP), "versions", setting("deployments_keep", 1, 1000), "the oldest are deleted", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("program.check_bytes", Programs, "Program text checked as you type", "The source sent to the checker", n(BASIC_CHECK_BYTES as u64), "bytes", k("api::progs::BASIC_CHECK_MAX"), "413 `basic.too_large`", Boundary("a_program_text_at_the_checking_limit")),
     row("run.seconds", Programs, "Run time", "One BASIC run (a request may only lower it)", n(RUN_SECONDS), "seconds", k("basic_vm::Limits, api::Config run_time_ms"), "the run stops with `sys.limit.time`", CheckFn("the_defaults_in_force_are_the_registry")),
-    row("run.memory", Programs, "Run memory", "Bytes of values held by variables and matrices", n(RUN_MEMORY_BYTES as u64), "bytes", k("basic_vm::Limits"), "the run stops with `sys.limit.memory`", CheckFn("the_defaults_in_force_are_the_registry")),
+    row("run.light_memory", Programs, "Light run memory", "Bytes of values a BASIC run inside an ordinary request may hold: a form handler or a computed field not marked heavy, and a CALL from either (the same on every machine)", n(LIGHT_RUN_BYTES as u64), "bytes", k("basic_vm::Limits, catalog::computed"), "the run stops with `sys.limit.memory`, naming this limit and saying to mark the handler or computed field heavy; the person who made the request is told `handler.fault` (a handler) or the read or write is refused (a computed field)", CheckFn("the_defaults_in_force_are_the_registry")),
+    row("run.memory", Programs, "Run memory", "Bytes of values held by variables and matrices in a heavy run: a program run (call, job) or a handler or computed field marked heavy", n(RUN_MEMORY_BYTES as u64), "bytes", k("basic_vm::Limits"), "the run stops with `sys.limit.memory`", CheckFn("the_defaults_in_force_are_the_registry")),
+    row("run.wait_seconds", Programs, "Wait for a heavy slot", "The longest a heavy request waits for a slot before it is refused (a job waits as long as it takes); the wait is never counted in the run's own time", n(RUN_WAIT_SECS), "seconds", k("api::Config heavy_wait"), "503 `server.busy` with a Retry-After, given before anything ran", CheckFn("the_defaults_in_force_are_the_registry")),
+    row("run.heavy_slots", Programs, "Heavy requests at once", "Heavy requests (program runs, and handlers and computed fields marked heavy) that run at once; the rest wait", mem("the machine's CPUs and memory"), "requests", auto("heavy_slots", "max(min(fits, cpus), min(2, fits), 1), where fits = floor(heavy_share_bytes / run_cost_bytes) and heavy_share_bytes = half of (memory_bytes - baseline_bytes)", 1, 256), "the next heavy request waits for a slot (then `503 server.busy`)", NotEnforced),
     row("run.output", Programs, "Run output", "Bytes one run may print (a request may only lower it)", n(RUN_OUTPUT_BYTES as u64), "bytes", k("basic_vm::Limits, api::Config run_output_bytes"), "the run stops with `sys.limit.output`", CheckFn("the_defaults_in_force_are_the_registry")),
     row("program.depth", Programs, "Program nesting", "How deeply BASIC source may nest: every bracket, unary operator, operator of a chain (`a + b + c`) and block (IF, FOR, CASE, TRY, ...) counts one level; the parser stops at the limit, so the checker and the formatter never go deeper", n(BASIC_DEPTH as u64), "levels", k("basic_syntax::MAX_DEPTH"), "the program is refused with a compile diagnostic `basic.too_deep` naming the line (`basic check` and `basic fmt --check` exit 1)", Boundary("basic_nesting_at_and_past_the_limit")),
     row("run.call_depth", Programs, "Nested CALLs", "Frames open at once, the main program counting as one, so 999 nested calls; local subroutines count too (a computed field: 100)", n(CALL_DEPTH as u64), "calls", k("basic_vm::Limits"), "the run stops with `sys.limit.call_depth` (\"CALLs nested too deeply\")", Boundary("basic_depth_at_and_past_the_limit")),
@@ -603,7 +620,8 @@ pub const ALL: &[Limit] = &[
     row("http.headers", Server, "Headers", "Header lines in one request", n(HTTP_HEADERS as u64), "headers", k("http::wire"), "431 `http.headers_too_large`", Boundary("the_http_head_limits_at_and_past_the_boundary")),
     row("http.body", Server, "Request body", "One request body (the same number as the record size)", n(BODY_BYTES), "bytes", setting("http_max_body", 1024, 4 * 1024 * 1024 * 1024), "413 `http.body_too_large`, before the body is read", Boundary("a_record_at_the_limit_is_stored_and_one_past_is_refused")),
     row("http.timeouts", Server, "Client time", "To send the headers 10 s, the body 60 s; idle between requests 10 s; one write 10 s", n(HTTP_HEADER_SECS), "seconds", k("http::Limits"), "408 `http.timeout`, or the connection closes", CheckFn("the_defaults_in_force_are_the_registry")),
-    row("http.queue", Server, "Waiting connections", "Connections waiting for a worker", n(HTTP_QUEUE as u64), "connections", k("http::Limits"), "503 `server.busy`", CheckFn("the_defaults_in_force_are_the_registry")),
+    row("http.workers", Server, "Worker threads", "Threads that serve requests (a connection holds one for as long as it is open)", mem("the machine's CPUs"), "threads", auto("http_workers", "max(4 x cpus, 16), at most 1024 and under the open files limit", 4, 1024), "a new connection waits in the queue below", NotEnforced),
+    row("http.queue", Server, "Waiting connections", "Connections waiting for a worker (four for each worker)", mem("the worker threads"), "connections", auto("http_wait_queue", "4 x http_workers, under the open files limit", 16, 65536), "503 `server.busy` with a Retry-After", NotEnforced),
     row("http.streams", Server, "Event streams", "Streamed responses open at once", n(HTTP_STREAMS as u64), "streams", k("http::Limits"), "503 `server.busy` (\"too many open streams\")", CheckFn("the_defaults_in_force_are_the_registry")),
     row("rate.signin", Server, "Sign-in attempts", "Per client address per minute", n(SIGNIN_PER_MIN as u64), "per minute", k("api::Config"), "429 `rate.limited` with Retry-After", CheckFn("the_defaults_in_force_are_the_registry")),
     row("rate.api", Server, "Requests", "Per signed-in person or token per minute (and 12,000 per address)", n(API_PER_MIN as u64), "per minute", k("api::Config"), "429 `rate.limited` with Retry-After", CheckFn("the_defaults_in_force_are_the_registry")),
@@ -722,6 +740,7 @@ pub fn show_source(l: &Limit) -> String {
         }
         Source::Engine(what) => format!("the storage engine ({})", what),
         Source::Derived(how) => how.to_string(),
+        Source::Auto { setting, formula, min, max } => format!("worked out from the machine: {} (`auto`; the setting `{}` pins it, from {} to {})", formula, setting, group(min), group(max)),
     }
 }
 
@@ -733,6 +752,7 @@ pub fn show_changeable(l: &Limit) -> String {
     match l.source {
         Source::Setting { name, .. } if DATABASE_SETTINGS.contains(&name) => format!("an administrator, in admin mode: `tfmd settings set {} VALUE --db DATABASE` or `PATCH /api/v1/dbs/{{db}}/settings`; each change is audited", name),
         Source::Setting { name, .. } => format!("an administrator, in admin mode: `tfmd settings set {} VALUE` or `PATCH /api/v1/system/settings`; each change is audited, and the settings table says which direction is the tighter one", name),
+        Source::Auto { setting, .. } => format!("an administrator, in admin mode, pins it: `tfmd settings set {} N` (`auto` again with `tfmd settings reset {}`); each change is audited", setting, setting),
         _ => "no: fixed in the build".to_string(),
     }
 }
@@ -779,13 +799,21 @@ fn json_str(s: &str) -> String {
 
 /// One limit as a JSON object.  Values only: nothing secret is in the table.
 pub fn limit_json(l: &Limit) -> String {
-    let value = match l.value {
-        Value::Num(v) => v.to_string(),
-        Value::Text(t) => json_str(t),
-        Value::Unbounded(_) => "null".to_string(),
+    limit_json_with(l, None)
+}
+
+/// As `limit_json`; `effective` is the value an `auto` row has now on the machine that answers (only a running server, or the shell's own
+/// reading, knows it): the row's `value` is it, and `bounded_by` is null.
+pub fn limit_json_with(l: &Limit, effective: Option<u64>) -> String {
+    let given = if matches!(l.source, Source::Auto { .. }) { effective } else { None };
+    let value = match (given, l.value) {
+        (Some(v), _) => v.to_string(),
+        (None, Value::Num(v)) => v.to_string(),
+        (None, Value::Text(t)) => json_str(t),
+        (None, Value::Unbounded(_)) => "null".to_string(),
     };
     let bounded_by = match l.value {
-        Value::Unbounded(by) => json_str(by),
+        Value::Unbounded(by) if given.is_none() => json_str(by),
         _ => "null".to_string(),
     };
     let (kind, detail, setting, min, max) = match l.source {
@@ -793,6 +821,7 @@ pub fn limit_json(l: &Limit) -> String {
         Source::Setting { name, min, max } => ("setting", name, Some(name), Some(min), Some(max)),
         Source::Engine(w) => ("engine", w, None, None, None),
         Source::Derived(h) => ("derived", h, None, None, None),
+        Source::Auto { setting, formula, min, max } => ("auto", formula, Some(setting), Some(min), Some(max)),
     };
     let opt = |v: Option<u64>| v.map_or("null".to_string(), |v| v.to_string());
     format!(
@@ -818,7 +847,12 @@ pub fn limit_json(l: &Limit) -> String {
 
 /// The whole registry as JSON: `{"limits":[...]}`.
 pub fn json() -> String {
-    let items: Vec<String> = ALL.iter().map(limit_json).collect();
+    json_with(&|_| None)
+}
+
+/// As `json`, with the effective value of each `auto` row (by its setting's name) where `effective` knows it.
+pub fn json_with(effective: &dyn Fn(&str) -> Option<u64>) -> String {
+    let items: Vec<String> = ALL.iter().map(|l| limit_json_with(l, l.setting().filter(|_| matches!(l.source, Source::Auto { .. })).and_then(effective))).collect();
     format!("{{\"limits\":[{}]}}", items.join(","))
 }
 

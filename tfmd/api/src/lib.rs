@@ -15,8 +15,11 @@ mod apps;
 mod audience;
 mod backups;
 mod bulk;
+pub mod capacity;
 mod dbs;
 mod err;
+pub mod heavy;
+mod system;
 mod files;
 mod i18n_assets;
 mod mcp;
@@ -54,6 +57,7 @@ mod users;
 
 pub use dbs::{etag, DbHandle, FileInfo, Glass, MASK};
 pub use progs::{run_job_now, tick_jobs, tick_jobs_at};
+pub use system::{current_api, with_current_api};
 pub use openapi::document as openapi_document;
 pub use openapi::{curation_problems, curation_problems_of, path_param_description, routes_markdown, snake_case, AGENT_CALLABLE};
 pub use err::{ApiError, ApiResult};
@@ -126,6 +130,10 @@ pub struct Config {
     /// release build: a plan lives 15 minutes (`BULK_PLAN_MS`).
     #[cfg(any(test, feature = "test-hooks"))]
     pub bulk_plan_ms: u64,
+    /// How long a heavy request waits for a slot, in milliseconds (the tests shorten it).  Not in a release build: it waits
+    /// `run.wait_seconds` (60).
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub heavy_wait_ms: u64,
     /// How long an agent's pending approval lives, in milliseconds (the tests shorten it). Not in
     /// a release build: an approval lives 15 minutes (`approvals::APPROVAL_MS`).
     #[cfg(any(test, feature = "test-hooks"))]
@@ -158,6 +166,8 @@ impl Default for Config {
             test_hook: None,
             #[cfg(any(test, feature = "test-hooks"))]
             bulk_plan_ms: BULK_PLAN_MS,
+            #[cfg(any(test, feature = "test-hooks"))]
+            heavy_wait_ms: limits::RUN_WAIT_SECS * 1000,
             #[cfg(any(test, feature = "test-hooks"))]
             approval_ms: approvals::APPROVAL_MS,
         }
@@ -226,6 +236,9 @@ pub struct Api {
     pub(crate) idem: Arc<idempotency::InFlight>,
     /// The refresh pairs of the last 30 seconds, in memory only (oauth_refresh.rs).
     pub(crate) oauth_grace: oauth_refresh::Grace,
+    /// The slots of heavy work (heavy.rs) and what the machine is, read at start and again every few seconds (system.rs).
+    pub heavy: Arc<heavy::Heavy>,
+    pub(crate) cap: Mutex<system::Cap>,
 }
 
 /// Who the request is from.
@@ -422,9 +435,12 @@ impl Api {
             operations: operations::Registry::default(),
             idem: Arc::new(idempotency::InFlight::default()),
             oauth_grace: oauth_refresh::Grace::default(),
+            heavy: Arc::new(heavy::Heavy::new()),
+            cap: Mutex::new(system::Cap::new(dir)),
         });
         // finished operations come back after a restart; one that was running when the server stopped is failed (operation.interrupted)
         api.operations.restore(&api);
+        system::install(&api);
         api
     }
 
@@ -481,6 +497,10 @@ impl Api {
                 ticks = ticks.wrapping_add(1);
                 if ticks % 20 == 0 {
                     approvals::sweep(&api);
+                }
+                // the machine is read again every few seconds: the heavy slots follow a change of the CPUs, the memory or a pin
+                if ticks % 50 == 0 {
+                    api.refresh_capacity();
                 }
                 // the kept answers of Idempotency-Keys and the finished operations are dropped when their time is over (every ten minutes)
                 if ticks % 6000 == 0 {
@@ -590,6 +610,11 @@ impl Api {
         let authorised = self.authorise(&mut ctx, route);
         *rl = ctx.rate;
         authorised?;
+        // who this request is from, for the heavy slots (a computed field marked heavy asks for one deep inside a read)
+        let _who = ctx.ident.as_ref().map(|i| heavy::set_current(&system::principal_key(i), heavy::Class::Person));
+        // and whether its client is still there (a request waiting for a slot whose client went away never runs)
+        let _client = heavy::set_client(req.client.shared());
+        let _gate = self.me.upgrade().map(|api| catalog::computed::set_gate(Arc::new(move || api.heavy_slot_for_request().map(|s| Box::new(s) as Box<dyn std::any::Any>).map_err(|e| format!("server.busy: {}", e.detail)))));
         // phase 1 of a rekey of this database: a write is refused for the seconds the copy takes (reads continue)
         if let Some(h) = &ctx.db {
             // (a read of a sensitive file writes an audit entry, so it is refused too)
@@ -727,7 +752,10 @@ impl Api {
         } else {
             return Err(ApiError::new(401, "auth.required", "Sign in with POST /api/v1/system/session, or send a bearer token.").header("WWW-Authenticate", "Bearer"));
         };
-        ident.session.touch(now);
+        // polling the usage page renews neither the idle time of the session nor (being a read of figures) anything else of it
+        if route.id != "systemUsage" {
+            ident.session.touch(now);
+        }
         let key = match &ident.token {
             Some(t) => format!("tok:{}", t.id),
             None => format!("user:{}", ident.user.name),
@@ -826,9 +854,12 @@ impl Api {
             };
             dbh = Some(h);
         }
-        self.sys
-            .audit_note(&ident.user.name, &ctx.client, journal::audit::Action::PermissionChange, journal::audit::Outcome::Success, route.id, &auth::Note::new("elevate.used", format!("elevated: {} {}", ctx.req.method, ctx.req.path)).s("method", &ctx.req.method).s("path", &ctx.req.path))
-            .map_err(ApiError::internal)?;
+        // (the live usage figures are polled every few seconds: they are not an act worth an audit entry each time)
+        if route.id != "systemUsage" {
+            self.sys
+                .audit_note(&ident.user.name, &ctx.client, journal::audit::Action::PermissionChange, journal::audit::Outcome::Success, route.id, &auth::Note::new("elevate.used", format!("elevated: {} {}", ctx.req.method, ctx.req.path)).s("method", &ctx.req.method).s("path", &ctx.req.path))
+                .map_err(ApiError::internal)?;
+        }
         if let Some(h) = dbh {
             ctx.p = Some(self.sys.admin_principal(&ident.user, ctx.param("db")));
             ctx.db = Some(h);

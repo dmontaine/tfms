@@ -636,6 +636,18 @@ fn serve_once(a: &Args) -> Result<bool, String> {
     cfg.api.idle = std::time::Duration::from_secs(sys.system_num("session_idle_seconds"));
     cfg.api.absolute = std::time::Duration::from_secs(sys.system_num("session_absolute_seconds"));
     cfg.limits.max_body = sys.system_num("http_max_body") as usize;
+    // The workers and the queue of waiting connections are worked out from the machine (or pinned: they take effect at a start, so here).
+    // The open-files limit is raised to the hard one first: a connection is a file.
+    oslayer::raise_open_files();
+    {
+        use api::capacity::{derive, read_machine, Pins, Profile};
+        let dir = a.data_dir();
+        let (m, profile) = (read_machine(&dir), Profile::load(&dir));
+        let pins = Pins { heavy_slots: sys.system_value("heavy_slots").as_u64(), http_workers: sys.system_value("http_workers").as_u64(), http_wait_queue: sys.system_value("http_wait_queue").as_u64() };
+        let d = derive(&m, profile.run_cost(), &pins);
+        cfg.limits.workers = d.http_workers.value as usize;
+        cfg.limits.queue = d.http_wait_queue.value as usize;
+    }
     // A record is held to the request body limit and never above what the storage engine holds in one value.
     cfg.api.max_record = cfg.limits.max_body.min(limits::ENGINE_VALUE_BYTES as usize);
     cfg.api.log = Some(Arc::new(|line: &str| oslayer::errln!("{}", line)));
@@ -782,6 +794,26 @@ fn run_db_restore(a: &Args) -> i32 {
     }
 }
 
+/// What is worked out now: by the running server when this command is carried out for one, else by this shell's own reading of the machine.
+fn derived_now(sys: &auth::System, dir: &std::path::Path) -> api::capacity::Derived {
+    if let Some(api) = api::current_api() {
+        return api.capacity_parts().1;
+    }
+    use api::capacity::{derive, read_machine, Pins, Profile};
+    let (m, profile) = (read_machine(dir), Profile::load(dir));
+    let pins = Pins { heavy_slots: sys.system_value("heavy_slots").as_u64(), http_workers: sys.system_value("http_workers").as_u64(), http_wait_queue: sys.system_value("http_wait_queue").as_u64() };
+    derive(&m, profile.run_cost(), &pins)
+}
+
+fn derived_entry<'d>(d: &'d api::capacity::Derived, name: &str) -> Option<&'d api::capacity::Entry> {
+    match name {
+        "heavy_slots" => Some(&d.heavy_slots),
+        "http_workers" => Some(&d.http_workers),
+        "http_wait_queue" => Some(&d.http_wait_queue),
+        _ => None,
+    }
+}
+
 const SETTINGS_USAGE: &str = "Usage:
   tfmd settings show [NAME] [--db DATABASE] [--data-dir DIR] [--key-file FILE]
                                                                    every setting, its value, and the value it is delivered with; or one
@@ -803,6 +835,78 @@ const LIMITS_USAGE: &str = "Usage:
   tfmd limits table              the limits as the Markdown tables of docs/limits.md (the registry is the one source of both)
 It reads no database and needs no data directory.";
 
+const CAPACITY_USAGE: &str = "Usage:
+  tfmd capacity [--explain] [--format json|text]    what the machine is, the values tfmd works out from it (and the rule of each), and how many
+                                                    people can work at once; read only.  Of the running server's machine when a server runs, else
+                                                    of this shell's (it says so)
+  tfmd capacity measure                             measure this machine (a durable write, a BASIC run at its limit; about a minute at most) and
+                                                    keep the result beside the data";
+
+/// `tfmd capacity ...`: the machine, what is derived from it and the estimate; `measure` measures it.
+pub fn run_capacity(raw: &[Vec<u8>]) -> i32 {
+    let a = match Args::parse(raw, &["format", "data-dir", "key-file"], &["explain", "help"]) {
+        Ok(a) => a,
+        Err(m) => return usage("capacity", &format!("{}\n{}", m, CAPACITY_USAGE)),
+    };
+    if a.flag("help") {
+        oslayer::outln!("{}", CAPACITY_USAGE);
+        return 0;
+    }
+    let r = (|| -> Result<i32, String> {
+        let json = json_format(&a)?;
+        let dir = a.data_dir();
+        match a.pos.first().map(String::as_str) {
+            None => {}
+            Some("measure") if a.pos.len() == 1 => {
+                // in the running server it takes a heavy slot (measuring never overcommits the machine it measures)
+                let _slot = match api::current_api() {
+                    Some(api) => Some(api.heavy_slot("tfmd", api::heavy::Class::Job).map_err(|e| e.detail)?),
+                    None => None,
+                };
+                let p = api::capacity::measure(&dir)?;
+                if let Some(api) = api::current_api() {
+                    api.refresh_capacity();
+                }
+                oslayer::outln!(
+                    "measured: a durable write takes {:.2} ms (99th percentile {:.2} ms); a BASIC run at its limit takes {} MiB",
+                    p.commit_median_seconds.unwrap_or(0.0) * 1000.0,
+                    p.commit_p99_seconds.unwrap_or(0.0) * 1000.0,
+                    p.run_cost_bytes.unwrap_or(0) >> 20
+                );
+                return Ok(0);
+            }
+            Some(_) => return Err(uerr(format!("say `measure`, or nothing\n{}", CAPACITY_USAGE))),
+        }
+        let (source, m, d, p) = match api::current_api() {
+            Some(api) => {
+                let (m, d, p) = api.capacity_parts();
+                ("server", m, d, p)
+            }
+            None => {
+                use api::capacity::{derive, read_machine, Pins, Profile};
+                let (m, p) = (read_machine(&dir), Profile::load(&dir));
+                // the pins are the system database's: read when it can be opened, else everything is at auto
+                let pins = match open_system(&a, false) {
+                    Ok((sys, _)) => Pins { heavy_slots: sys.system_value("heavy_slots").as_u64(), http_workers: sys.system_value("http_workers").as_u64(), http_wait_queue: sys.system_value("http_wait_queue").as_u64() },
+                    Err(_) => Pins::default(),
+                };
+                let d = derive(&m, p.run_cost(), &pins);
+                ("shell", m, d, p)
+            }
+        };
+        if json {
+            oslayer::outln!("{}", api::capacity::document(source, &m, &d, &p).to_text());
+        } else {
+            oslayer::out!("{}", api::capacity::text(source, &m, &d, &p, a.flag("explain")));
+        }
+        Ok(0)
+    })();
+    match r {
+        Ok(c) => c,
+        Err(m) => fail_or_usage("capacity", &m),
+    }
+}
+
 /// `tfmd limits ...`: the limits registry on the command line (`limits`).
 pub fn run_limits(raw: &[Vec<u8>]) -> i32 {
     // (the global flags every command takes: `limits` reads no database, so they say nothing here)
@@ -817,7 +921,19 @@ pub fn run_limits(raw: &[Vec<u8>]) -> i32 {
     match (a.pos.first().map(String::as_str), a.opt("format")) {
         (Some("table"), None) => oslayer::out!("{}", limits::docs_body()),
         (None, None | Some("text")) => oslayer::out!("{}", limits::list_text()),
-        (None, Some("json")) => oslayer::outln!("{}", limits::json()),
+        (None, Some("json")) => {
+            // the rows worked out from the machine carry the value they have now: the running server's, else this shell's own reading
+            let d = match api::current_api() {
+                Some(api) => api.capacity_parts().1,
+                None => {
+                    use api::capacity::{derive, read_machine, Pins, Profile};
+                    let dir = a.data_dir();
+                    let (m, profile) = (read_machine(&dir), Profile::load(&dir));
+                    derive(&m, profile.run_cost(), &Pins::default())
+                }
+            };
+            oslayer::outln!("{}", limits::json_with(&|s| derived_entry(&d, s).map(|e| e.value)))
+        }
         (None, Some(other)) => return fail("limits", &format!("--format is text or json, not {}\n{}", other, LIMITS_USAGE)),
         _ => return fail("limits", &format!("say what to show\n{}", LIMITS_USAGE)),
     }
@@ -906,8 +1022,12 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
                 let mut code = 0;
                 oslayer::outln!("system settings:");
                 let o = sys.system_overrides()?;
+                let derived = derived_now(&sys, &a.data_dir());
                 for d in settings::defs(settings::Scope::System) {
-                    oslayer::outln!("  {} = {}", d.name, show(d, &o.value(d)));
+                    match derived_entry(&derived, d.name) {
+                        Some(e) => oslayer::outln!("{}", api::capacity::settings_line(d.name, e)),
+                        None => oslayer::outln!("  {} = {}", d.name, show(d, &o.value(d))),
+                    }
                 }
                 for name in sys.database_names() {
                     match sys.db_overrides(&name) {
@@ -936,7 +1056,10 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
                     settings::Scope::System => sys.system_overrides()?.value(d),
                     settings::Scope::Database => sys.db_overrides(a.opt("db").unwrap_or(""))?.value(d),
                 };
-                oslayer::outln!("{}", show(d, &v));
+                match derived_entry(&derived_now(&sys, &a.data_dir()), d.name) {
+                    Some(e) if scope == settings::Scope::System => oslayer::outln!("{}", api::capacity::settings_line(d.name, e)),
+                    _ => oslayer::outln!("{}", show(d, &v)),
+                }
                 Ok(0)
             }
             "set" | "reset" => {
@@ -957,11 +1080,16 @@ pub fn run_settings(raw: &[Vec<u8>]) -> i32 {
                     settings::Scope::System => sys.set_system_setting(name, &text, &who, "local")?,
                     settings::Scope::Database => sys.set_db_setting(a.opt("db").unwrap_or(""), name, &text, &who, "local")?,
                 };
+                // a running server follows a pin of heavy_slots at once
+                if let Some(api) = api::current_api() {
+                    api.refresh_capacity();
+                }
                 match change {
                     Some(c) if c.def.name == "backup_security" => {
                         oslayer::outln!("{}", c.line());
                         oslayer::outln!("The next backups are sealed. The open backups already made stay readable by anyone who has a copy until they age out: `tfmd backup prune --open` removes them early.");
                     }
+                    Some(c) if matches!(c.def.name, "http_workers" | "http_wait_queue") => oslayer::outln!("{} - takes effect at restart", c.line()),
                     Some(c) => oslayer::outln!("{}", c.line()),
                     None => oslayer::outln!("{} is {} already: nothing was changed", name, show(d, &d.parse(&text)?)),
                 }

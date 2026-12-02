@@ -276,7 +276,11 @@ fn the_defaults_in_force_are_the_registry() {
     assert_eq!(h.max_body as u64, num("http.body"));
     assert_eq!(h.header_timeout.as_secs(), num("http.timeouts"));
     assert_eq!((h.body_timeout.as_secs(), h.idle_timeout.as_secs(), h.write_timeout.as_secs()), (HTTP_BODY_SECS, HTTP_IDLE_SECS, HTTP_WRITE_SECS));
-    assert_eq!(h.queue as u64, num("http.queue"));
+    // (N12, 1 Dec 2026: the queue is four for each worker - it was the constant 256 - so it is the registry's auto row, not a number of it)
+    assert_eq!(h.queue, h.workers * HTTP_QUEUE_PER_WORKER);
+    assert!(matches!(find("http.queue").map(|l| l.source), Some(Source::Auto { setting: "http_wait_queue", .. })));
+    assert_eq!(num("run.light_memory"), LIGHT_RUN_BYTES as u64);
+    assert_eq!(num("run.wait_seconds"), RUN_WAIT_SECS);
     assert_eq!(h.max_streams as u64, num("http.streams"));
 
     let v = basic_vm::Limits::default();

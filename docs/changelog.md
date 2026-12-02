@@ -6,6 +6,29 @@ What changed between releases, for the people and programs that use tfmd. This p
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## tfmd sizes itself: heavy work by slots, `server.busy`, `tfmd capacity` (self-configuration stages 1 and 2a)
+
+Old -> new:
+
+- A burst of heavy BASIC runs on a small machine could get the server killed by the kernel. Now heavy work (a program run - `call`, a
+  job - and a handler or computed field **marked heavy**) takes one of `heavy_slots` slots; the rest wait, at most 60 seconds
+  (`run.wait_seconds`, never counted in a run's time), then get `503 server.busy` with a `Retry-After` of 2 to 5 seconds, before anything ran.
+- A BASIC run inside an ordinary request (a form handler, a computed field, a CALL from either) has **32 MiB** of values
+  (`run.light_memory`), the same on every machine; a heavy run still has 256 MiB. A handler that passes it is a `500 handler.fault` for
+  the person, and the server log names `sys.limit.memory` and says to mark the handler heavy: in the form file, `"save": {"program":
+  "name", "heavy": true}` (the plain name is the light one).
+- A virtual computed field whose formula passed 32 MiB read as an empty value with status 200. Now the read (or the answer of the write)
+  is refused, naming `sys.limit.memory` and `heavy`; mark the computed field heavy (`--heavy`) if it needs the memory.
+- `catalog show`: `heavy` of a computed field is only what a person declared; what the formula's text suggests is `heavy_suggested`.
+- The HTTP wait queue was a constant 256 connections; it is now **four times the workers** (64 on a 16-worker machine), so a small machine
+  turns work away earlier. A full queue is answered `503 server.busy` with the spread `Retry-After`; `GET /health` is still answered.
+- New settings `heavy_slots`, `http_workers` and `http_wait_queue`: a whole number, or `auto` (as delivered: tfmd works the number
+  out from the CPUs and memory it finds). A pin of `heavy_slots` above what memory allows is held to it, and the health page says so.
+  `max_parallel_runs` and `wait_queue` never were settings: the refusal names the new names.
+- New: `tfmd capacity [--explain] [--format json]` and `tfmd capacity measure`; `GET /api/v1/system/capacity`, `/system/usage` and
+  `/system/health` (admin mode). The limits `tfmd limits` lists gain `run.light_memory`, `run.wait_seconds`, `run.heavy_slots` and
+  `http.workers`; `http.queue` is worked out (`source.kind` `auto`).
+
 ## Formulas: computed fields in the BASIC formula language (names stage 6)
 
 Old -> new:

@@ -269,6 +269,7 @@ pub(crate) fn read_request(
         via_unix: chan.via_unix,
         peer_uid: chan.peer_uid,
         admin: chan.admin,
+        client: crate::ClientProbe::default(),
     };
     Ok(Parsed { req, keep_alive, head_only })
 }

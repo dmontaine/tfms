@@ -56,8 +56,8 @@ const CATALOG_USAGE: &str = "Usage:
                                                               (defines a computed field, or changes the formula of one; the formula is one
                                                                expression or a body ending in `return`, read first: a mistake, and
                                                                anything that is not safe, is refused naming it; --group makes a row
-                                                               formula (one answer per row of the group), --heavy marks one that costs
-                                                               much, --approve clears `needs review` of an imported one)
+                                                               formula (one answer per row of the group), --heavy marks one that needs
+                                                               more than 32 MiB of values (it then takes a heavy slot), --approve clears `needs review` of an imported one)
   tfmd catalog suggest [FILE] --db DB [--format json|text]    (relationships the data suggests, with match rates; applies nothing)
   tfmd catalog retype FILE FIELD TYPE --db DB [--apply]       (reports the values that would become invalid first)
   tfmd catalog drop FILE FIELD --db DB                        (drops a field from the description; the stored values stay in the record, its position is never

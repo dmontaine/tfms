@@ -81,6 +81,9 @@ pub(crate) struct FF {
     pub rules: Vec<Rule>,
     pub load: Option<String>,
     pub save: Option<String>,
+    /// The handlers the form file marks heavy (`{"program": ..., "heavy": true}`): each takes a heavy slot (selfconfig names row 93).
+    pub heavy_load: bool,
+    pub heavy_save: bool,
     pub raw: Json,
 }
 
@@ -124,6 +127,8 @@ pub(crate) fn ff_of_json(j: &Json) -> Option<FF> {
         rules: rs,
         load: j.get("handlers").and_then(|h| h.str("load")).map(str::to_string),
         save: j.get("handlers").and_then(|h| h.str("save")).map(str::to_string),
+        heavy_load: j.arr("heavy_handlers").is_some_and(|a| a.iter().any(|x| matches!(x, Json::Str(s) if s == "load"))),
+        heavy_save: j.arr("heavy_handlers").is_some_and(|a| a.iter().any(|x| matches!(x, Json::Str(s) if s == "save"))),
         raw: j.clone(),
     })
 }
@@ -998,7 +1003,7 @@ pub fn get_record(ctx: &mut Ctx) -> ApiResult<Response> {
     if let (Some(h), Json::Obj(m)) = (&ff.load, &mut body) {
         // the handler gets the stored record, built here; what it returns is filtered to the form
         let rec = json::parse(&String::from_utf8_lossy(&record_json(&id, &stored, &[]))).map_err(ApiError::internal)?;
-        let out = progs::run_form_handler(ctx, &a.dbh, &a.p, &a.loaded, &a.st, &h.to_ascii_lowercase(), &rec, None)?;
+        let out = progs::run_form_handler(ctx, &a.dbh, &a.p, &a.loaded, &a.st, &h.to_ascii_lowercase(), ff.heavy_load, &rec, None)?;
         let shown: BTreeMap<String, Json> = v.fields.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
         let filtered: Vec<(String, Json)> = match out {
             Json::Obj(items) => items
@@ -1228,6 +1233,8 @@ fn write_core(ctx: &Ctx, a: &AppCtx, ff: &FF, info: &FileInfo, s: &mut txn::Sess
     // gets the stored record with the validated writable fields, may return values for writable
     // fields or refuse, and what it returns is re-validated like the person's own input.  A
     // refusal or a fault rolls the transaction back, the handler's own writes with it.
+    // (a handler marked heavy takes its slot BEFORE the transaction opens: nothing waits for a slot while it holds the write's locks)
+    let _heavy_slot = if ff.save.is_some() && ff.heavy_save { Some(ctx.api.heavy_slot(&crate::system::principal_key(ctx.ident()?), crate::heavy::Class::Person)?) } else { None };
     let began = ff.save.is_some() && !in_txn;
     if began {
         s.begin();
@@ -1238,7 +1245,7 @@ fn write_core(ctx: &Ctx, a: &AppCtx, ff: &FF, info: &FileInfo, s: &mut txn::Sess
         let joined = cols.join(&record::FIELD_MARK);
         let joined = a.dbh.temporal(info).from_input(&joined).unwrap_or(joined);
         let rec = json::parse(&String::from_utf8_lossy(&record_json(id, &joined, &[]))).map_err(ApiError::internal)?;
-        let values = progs::run_save_handler(ctx, &a.dbh, &a.p, &a.loaded, &a.st, &h.to_ascii_lowercase(), &rec, &mut *s)?;
+        let values = progs::run_save_handler(ctx, &a.dbh, &a.p, &a.loaded, &a.st, &h.to_ascii_lowercase(), ff.heavy_save, &rec, &mut *s)?;
         apply(&mut cols, &mut taken, &values).map_err(|e| e.with("source", jx::s("save handler")))?;
     }
     // a group is written whole: every column, the same number of rows

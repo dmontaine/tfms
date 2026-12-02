@@ -603,7 +603,7 @@ fn inner(ctx: &Ctx, method: &str, path: &str, headers: &[(String, String)], body
         h.push(("content-type".into(), "application/json".into()));
     }
     h.extend(headers.iter().cloned());
-    let r = Request { method: method.to_string(), path: path.to_string(), query: String::new(), headers: h, body: body.unwrap_or("").as_bytes().to_vec(), peer: ctx.req.peer.clone(), via_unix: ctx.req.via_unix, peer_uid: None, admin: false };
+    let r = Request { method: method.to_string(), path: path.to_string(), query: String::new(), headers: h, body: body.unwrap_or("").as_bytes().to_vec(), peer: ctx.req.peer.clone(), via_unix: ctx.req.via_unix, peer_uid: None, admin: false, client: http::ClientProbe::default() };
     let resp = ctx.api.route_internal(&r, "approval");
     let text = match resp.body {
         http::Body::Bytes(b) => String::from_utf8_lossy(&b).into_owned(),

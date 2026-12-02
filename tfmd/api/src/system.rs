@@ -1,0 +1,205 @@
+// tfmd - The Free Multivalue Database. Copyright (c) Donald Montaine.
+// Licensed under the BSD 2-Clause License (SPDX-License-Identifier: BSD-2-Clause); the full text is in LICENSE.
+// Written in a clean room from a behavioural specification; contains no GPL or other copyleft code.
+
+//! The machine as the running server sees it: read at start and every few seconds, shown by `GET /system/capacity`, `/system/usage` and
+//! `/system/health` and by `tfmd capacity`, and the one place the heavy slots take their number from (self-configuration names rows 13-47,
+//! 83-90).  Admin mode to read, like the settings.
+
+use crate::capacity::{self, Derived, Machine, Pins, Profile};
+use crate::err::{ApiError, ApiResult};
+use crate::heavy::{self, Busy, Class, Slot};
+use crate::{Api, Ctx};
+use auth::jx;
+use http::Response;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use text::json::Json;
+
+/// What the server last read of the machine.
+pub(crate) struct Cap {
+    started: Machine,
+    now: Machine,
+    derived: Derived,
+    profile: Profile,
+}
+
+impl Cap {
+    pub(crate) fn new(dir: &Path) -> Cap {
+        let m = capacity::read_machine(dir);
+        let profile = Profile::load(dir);
+        let derived = capacity::derive(&m, profile.run_cost(), &Pins::default());
+        Cap { started: m.clone(), now: m, derived, profile }
+    }
+}
+
+/// The memory the machine has free now, for admission: read at most five times a second, whatever the number of waiters.
+fn probe(dir: PathBuf, cost: Arc<AtomicU64>) -> heavy::MemoryProbe {
+    let cache: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+    Arc::new(move || {
+        let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+        let free = match *c {
+            Some((at, f)) if at.elapsed() < Duration::from_millis(200) => f,
+            _ => {
+                let f = capacity::read_machine(&dir).memory_free_bytes;
+                *c = Some((Instant::now(), f));
+                f
+            }
+        };
+        Some((free, cost.load(Ordering::Relaxed)))
+    })
+}
+
+/// Starts the heavy slots from the machine: called when the API is made.
+pub(crate) fn install(api: &Arc<Api>) {
+    api.refresh_capacity();
+    let cost = Arc::new(AtomicU64::new(api.cap.lock().unwrap_or_else(|e| e.into_inner()).profile.run_cost()));
+    api.heavy.set_memory_probe(Some(probe(api.dir.clone(), cost)));
+}
+
+fn pin(api: &Api, name: &str) -> Option<u64> {
+    api.sys.system_value(name).as_u64()
+}
+
+/// The value of a system setting when an administrator changed it from the delivered one; None while it is the delivered one.
+fn pin_differs(api: &Api, name: &str, delivered: Option<u64>) -> Option<u64> {
+    let now = pin(api, name);
+    (now != delivered).then_some(now).flatten()
+}
+
+impl Api {
+    /// Reads the machine and the pins again and gives the heavy slots their number (and the waiters' bound: half the workers).
+    pub fn refresh_capacity(&self) {
+        let dir = self.dir.clone();
+        let m = capacity::read_machine(&dir);
+        let profile = Profile::load(&dir);
+        let pins = Pins { heavy_slots: pin(self, "heavy_slots"), http_workers: pin(self, "http_workers"), http_wait_queue: pin(self, "http_wait_queue") };
+        let d = capacity::derive(&m, profile.run_cost(), &pins);
+        self.heavy.set_workers(d.http_workers.value as usize);
+        self.heavy.configure(d.heavy_slots.value as usize, d.heavy_bound as usize);
+        // the session times follow the settings too (an administrator who lowers the idle time means it for the sessions open now)
+        let changed = |name: &str| settings::find(name).and_then(|def| pin_differs(self, name, def.default_value().as_u64()));
+        self.sessions.set_times(changed("session_idle_seconds"), changed("session_absolute_seconds"));
+        let mut c = self.cap.lock().unwrap_or_else(|e| e.into_inner());
+        c.now = m;
+        c.derived = d;
+        c.profile = profile;
+    }
+
+    /// The capacity document, as the server sees its machine.
+    pub fn capacity_json(&self) -> Json {
+        self.refresh_capacity();
+        let c = self.cap.lock().unwrap_or_else(|e| e.into_inner());
+        capacity::document("server", &c.now, &c.derived, &c.profile)
+    }
+
+    /// What the server worked out (for the command line, through the administration socket).
+    pub fn capacity_parts(&self) -> (Machine, Derived, Profile) {
+        self.refresh_capacity();
+        let c = self.cap.lock().unwrap_or_else(|e| e.into_inner());
+        (c.now.clone(), c.derived.clone(), c.profile.clone())
+    }
+
+    /// The effective value of a derived setting now.
+    pub fn derived_value(&self, setting: &str) -> Option<u64> {
+        let c = self.cap.lock().unwrap_or_else(|e| e.into_inner());
+        match setting {
+            "heavy_slots" => Some(c.derived.heavy_slots.value),
+            "http_workers" => Some(c.derived.http_workers.value),
+            "http_wait_queue" => Some(c.derived.http_wait_queue.value),
+            _ => None,
+        }
+    }
+
+    fn heavy_wait(&self) -> Duration {
+        #[cfg(any(test, feature = "test-hooks"))]
+        {
+            Duration::from_millis(self.cfg.heavy_wait_ms)
+        }
+        #[cfg(not(any(test, feature = "test-hooks")))]
+        {
+            Duration::from_secs(limits::RUN_WAIT_SECS)
+        }
+    }
+
+    /// Takes a heavy slot for the request on this thread (its person, token, or the job's owner), or says the server is busy.
+    /// Work already inside a slot shares it.  A job waits as long as it takes; a request waits `run.wait_seconds`.
+    pub fn heavy_slot(&self, principal: &str, class: Class) -> Result<Slot, ApiError> {
+        let (wait, bounded) = match class {
+            Class::Person => (Some(self.heavy_wait()), true),
+            Class::Job => (None, false),
+        };
+        // a request that waits looks at its client now and then: one that has gone leaves the queue and never runs
+        let gone: Option<&dyn Fn() -> bool> = if class == Class::Person { Some(&heavy::client_gone) } else { None };
+        self.heavy.acquire_unless_gone(principal, class, wait, bounded, gone).map_err(busy)
+    }
+
+    /// The slot for the request being served now (its principal was set by the router).
+    pub fn heavy_slot_for_request(&self) -> Result<Slot, ApiError> {
+        let (who, class) = heavy::current().unwrap_or_else(|| ("anonymous".to_string(), Class::Person));
+        self.heavy_slot(&who, class)
+    }
+}
+
+/// `503 server.busy` with its `Retry-After`: given before anything ran.
+pub(crate) fn busy(b: Busy) -> ApiError {
+    let why = match b {
+        Busy::Bound => "Too many heavy requests are running or waiting.",
+        Busy::Waited => "A heavy request waited for a free slot as long as it may.",
+        Busy::Gone => "The client of this heavy request went away while it waited.",
+    };
+    ApiError::new(503, "server.busy", format!("{} Nothing was done: try again in a few seconds.", why)).header("Retry-After", &heavy::retry_after().to_string())
+}
+
+/// The key of the person or token a request is from (`by_principal`): the user name, or `token:ID`.
+pub(crate) fn principal_key(ident: &crate::Ident) -> String {
+    match &ident.token {
+        Some(t) => format!("token:{}", t.id),
+        None => ident.user.name.clone(),
+    }
+}
+
+thread_local! {
+    static CURRENT_API: RefCell<Option<Arc<Api>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with `api` as the server a command of the administration socket is carried out for.
+pub fn with_current_api<R>(api: &Arc<Api>, f: impl FnOnce() -> R) -> R {
+    let prev = CURRENT_API.with(|c| c.replace(Some(api.clone())));
+    let r = f();
+    CURRENT_API.with(|c| *c.borrow_mut() = prev);
+    r
+}
+
+/// The server the command being carried out is for; None when the command runs in the shell with no server.
+pub fn current_api() -> Option<Arc<Api>> {
+    CURRENT_API.with(|c| c.borrow().clone())
+}
+
+// ---- the routes ---------------------------------------------------------------------------------------------
+
+pub fn get_capacity(ctx: &mut Ctx) -> ApiResult<Response> {
+    Ok(Response::new(200).json(ctx.api.capacity_json().to_text()))
+}
+
+pub fn get_usage(ctx: &mut Ctx) -> ApiResult<Response> {
+    let mut v = match ctx.api.heavy.usage() {
+        Json::Obj(v) => v,
+        _ => Vec::new(),
+    };
+    let sessions = ctx.api.sessions.count();
+    v.push(("sessions".to_string(), jx::n(sessions as u64)));
+    Ok(Response::new(200).json(Json::Obj(v).to_text()))
+}
+
+pub fn get_health(ctx: &mut Ctx) -> ApiResult<Response> {
+    ctx.api.refresh_capacity();
+    let items = {
+        let c = ctx.api.cap.lock().unwrap_or_else(|e| e.into_inner());
+        capacity::health(&c.now, &c.derived, &c.started)
+    };
+    Ok(Response::new(200).json(jx::obj(vec![("items", Json::Arr(items)), ("next", Json::Null)]).to_text()))
+}

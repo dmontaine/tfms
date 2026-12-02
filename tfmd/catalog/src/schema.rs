@@ -63,10 +63,13 @@ pub fn field_json(f: &FieldDef, meta: &FileMeta, st: &State) -> Json {
         // when a person marked it)
         let built = st.built(&meta.row.name, f.id).and_then(|b| b.ok());
         let volatile = built.as_ref().is_some_and(|b| b.volatile);
-        let heavy = c.heavy || built.as_ref().is_some_and(|b| b.heavy);
+        // `heavy` is the DECLARED mark only - what takes a heavy slot (selfconfig names N5); `heavy_suggested` is the
+        // inference from the formula's text, shown and never acted on
+        let suggested = built.as_ref().is_some_and(|b| b.heavy);
         items.push(("stored", jx::b(c.stored)));
         items.push(("volatile", jx::b(volatile)));
-        items.push(("heavy", jx::b(heavy)));
+        items.push(("heavy", jx::b(c.heavy)));
+        items.push(("heavy_suggested", jx::b(suggested)));
     }
     if let Some(g) = &f.group {
         items.push(("group", jx::s(g)));

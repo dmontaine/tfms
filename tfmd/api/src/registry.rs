@@ -271,6 +271,7 @@ pub static PROBLEMS: &[Problem] = &[
     p("operation.not_found", 404, "There is no such operation for you. Check the id, or start the work again.", &[]),
     p("operation.finished", 409, "The operation finished already, so it cannot be cancelled. Read its result.", &[]),
     p("request.not_acceptable", 406, "This route cannot answer in the format the Accept header asks for. It offers {offers}; send an Accept header that names one of them.", &["offers"]),
+    p("server.busy", 503, "The server is busy with other work, and nothing was done. Wait for the time in Retry-After and send the request again.", &[]),
     p("server.not_ready", 503, "The server is not ready yet: it is starting or held for maintenance. Try again in a few seconds.", &[]),
     p("operation.interrupted", 500, "The server stopped while the operation was running. Start the work again if it is still wanted.", &[]),
     p("idempotency.mismatch", 422, "This Idempotency-Key was used for another request. Send a new key for a different request.", &[]),

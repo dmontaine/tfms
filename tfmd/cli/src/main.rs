@@ -46,6 +46,11 @@ const SUBCOMMANDS: &[Subcommand] = &[
         run: server::admin::run_settings,
     },
     Subcommand {
+        name: "capacity",
+        about: "what the machine is, what tfmd works out from it, and how many people can work at once (--explain, --format json); `capacity measure` measures it",
+        run: server::admin::run_capacity,
+    },
+    Subcommand {
         name: "backup",
         about: "backups: now, list, verify, prune, schedule, status, security, kit (verified, nightly at 03:30 as delivered)",
         run: server::backupcli::run_backup,
@@ -143,7 +148,7 @@ const SUBCOMMANDS: &[Subcommand] = &[
 ];
 
 /// The subcommands that go to the running server when there is one.
-const PROXIED: &[&str] = &["user", "token", "oauth", "db", "backup", "settings", "dump", "audit", "query", "catalog", "project", "deployment", "trust", "job"];
+const PROXIED: &[&str] = &["user", "token", "oauth", "db", "backup", "settings", "capacity", "dump", "audit", "query", "catalog", "project", "deployment", "trust", "job"];
 
 /// Commands of the old grammar, each refused (exit 2) naming the new form.
 const RETIRED: &[(&str, &str)] = &[
