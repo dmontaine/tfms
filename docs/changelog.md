@@ -6,6 +6,16 @@ What changed between releases, for the people and programs that use WebMV (calle
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## The Data model page and the data health of the catalog (2 Dec 2026)
+
+New, nothing renamed: the studio's **Data model** page (`#/db/DB/model`), the route **`GET /dbs/{db}/catalog/health`** (operation
+`getCatalogHealth`, `?file=` for one file), the MCP tool **`get_catalog_health`** (17 read tools now), `wmv catalog check --health [FILE]
+--db DB [--format json|text]`, seven system settings (`group_notice_rows`, `group_notice_bytes`, `group_warning_rows`,
+`group_warning_bytes`, `group_serious_share`, `health_sample`, `health_window_days`) and the project kind **`diagram`**
+(`files/NAME.diagram.json`, `diagram-1.json`: the places of the cards, saved by "Save layout"). A write refused as stale (412
+`record.conflict`) is now noted in the audit journal as a failed write of that record (no values); the health counts these.
+`/vendor/diagram.js` is d3-zoom, d3-drag, d3-selection and dagre.
+
 ## Charts and dashboards in the web interface (2 Dec 2026)
 
 New, nothing renamed: the **`dashboard`** project kind (`dashboards/NAME.dashboard.json`, `dashboard-1.json`, an app menu entry

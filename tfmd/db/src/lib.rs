@@ -11,6 +11,7 @@
 
 pub mod backup;
 pub mod dates;
+pub mod health;
 pub mod keyfile;
 pub mod keys;
 pub mod layout;

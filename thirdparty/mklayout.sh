@@ -11,7 +11,7 @@ nm=$here/build/node_modules
 rm -rf "$here/build"
 mkdir -p "$nm"
 n=0
-for list in packages.txt packages-sheets.txt packages-docs.txt; do
+for list in packages.txt packages-sheets.txt packages-docs.txt packages-diagram.txt; do
     while read -r name ver rest; do
         case "$name" in ''|'#'*) continue ;; esac
         case "$name" in @esbuild/*) continue ;; esac     # the build tool itself, not a bundled library

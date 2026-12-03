@@ -3,7 +3,7 @@
 # Prints OK or MISMATCH per package; exits 1 on any mismatch (the bad file is deleted). No npm.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-list=${1:-$here/packages.txt}    # a pinned list: packages.txt (default), packages-docs.txt, packages-sheets.txt
+list=${1:-$here/packages.txt}    # a pinned list: packages.txt (default), packages-docs.txt, packages-sheets.txt, packages-diagram.txt
 mkdir -p "$here/downloads"
 bad=0; n=0
 while read -r name ver url integ; do

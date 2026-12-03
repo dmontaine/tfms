@@ -134,6 +134,16 @@ pub const KIT_PASSPHRASE_MIN_CHARS: u64 = 15;
 pub const KEY_KEPT_SLOTS: u64 = 1024;
 /// How many of the newest changes the change feed keeps (a database setting, `changes_keep`).
 pub const CHANGES_KEEP: u64 = 1_000_000;
+/// The catalog's data health (W6a): the levels at which a group inside a record is called large, and the size of the look.
+pub const GROUP_NOTICE_ROWS: u64 = 500;
+pub const GROUP_NOTICE_BYTES: u64 = 256 * 1024;
+pub const GROUP_WARNING_ROWS: u64 = 5000;
+pub const GROUP_WARNING_BYTES: u64 = 1024 * 1024;
+/// A group's bytes as a percent of the record limit at which it is called serious.
+pub const GROUP_SERIOUS_SHARE: u64 = 25;
+/// Records read (a larger file is sampled evenly) and the days of the journal read to find a group that only grows.
+pub const HEALTH_SAMPLE: u64 = 10_000;
+pub const HEALTH_WINDOW_DAYS: u64 = 30;
 pub const BULK_MAX_RECORDS: u64 = 100_000;
 pub const TABLE_COUNT_CAP: u64 = 100_000;
 pub const TABLE_MIN_COUNT: u64 = 5;
@@ -495,6 +505,13 @@ pub const ALL: &[Limit] = &[
     row("files.expression_bytes", Files, "Computed field expression", "The text of one computed field's expression", n(EXPRESSION_BYTES as u64), "bytes", k("catalog::computed"), "the definition is refused (422 `catalog.invalid`: \"an expression is at most 4096 bytes\")", Boundary("the_catalog_limits_at_and_past_the_boundary")),
     row("files.formula_steps", Files, "Steps of one formula", "The steps one run of a formula takes for one record (every instruction its program executes: a statement is a few, a turn of a `for each` a few more)", n(FORMULA_STEPS), "steps", k("basic_vm::computed (Limits::steps)"), "the formula stops, and the query (or the read of the record) that needed its answer is refused, naming `formula_steps`", Engine("formula_limits_are_enforced")),
     row("files.formula_ref_hops", Files, "Refs one formula path follows", "The refs one path of a formula follows (`customer.region.manager.name` follows three)", n(FORMULA_REF_HOPS as u64), "refs", k("basic_check::formula::REF_HOPS"), "the formula is refused when it is written (a message naming `formula_ref_hops`)", Engine("formula_limits_are_enforced")),
+    row("files.group_notice_rows", Files, "Group rows noticed", "Rows of one group inside one record above which the data health says \"large; fine if it stays this size\"", n(GROUP_NOTICE_ROWS), "rows", setting("group_notice_rows", 1, 10_000_000), "not a refusal: the group's badge in the Data model page and `wmv catalog check --health` show a notice", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.group_notice_bytes", Files, "Group bytes noticed", "Bytes of one group's values inside one record above which the data health says \"large; fine if it stays this size\"", n(GROUP_NOTICE_BYTES), "bytes", setting("group_notice_bytes", 1024, 4 * 1024 * 1024 * 1024), "not a refusal: a notice, as for the rows", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.group_warning_rows", Files, "Group rows warned", "Rows of one group inside one record above which the data health warns that it will be slow to change and will collide", n(GROUP_WARNING_ROWS), "rows", setting("group_warning_rows", 1, 10_000_000), "not a refusal: a warning, with the fix \"move this group to its own file\"", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.group_warning_bytes", Files, "Group bytes warned", "Bytes of one group's values inside one record above which the data health warns", n(GROUP_WARNING_BYTES), "bytes", setting("group_warning_bytes", 1024, 4 * 1024 * 1024 * 1024), "not a refusal: a warning, as for the rows", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.group_serious_share", Files, "Group share of the record limit", "The share of the record size limit (in percent) that one group's values may take before the data health calls it serious", n(GROUP_SERIOUS_SHARE), "percent", setting("group_serious_share", 1, 100), "not a refusal: a serious mark; the refusal stays the record size limit", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.health_sample", Files, "Records the data health reads", "A file of up to this many records is read whole for its data health; a larger one by an even sample of this many", n(HEALTH_SAMPLE), "records", setting("health_sample", 100, 10_000_000), "the answer says it was sampled and of how many records", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.health_window_days", Files, "Days of the growth look", "How many days of the audit journal are read to find a group that only ever grows, and to count stale writes", n(HEALTH_WINDOW_DAYS), "days", setting("health_window_days", 1, 365), "not a refusal: older writes are not counted", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     // ---- records ----
     row("record.id_bytes", Records, "Record id length", "One record id, 1 to 4096 bytes: no control character, invisible mark or leading or trailing space", n(RECORD_ID_BYTES as u64), "bytes", k("catalog::idrule::MAX_ID_BYTES"), "the write is refused (422 `record.bad_id`: \"a record id has at most 4096 bytes\")", Boundary("ids_and_names_at_and_past_the_limit")),
     Limit { note: "A request whose whole body is larger is refused by the body limit first. The server holds the record limit to the engine's largest value (1,000,000,000 bytes) even when the setting is higher.", ..row("record.bytes", Records, "Record size", "One record as stored: all its fields, values and subvalues; the request body is held to the same number", n(BODY_BYTES), "bytes", setting("http_max_body", 1024, 4 * 1024 * 1024 * 1024), "413 `record.too_large` (\"the record is larger than the limit\"); a request body over it is 413 `http.body_too_large`", Boundary("a_record_at_the_limit_is_stored_and_one_past_is_refused")) },

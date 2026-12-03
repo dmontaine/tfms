@@ -118,6 +118,27 @@ impl DbHandle {
         self.db.journals().audit.append(entries).map(|_| ()).map_err(|e| e.to_string())
     }
 
+    /// A write refused as stale (412 `record.conflict`) is noted in the audit journal as a failed write of that record, with no values:
+    /// the data health counts these per file (`stale_writes`).  Best effort: a journal that cannot be written changes nothing for the
+    /// caller, who gets the 412 either way.
+    pub fn note_stale_write(&self, actor: &str, client: &str, ks: u32, id: &[u8]) {
+        let entry = journal::audit::Entry {
+            time_ms: journal::audit::now_ms(),
+            session: 0,
+            actor: actor.to_string(),
+            client: client.to_string(),
+            database: self.name.clone(),
+            file: ks,
+            record_id: id.to_vec(),
+            fields: Vec::new(),
+            action: journal::audit::Action::Write,
+            outcome: journal::audit::Outcome::Failed,
+            before: None,
+            after: None,
+        };
+        let _ = self.audit_append(&[entry]);
+    }
+
     /// `409 backup.busy` with `Retry-After`: what a request gets while phase 1 of a rekey of this database rebuilds its files.
     pub fn rekey_busy(&self) -> ApiError {
         ApiError::new(409, "backup.busy", format!("The database {} is being rekeyed: its files are rebuilt under a new key and it takes writes and audited reads again when that is done. Try again in a few seconds.", self.name)).header("Retry-After", "5")

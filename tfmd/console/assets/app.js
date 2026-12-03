@@ -15,6 +15,7 @@ import { databasesPage, filesPage, recordPage, recordsPage, signinPage } from '.
 import { leavePage } from './actionui.js';
 import { appPage, appQueryPage, appsPage, formEditPage, formListPage } from './forms.js';
 import { reportPage } from './report.js';
+import { dataModelPage } from './datamodel.js';
 import { reportListPage, reportViewPage } from './reportview.js';
 import { dashboardListPage, dashboardPage } from './dashboard.js';
 import { approvalCount, approvalsPage, canHaveApprovals, onApprovalChange, startApprovalWatch, stopApprovalWatch } from './approvals.js';
@@ -181,6 +182,7 @@ async function route() {
       title(db);
       if (parts.length === 2) return await filesPage(main, db);
       if (parts[2] === 'audit') return await auditPage(main, db);
+      if (parts[2] === 'model') { title(t('page.datamodel', { db })); return await dataModelPage(main, db); }
       if (parts[2] === 'report') return await reportPage(main, db, parts[3] || '');
       if (parts[2] === 'reports') return await (parts[3] ? reportViewPage(main, db, parts[3], '') : reportListPage(main, db));
       if (parts[2] === 'dashboards') return await (parts[3] ? dashboardPage(main, db, parts[3], '') : dashboardListPage(main, db));

@@ -353,6 +353,9 @@ enum Kind {
 /// The 412 answer, with the current record (in the shape the caller sees) and its ETag so the caller can merge.
 fn conflict(ctx: &Ctx, lens: &Lens, id: &[u8], current: Option<&[u8]>) -> ApiError {
     let mut e = ApiError::new(412, "record.conflict", "The record changed since you read it. Read it again, merge your change and retry; the problem holds the current record.");
+    if let (Ok(dbh), Ok(p)) = (ctx.dbh(), ctx.principal()) {
+        dbh.note_stale_write(&p.actor(), &ctx.client, lens.file.ks, id);
+    }
     if let Some(stored) = current {
         // the current record is shown as a GET of it would show it
         if let Ok(shown) = lens.show_auto(id, stored, ctx.raw_view().unwrap_or(false)) {

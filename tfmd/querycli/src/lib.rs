@@ -49,6 +49,8 @@ const CATALOG_USAGE: &str = "Usage:
   wmv catalog index FILE FIELD [on|off] --db DB [--no-build]  |  build-index FILE FIELD --db DB
   wmv catalog verify-indexes [FILE] --db DB                  (compares every index with a scan; exit 1 on any difference)
   wmv catalog check FILE --db DB [--format json|text]        (exit 1 when any value does not fit)
+  wmv catalog check --health [FILE] --db DB [--format json|text]  (the data health, counts and no values: per group the rows and bytes a record
+                                                               holds, its growth, stale writes and level; per field the values that do not fit)
   wmv catalog checked FILE FIELD on|off --db DB              (turns enforcement at commit on or off)
   wmv catalog natural FILE FIELD on|off --db DB              (a text field's every order, and its index, compare digit runs by value: file2 before
                                                                file10; the field's index is rebuilt at once and the line says so; never the default)

@@ -15,7 +15,7 @@ use crate::loc::{Kind, Node};
 use auth::jx;
 use text::json::Json;
 
-pub const KINDS: &[&str] = &["query", "form", "app", "report", "dashboard", "file"];
+pub const KINDS: &[&str] = &["query", "form", "app", "report", "dashboard", "file", "diagram"];
 
 /// The chart types the web interface draws (a report draws the first five: `report::chart::TYPES`).
 pub const CHART_TYPES: &[&str] = &["bar", "line", "area", "pie", "scatter", "heatmap", "gauge", "funnel", "treemap"];
@@ -587,8 +587,44 @@ fn file_ty() -> Ty {
     )
 }
 
+/// `files/NAME.diagram.json`: where the person put the cards of the Data model page (W6a), kept as a project file like any other.  Nothing
+/// else is stored by the picture: the files and fields it draws are the catalog's.
+fn diagram_ty() -> Ty {
+    let place = || {
+        obj(
+            vec![
+                p("x", Ty::Int { min: -1_000_000, max: 1_000_000 }, true, "The card's place across, in picture units."),
+                p("y", Ty::Int { min: -1_000_000, max: 1_000_000 }, true, "The card's place down, in picture units."),
+            ],
+            vec![],
+        )
+    };
+    obj(
+        vec![
+            webmv_prop("diagram"),
+            p("description", string(0, 1000), false, "What this layout shows (an area of the data model, say)."),
+            p("cards", Ty::Map { key_pattern: P_FIELD, value: Box::new(place()), max: 5000 }, true, "The cards the person moved, by the name of their file."),
+            p(
+                "view",
+                obj(
+                    vec![
+                        p("x", Ty::Int { min: -10_000_000, max: 10_000_000 }, true, "How far the picture is moved across."),
+                        p("y", Ty::Int { min: -10_000_000, max: 10_000_000 }, true, "How far the picture is moved down."),
+                        p("zoom", Ty::Int { min: 5, max: 800 }, true, "The zoom in percent."),
+                    ],
+                    vec![],
+                ),
+                false,
+                "The part of the picture that was showing.",
+            ),
+        ],
+        vec![],
+    )
+}
+
 pub fn ty_of(kind: &str) -> Option<Ty> {
     Some(match kind {
+        "diagram" => diagram_ty(),
         "query" => query_ty(),
         "form" => form_ty(),
         "app" => app_ty(),

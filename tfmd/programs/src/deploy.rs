@@ -878,7 +878,7 @@ fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), 
 }
 
 /// The kinds of JSON file and where each lives: (kind, file suffix, directory).
-pub const JSON_KINDS: &[(&str, &str, &str)] = &[("form", ".form.json", "forms"), ("app", ".app.json", "apps"), ("query", ".query.json", "queries"), ("report", ".report.json", "reports"), ("dashboard", ".dashboard.json", "dashboards"), ("file", ".file.json", "files")];
+pub const JSON_KINDS: &[(&str, &str, &str)] = &[("form", ".form.json", "forms"), ("app", ".app.json", "apps"), ("query", ".query.json", "queries"), ("report", ".report.json", "reports"), ("dashboard", ".dashboard.json", "dashboards"), ("file", ".file.json", "files"), ("diagram", ".diagram.json", "files")];
 
 /// A file name of a project file: lower-case `[a-z0-9_]`, 1 to 64.
 pub fn valid_file_name(n: &str) -> bool {

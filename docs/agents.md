@@ -19,6 +19,7 @@ behalf, so the person's file grants, masked fields, audit and rate limits apply 
 |---|---|
 | `list_databases` | The databases the token's person may use |
 | `get_catalog` | The catalog of a database as the person may see it: files, fields, types, relationships |
+| `get_catalog_health` | Counts, never values, of how the data sits in its files: rows and bytes of each group, growth, stale writes, a level and the fix |
 | `list_files` | The files the person may read |
 | `get_record` | One record |
 | `list_records` | Browses records in id order, paged (`cursor`, `page_size`); the answer is `{"items": [...], "next": ...}` and carries the file's `total_in_file`. A record is `{id, etag, fields, masked, invalid}` with the fields by name |
@@ -37,7 +38,7 @@ behalf, so the person's file grants, masked fields, audit and rate limits apply 
 (The audit trail is an administrator's, so there is no audit tool: a developer's agent could only ever be refused.)
 
 A read tool that is one API route is named for that route's operation id in snake case (`getQueryResult` is `get_query_result`), and the route is
-marked `x-webmv-agent-callable: true` in the OpenAPI document ([api.md](api.md#every-operation)): `list_databases`, `get_catalog`, `list_files`,
+marked `x-webmv-agent-callable: true` in the OpenAPI document ([api.md](api.md#every-operation)): `list_databases`, `get_catalog`, `get_catalog_health`, `list_files`,
 `get_record`, `list_records`, `run_query`, `explain_query`, `get_query_result`, `list_programs`, `get_program` and `check`. There is no other
 tool but those and a **fixed set** of ten that are no single route: `count_records`, `list_saved_queries`, `run_saved_query`, `list_dashboards` and `run_dashboard`
 (read tools that combine routes) and the act tools `put_record`, `delete_record`, `deploy_candidate`, `call_subroutine` and

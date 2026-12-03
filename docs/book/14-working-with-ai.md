@@ -394,7 +394,7 @@ section shows what the server does, without Claude Code; the connection lines fo
 cannot be run here: they need Claude Code installed and a real server address.
 
 An agent has no new powers. Every tool is an ordinary API request made as the person whose token it holds, so **the person's rights,
-masked fields, rate limit and audit apply unchanged**. There are 16 read tools (list the databases, describe the catalog, read a
+masked fields, rate limit and audit apply unchanged**. There are 17 read tools (list the databases, describe the catalog and its health, read a
 record, run or explain a query, list and run dashboards, read a program and check a project) and, only with the right scope on the token, tools that **ask**
 to write a record, delete one, store a program version, or call a program.
 
@@ -443,11 +443,11 @@ stop
 ```output
 {"type":"urn:webmv:problem:permission.denied","title":"Forbidden","status":403,"code":"permission.denied","detail":"AI agents are off in this database. An administrator turns on its ai_enabled setting first.","instance":"req_...","reason":"gate","gate":"ai_enabled"}
 AI agents (MCP) in shop are on
-list_databases get_catalog list_files get_record list_records count_records run_query explain_query get_query_result list_saved_queries run_saved_query list_dashboards run_dashboard list_programs get_program check put_record delete_record get_approval 
+list_databases get_catalog get_catalog_health list_files get_record list_records count_records run_query explain_query get_query_result list_saved_queries run_saved_query list_dashboards run_dashboard list_programs get_program check put_record delete_record get_approval 
 {"count":2}
 ```
 
-The first sixteen names are the read tools. `put_record`, `delete_record` and `get_approval` appear because the token has the `create`,
+The first seventeen names are the read tools. `put_record`, `delete_record` and `get_approval` appear because the token has the `create`,
 `update` and `delete` scopes; with `read` alone they would not be offered. A read tool answers at once.
 
 **Try it.** Turn dan's `ai` flag off (`wmv user ai dan off`) and send the `tools/list` request again. Which code do you get, and

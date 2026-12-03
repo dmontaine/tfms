@@ -92,8 +92,8 @@ const SUBCOMMANDS: &[Subcommand] = &[
     },
     Subcommand {
         name: "catalog",
-        about: "describe files and fields, relationships, indexes; check data",
-        run: querycli::run_catalog,
+        about: "describe files and fields, relationships, indexes; check data (check --health: the data health of the groups)",
+        run: catalog,
     },
     Subcommand {
         name: "basic",
@@ -161,6 +161,14 @@ const RETIRED: &[(&str, &str)] = &[
     ("approve", "trust NAME --db DB --digest DIGEST"),
     ("restore", "backup restore DB (--to TIME | --before N | --latest | --backup STAMP) [--as NAME], then backup swap DB RESTORE_ID"),
 ];
+
+/// `wmv catalog ...`; `catalog check --health` is the data health (it reads the system settings, which the query tools do not know).
+fn catalog(args: &[Vec<u8>]) -> i32 {
+    if args.first().map(|a| a.as_slice()) == Some(b"check".as_slice()) && args.iter().any(|a| a.as_slice() == b"--health") {
+        return server::progcli::run_catalog_health(args);
+    }
+    querycli::run_catalog(args)
+}
 
 /// `wmv basic run ...` runs a program; `check`, `lint`, `fmt`, `describe` and `explain` are
 /// the BASIC tools (also installed as `wmv-basic`).

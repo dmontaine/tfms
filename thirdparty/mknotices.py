@@ -24,6 +24,13 @@ for meta_dir, nm in pairs:
             name = "/".join(rest[:2]) if rest[0].startswith("@") else rest[0]
             pkgs.setdefault((name, nm), set()).add(f)
 
+# A package whose prebuilt module inlines another one: esbuild's metafile lists only the first, the licence of the second goes
+# along with it (dagre's ES module holds graphlib, MIT).
+INLINED = {"@dagrejs/dagre": ["@dagrejs/graphlib"]}
+for (name, nm), files in list(pkgs.items()):
+    for extra in INLINED.get(name, []):
+        pkgs.setdefault((extra, nm), set()).update(files)
+
 lines = ["Third-party software bundled into the WebMV studio's vendor files (thirdparty/dist/).", ""]
 missing = []
 for name, nm in sorted(pkgs):

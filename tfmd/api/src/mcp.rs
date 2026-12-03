@@ -27,9 +27,10 @@ use text::json::Json;
 pub const PROTOCOL_VERSION: &str = "2026-07-28";
 
 /// The tools, in the order `tools/list` gives them (a test holds this against the definitions).
-pub const TOOL_NAMES: [&str; 16] = [
+pub const TOOL_NAMES: [&str; 17] = [
     "list_databases",
     "get_catalog",
+    "get_catalog_health",
     "list_files",
     "get_record",
     "list_records",

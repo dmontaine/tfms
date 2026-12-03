@@ -363,6 +363,23 @@ catalog check ORDERS: 5 record(s), 4 violation(s)
 The exit status is 1 when anything is wrong, so a script can test it. The checks are: type (`invalid`), `required`, `unique`,
 `allowed` or pattern, and `missing_ref`.
 
+## The data health: `catalog check --health`
+
+`wmv catalog check --health [FILE] --db DB [--format json|text]` (and `GET /api/v1/dbs/DB/catalog/health`, and the MCP tool
+`get_catalog_health`) says how the data sits inside its files, in counts and never in values. For each group (a table inside a
+record) it gives the rows a record holds (`median`, `p95`, `max` and the id of the record that has the most; the id is left out for a
+file marked sensitive), the bytes of the group's values, the growth in the audit journal's window (`rows_added`, `rows_removed`,
+`always_growing`, and `judged`: growth is judged only on records written at least twice in the window, and it needs at least 10 of
+them and more than 90 percent of them to have only gained rows on every later write; a record created counts as adding its rows
+to `rows_added` but says nothing about growth), `stale_writes` (writes refused with 412 on that file in the window) and a `level` with its plain `reason` and the `fix`
+(`move_group_to_file`). For each field it gives `invalid`, the values that do not fit, as `catalog check` counts them. A file with
+more records than `health_sample` is read by an even sample, and the answer says `sampled` and `of`.
+
+The levels: **notice** above `group_notice_rows` (500) rows or `group_notice_bytes` (256 KiB) in one record; **warning** above
+`group_warning_rows` (5,000) or `group_warning_bytes` (1 MiB), or a group that only ever grows; **serious** above
+`group_serious_share` (25) percent of the record size limit. Each is a system setting ([limits.md](limits.md)); `health_window_days`
+(30) is the window. The route needs the developer role, shows only the files the caller may read, and a read-only token may read it.
+
 ## `checked`: turn enforcement on
 
 ```

@@ -1198,7 +1198,24 @@ fn an_admin_locks_a_person_resets_their_authenticator_and_changes_a_setting_afte
     b.wait_sel("#health-text");
     assert!(b.text("#health-text").contains("The server is up"), "{}", b.text("#health-text"));
     assert!(b.text("#version").len() >= 5, "the version is shown: {}", b.text("#version"));
-    assert_eq!(b.count(".setting .help-toggle"), 23 + 8 * 2, "the twenty-three numeric settings of the system (the fifteen of before, the six of signing in for apps and the two of backup retention), eight switches for each of the two databases (the page is made from the registry; the eighth is the jobs pause a restore sets)");
+    // the seven health settings of the Data model page, with their words; five say which way is tighter (a lower number), two have no tighter way
+    for (key, label, lower) in [
+        ("group_notice_rows", "Group rows that earn a notice", true),
+        ("group_notice_bytes", "Group bytes that earn a notice", true),
+        ("group_warning_rows", "Group rows that earn a warning", true),
+        ("group_warning_bytes", "Group bytes that earn a warning", true),
+        ("group_serious_share", "Share of the record limit that is serious (percent)", true),
+        ("health_sample", "Records the data health reads of a file", false),
+        ("health_window_days", "Days of the growth look", false),
+    ] {
+        let row = format!(".setting[data-key={}]", key);
+        assert_eq!(b.text(&format!("{} label", row)), label, "{}", key);
+        b.click(&format!("{} .help-toggle", row));
+        let help = b.text(&format!("{} .help", row));
+        assert!(help.contains("As delivered"), "{}: {}", key, help);
+        assert_eq!(help.contains("A lower number"), lower, "{}: the tighter direction in its words: {}", key, help);
+    }
+    assert_eq!(b.count(".setting .help-toggle"), 30 + 8 * 2, "the thirty numeric settings of the system (the fifteen of before, the six of signing in for apps, the two of backup retention and the seven of the data health), eight switches for each of the two databases (the page is made from the registry; the eighth is the jobs pause a restore sets)");
     let raw = "section[data-db=main] .setting[data-key=users_read_raw]";
     assert_eq!(b.eval_str(&format!("document.querySelector('{} .help').hidden", raw)), "true", "the help is closed until asked for");
     b.click(&format!("{} .help-toggle", raw));

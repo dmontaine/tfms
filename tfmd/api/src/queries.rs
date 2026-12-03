@@ -551,6 +551,25 @@ pub fn catalog_check(ctx: &mut Ctx) -> ApiResult<Response> {
     Ok(Response::new(200).json(doc.to_text()))
 }
 
+/// `GET /dbs/{db}/catalog/health?file=`: the data health of the files the caller may read - per group the rows and bytes a record holds, the
+/// growth in the audit journal's window, the stale writes and the level these make; per field the values that do not fit.  Counts only.
+pub fn catalog_health(ctx: &mut Ctx) -> ApiResult<Response> {
+    let (dbh, p) = (ctx.dbh()?.clone(), ctx.principal()?.clone());
+    let only = ctx.req.query_param("file");
+    if let Some(f) = &only {
+        if !p.rights_for(f).has(Right::Read) {
+            return Err(ApiError::new(404, "file.not_found", "There is no such file in this database.").with("file", jx::s(f)));
+        }
+    }
+    dbh.catalog_state()?;
+    let levels = ctx.api.sys.health_levels();
+    let doc = db::health::health(&dbh.db, &levels, &|f| p.rights_for(f).has(Right::Read), only.as_deref()).map_err(|e| match e {
+        catalog::Error::NotFound(_) => ApiError::new(404, "file.not_found", "There is no such file in this database.").with("file", jx::s(only.as_deref().unwrap_or(""))),
+        e => catalog_error(e),
+    })?;
+    Ok(Response::new(200).json(doc.to_text()))
+}
+
 /// `GET /dbs/{db}/catalog/suggest?file=`: relationships the data suggests, with match rates.
 /// Nothing is applied: a person confirms one with a catalog change.
 pub fn catalog_suggest(ctx: &mut Ctx) -> ApiResult<Response> {

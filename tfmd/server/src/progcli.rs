@@ -330,6 +330,86 @@ pub fn run_promote(raw: &[Vec<u8>]) -> i32 {
     }
 }
 
+const HEALTH_USAGE: &str = "Usage:
+  wmv catalog check --health [FILE] --db DB [--format json|text] [--data-dir DIR] [--key-file FILE]
+The data health: counts, never values.  Per group (a table inside a record) the rows and bytes a record holds, the growth in the audit
+journal's window, the writes refused as stale and the level these make (ok, notice, warning, serious) with the plain reason and the fix;
+per field the values that do not fit.  Without FILE, every file.  The same answer as GET /api/v1/dbs/DB/catalog/health.";
+
+/// `wmv catalog check --health [FILE] --db DB [--format json|text]`: the data health, the answer of `GET /dbs/{db}/catalog/health`.
+pub fn run_catalog_health(raw: &[Vec<u8>]) -> i32 {
+    let a = match Args::parse(raw, &["data-dir", "key-file", "db", "format"], &["health"]) {
+        Ok(a) => a,
+        Err(m) => return usage("catalog", &format!("{}\n{}", m, HEALTH_USAGE)),
+    };
+    let json = match a.opt("format") {
+        None | Some("text") => false,
+        Some("json") => true,
+        Some(o) => return usage("catalog", &format!("--format is text or json, not {}", o)),
+    };
+    if a.pos.first().map(String::as_str) != Some("check") || a.pos.len() > 2 || !a.flag("health") {
+        return usage("catalog", HEALTH_USAGE);
+    }
+    if a.opt("db").is_none() {
+        return usage("catalog", &format!("name the database with --db DB\n{}", HEALTH_USAGE));
+    }
+    let (d, sys) = match open_shared(&a, "catalog") {
+        Ok(x) => x,
+        Err(m) => return fail("catalog", &m),
+    };
+    let only = a.pos.get(1).map(String::as_str);
+    let doc = match db::health::health(&d, &sys.health_levels(), &|_| true, only) {
+        Ok(x) => x,
+        Err(e) => return fail("catalog", &e.to_string()),
+    };
+    if json {
+        oslayer::outln!("{}", doc.to_text());
+        return 0;
+    }
+    use auth::jx::Get;
+    let num = |j: &text::json::Json, k: &str| j.num(k).unwrap_or(0);
+    let list = |j: &text::json::Json, k: &str| match j.get(k) {
+        Some(text::json::Json::Arr(x)) => x.clone(),
+        _ => Vec::new(),
+    };
+    for f in list(&doc, "files") {
+        let mut head = format!("{}: {} record(s)", f.str("name").unwrap_or(""), num(&f, "records"));
+        if let Some(s) = f.num("sampled") {
+            head.push_str(&format!(", {} read (a sample)", s));
+        }
+        oslayer::outln!("{}", head);
+        for g in list(&f, "groups") {
+            let (rows, bytes, growth) = (g.get("rows").cloned().unwrap_or(text::json::Json::Null), g.get("bytes").cloned().unwrap_or(text::json::Json::Null), g.get("growth").cloned().unwrap_or(text::json::Json::Null));
+            oslayer::outln!(
+                "  group {}: {} - rows median {}, p95 {}, max {}; bytes median {}, p95 {}, max {}; rows added {}, removed {} in {} days{}; {} stale write(s)",
+                g.str("name").unwrap_or(""),
+                g.str("level").unwrap_or(""),
+                num(&rows, "median"),
+                num(&rows, "p95"),
+                num(&rows, "max"),
+                num(&bytes, "median"),
+                num(&bytes, "p95"),
+                num(&bytes, "max"),
+                num(&growth, "rows_added"),
+                num(&growth, "rows_removed"),
+                num(&growth, "window_days"),
+                if growth.boolean("always_growing") == Some(true) { " (only ever grows)" } else { "" },
+                num(&g, "stale_writes")
+            );
+            if let Some(r) = g.str("reason") {
+                oslayer::outln!("    {}", r);
+                oslayer::outln!("    fix: {}", g.str("fix").unwrap_or("").replace('_', " "));
+            }
+        }
+        for x in list(&f, "fields") {
+            if num(&x, "invalid") > 0 {
+                oslayer::outln!("  field {}: {} value(s) do not fit", x.str("name").unwrap_or(""), num(&x, "invalid"));
+            }
+        }
+    }
+    0
+}
+
 pub fn run_check(raw: &[Vec<u8>]) -> i32 {
     let a = match Args::parse(raw, &["data-dir", "key-file", "db", "format"], &[]) {
         Ok(a) => a,

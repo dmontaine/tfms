@@ -1429,6 +1429,21 @@ impl System {
         self.set_system_setting_value("table_min_count", Value::Num(n), actor, client).map(|_| ())
     }
 
+    /// The numbers the data health makes its levels from (the seven system settings, and the record limit `http_max_body` sets, held to
+    /// the engine's largest value): what the Data model page, `GET /dbs/{db}/catalog/health` and `wmv catalog check --health` use.
+    pub fn health_levels(&self) -> db::health::Levels {
+        db::health::Levels {
+            notice_rows: self.system_num("group_notice_rows"),
+            notice_bytes: self.system_num("group_notice_bytes"),
+            warning_rows: self.system_num("group_warning_rows"),
+            warning_bytes: self.system_num("group_warning_bytes"),
+            serious_share: self.system_num("group_serious_share"),
+            sample: self.system_num("health_sample"),
+            window_days: self.system_num("health_window_days"),
+            record_limit: self.system_num("http_max_body").min(1_000_000_000),
+        }
+    }
+
     /// Sets how long admin mode lasts, in seconds (the setting `elevate_window_seconds`).
     pub fn set_elevate_window(&self, seconds: u64, actor: &str, client: &str) -> Result<(), String> {
         self.set_system_setting_value("elevate_window_seconds", Value::Num(seconds), actor, client).map(|_| ())

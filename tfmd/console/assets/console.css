@@ -258,3 +258,61 @@ time { white-space: nowrap; }
   .chart-controls, .chart-save, .chart-data-toggle { display: none; }
   .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---- the Data model page: record cards drawn in SVG (colours are the console's variables, light and dark) ---- */
+.dm-toolbar .toolbar { align-items: flex-end; }
+.dm-results { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.dm-path { display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; }
+.dm-switch { display: inline-flex; gap: 0.35rem; align-items: center; }
+.dm-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.dm-text-view { order: -1; max-height: 28rem; overflow: auto; padding: 0.5rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.dm-tree, .dm-tree ul { padding-inline-start: 1.25rem; }
+.dm-desc { margin: 0.1rem 0; color: var(--muted); }
+.dm-picture { min-width: 0; }
+.dm-canvas { border: 1px solid var(--line); border-radius: 8px; background: var(--card); height: 36rem; min-width: 0; }
+.dm-svg { width: 100%; height: 100%; display: block; }
+.dm-details { margin-block-start: 0.75rem; }
+.dm-details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.dm-details dd { margin: 0; overflow-wrap: anywhere; }
+.dm-card { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.dm-head { fill: var(--accent); }
+.dm-head-hit { cursor: grab; }
+.dm-title, .dm-title-end, .dm-head { pointer-events: none; }
+.dm-title, .dm-title-end { fill: var(--accent-fg); font: 600 14px system-ui, sans-serif; }
+.dm-text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+.dm-muted { fill: var(--muted); font: 11px system-ui, sans-serif; }
+.dm-mark { fill: var(--accent); font: 600 11px system-ui, sans-serif; }
+.dm-sample { fill: var(--ok); font: 11px ui-monospace, monospace; }
+.dm-used { fill: var(--muted); font: italic 11px system-ui, sans-serif; }
+.dm-rowbg { fill: transparent; }
+.dm-row:hover .dm-rowbg, .dm-row:focus .dm-rowbg { fill: var(--bg); }
+.dm-grouphead { fill: var(--bg); stroke: var(--line); }
+.dm-cell { fill: var(--bg); stroke: var(--line); }
+.dm-formula .dm-text { font-style: italic; }
+.dm-broken .dm-text { fill: var(--danger); }
+.dm-invalid .dm-muted { fill: var(--danger); }
+.dm-input .dm-rowbg { fill: var(--focus); opacity: 0.3; }
+.dm-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.dm-end { fill: var(--accent); }
+.dm-flow { stroke: var(--warn); stroke-dasharray: 4 3; }
+.dm-edge:hover .dm-line { stroke-width: 3; }
+.dm-summary { font-style: italic; }
+.dm-col .dm-cell { stroke-width: 1; }
+.dm-card-g, .dm-group, .dm-world, .dm-edges, .dm-cards { outline-offset: 2px; }
+.dm-badge { cursor: help; }
+.dm-badgebg { fill: var(--card); stroke-width: 1.5; }
+.dm-badgetext { font: 600 11px system-ui, sans-serif; fill: var(--fg); }
+.dm-level-notice .dm-badgebg { stroke: var(--warn); }
+.dm-level-notice .dm-badgetext { fill: var(--warn); }
+.dm-level-warning .dm-badgebg { stroke: var(--danger); }
+.dm-level-warning .dm-badgetext { fill: var(--danger); }
+.dm-level-serious .dm-badgebg { fill: var(--danger); stroke: var(--danger); }
+.dm-level-serious .dm-badgetext { fill: var(--accent-fg); }
+@media (min-width: 64rem) {
+  .dm-split { grid-template-columns: 22rem minmax(0, 1fr); }
+  .dm-text-view { order: 0; max-height: 40rem; }
+  .dm-canvas { height: 40rem; }
+}
+@media (max-width: 40rem) {
+  .dm-canvas { height: 24rem; }
+}

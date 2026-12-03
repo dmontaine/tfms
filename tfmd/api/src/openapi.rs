@@ -319,6 +319,12 @@ const SPECS: &[(&str, &str)] = &[
     ("QuerySentence", "{sentence:string}"),
     ("Catalog", "{time_zone:string, files:[CatalogFile]}"),
     ("CatalogFile", "{name:string, sensitive:boolean, defined:boolean, description?:string|null, id?:string, schema?:object, fields?:[object], relationships?:[object], groups?:[object], reverse_relationships?:[object]}"),
+    ("HealthStat", "{median:integer, p95:integer, max:integer, max_id?:string|null}"),
+    ("HealthGrowth", "{window_days:integer, rows_added:integer, rows_removed:integer, always_growing:boolean, judged:integer}"),
+    ("GroupHealth", "{name:string, rows:HealthStat, bytes:HealthStat, growth:HealthGrowth, stale_writes:integer, level:(ok|notice|warning|serious), reason?:string, fix?:(move_group_to_file), sampled?:integer}"),
+    ("FieldHealth", "{name:string, invalid:integer}"),
+    ("FileHealth", "{name:string, records:integer, sampled?:integer, of?:integer, groups:[GroupHealth], fields:[FieldHealth]}"),
+    ("CatalogHealth", "{files:[FileHealth]}"),
     ("CatalogChange", "{op:(create_file|describe_file|define_column_list|drop_column_list|define_field|alter_field|retype_field|drop_field|set_checked|set_natural|index|build_index|timezone|set_sensitive|encrypt_fields|rename_id|reindex_text), file?:string}"),
     ("CatalogReport", "{ok?:boolean, file?:string, name?:string, would_invalidate?:integer}"),
     ("BackupRequest", "{databases?:[string], all?:boolean}"),
@@ -723,7 +729,7 @@ fn shared_parameters() -> Json {
 }
 
 /// The operation ids of the routes an AI agent may call (the read tools of MCP are these routes: the tool's name is the id in snake case).
-pub const AGENT_CALLABLE: &[&str] = &["listDatabases", "getCatalog", "listFiles", "getRecord", "listRecords", "runQuery", "explainQuery", "getQueryResult", "listPrograms", "getProgram", "check"];
+pub const AGENT_CALLABLE: &[&str] = &["listDatabases", "getCatalog", "getCatalogHealth", "listFiles", "getRecord", "listRecords", "runQuery", "explainQuery", "getQueryResult", "listPrograms", "getProgram", "check"];
 
 /// An operation id in snake case (`getQueryResult` is `get_query_result`): the name of its MCP tool.
 pub fn snake_case(id: &str) -> String {

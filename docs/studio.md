@@ -204,6 +204,23 @@ A list in a cell is edited in a small box: select the cell and use *Edit the lis
   many different values the paste holds it is **one plan** (a row for each record, up to 1000 records); a record that is gone or
   changed by the time the plan is made is listed and left out.
 
+## The Data model page (developers)
+
+On a database's files page, **Data model** draws the catalog as record cards. Each file is a card that looks like one record: the id and
+the single fields are rows (type, and marks for a list, indexed, checked, locked), each group is a small table inside the card with its
+columns side by side (a row formula is a column marked as a formula) and a line under it such as "typically 3 rows, at most 14", and
+a line leaves the field (or the group's column) that refers to another file, ending in a "many" mark for a list of ids; the target
+card lists what uses it. Pointing at or focusing a formula draws lines to the fields it reads.
+
+Switches: **MV view** shows attribute positions (`<3>`, `<4,1>`), **Sample record** fills the cards with one real record (a sensitive
+file or field, an encrypted one or a masked one shows "hidden", never its value), **Health badges** marks each group notice, warning
+or serious with the numbers and the plain reason (hover or focus) and shows invalid counts. A big catalog starts with a dozen files:
+search to add a file, add what a card refers to or is referred by, find the path of refs between two files; at most 60 cards are
+drawn at once and the page says how to narrow. Drag a card, or Shift with an arrow; Tab visits the cards, the arrows walk a card's
+rows, Enter opens the row's details, + - 0 zoom and fit. **Save layout** stores the places in `files/layout.diagram.json`, deployed as
+the next candidate version with everything the newest version holds; nothing else is written. **Export as SVG** and **as
+Markdown** save the current view. The text view beside the picture (first, on a phone) lists the same model in words.
+
 ## Approvals (developers)
 
 An AI agent ([agents.md](agents.md)) that holds a token with the `create`, `update`, `delete`, `deploy` or `run` scope can only **ask**: what it asked for

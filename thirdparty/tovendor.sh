@@ -6,7 +6,7 @@
 # tovendor.sh - copy the bundles the console serves from dist/ into tfmd/console/vendor/ and regenerate what lists them:
 #   vendor/SHA256SUMS            the checksum of every served file (lines taken from dist/SHA256SUMS)
 #   src/vendor_files.rs          the `VENDOR` table: one entry per listed file, nothing else is served under /vendor/
-# Served: cspstyle.js, echarts.js (ECharts, the studio's charts), pdf.js and pdf.worker.js (PDF.js, for the report preview), univer.js, every univer-*.js chunk, univer.css,
+# Served: diagram.js (d3-zoom, d3-drag, d3-selection and dagre: the Data model page), cspstyle.js, echarts.js (ECharts, the studio's charts), pdf.js and pdf.worker.js (PDF.js, for the report preview), univer.js, every univer-*.js chunk, univer.css,
 # NOTICES.txt.  Run vendor.sh first.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,7 +14,7 @@ dist=$here/dist
 con=$here/../tfmd/console
 [ -f "$dist/SHA256SUMS" ] || { echo "run vendor.sh first"; exit 1; }
 rm -f "$con"/vendor/univer*.js "$con"/vendor/SHA256SUMS
-names=$( (cd "$dist" && ls univer*.js univer.css cspstyle.js echarts.js pdf.js pdf.worker.js NOTICES.txt) | LC_ALL=C sort)
+names=$( (cd "$dist" && ls univer*.js univer.css cspstyle.js echarts.js pdf.js pdf.worker.js diagram.js NOTICES.txt) | LC_ALL=C sort)
 for n in $names; do
     grep -q -- "  $n\$" "$dist/SHA256SUMS" || { echo "not in dist/SHA256SUMS: $n"; exit 1; }
     cp "$dist/$n" "$con/vendor/$n"

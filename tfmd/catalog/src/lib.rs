@@ -15,6 +15,7 @@ pub mod change;
 pub mod check;
 pub mod computed;
 pub mod filerec;
+pub mod health;
 pub mod idrule;
 pub mod jx;
 pub mod legacy;

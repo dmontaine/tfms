@@ -1152,6 +1152,7 @@ fn write_core(ctx: &Ctx, a: &AppCtx, ff: &FF, info: &FileInfo, s: &mut txn::Sess
             let Some(tag) = tag else { return Err(ApiError::new(428, "precondition.required", "Changing a record needs If-Match with its ETag. Read the record and send the ETag it gave.")) };
             let v = view_of(a, ff, info, id, cur)?;
             if *tag != v.etag && tag != "*" {
+                a.dbh.note_stale_write(&a.p.actor(), &ctx.client, info.ks, id);
                 return Err(ApiError::new(412, "record.conflict", "The record changed since you read it. Read it again, merge your change and retry.").with("current", record_view_json(id, &v)).with("etag", jx::s(&v.etag)));
             }
         }
@@ -1404,6 +1405,7 @@ pub fn delete_record(ctx: &mut Ctx) -> ApiResult<Response> {
             let Some(tag) = &pre.if_match else { return Err(ApiError::new(428, "precondition.required", "Deleting a record needs If-Match with its ETag. Read the record and send the ETag it gave.")) };
             let v = view_of(&a, &ff, &info, &id, &cur)?;
             if *tag != v.etag && tag != "*" {
+                a.dbh.note_stale_write(&a.p.actor(), &ctx.client, info.ks, &id);
                 return Err(ApiError::new(412, "record.conflict", "The record changed since you read it. Read it again and retry.").with("current", record_view_json(&id, &v)).with("etag", jx::s(&v.etag)));
             }
             s.delete(info.ks, &id)?;

@@ -40,6 +40,7 @@ css prosemirror.css prosemirror.css
 js mammoth.js      mammoth.js
 js docx.js         docx.js
 js xlsx.js         xlsx.js
+js diagram.js      diagram.js
 
 # ECharts (the studio's charts): its own package tree (zrender needs tslib 2.3.0, the lists above carry 2.9.1), the same entry and flags
 # as vendor-ui5.sh, so the file is byte-identical to dist-ui5/echarts.js.
