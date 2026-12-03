@@ -63,6 +63,8 @@ impl Catalog {
         s.set_identity(actor, client);
         s.begin();
         self.backfill.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.sk_breaks.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        *self.sk_rule.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let res = self.apply_in(&mut s, name, op);
         match res {
             Ok((report, write)) => {
@@ -86,12 +88,28 @@ impl Catalog {
                             return Err(Error::Invalid("backup.busy: the database's encrypted values are being sealed again after a rekey: a change that adds or removes encryption, or changes an encrypted field's key id, waits until that has finished".into()));
                         }
                     }
+                    // what the change would break - the live deployment's queries, reports, dashboards and forms (the guard), and the
+                    // formulas of the catalog - is told whole, before any rule of the change itself (a set keeps two members)
+                    let mut breaks: Vec<Json> = Vec::new();
                     if let Some(g) = guard {
                         if let Err(why) = g(&self.state(), &st) {
-                            s.rollback();
-                            self.backfill.lock().unwrap_or_else(|e| e.into_inner()).clear();
-                            return Err(Error::Refused(why));
+                            match text::json::parse(&why) {
+                                Ok(Json::Arr(a)) => breaks.extend(a),
+                                _ => breaks.push(Json::Str(why)),
+                            }
                         }
+                    }
+                    breaks.extend(std::mem::take(&mut *self.sk_breaks.lock().unwrap_or_else(|e| e.into_inner())));
+                    let rule = self.sk_rule.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if !breaks.is_empty() {
+                        s.rollback();
+                        self.backfill.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                        return Err(Error::Refused(Json::Arr(breaks).to_text()));
+                    }
+                    if let Some(why) = rule {
+                        s.rollback();
+                        self.backfill.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                        return Err(Error::Invalid(why));
                     }
                     let pending: Vec<(String, u32)> = std::mem::take(&mut *self.backfill.lock().unwrap_or_else(|e| e.into_inner()));
                     if !pending.is_empty() {
@@ -199,6 +217,9 @@ impl Catalog {
                 }
                 if let Some(l) = def.column_lists.iter().find(|l| l.columns.iter().any(|c| f.answers_to(c))) {
                     return bad(format!("{} is a column of the column list {}: drop the list first", f.name, l.name));
+                }
+                if let Some(set) = self.same_key_join_user(&meta.row.name, f.id) {
+                    return bad(format!("{} is the joining field of {} in the same-key set {}: drop the member from the set first", f.name, meta.row.name, set));
                 }
                 let readers = computed::path_readers(&self.state(), &meta.row.name, &f.name);
                 if !readers.is_empty() {
@@ -361,6 +382,9 @@ impl Catalog {
                 Ok((jx::obj(vec![("file", jx::s(&meta.row.name)), ("encrypted", Json::Arr(add.iter().map(|p| jx::n(*p as u64)).collect())), ("sealed", jx::n(sealed))]), true))
             }
             "rename_id" => self.rename_id(s, op),
+            "define_same_key" => self.define_same_key(s, op),
+            "drop_same_key" => self.drop_same_key(s, op),
+            "drop_same_key_member" => self.drop_same_key_member(s, op),
             "reindex_text" => self.reindex_text(s),
             "" => bad("op is required"),
             other => bad(format!("unknown catalog operation {}", other)),
@@ -373,8 +397,8 @@ impl Catalog {
     /// keyspace, flags and encrypted positions) is kept as the transaction has it.
     fn save(&self, s: &mut Session, meta: &FileMeta, def: &FileDef) -> Result<()> {
         let cur = self.state();
-        let cat = computed::schema(&cur.files, Some(def));
-        let old_cat = computed::schema(&cur.files, None);
+        let cat = computed::schema(&cur, Some(def));
+        let old_cat = computed::schema(&cur, None);
         for f in def.fields.iter().filter(|f| f.computed.is_some()) {
             let c = f.computed.as_ref().expect("computed");
             if c.needs_review && c.error.is_some() {
@@ -474,7 +498,7 @@ impl Catalog {
         def.fields[idx].computed = Some(Computed { expr: expr.clone(), stored, needs_review, error: None, source, refs: Vec::new(), heavy });
         let f = def.fields[idx].clone();
         let cur_state = self.state();
-        let cat = computed::schema(&cur_state.files, Some(def));
+        let cat = computed::schema(&cur_state, Some(def));
         let safe = computed::scope_info(self.scope);
         let outcome = computed::check(&cat, def, &f, &expr, &meta.row.encrypted, Some(&safe));
         let c = def.fields[idx].computed.as_mut().expect("just set");
@@ -579,7 +603,172 @@ impl Catalog {
         if st.reverse_named(&def.name, name).is_some_and(|r| !(Some(r.field_id) == except_field && r.file == def.name)) {
             return bad(format!("{} is already a reverse name in {}", name, def.name));
         }
+        if let Some(r) = st.same_key_reach(&def.name, name) {
+            return bad(format!("catalog.name_clash: {} is the name of the member {} of the same-key set {} in {}", name, r.name, r.set, def.name));
+        }
         Ok(())
+    }
+
+    /// The set a field is the joining field of (the field of file `file` with stable id `fid`).
+    fn same_key_join_user(&self, file: &str, fid: u32) -> Option<String> {
+        let st = self.state();
+        st.same_key.values().find(|s| s.members.iter().any(|m| m.file == file && m.by == Some(fid))).map(|s| s.name.clone())
+    }
+
+    /// Why `name` cannot be the name of a same-key member as `file` sees it: it would hide, or be hidden by, a name the file has.
+    fn same_key_clash(&self, st: &State, file: &str, name: &str) -> Option<String> {
+        let m = st.files.get(file)?;
+        if name.eq_ignore_ascii_case("id") {
+            return Some(format!("catalog.name_clash: {} is the record id of {}", name, file));
+        }
+        if let Some(d) = &m.def {
+            if let Some(f) = d.field(name) {
+                return Some(format!("catalog.name_clash: {} is already a field of {}", f.name, file));
+            }
+            if d.id_name.as_deref().is_some_and(|n| model::same_name(n, name)) {
+                return Some(format!("catalog.name_clash: {} is the name of the id of {}", name, file));
+            }
+            if d.groups.iter().any(|g| model::same_name(&g.name, name)) {
+                return Some(format!("catalog.name_clash: {} is a group of {}", name, file));
+            }
+        }
+        if st.reverse_named(file, name).is_some() {
+            return Some(format!("catalog.name_clash: {} is already a reverse name in {}", name, file));
+        }
+        if let Some(r) = st.same_key_reach(file, name) {
+            return Some(format!("catalog.name_clash: {} is already the name of a member of the same-key set {} in {}", name, r.set, file));
+        }
+        None
+    }
+
+    /// `define_same_key`: `{"set", "members": [{"file", "field"?, "as"?}, ...]}` - two or more files whose records correspond one to one.
+    fn define_same_key(&self, s: &mut Session, op: &Json) -> Result<(Json, bool)> {
+        use crate::samekey::{self, SkMember, SkSet};
+        let set = req(op, "set")?;
+        if let Some(p) = model::name_problem(set) {
+            return bad(p);
+        }
+        let st = self.state();
+        if st.same_key.keys().any(|k| k.eq_ignore_ascii_case(set)) {
+            return Err(Error::Exists(format!("there is a same-key set {} already", set)));
+        }
+        let Some(Json::Arr(items)) = op.get("members") else { return bad("members is required: a list of {\"file\": ..., \"field\": ..., \"as\": ...}") };
+        let max = self.same_key_max.load(Ordering::SeqCst) as usize;
+        if items.len() < 2 {
+            return bad("a same-key set joins two or more files: members needs at least two");
+        }
+        if items.len() > max {
+            return bad(format!("a same-key set has at most {} members (the setting same_key_members): this one names {}", max, items.len()));
+        }
+        let mut members: Vec<SkMember> = Vec::new();
+        for x in items {
+            let Some(fname) = x.str("file") else { return bad("every member names its file: {\"file\": ...}") };
+            let meta = match st.file(fname) {
+                Ok(Some(m)) => m.clone(),
+                Ok(None) => return Err(Error::NotFound(format!("there is no file {}", fname))),
+                Err(n) => return bad(format!("{} names several files ({}): use the exact name", fname, n.join(", "))),
+            };
+            let name = x.str("as").or(x.str("name")).unwrap_or(&meta.row.name).to_string();
+            if let Some(p) = model::name_problem(&name) {
+                return bad(format!("{}: give the member a name of its own (\"as\")", p));
+            }
+            let by_name = x.str("field").or(x.str("by")).filter(|b| !b.is_empty() && !b.eq_ignore_ascii_case("id"));
+            let by = match by_name {
+                None => None,
+                Some(b) => {
+                    let Some(d) = &meta.def else { return bad(format!("{} has no definition: its joining field {} must be defined (unique)", meta.row.name, b)) };
+                    let Some(f) = d.field(b) else { return Err(Error::NotFound(format!("{} has no field {}", meta.row.name, b))) };
+                    if !f.unique {
+                        return bad(format!(
+                            "catalog.same_key_not_unique: {} of {} is not unique, so it cannot join a same-key set: one record of the other file could match many of this one, which is a one-to-many (an ordinary ref: wmv catalog ref); declare the field unique if every value is really used once",
+                            f.name, meta.row.name
+                        ));
+                    }
+                    if f.shape != Shape::Single || f.is_virtual() || meta.is_encrypted(f.pos) {
+                        return bad(format!("{} of {} cannot join a same-key set: the joining field is a single-valued, stored, unencrypted field", f.name, meta.row.name));
+                    }
+                    Some(f.id)
+                }
+            };
+            if members.iter().any(|m| m.file == meta.row.name) {
+                return bad(format!("{} is named twice in the set: a file is a member once", meta.row.name));
+            }
+            if members.iter().any(|m| m.name.eq_ignore_ascii_case(&name)) {
+                return bad(format!("two members are called {}: give each its own name (\"as\")", name));
+            }
+            members.push(SkMember { file: meta.row.name.clone(), name, by });
+        }
+        // every member's name must be free in every OTHER member's file
+        for a in &members {
+            for b in members.iter().filter(|b| b.file != a.file) {
+                if let Some(p) = self.same_key_clash(&st, &a.file, &b.name) {
+                    return bad(format!("{}: choose another name with \"as\"", p));
+                }
+            }
+        }
+        let new = SkSet { name: set.to_string(), members };
+        s.write(ks::CATALOG_STATE, &samekey::record_key(set), samekey::encode(&new).as_bytes())?;
+        let report = jx::obj(vec![("set", jx::s(set)), ("members", self.sk_members_json(&st, &new))]);
+        Ok((report, true))
+    }
+
+    fn sk_members_json(&self, st: &State, set: &crate::samekey::SkSet) -> Json {
+        Json::Arr(
+            set.members
+                .iter()
+                .map(|m| {
+                    let by = m.by.and_then(|id| st.field_of(&m.file, id)).map(|f| f.name.clone()).unwrap_or_else(|| "id".to_string());
+                    jx::obj(vec![("file", jx::s(&m.file)), ("as", jx::s(&m.name)), ("by", jx::s(&by))])
+                })
+                .collect(),
+        )
+    }
+
+    /// A formula that built before the change and does not after it uses what the change took away: refused as the live deployment is
+    /// (`catalog.breaks_live`).
+    fn formulas_still_build(&self, s: &mut Session) -> Result<()> {
+        let old = self.state();
+        let new = State::load(&SessionReader(std::cell::RefCell::new(s)))?;
+        let mut broken: Vec<Json> = Vec::new();
+        for ((file, fid), was) in &old.built {
+            if was.is_err() {
+                continue;
+            }
+            if let Some(Err(e)) = new.built.get(&(file.clone(), *fid)) {
+                broken.push(jx::obj(vec![("by", jx::s(&format!("formula {}.{}", file, f_name_of(&old, file, *fid)))), ("what", jx::s(e))]));
+            }
+        }
+        // (told with the rest of what the change would break, when it commits: `apply_guarded`)
+        self.sk_breaks.lock().unwrap_or_else(|e| e.into_inner()).extend(broken);
+        Ok(())
+    }
+
+    fn drop_same_key(&self, s: &mut Session, op: &Json) -> Result<(Json, bool)> {
+        let set = req(op, "set")?;
+        let st = self.state();
+        let Some(cur) = st.same_key.values().find(|x| x.name.eq_ignore_ascii_case(set)).cloned() else { return Err(Error::NotFound(format!("there is no same-key set {}", set))) };
+        s.delete(ks::CATALOG_STATE, &crate::samekey::record_key(&cur.name))?;
+        self.formulas_still_build(s)?;
+        Ok((jx::obj(vec![("set", jx::s(&cur.name)), ("dropped", jx::b(true))]), true))
+    }
+
+    fn drop_same_key_member(&self, s: &mut Session, op: &Json) -> Result<(Json, bool)> {
+        use crate::samekey::{self, SkSet};
+        let set = req(op, "set")?;
+        let member = op.str("member").ok_or_else(|| Error::Invalid("member is required".into()))?;
+        let st = self.state();
+        let Some(cur) = st.same_key.values().find(|x| x.name.eq_ignore_ascii_case(set)).cloned() else { return Err(Error::NotFound(format!("there is no same-key set {}", set))) };
+        let Some(m) = cur.members.iter().find(|m| m.name.eq_ignore_ascii_case(member) || m.file.eq_ignore_ascii_case(member)).cloned() else {
+            return Err(Error::NotFound(format!("the set {} has no member {}", cur.name, member)));
+        };
+        // (a set keeps two members: told after what the change would break, so the person learns that first)
+        if cur.members.len() <= 2 {
+            *self.sk_rule.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("the set {} has two members: dropping one leaves nothing to join - drop the set (wmv catalog same-key {} --drop)", cur.name, cur.name));
+        }
+        let rest = SkSet { name: cur.name.clone(), members: cur.members.iter().filter(|x| x.file != m.file).cloned().collect() };
+        s.write(ks::CATALOG_STATE, &samekey::record_key(&cur.name), samekey::encode(&rest).as_bytes())?;
+        self.formulas_still_build(s)?;
+        Ok((jx::obj(vec![("set", jx::s(&cur.name)), ("dropped_member", jx::s(&m.name))]), true))
     }
 
     fn want_index_ok(&self, _meta: &FileMeta, f: &FieldDef) -> Result<()> {
@@ -645,6 +834,9 @@ impl Catalog {
         }
         if st.reverse_of(&target.row.name).iter().any(|x| x.name.eq_ignore_ascii_case(&reverse) && !(x.file == meta.row.name && def.field(name).is_some_and(|f| f.id == x.field_id))) {
             return bad(format!("{} is already a reverse name in {}", reverse, target.row.name));
+        }
+        if let Some(r) = st.same_key_reach(&target.row.name, &reverse) {
+            return bad(format!("catalog.name_clash: {} is the name of the member {} of the same-key set {} in {}", reverse, r.name, r.set, target.row.name));
         }
         Ok(RefSpec { file: target.row.name.clone(), key, via, reverse })
     }
@@ -972,6 +1164,11 @@ impl Catalog {
         }
         if f.shape != cur.shape && f.checked {
             return bad("the shape of a checked field cannot change");
+        }
+        if (cur.unique && !f.unique) || (f.shape != Shape::Single && cur.shape == Shape::Single) {
+            if let Some(set) = self.same_key_join_user(&meta.row.name, cur.id) {
+                return bad(format!("{} joins {} in the same-key set {}: it must stay unique and single-valued (drop the member from the set first)", cur.name, meta.row.name, set));
+            }
         }
         if f.shape != cur.shape || f.ci != cur.ci || f.natural != cur.natural {
             if def.indexes.contains_key(&f.id) {
@@ -1357,6 +1554,10 @@ impl store::Reader for SessionReader<'_> {
     fn range(&self, k: store::Keyspace, from: Option<&[u8]>, to: Option<&[u8]>, dir: Direction, limit: Option<usize>) -> store::Result<Vec<store::Pair>> {
         self.0.borrow_mut().range(k, from, to, dir, limit).map_err(to_store)
     }
+}
+
+fn f_name_of(st: &State, file: &str, id: u32) -> String {
+    st.field_of(file, id).map(|f| f.name.clone()).unwrap_or_default()
 }
 
 fn f_name(def: &FileDef, id: u32) -> String {

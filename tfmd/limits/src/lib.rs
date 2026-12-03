@@ -144,6 +144,8 @@ pub const GROUP_SERIOUS_SHARE: u64 = 25;
 /// Records read (a larger file is sampled evenly) and the days of the journal read to find a group that only grows.
 pub const HEALTH_SAMPLE: u64 = 10_000;
 pub const HEALTH_WINDOW_DAYS: u64 = 30;
+/// The most files one same-key set joins (the system setting `same_key_members`).
+pub const SAME_KEY_MEMBERS: u64 = 16;
 pub const BULK_MAX_RECORDS: u64 = 100_000;
 pub const TABLE_COUNT_CAP: u64 = 100_000;
 pub const TABLE_MIN_COUNT: u64 = 5;
@@ -512,6 +514,7 @@ pub const ALL: &[Limit] = &[
     row("files.group_serious_share", Files, "Group share of the record limit", "The share of the record size limit (in percent) that one group's values may take before the data health calls it serious", n(GROUP_SERIOUS_SHARE), "percent", setting("group_serious_share", 1, 100), "not a refusal: a serious mark; the refusal stays the record size limit", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("files.health_sample", Files, "Records the data health reads", "A file of up to this many records is read whole for its data health; a larger one by an even sample of this many", n(HEALTH_SAMPLE), "records", setting("health_sample", 100, 10_000_000), "the answer says it was sampled and of how many records", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     row("files.health_window_days", Files, "Days of the growth look", "How many days of the audit journal are read to find a group that only ever grows, and to count stale writes", n(HEALTH_WINDOW_DAYS), "days", setting("health_window_days", 1, 365), "not a refusal: older writes are not counted", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
+    row("files.same_key_members", Files, "Members of a same-key set", "The files one same-key set joins (their records correspond one to one, reached from each other with the dot)", n(SAME_KEY_MEMBERS), "files", setting("same_key_members", 2, 64), "the set is refused when it is declared (`catalog.invalid`, naming the setting)", Boundary("every_limit_that_is_a_setting_is_its_settings_range")),
     // ---- records ----
     row("record.id_bytes", Records, "Record id length", "One record id, 1 to 4096 bytes: no control character, invisible mark or leading or trailing space", n(RECORD_ID_BYTES as u64), "bytes", k("catalog::idrule::MAX_ID_BYTES"), "the write is refused (422 `record.bad_id`: \"a record id has at most 4096 bytes\")", Boundary("ids_and_names_at_and_past_the_limit")),
     Limit { note: "A request whose whole body is larger is refused by the body limit first. The server holds the record limit to the engine's largest value (1,000,000,000 bytes) even when the setting is higher.", ..row("record.bytes", Records, "Record size", "One record as stored: all its fields, values and subvalues; the request body is held to the same number", n(BODY_BYTES), "bytes", setting("http_max_body", 1024, 4 * 1024 * 1024 * 1024), "413 `record.too_large` (\"the record is larger than the limit\"); a request body over it is 413 `http.body_too_large`", Boundary("a_record_at_the_limit_is_stored_and_one_past_is_refused")) },

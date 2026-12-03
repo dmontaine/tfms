@@ -50,6 +50,68 @@ pub struct PlanInfo {
     pub sorted: bool,
     /// The plan is a scan, because of a condition or a sort no index serves, of a file of more than `large_records` records (names row 133).
     pub large: bool,
+    /// What each partner of a same-key set is read by: `{"kind": "same_key", "member", "file", "read": "key" | "index"}` (round C-SK, K13).
+    pub steps: Vec<Json>,
+}
+
+fn path_hops(p: &RPath, out: &mut Vec<Hop>) {
+    out.extend(p.hops.iter().cloned());
+}
+
+fn cond_hops(c: &RCond, out: &mut Vec<Hop>) {
+    match c {
+        RCond::And(v) | RCond::Or(v) => v.iter().for_each(|x| cond_hops(x, out)),
+        RCond::Not(x) => cond_hops(x, out),
+        RCond::Test(t) => {
+            path_hops(t.expr.path(), out);
+            if let ROp::CmpField(_, right, _) = &t.op {
+                path_hops(right.path(), out);
+            }
+        }
+        RCond::Group { hops, cond, .. } => {
+            out.extend(hops.iter().cloned());
+            cond_hops(cond, out);
+        }
+        RCond::Rows { cond, .. } => cond_hops(cond, out),
+    }
+}
+
+/// The same-key steps a query takes, once for each member it reaches (from the file it reaches it from).
+fn same_key_steps(rq: &Resolved) -> Vec<Json> {
+    let mut hops: Vec<Hop> = Vec::new();
+    for c in &rq.columns {
+        if let Some(e) = &c.expr {
+            path_hops(e.path(), &mut hops);
+        }
+    }
+    if let Some(c) = &rq.select {
+        cond_hops(c, &mut hops);
+    }
+    for w in &rq.when {
+        cond_hops(&w.cond, &mut hops);
+    }
+    for s in rq.sort.iter().chain(rq.breaks.iter()) {
+        if let Some(e) = &s.expr {
+            path_hops(e.path(), &mut hops);
+        }
+    }
+    for (e, _, _) in &rq.per {
+        if let Some(e) = e {
+            path_hops(e.path(), &mut hops);
+        }
+    }
+    let mut seen: Vec<(String, String)> = Vec::new();
+    let mut out = Vec::new();
+    for h in &hops {
+        if let Hop::SameKey { from, name, file, by, .. } = h {
+            if seen.iter().any(|(f, n)| f == from && n == name) {
+                continue;
+            }
+            seen.push((from.clone(), name.clone()));
+            out.push(jx::obj(vec![("kind", jx::s("same_key")), ("member", jx::s(name)), ("file", jx::s(file)), ("read", jx::s(if by.is_some() { "index" } else { "key" }))]));
+        }
+    }
+    out
 }
 
 impl PlanInfo {
@@ -68,7 +130,7 @@ impl PlanInfo {
                 ])
             })
             .collect();
-        jx::obj(vec![
+        let mut doc = jx::obj(vec![
             ("file", jx::s(&self.file)),
             ("strategy", jx::s(&self.strategy)),
             ("candidates", Json::Arr(acc)),
@@ -77,7 +139,11 @@ impl PlanInfo {
             ("every_candidate_rechecked", jx::b(true)),
             ("materialised_sort", jx::b(self.sorted)),
             ("notes", jx::arr_s(self.notes.iter().map(|s| s.as_str()))),
-        ])
+        ]);
+        if let (Json::Obj(items), false) = (&mut doc, self.steps.is_empty()) {
+            items.push(("steps".to_string(), Json::Arr(self.steps.clone())));
+        }
+        doc
     }
 }
 
@@ -371,7 +437,7 @@ impl Run<'_> {
 
     /// Picks the candidate ids. `explicit` (typed ids or a list) overrides the planner.
     pub fn plan(&self, rq: &Resolved, explicit: Option<Vec<Vec<u8>>>) -> QResult<(Cands, PlanInfo)> {
-        let mut info = PlanInfo { file: rq.file.clone(), sorted: !rq.sort.is_empty() || rq.verb.aggregates(), ..PlanInfo::default() };
+        let mut info = PlanInfo { file: rq.file.clone(), sorted: !rq.sort.is_empty() || rq.verb.aggregates(), steps: same_key_steps(rq), ..PlanInfo::default() };
         if let Some(ids) = explicit {
             info.strategy = "ids".into();
             info.notes.push("the query names its records (ids typed or a select list); selection clauses still apply to each".into());

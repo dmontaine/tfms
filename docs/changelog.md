@@ -6,6 +6,36 @@ What changed between releases, for the people and programs that use WebMV (calle
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## Files that share a key: same-key sets (2 Dec 2026)
+
+New, and one old behaviour made strict. **New:** the catalog's **same-key set** - two or more files whose records correspond one to one,
+each joining by its id or by a unique field - made with `wmv catalog same-key SET FILE[.FIELD] [--as NAME] ... --db DB` (`--drop
+[MEMBER]` drops the set or a member) or the catalog changes **`define_same_key`**, **`drop_same_key`** and **`drop_same_key_member`**;
+`GET /dbs/{db}/catalog` (and `wmv catalog show`) lists them in **`same_key_sets`**; `catalog suggest` and `GET
+/dbs/{db}/catalog/suggest` offer a set as `{"kind": "same_key", ...}`; the query language reaches a member with the dot (`LIST CUSTOMERS
+NAME CREDIT.CEILING WHERE CREDIT IS EMPTY`), and `--explain` gives a `steps` list with a `same_key` step for each member reached;
+a formula follows a member as it follows a ref; BASIC has **`partner(record, 'MEMBER')`**; `PATCH /dbs/{db}/files/{file}/records/{id}`
+takes **`same_key`**, the parts of the record's members, written in one transaction with each member's ETag and file rights (a part for
+a member with no partner creates one); the system setting **`same_key_members`** (delivered 16, 2 to 64); the codes
+**`catalog.same_key_not_unique`** and **`catalog.name_clash`**. A person who may not read a member may not use it at all (`403
+permission.denied`, nothing partial). **Changed:** a `PUT`, `PATCH`, `POST` or batch item whose body has a top-level member the write
+does not know used to be accepted with that member ignored (a misspelt `feilds` wrote nothing and said nothing) - old: ignored; new:
+`400 request.invalid` naming the member, nothing written. **Security fix:** a computed field whose formula follows a ref (or a same-key
+member) to a file the caller may not read used to show its value anyway - old: shown; new: a query naming it, and a record read (a
+`GET`, a list, MCP) of a file that has it, are `403 permission.denied` (reason `grant`); a default `LIST` leaves such a column out and says so; an app form's record or list leaves the field out of that person's answer and adds `left_out` (a list of field keys; absent when empty), and an app form now shows the value of a virtual computed field (before: null). New check warning `form.computed_reads_file`. The form bind `{"same_key": ...}` is still refused at deploy (round W2d).
+
+## The form designer (2 Dec 2026)
+
+New, nothing renamed: the studio's **form designer** (`#/db/DB/project?node=form/NAME`: palette, canvas, properties, undo and redo, the
+changes since the live version, the preview at phone / tablet / desktop in light and dark, *Make a fragment*, Save as the next candidate;
+every drag has its keyboard form); the route **`POST /dbs/{db}/project/diff`** (operation `diffProject`, read scope, a developer's): the ids
+of the controls added, removed and changed in each file sent, against the live version; the MCP tool **`diff_project`** (20 read tools
+now, 25 with every write scope); the member **`resolve`** of a project check of a bundle, which adds `forms` to the answer; and the member
+**`control`** of a diagnostic about a control of a form. Changed: a fragment may now be placed **more than once** in a form (old: the
+second placement repeated the fragment's ids and was refused as `form.duplicate_id`) - every placement after the first has its control ids
+prefixed with the placement's id and `__` (`ship__street`); a fragment of bound fields placed twice is still refused, as
+`form.duplicate_field`, because a field is shown once.
+
 ## Forms of controls, fragments and the Project page (2 Dec 2026)
 
 New, nothing renamed, and every form written before still deploys and answers byte for byte as it did: `form/1` grows a member

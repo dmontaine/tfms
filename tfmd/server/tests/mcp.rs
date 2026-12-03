@@ -557,6 +557,7 @@ fn tool_cases() -> Vec<(&'static str, String, Option<(&'static str, String, Opti
         ("get_catalog_health", r#"{"db":"main","file":"THINGS"}"#.into(), Some(("GET", q("/catalog/health?file=THINGS"), None))),
         ("get_project_tree", r#"{"db":"main"}"#.into(), Some(("GET", q("/project/tree"), None))),
         ("get_project_uses", r#"{"db":"main","field":"THINGS.NAME"}"#.into(), Some(("GET", q("/project/uses?field=THINGS.NAME"), None))),
+        ("diff_project", r#"{"db":"main","files":{"forms/f.form.json":"{}"}}"#.into(), Some(("POST", q("/project/diff"), Some(r#"{"files":{"forms/f.form.json":"{}"}}"#.into())))),
         ("list_files", r#"{"db":"main"}"#.into(), Some(("GET", q("/files"), None))),
         ("get_record", r#"{"db":"main","file":"THINGS","id":"t1"}"#.into(), Some(("GET", q("/files/THINGS/records/t1"), None))),
         ("get_record", r#"{"db":"main","file":"LOCKED","id":"l1"}"#.into(), Some(("GET", q("/files/LOCKED/records/l1"), None))),
@@ -1006,15 +1007,15 @@ fn structured(r: &Resp) -> Json {
 #[test]
 fn the_tool_set_is_small_and_each_description_leads_with_its_use_and_ends_with_an_example() {
     let r = rig();
-    // 19 read tools; with every write scope 24; never more than 24 (W1 added list_dashboards and run_dashboard, W6a get_catalog_health,
-    // W2a get_project_tree and get_project_uses).
+    // 20 read tools; with every write scope 25; never more than 25 (W1 added list_dashboards and run_dashboard, W6a get_catalog_health,
+    // W2a get_project_tree and get_project_uses, W2b diff_project).
     let all = ["create", "update", "delete", "run", "deploy"].map(String::from);
     let wide = r.env.token_client_scoped("dev1", "main", Level::Developer, &all);
-    for (c, want) in [(&r.agent, 19), (&wide, 24)] {
+    for (c, want) in [(&r.agent, 20), (&wide, 25)] {
         let l = ok_result(&rpc(c, 1, "tools/list", "", None), "ListToolsResult");
         let tools = l.arr("tools").unwrap();
         assert_eq!(tools.len(), want);
-        assert!(tools.len() <= 24, "{} tools", tools.len());
+        assert!(tools.len() <= 25, "{} tools", tools.len());
     }
     let l = ok_result(&rpc(&r.agent, 1, "tools/list", "", None), "ListToolsResult");
     assert!(l.arr("tools").unwrap().iter().any(|t| t.str("name") == Some("count_records")));

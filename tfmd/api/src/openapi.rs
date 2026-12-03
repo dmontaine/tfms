@@ -243,8 +243,9 @@ const SPECS: &[(&str, &str)] = &[
     ("Files", "{items:[File], next:string|null}"),
     ("NewFile", "{name:string, sensitive?:boolean}"),
     ("FilePatch", "{sensitive?:boolean, encrypted?:[string]}"),
-    ("Record", "{id:string, etag:string, fields:object|array, masked:[string]|[integer], invalid:object}"),
-    ("RecordWrite", "{id?:string, fields:object|array}"),
+    ("Record", "{id:string, etag:string, fields:object|array, masked:[string]|[integer], invalid:object, same_key?:map<any>}"),
+    ("RecordWrite", "{id?:string, fields:object|array, same_key?:map<SameKeyPart>}"),
+    ("SameKeyPart", "{fields:object, etag?:string}"),
     ("RecordList", "{items:[Record], next:string|null}"),
     ("Change", "{seq:integer, file:string, id:string, action:(write|delete), etag:string|null, at:date-time}"),
     ("Changes", "{items:[Change], next:string|null}"),
@@ -317,7 +318,9 @@ const SPECS: &[(&str, &str)] = &[
     ("QueryPlan", "{plan:object, tree:object}"),
     ("QuerySentenceRequest", "{tree:object}"),
     ("QuerySentence", "{sentence:string}"),
-    ("Catalog", "{time_zone:string, files:[CatalogFile]}"),
+    ("Catalog", "{time_zone:string, files:[CatalogFile], same_key_sets:[SameKeySet]}"),
+    ("SameKeyMember", "{file:string, as:string, by:string}"),
+    ("SameKeySet", "{name:string, members:[SameKeyMember]}"),
     ("CatalogFile", "{name:string, sensitive:boolean, defined:boolean, description?:string|null, id?:string, schema?:object, fields?:[object], relationships?:[object], groups?:[object], reverse_relationships?:[object]}"),
     ("HealthStat", "{median:integer, p95:integer, max:integer, max_id?:string|null}"),
     ("HealthGrowth", "{window_days:integer, rows_added:integer, rows_removed:integer, always_growing:boolean, judged:integer}"),
@@ -329,7 +332,10 @@ const SPECS: &[(&str, &str)] = &[
     ("ProjectTree", "{db:string, version:integer, nodes:[ProjectNode]}"),
     ("ProjectUse", "{kind:(form|query|report|dashboard|program|formula), name:string, open:string, via?:string}"),
     ("ProjectUses", "{items:[ProjectUse], next:string|null, field:string, version:integer}"),
-    ("CatalogChange", "{op:(create_file|describe_file|define_column_list|drop_column_list|define_field|alter_field|retype_field|drop_field|set_checked|set_natural|index|build_index|timezone|set_sensitive|encrypt_fields|rename_id|reindex_text), file?:string}"),
+    ("DiffProject", "{files:map<string>}"),
+    ("ControlDiff", "{added:[string], removed:[string], changed:[string]}"),
+    ("ProjectDiff", "{files:map<ControlDiff>}"),
+    ("CatalogChange", "{op:(create_file|describe_file|define_column_list|drop_column_list|define_field|alter_field|retype_field|drop_field|set_checked|set_natural|index|build_index|timezone|set_sensitive|encrypt_fields|rename_id|define_same_key|drop_same_key|drop_same_key_member|reindex_text), file?:string}"),
     ("CatalogReport", "{ok?:boolean, file?:string, name?:string, would_invalidate?:integer}"),
     ("BackupRequest", "{databases?:[string], all?:boolean}"),
     ("Backup", "{db:string, stamp:string, state:string, created_at:date-time, line:integer, archive_position:integer, records:integer, security:(sealed|open|unknown), bytes:integer, abandoned:boolean}"),
@@ -342,7 +348,7 @@ const SPECS: &[(&str, &str)] = &[
     ("AuditVerify", "{ok:boolean, entries:integer, head:string, archive_frames:integer, verified_at:date-time}"),
     (
         "Suggestion",
-        "{file:string, field:string, position?:integer, target:string, by?:string, match_rate:number, values?:integer, matched?:integer, distinct_values?:integer, sample_matching?:[string], sample_not_found?:[string], proposed_reverse_name?:string, command?:string, applied?:boolean}",
+        "{kind?:(same_key), files?:[string], samples?:[string], file?:string, field?:string, position?:integer, target?:string, by?:string|[string], match_rate:number, values?:integer, matched?:integer, distinct_values?:integer, sample_matching?:[string], sample_not_found?:[string], proposed_reverse_name?:string, command?:string, applied?:boolean}",
     ),
     ("Suggestions", "{items:[Suggestion], next:string|null, notes:[string], applied:boolean}"),
     ("SavedList", "{name:string, owner:string, file:string, count:integer, created_at:date-time}"),
@@ -353,13 +359,13 @@ const SPECS: &[(&str, &str)] = &[
     ),
     ("AuditList", "{items:[AuditEntry], next:string|null}"),
     ("Deploy", "{programs:map<string>, files?:map<string>}"),
-    ("Diagnostic", "{file:string, line:integer, column:integer, code:string, severity:(error|warning|lint), message:string, fix?:any}"),
-    ("CheckProject", "{kind:(project), programs?:map<string>, files?:map<string>, file?:string, text?:string}"),
+    ("Diagnostic", "{file:string, line:integer, column:integer, code:string, severity:(error|warning|lint), message:string, fix?:any, control?:string}"),
+    ("CheckProject", "{kind:(project), programs?:map<string>, files?:map<string>, file?:string, text?:string, resolve?:boolean}"),
     ("CheckBasic", "{kind:(basic), source:string, name?:string, seq?:any}"),
     ("CheckCatalog", "{kind:(catalog), file:string}"),
     ("CheckReport", "{kind:(report), report:object|string, queries?:object}"),
     ("Check", "CheckProject|CheckBasic|CheckCatalog|CheckReport"),
-    ("ProjectCheckResult", "{kind:(project), ok:boolean, errors?:integer, warnings?:integer, diagnostics:[Diagnostic]}"),
+    ("ProjectCheckResult", "{kind:(project), ok:boolean, errors?:integer, warnings?:integer, diagnostics:[Diagnostic], forms?:[object]}"),
     ("BasicCheckResult", "{kind:(basic), seq?:any, cached:boolean, diagnostics:[Diagnostic]}"),
     (
         "CatalogCheckResult",
@@ -544,6 +550,8 @@ const NOTES: &[(&str, &str)] = &[
     ("RecordWrite", "The fields to write, by field name (an `id`, when given, must equal the path's). Preconditions are the If-Match and If-None-Match headers, never members of the body."),
     ("Decimal", "A decimal number as its canonical text: no grouping, a point, a leading minus."),
     ("QueryResult", "The rows of a query. A decimal cell is its canonical text at the column's scale; an integer cell is a number; a list cell is a list. A held answer carries `result_id`, `expires_at` and `next`, the cursor of the page after."),
+    ("DiffProject", "The body of POST /dbs/{db}/project/diff: the project files to compare with the live version, by path (forms/NAME.form.json, fragments/NAME.fragment.json), each as its text."),
+    ("ProjectDiff", "For each file sent, the ids of the controls added, removed and changed against the live version. A control moved to another parent or order is changed. Files without controls answer three empty lists."),
     ("Check", "The body of POST /dbs/{db}/check: `kind` says which check, and the other members are that check's own."),
     ("CheckResult", "The answer of a check: it carries the `kind` that was asked."),
     ("Trust", "The trust given to one program: the digest of the source it covers, whether it holds definer rights, and the paths it may read (`os`) and change (`os_change`) outside the database."),
@@ -682,7 +690,7 @@ fn schemas() -> Json {
 /// Schemas that are unions: (name, the member that tells the variants apart, its values).
 const UNIONS: &[(&str, &str, &[&str])] = &[
     ("BatchItem", "op", &["put", "patch", "delete"]),
-    ("CatalogChange", "op", &["create_file", "describe_file", "define_column_list", "drop_column_list", "define_field", "alter_field", "retype_field", "drop_field", "set_checked", "set_natural", "index", "build_index", "timezone", "set_sensitive", "encrypt_fields", "rename_id", "reindex_text"]),
+    ("CatalogChange", "op", &["create_file", "describe_file", "define_column_list", "drop_column_list", "define_field", "alter_field", "retype_field", "drop_field", "set_checked", "set_natural", "index", "build_index", "timezone", "set_sensitive", "encrypt_fields", "rename_id", "define_same_key", "drop_same_key", "drop_same_key_member", "reindex_text"]),
     ("Session", "state", &["active", "password_change", "mfa_required", "mfa_enrol", "admin_password"]),
 ];
 
@@ -733,7 +741,7 @@ fn shared_parameters() -> Json {
 }
 
 /// The operation ids of the routes an AI agent may call (the read tools of MCP are these routes: the tool's name is the id in snake case).
-pub const AGENT_CALLABLE: &[&str] = &["listDatabases", "getCatalog", "getCatalogHealth", "getProjectTree", "getProjectUses", "listFiles", "getRecord", "listRecords", "runQuery", "explainQuery", "getQueryResult", "listPrograms", "getProgram", "check"];
+pub const AGENT_CALLABLE: &[&str] = &["listDatabases", "getCatalog", "getCatalogHealth", "getProjectTree", "getProjectUses", "diffProject", "listFiles", "getRecord", "listRecords", "runQuery", "explainQuery", "getQueryResult", "listPrograms", "getProgram", "check"];
 
 /// An operation id in snake case (`getQueryResult` is `get_query_result`): the name of its MCP tool.
 pub fn snake_case(id: &str) -> String {

@@ -303,6 +303,8 @@ narrows and never widens the caller's grants; every app read and write is audite
 app routes are keyed (an HMAC with a key of the database's own) so they reveal nothing of a field the form does not show.
 `apps_paused` withdraws every app (503) for a maintenance window; `apps_enabled` off closes them (`403 permission.denied`, `reason: "gate"`).
 
+**A computed field is read with the rights of whoever reads it.** A formula that follows a ref, or a same-key member, to a file the caller may not read is refused whole - in a query, a record read, a report and through MCP - with `403 permission.denied` (reason `grant`), as a direct ref to that file is; the answer is judged by the files the formula reads, never by who wrote it. (A stored formula reads only its own record, so what it holds is of its own file.) In an app, a form that shows such a field leaves it out of that person's answer - a record and a list - and says so in `left_out`; the rest of the record is theirs, and the deploy check warns when a form shows a computed field that reaches a file its own file does not refer to, so the audience can be chosen knowingly.
+
 `wmv user ai NAME on|off` sets a per-user flag for AI assistants; it is **off by default** (see section 7). A token is for one person,
 one database and a role no higher than the person's there, so **never admin**; it expires (90 days unless chosen; at most 365, a
 service user's at most 730), is shown once and stored only as a keyed hash, and **cannot create tokens**, be elevated, or administer.

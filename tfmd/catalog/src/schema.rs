@@ -151,7 +151,28 @@ pub fn describe(st: &State, visible: &dyn Fn(&str) -> bool) -> Json {
         items.push(("reverse_relationships", Json::Arr(revs)));
         files.push(jx::obj(items));
     }
-    jx::obj(vec![("time_zone", jx::s(&st.tz.name())), ("files", Json::Arr(files))])
+    jx::obj(vec![("time_zone", jx::s(&st.tz.name())), ("files", Json::Arr(files)), ("same_key_sets", Json::Arr(same_key_sets(st, visible, None)))])
+}
+
+/// The same-key sets as `describe` tells them, `{name, members: [{file, as, by}]}`: only to a caller who may read every member (nothing
+/// partial); with `file`, only the sets that file belongs to.
+pub fn same_key_sets(st: &State, visible: &dyn Fn(&str) -> bool, file: Option<&str>) -> Vec<Json> {
+    st.same_key
+        .values()
+        .filter(|set| set.members.iter().all(|m| visible(&m.file)))
+        .filter(|set| file.is_none_or(|f| set.member(f).is_some()))
+        .map(|set| {
+            let members: Vec<Json> = set
+                .members
+                .iter()
+                .map(|m| {
+                    let by = m.by.and_then(|id| st.field_of(&m.file, id)).map(|f| f.name.clone()).unwrap_or_else(|| "id".to_string());
+                    jx::obj(vec![("file", jx::s(&m.file)), ("as", jx::s(&m.name)), ("by", jx::s(&by))])
+                })
+                .collect();
+            jx::obj(vec![("name", jx::s(&set.name)), ("members", Json::Arr(members))])
+        })
+        .collect()
 }
 
 fn scalar_or_array(f: &FieldDef) -> Json {

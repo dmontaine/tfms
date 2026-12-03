@@ -78,11 +78,12 @@ pub(crate) fn record_json(id: &[u8], data: &[u8], masked: &[u32]) -> Vec<u8> {
 /// The `fields` of a write body (a named object, or in the raw view a list of fields); the `id`, when the body has one, is the
 /// path's.  A precondition is a header, never a member of the body.
 fn body_fields(b: &Json, url_id: Option<&[u8]>) -> ApiResult<Json> {
-    body_fields_in(b, url_id, false)
+    body_fields_in(b, url_id, false, false)
 }
 
-/// As `body_fields`; `item` is true for an item of a transaction, which carries its own `if_match` / `if_none_match`.
-fn body_fields_in(b: &Json, url_id: Option<&[u8]>, item: bool) -> ApiResult<Json> {
+/// As `body_fields`; `item` is true for an item of a transaction, which carries its own `if_match` / `if_none_match`; `same_key` is
+/// true for the change of a record (`PATCH`), which may also carry the parts of its same-key members.
+fn body_fields_in(b: &Json, url_id: Option<&[u8]>, item: bool, same_key: bool) -> ApiResult<Json> {
     if let (Some(i), Some(u)) = (b.str("id"), url_id) {
         if text::normalize::nfc(i).as_bytes() != u {
             return Err(ApiError::new(422, "record.id_mismatch", "The id in the body differs from the id in the path. Send the same id in both, or leave it out of the body."));
@@ -90,6 +91,19 @@ fn body_fields_in(b: &Json, url_id: Option<&[u8]>, item: bool) -> ApiResult<Json
     }
     if b.get("etag").is_some() || (!item && (b.get("if_match").is_some() || b.get("if_none_match").is_some())) {
         return Err(ApiError::bad("A precondition is a header, not a member of the body. Send If-Match or If-None-Match."));
+    }
+    // a member this write does not know is refused, never ignored: a misspelt `fields` would otherwise write nothing and say nothing
+    let known: &[&str] = if item {
+        &["op", "file", "id", "fields", "if_match", "if_none_match"]
+    } else if same_key {
+        &["id", "fields", "same_key"]
+    } else {
+        &["id", "fields"]
+    };
+    if let Json::Obj(members) = b {
+        if let Some((k, _)) = members.iter().find(|(k, _)| !known.contains(&k.as_str())) {
+            return Err(ApiError::bad(format!("The body has a member this write does not know: {}. It takes {}; nothing was written.", k, known.join(", "))).with("member", jx::s(k)));
+        }
     }
     match b.get("fields") {
         Some(f @ (Json::Obj(_) | Json::Arr(_))) => Ok(f.clone()),
@@ -473,12 +487,146 @@ pub fn put_record(ctx: &mut Ctx) -> ApiResult<Response> {
 
 pub fn patch_record(ctx: &mut Ctx) -> ApiResult<Response> {
     let id = valid_id(ctx.param("id"))?;
-    let fields = body_fields(&ctx.json_body()?, Some(&id))?;
+    let body = ctx.json_body()?;
+    let fields = body_fields_in(&body, Some(&id), false, true)?;
     let pre = preconditions(ctx)?;
     let raw = ctx.raw_view()?;
+    if let Some(parts) = body.get("same_key") {
+        return patch_set(ctx, &id, &fields, &pre, raw, parts);
+    }
     let w = write_one(ctx, &id, &fields, raw, &pre, Kind::Patch)?;
     Ok(record_response(&w.shown, 200))
 }
+
+/// The id of the partner of a record in a same-key member, if it has one: the shared key itself when the member joins by its id, else
+/// the one record the unique index of the joining field gives for it.
+fn partner_id(dbh: &DbHandle, st: &catalog::State, r: &catalog::samekey::Reach, key: &str) -> ApiResult<Option<Vec<u8>>> {
+    let Some(target) = st.files.get(&r.file) else { return Ok(None) };
+    match r.by {
+        None => Ok(dbh.db.store().get(target.row.ks, key.as_bytes())?.map(|_| key.as_bytes().to_vec())),
+        Some(fid) => {
+            let Some(f) = st.field_of(&r.file, fid) else { return Ok(None) };
+            let Some(spec) = st.ready_index(&r.file, fid) else { return Ok(None) };
+            let Some(k) = f.key(key) else { return Ok(None) };
+            use catalog::rules::Lookup;
+            let mut l = catalog::rules::ReaderLookup(dbh.db.store().as_ref());
+            Ok(l.index_ids(spec.ks, &catalog::value::valid_entry(&k), 2).into_iter().next())
+        }
+    }
+}
+
+/// `PATCH` of a record with `same_key` parts: the record and its members' records change in ONE transaction.  Each existing partner
+/// carries its own etag (refused without one, as the main record is); a part for a member with no partner creates one, when the caller
+/// may create in that file, under the shared key.  A part the caller may not write refuses the whole write, naming it.
+fn patch_set(ctx: &mut Ctx, id: &[u8], fields: &Json, pre: &Pre, raw: bool, parts: &Json) -> ApiResult<Response> {
+    let (dbh, p, file) = (ctx.dbh()?.clone(), ctx.principal()?.clone(), ctx.file()?.clone());
+    if raw {
+        return Err(ApiError::bad("The same_key parts go with the named view: leave out ?view=raw."));
+    }
+    let Json::Obj(parts) = parts else {
+        return Err(ApiError::bad("The same_key member is an object of member names, each {\"fields\": {...}, \"etag\": \"...\"}."));
+    };
+    let st = dbh.catalog_state()?;
+    let lens = Lens::with_state(&dbh, &p, &file, st.clone());
+    check_write_form(&lens, false)?;
+    let Some(main_stored) = dbh.db.store().get(file.ks, id)? else {
+        return Err(ApiError::new(404, "record.not_found", "There is no such record."));
+    };
+    let files: Vec<FileInfo> = dbh.files()?;
+    let main_def = st.files.get(&file.name).and_then(|m| m.def.as_ref());
+    let mut ops: Vec<Op> = vec![Op { file: file.clone(), id: id.to_vec(), fields: Some(fields.clone()), pre: Pre { if_match: pre.if_match.clone(), none_match_star: false }, patch: true, index: 0 }];
+    let mut names: Vec<String> = Vec::new();
+    for (name, part) in parts {
+        let at_member = |e: ApiError| e.with("member", jx::s(name));
+        let Some(r) = st.same_key_reach(&file.name, name) else {
+            return Err(at_member(ApiError::bad(format!("{} is not a member of a same-key set of {}. Name a member the catalog shows (same_key_sets); nothing was written.", name, file.name))));
+        };
+        let Json::Obj(pm) = part else { return Err(at_member(ApiError::bad("A member part is {\"fields\": {...}, \"etag\": \"...\"}."))) };
+        if let Some((k, _)) = pm.iter().find(|(k, _)| k != "fields" && k != "etag") {
+            return Err(at_member(ApiError::bad(format!("A member part has a member this write does not know: {}. It takes fields and etag; nothing was written.", k)).with("unknown", jx::s(k))));
+        }
+        let mfields = match part.get("fields") {
+            Some(f @ Json::Obj(_)) => f.clone(),
+            _ => return Err(at_member(ApiError::new(422, "record.not_canonical", "A member part sends its fields as an object of field names."))),
+        };
+        let etag = match part.get("etag") {
+            None | Some(Json::Null) => None,
+            Some(Json::Str(s)) => Some(s.trim_start_matches("W/").to_string()),
+            Some(_) => return Err(at_member(ApiError::bad("The etag of a member part is the partner's ETag, a text."))),
+        };
+        let mfile = files.iter().find(|f| f.name == r.file).cloned().ok_or_else(|| at_member(ApiError::new(404, "file.not_found", "There is no such file in this database.")))?;
+        // the key the two records share: the main record's id, or its joining field's value (as this write leaves it)
+        let key: String = match r.from_by {
+            None => String::from_utf8_lossy(id).into_owned(),
+            Some(fid) => {
+                let f = main_def.and_then(|d| d.field_by_id(fid)).ok_or_else(|| at_member(ApiError::internal("the joining field is gone")))?;
+                match fields.get(&f.name) {
+                    Some(Json::Str(s)) => s.clone(),
+                    Some(Json::Num(n)) => n.clone(),
+                    Some(Json::Null) => String::new(),
+                    _ => String::from_utf8_lossy(catalog::rec::field_slice(&main_stored, f.pos)).into_owned(),
+                }
+            }
+        };
+        let existing = if key.is_empty() { None } else { partner_id(&dbh, &st, &r, &key)? };
+        let index = ops.len();
+        match existing {
+            Some(pid) => {
+                ctx.require_scope("update").map_err(&at_member)?;
+                if !p.rights_for(&r.file).has(Right::Update) {
+                    return Err(at_member(ApiError::denied("grant", format!("You may not update the file {} (the same-key member {}). An administrator may give you that right; nothing was written.", r.file, name))));
+                }
+                ops.push(Op { file: mfile, id: pid, fields: Some(mfields), pre: Pre { if_match: etag.map(|e| vec![e]), none_match_star: false }, patch: true, index });
+            }
+            None => {
+                if key.is_empty() {
+                    return Err(at_member(ApiError::new(422, "field.invalid", "The record has no value in its joining field, so there is no key to share with a new partner. Give the field a value in this write, or create the partner by itself.")));
+                }
+                ctx.require_scope("create").map_err(&at_member)?;
+                if !p.rights_for(&r.file).has(Right::Create) {
+                    return Err(at_member(ApiError::denied("grant", format!("You may not create records in the file {} (the same-key member {} has no partner yet). An administrator may give you that right; nothing was written.", r.file, name))));
+                }
+                // a partner is made under the shared key; one that joins by a field holds the key in it too
+                let mut mf = mfields.clone();
+                if let Some(fid) = r.by {
+                    let fname = st.field_of(&r.file, fid).map(|f| f.name.clone()).unwrap_or_default();
+                    match mf.get(&fname) {
+                        None => {
+                            if let Json::Obj(items) = &mut mf {
+                                items.push((fname, jx::s(&key)));
+                            }
+                        }
+                        Some(Json::Str(s)) if *s == key => {}
+                        Some(_) => {
+                            return Err(at_member(ApiError::new(422, "field.invalid", format!("The joining field {} of {} must hold the shared key {} in a new partner: leave it out or send that value.", fname, r.file, key))));
+                        }
+                    }
+                }
+                let pid = valid_write_id(&key).map_err(&at_member)?;
+                // (a partner that is expected to exist, because an etag came with it, but does not: the record changed under the caller)
+                let pre_m = match etag {
+                    Some(e) => Pre { if_match: Some(vec![e]), none_match_star: false },
+                    None => Pre { if_match: None, none_match_star: true },
+                };
+                ops.push(Op { file: mfile, id: pid, fields: Some(mf), pre: pre_m, patch: false, index });
+            }
+        }
+        names.push(name.clone());
+    }
+    let done = run_ops(ctx, &ops).map_err(|e| match e.extra.iter().find(|(k, _)| k == "index").and_then(|(_, v)| if let Json::Num(n) = v { n.parse::<usize>().ok() } else { None }) {
+        Some(i) if i >= 1 && i <= names.len() => e.with("member", jx::s(&names[i - 1])),
+        _ => e,
+    })?;
+    let main = done[0].body.clone();
+    let etag = main.str("etag").unwrap_or("").to_string();
+    let members: Vec<(String, Json)> = names.iter().cloned().zip(done.iter().skip(1).map(|d| d.body.clone())).collect();
+    let mut out = main;
+    if let Json::Obj(items) = &mut out {
+        items.push(("same_key".to_string(), Json::Obj(members)));
+    }
+    Ok(Response::new(200).header("ETag", &etag).json(out.to_text()))
+}
+
 
 pub fn create_record(ctx: &mut Ctx) -> ApiResult<Response> {
     let fields = body_fields(&ctx.json_body()?, None)?;
@@ -598,7 +746,7 @@ pub(crate) fn parse_items(ctx: &mut Ctx, ops_json: &[Json], base: usize, unique:
             return Err(at(i, ApiError::new(422, "transaction.duplicate_record", "The same record is named twice in the transaction. Name each record once.")));
         }
         let fields = if kind != "delete" {
-            let f = body_fields_in(o, Some(&id), true).map_err(|e| at(i, e))?;
+            let f = body_fields_in(o, Some(&id), true, false).map_err(|e| at(i, e))?;
             total += f.to_text().len();
             if total > ctx.api.cfg.max_record {
                 return Err(at(i, ApiError::new(413, "record.too_large", "The record is larger than the limit. Store less in one record.")));

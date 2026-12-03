@@ -322,12 +322,13 @@ fn a_fragment_is_resolved_at_deploy_and_holds_no_other_fragment() {
     files.push(("fragments/outer.fragment.json".into(), nested.into()));
     let codes = check_codes(&fx, &files);
     assert!(codes.contains(&"fragment.nested".to_string()), "{:?}", codes);
-    // a placement says only which fragment; and the same fragment twice repeats its ids
+    // a placement says only which fragment (the same fragment placed twice is W2b's: its second placement's ids are prefixed)
     let extra = form.replace(r#""use":"notes""#, r#""use":"notes","label":"x""#);
     assert_eq!(check_codes(&fx, &[("forms/f.form.json".to_string(), extra), ("fragments/notes.fragment.json".to_string(), NOTES_FRAGMENT.to_string())]), ["form.fragment_extra"]);
     let twice = form.replace(r#"{"id":"end","kind":"text","label":"The end"}"#, r#"{"id":"again","kind":"fragment","use":"notes"}"#);
     let codes = check_codes(&fx, &[("forms/f.form.json".to_string(), twice), ("fragments/notes.fragment.json".to_string(), NOTES_FRAGMENT.to_string())]);
-    assert!(codes.contains(&"form.duplicate_id".to_string()), "{:?}", codes);
+    // the ids no longer clash (W2b), but a field is still shown once: the second placement's fields repeat the first's
+    assert!(!codes.contains(&"form.duplicate_id".to_string()) && codes.contains(&"form.duplicate_field".to_string()), "{:?}", codes);
     // a fragment on its own is checked for its shape and its ids
     let dup = r#"{"webmv":1,"controls":[{"id":"a","kind":"text","label":"x"},{"id":"a","kind":"text","label":"y"}]}"#;
     assert_eq!(check_codes(&fx, &[("fragments/d.fragment.json".to_string(), dup.to_string())]), ["fragment.duplicate_id"]);

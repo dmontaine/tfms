@@ -407,7 +407,9 @@ answers it, with no sign-in), so it cannot drift from the server; each route's o
 | 422 | `call.missing_argument` | The subroutine needs a parameter that was not given. Send it in args. |
 | 422 | `call.unknown_argument` | The subroutine has no such parameter. Send only the parameters it declares. |
 | 422 | `catalog.invalid` | The catalog change is not acceptable. Read the detail and correct the change. |
+| 422 | `catalog.name_clash` | The name a same-key member is given is already a field, a relationship or another member's name in one of the files. Give the member another name with as. |
 | 422 | `catalog.natural_not_text` | Natural order was asked for a field that is not text. It is for text that holds numbers (digit runs by value); a number field already sorts by value. |
+| 422 | `catalog.same_key_not_unique` | A same-key set joins files by their ids or by a unique field, and the field named is not unique. If one record of the other file can match many of this one it is an ordinary ref; if each is used once, declare the field unique first. |
 | 422 | `deploy.compile_errors` | The programs did not compile and nothing was deployed. The problem lists every diagnostic. |
 | 422 | `deploy.invalid` | The deployment is not acceptable. Read the detail and correct the bundle. |
 | 422 | `deploy.project_errors` | The project files did not check and nothing was deployed. The problem lists every diagnostic. |
@@ -599,8 +601,12 @@ the `ETag` header of every single-record answer and in each record's `etag` memb
 - **Replace:** `PUT` with `If-Match: "<etag>"`. Without either header: `428 precondition.required`. With a stale one:
   `412 record.conflict`, and the answer holds `current` (the record as it is now, in the same shape) and its `etag`, so a client can
   merge. Both headers at once: `400 request.invalid`.
-- **Change some fields:** `PATCH` with `If-Match`; a record that does not exist is `404 record.not_found`.
+- **Change some fields:** `PATCH` with `If-Match`; a record that does not exist is `404 record.not_found`. A `PATCH` may also carry the
+  parts of the record's same-key members ([below](#files-that-share-a-key-writing-a-set-in-one-transaction)).
 - **Delete:** `If-Match` is required.
+- **A body member the write does not know is refused**, never ignored: a `PUT`, `PATCH`, `POST` or batch item takes `id` and `fields`
+  (a batch item also `op`, `file`, `if_match`, `if_none_match`; a `PATCH` also `same_key`), and any other top-level member - a misspelt
+  `feilds`, say - is `400 request.invalid` naming it in the member `member`, with nothing written.
 
 ```
 curl -s -i -X PUT -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -H 'If-None-Match: *' \
@@ -634,6 +640,30 @@ Repeating the create answers `412 record.duplicate` with the member `id`; a fiel
 ```
 {"type":"urn:webmv:problem:field.invalid","title":"Unprocessable Content","status":422,"code":"field.invalid","detail":"The value does not fit the type of the field. Send a value of that type.","instance":"req_...","field":"SINCE","expected":"date"}
 ```
+
+### Files that share a key: writing a set in one transaction
+
+Files that are a **same-key set** ([catalog.md](catalog.md)) hold one record each for the same key. `PATCH
+/dbs/{db}/files/{file}/records/{id}` may carry a `same_key` member with a part for each member to change, named as the set names it
+(`GET /dbs/{db}/catalog` lists them in `same_key_sets`):
+
+```
+curl -s -X PATCH -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -H 'If-Match: "<etag of the customer>"' \
+     -d '{"fields":{"NAME":"Ann B"},"same_key":{"CREDIT":{"fields":{"CEILING":"1200.00"},"etag":"<etag of the credit record>"},
+                                                  "PREFS":{"fields":{"LANGUAGE":"fr"},"etag":"<etag of the preferences record>"}}}' \
+     $B/dbs/main/files/CUSTOMERS/records/c1
+```
+
+- **One transaction.** The record and every part are written together, or none is. The answer is the record as a `PATCH` answers it, with
+  a `same_key` member holding each part's record in the same shape (its `id`, `etag`, `fields`) and the main `ETag` header.
+- **Each member has its own ETag**, checked as the main record's is: a part for a partner that exists, with no `etag`, is `428
+  precondition.required`; a stale one is `412 record.conflict` (the member `member` names the part, and nothing was written anywhere).
+- **Each member has its file's rights.** A part for a partner that exists needs the update right on its file, and the write is refused
+  whole, `403 permission.denied` (reason `grant`, the member `member` naming the part), if the caller lacks it.
+- **A part for a member that has no partner creates one** - only when the caller may create in that file - under the shared key as its
+  id; a member that joins by a field holds the key in that field too (a different value is `422 field.invalid`). Send no `etag` for it
+  (one that comes with a partner that is not there is `412 record.conflict`).
+- A name that is not a member of one of the file's sets is `400 request.invalid`, naming it; a part takes `fields` and `etag` only.
 
 ### Batches: many writes in one request
 
@@ -827,7 +857,13 @@ does not have is `404 query.not_found`; a parameter the query does not declare i
   that already holds records (written through the API, or imported) **adopts** it and answers `"adopted":true`; on a file that is
   already described it answers `409 catalog.exists`. **Use this, not `wmv catalog`, while the server runs:** the server owns the
   database, and the command-line tool is refused ([getting-started.md](getting-started.md)). There is no API route for
-  `catalog verify-indexes`; run it with the server stopped.
+  `catalog verify-indexes`; run it with the server stopped. A developer's changes also make same-key sets
+  ([catalog.md](catalog.md)): `{"op":"define_same_key","set":"CUST","members":[{"file":"CUSTOMERS"},{"file":"CUSTOMER_CREDIT","as":"CREDIT"},{"file":"CUSTOMER_PREFS","field":"CUST","as":"PREFS"}]}`
+  (the update right on every member's file; a `field` that is not unique is `422 catalog.same_key_not_unique`, a member name that
+  clashes `422 catalog.name_clash`, more members than the setting `same_key_members` allows `422 catalog.invalid`), `{"op":"drop_same_key","set"}`
+  and `{"op":"drop_same_key_member","set","member"}` (`409 catalog.breaks_live` while something uses them). `GET /dbs/{db}/catalog` lists the
+  sets as `same_key_sets: [{"name","members":[{"file","as","by"}]}]` (`by` is `"id"` or the joining field), and `GET /dbs/{db}/catalog/suggest`
+  also offers `{"kind":"same_key","files":[A,B],"by":[...],"match_rate","samples","command"}`.
 - `GET /dbs/{db}/catalog/suggest` - suggestions for describing a file from its data: `{"items":[...],"next","notes","applied"}`.
 - `POST /dbs/{db}/check` with `{"kind":"catalog","file":"ORDERS"}` - `{"kind":"catalog","file":"ORDERS","records":4,"violations":0,"fields":[],"examples":[],"notes":[]}`.
 
@@ -859,7 +895,7 @@ header. Nothing changes for anyone else:
 ```
 
 If anything fails, **nothing is stored** and the answer (`422`, `deploy.compile_errors` for a program, `deploy.project_errors` for
-a file) lists every diagnostic in `diagnostics`: `file`, `line`, `column`, `code`, `severity`, `message` and, where there is one, a `fix`.
+a file) lists every diagnostic in `diagnostics`: `file`, `line`, `column`, `code`, `severity`, `message` and, where there is one, a `fix`; a diagnostic about a control of a form also has `control`, the control's id.
 
 There is **one live version per database**, and every run uses it: API calls, jobs, computed fields (and, with the apps, every
 app). `GET /dbs/{db}/deployments` lists the kept versions, newest first, in `items`, with `live`, `latest` and `keep` beside them; each
@@ -981,7 +1017,12 @@ they cannot differ from it.
   - **Fragments** (`fragments/NAME.fragment.json`, schema `fragment-1.json`: `{"webmv": 1, "title"?, "controls": [...]}`): a reusable list
     of controls. A form places one with `{"id", "kind": "fragment", "use": NAME}`; the deploy replaces the placement by the fragment's
     controls, in place, so the controls of the fragment are the form's own (ids and fields must stay unique:
-    `form.duplicate_id`, `form.duplicate_field`). A fragment holds no fragment (`fragment.nested`); `form.unknown_fragment` names the
+    `form.duplicate_id`, `form.duplicate_field`). **A fragment may be placed more than once** in a form: the first placement keeps the
+    fragment's ids, and every later placement's control ids are prefixed with the placement's own id and `__` (`ship__street` for a
+    control `street` of a fragment placed as `ship`), so the ids stay unique; if the prefixed id is taken by another control the check
+    refuses it as `form.duplicate_id`, naming it. A field still belongs to one control, so a fragment of bound fields placed twice
+    is refused as `form.duplicate_field` - repeat fragments of words, buttons and tables the form's file does not show twice. A
+    diagnostic about a control carries its id as a `control` member (the resolved id, prefixed or not). A fragment holds no fragment (`fragment.nested`); `form.unknown_fragment` names the
     fragments there are. A fragment names fields of the file of the form that places it, so its fields are checked there.
 
   The `resolved` form (above) of a form of controls has, besides every member it always had (`fields` and `sections` hold the fields the
@@ -1040,6 +1081,21 @@ whose `open` is the program at that routine (`...&routine=NAME`); a **job** its 
   catalog, that reads it). `404 file.not_found`, `422 field.unknown`, `400` for a `field` not written `FILE.FIELD`; **a developer whose
   grant does not reach the file** asks and is refused: `403 permission.denied`, `reason: "grant"`.
 
+- **`POST /dbs/{db}/project/diff`** (`diffProject`; the MCP tool `diff_project`, read only): what a change would do to the forms,
+  before it is deployed. The body is `{"files": {PATH: TEXT}}` - the same paths and texts as a deployment's `files` - and the answer is
+  exactly `{"files": {PATH: {"added": [id], "removed": [id], "changed": [id]}}}`, the ids of the **controls** (strings) compared with the
+  **live** version's file of that path: a file the live version does not have is all `added`; a file that says what the live one says (the
+  members in another order too) has three empty lists; a fragment is compared by the ids of its controls; a control that has another
+  parent, or another place among the controls both versions keep under one parent, is `changed` (never a remove plus an add), and a
+  container whose own members changed is `changed` too; a form still written with `sections` is compared by its field names. Files
+  that hold no controls (a query, an app) answer three empty lists. `files` that is not an object of paths and texts, a path that is
+  no project file, or a text that is not JSON: `400 request.invalid`. Nothing is stored and nothing is checked.
+
+The studio's **form designer** (`#/db/DB/project?node=form/NAME`, from the Project page) is made of these routes: it reads the live
+version (`GET /deployments/{live}?source=true`), checks the working copy with `POST /check` (a bundle with `"resolve": true` answers
+also `forms`: the forms of the bundle as an app's answer would describe them to you - the `resolved` of a menu entry - which the preview draws), shows `POST /project/diff` and saves with
+`POST /deployments`. See [the studio](studio.md#the-form-designer).
+
 The studio's **Project** page (`#/db/DB/project`, the first button of a database's page) draws the tree: Up and Down move through it,
 Right opens a branch and goes into it, Left closes it and goes up, Enter opens the editor of the node, U asks where a field is used.
 
@@ -1050,7 +1106,7 @@ Right opens a branch and goes into it, Left closes it and goes up, Enter opens t
 
 | `kind` | Body (besides `kind`) | Answers |
 |---|---|---|
-| `project` | a bundle (`programs`, `files`) or one file (`{"file":"forms/orders.form.json","text":"..."}`) - the deploy's checks and nothing stored | `{"kind":"project","ok":false,"errors":2,"warnings":0,"diagnostics":[...]}` |
+| `project` | a bundle (`programs`, `files`) or one file (`{"file":"forms/orders.form.json","text":"..."}`) - the deploy's checks and nothing stored; a bundle with `"resolve": true` also answers `forms` (the bundle's forms as an app's answer would describe them to the caller: the `resolved` of a menu entry) | `{"kind":"project","ok":false,"errors":2,"warnings":0,"diagnostics":[...]}` |
 | `basic` | `{"source":"...","seq":N}` - the diagnostics of one program's text, for an editor as the person types. `seq` comes back unchanged; an answer is cached by the hash of the source (`"cached":true`); the text is at most 1 MB (`413 basic.too_large`); the route has its own rate limit (`429 rate.limited`) | `{"kind":"basic","seq":3,"cached":false,"diagnostics":[...]}` |
 | `catalog` | `{"file":"ORDERS"}` | the catalog check above |
 | `report` | `{"report": {...} or "<json text>", "queries": {...}?}` - see [Reports](#reports) | `{"kind":"report","ok":..., "problems":[...]}` |
@@ -1438,6 +1494,7 @@ ones, and **setting the delivered value removes the override**. A duration is al
 | `group_serious_share` | system | count (percent) | `25` | 1 to 100 | lower | The share of the record size limit one group may take before the data health calls it serious. |
 | `health_sample` | system | count (records) | `10000` | 100 to 10000000 | neither | How many records the data health reads of one file: a larger file is read by an even sample of this many. |
 | `health_window_days` | system | count (days) | `30` | 1 to 365 | neither | How many days of the audit journal the data health reads to find a group that only grows and to count stale writes. |
+| `same_key_members` | system | count (files) | `16` | 2 to 64 | lower | The most files one same-key set may join (their records correspond one to one). |
 | `ai_tokens_per_day` | system | count (tokens) | `100000` | 1 to 1000000000 | lower | The tokens one person may use of the AI helper in a day. |
 | `ai_request_bytes` | system | bytes | `65536` | 1024 to 4194304 | lower | The most the AI helper sends to a provider in one request. |
 | `ai_reply_bytes` | system | bytes | `65536` | 1024 to 4194304 | lower | The most the AI helper reads back from a provider in one reply. |
@@ -1571,7 +1628,7 @@ The table below is generated from the routing table that also serves the API and
 | `createRecord` | `POST /api/v1/dbs/{db}/files/{file}/records` | create | the create right on the file (a developer) | Create a record with the next sequential id. |
 | `getRecord` | `GET /api/v1/dbs/{db}/files/{file}/records/{id}` | read | the read right on the file: a developer, or a user when the database's users_read_raw is on | One record: {id, etag, fields by name, masked, invalid}. The ETag header (and `etag`) is the keyed hash of what the caller sees; send it back as If-Match. Fields the caller may not decrypt come back masked. |
 | `putRecord` | `PUT /api/v1/dbs/{db}/files/{file}/records/{id}` | update | the update right on the file (a developer) | Create (If-None-Match: *, the create right) or replace the whole record (If-Match with its ETag, the update right); fields not sent become empty. PATCH changes only the fields sent. |
-| `patchRecord` | `PATCH /api/v1/dbs/{db}/files/{file}/records/{id}` | update | the update right on the file (a developer) | Change the fields sent and leave the others as they are (If-Match with the record's ETag is required). |
+| `patchRecord` | `PATCH /api/v1/dbs/{db}/files/{file}/records/{id}` | update | the update right on the file (a developer) | Change the fields sent and leave the others as they are (If-Match with the record's ETag is required). `same_key` carries parts for same-key members, all written in one transaction (each with its own ETag and file rights). An unknown body member is `request.invalid`. |
 | `deleteRecord` | `DELETE /api/v1/dbs/{db}/files/{file}/records/{id}` | delete | the delete right on the file (a developer) | Delete a record; If-Match is required. |
 | `batch` | `POST /api/v1/dbs/{db}/batch` | update | role developer or higher in the database | Up to 1,000 writes (put, patch, delete) in one request, each with its own if_match. Atomic by default: all or nothing, and a failure answers the failing item's problem with a JSON Pointer to it. With atomic false each item is applied alone and the answer is 200 with a result per item. |
 | `getFile` | `GET /api/v1/dbs/{db}/files/{file}` | read | the read right on the file: a developer, or a user when the database's users_read_raw is on | One file's description: its described fields (name and type), whether it is sensitive and which fields are encrypted. |
@@ -1629,6 +1686,7 @@ The table below is generated from the routing table that also serves the API and
 | `getCatalogHealth` | `GET /api/v1/dbs/{db}/catalog/health` | read | role developer or higher in the database | The data health of the files the caller may read, counts only: per group the rows and bytes a record holds, its growth, stale writes and level with reason and fix; per field the values that do not fit. A large file is sampled and says so. |
 | `getProjectTree` | `GET /api/v1/dbs/{db}/project/tree` | read | role developer or higher in the database | The live version of the database as one tree: files (fields, refs, indexes; only files the caller may read), forms (controls), reports (bands, elements), queries, dashboards, programs, apps, jobs, diagrams, fragments. Each node has a kind, a name and `open`, the studio page that opens it. |
 | `getProjectUses` | `GET /api/v1/dbs/{db}/project/uses` | read | role developer or higher in the database | Where a field is used in the live version: the forms (controls, row scope, rules), reports, saved queries, dashboards, programs and formulas that name it. Each entry has its kind, name and `open`. A developer whose grant does not reach the file is refused (reason grant). |
+| `diffProject` | `POST /api/v1/dbs/{db}/project/diff` | read | role developer or higher in the database | What a candidate would change in the forms and fragments: the project files sent (`files`: path to text) against the live version, for each the ids of the controls added, removed and changed (a control moved to another parent or order is changed). Read only: nothing is stored or checked. |
 | `changeCatalog` | `POST /api/v1/dbs/{db}/catalog/changes` | create | role developer or higher in the database | One catalog change as one audited transaction: create_file, describe_file, define_field, alter_field, retype_field (reports first, `apply` to change), set_natural, index, build_index; and for a developer who is also in admin mode set_checked, drop_field, rename_id, timezone. |
 | `suggestRelationships` | `GET /api/v1/dbs/{db}/catalog/suggest` | read | role developer or higher in the database | Relationships the data suggests: fields whose values are (almost) all ids or unique-field values of another file, with the match rate, samples of what matches and what does not, and the change that would accept each. Nothing is applied. |
 | `saveQueryResult` | `POST /api/v1/dbs/{db}/results/{id}/save` | create | role developer or higher in the database | Keep the list of ids a SELECT made, under {"name"}: no expiry, survives a restart, dropped by DELETE of the saved list. A write: a token needs the create scope. |

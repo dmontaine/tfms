@@ -480,7 +480,7 @@ pub const FUNCTIONS_RUN: &[&str] = &[
     "timedate", "today", "trim", "trimb", "trimf", "trims", "unassigned", "upcase", "vartype", "divs", "matches", "catalogued", "fmts", "system", "idiv",
     "max", "min", "arg.present", "split", "join", "starts.with", "ends.with", "clamp", "coalesce", "add.months", "year", "month", "day",
     "weekday", "date.format", "keys", "has", "collection", "jparse", "list", "find", "insert.sorted", "insert.at", "sort", "env",
-    "read", "read_or_new", "new", "add_days", "days_between", "fields",
+    "read", "read_or_new", "new", "add_days", "days_between", "fields", "partner",
 ];
 
 /// The kind of a function for `describe`: `removed`, `not_yet_available` or `runs`.
@@ -672,8 +672,8 @@ pub const FUNCTIONS: &[&str] = &[
     "format", "parse", "is.invalid", "original",
     // batch 2c: counting elements and occurrences, the empty and null tests
     "occurrences", "is.empty", "is.null",
-    // names stage 2: records by name, dates by name; stage 5: the fields of a file computed by name
-    "read", "read_or_new", "new", "add_days", "days_between", "fields",
+    // names stage 2: records by name, dates by name; stage 5: the fields of a file computed by name; round C-SK: the partner of a same-key set
+    "read", "read_or_new", "new", "add_days", "days_between", "fields", "partner",
 ];
 
 /// Functions SD refuses outside system programs (the compiler's disguised "matrix" error); WebMV names them.

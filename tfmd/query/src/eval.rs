@@ -82,6 +82,8 @@ pub fn hop_key(h: &Hop) -> HopKey {
     match h {
         Hop::Fwd { from, field, .. } => HopKey { rev: false, file: from.clone(), field: field.id },
         Hop::Rev { file, field, .. } => HopKey { rev: true, file: file.clone(), field: field.id },
+        // (a same-key hop is one-to-one: nothing is ever exploded or pinned through it)
+        Hop::SameKey { from, name, .. } => HopKey { rev: false, file: format!("{}>{}", from, name), field: u32::MAX },
     }
 }
 
@@ -395,6 +397,30 @@ impl<'a> Run<'a> {
                 }
                 Ok(out)
             }
+            Hop::SameKey { from_by, by, target_meta, .. } => {
+                // the key the two records share: this record's id, or the value of its joining field
+                let key: Vec<u8> = match from_by {
+                    None => id.to_vec(),
+                    Some(f) => rec::leaves(rec::field_slice(data, f.pos), f.shape).into_iter().next().map(|(_, _, v)| v.into_bytes()).unwrap_or_default(),
+                };
+                if key.is_empty() {
+                    return Ok(vec![TM::Missing]);
+                }
+                // the partner is read by its id, or by the unique index of its joining field: never a scan
+                let pid: Option<Vec<u8>> = match by {
+                    None => Some(key),
+                    Some(f) => match f.key(&String::from_utf8_lossy(&key)) {
+                        Some(k) => self.ids_by_value(target_meta, f, &k)?.into_iter().next(),
+                        None => None,
+                    },
+                };
+                if let Some(pid) = pid {
+                    if let Some(d) = self.fetch(target_meta, &pid)? {
+                        return Ok(vec![TM::T(Target { meta: target_meta.clone(), id: pid, data: d })]);
+                    }
+                }
+                Ok(vec![TM::Missing])
+            }
         }
     }
 
@@ -418,7 +444,7 @@ impl<'a> Run<'a> {
                 }
             }
         }
-        let single = matches!(hop, Hop::Fwd { field, .. } if field.shape == Shape::Single);
+        let single = matches!(hop, Hop::Fwd { field, .. } if field.shape == Shape::Single) || matches!(hop, Hop::SameKey { .. });
         let mut cells = Vec::new();
         let mut leaves = Vec::new();
         let sub = EvalOpt { vi: None, pin: opt.pin.clone() };

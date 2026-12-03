@@ -93,6 +93,18 @@ export function whenLeaving(fn) {
   leaving.push(fn);
 }
 
+let leaveGuard = null;
+
+/** A page with work that is not saved says so here: `dirty()` is true while leaving would lose something; null takes the guard away. */
+export function setLeaveGuard(dirty) {
+  leaveGuard = dirty;
+}
+
+/** True while the page showing holds changes that are not saved. */
+export function hasUnsaved() {
+  return Boolean(leaveGuard && leaveGuard());
+}
+
 /** The page has gone: only the global actions remain. */
 export function leavePage() {
   for (const fn of leaving.splice(0)) fn();

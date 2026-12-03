@@ -78,22 +78,78 @@ impl Suggestion {
     }
 }
 
+/// A same-key set the data suggests (round C-SK, K7): two files whose ids (or unique field values) match each other's.
+#[derive(Debug, Clone)]
+pub struct SkSuggestion {
+    pub files: [String; 2],
+    /// Each file's joining key: `id`, or the unique field's name.
+    pub by: [String; 2],
+    pub matched: u64,
+    pub sizes: [u64; 2],
+    pub samples: Vec<String>,
+}
+
+impl SkSuggestion {
+    /// The share of the larger side that the other side holds: both sides match at least this much.
+    pub fn rate(&self) -> f64 {
+        let big = self.sizes[0].max(self.sizes[1]);
+        if big == 0 {
+            0.0
+        } else {
+            self.matched as f64 / big as f64
+        }
+    }
+
+    pub fn command(&self) -> String {
+        let one = |i: usize| if self.by[i] == "id" { self.files[i].clone() } else { format!("{}.{}", self.files[i], self.by[i]) };
+        format!("wmv catalog same-key {}_{} {} {} --db DB", self.files[0], self.files[1], one(0), one(1))
+    }
+
+    pub fn to_json(&self) -> Json {
+        jx::obj(vec![
+            ("kind", jx::s("same_key")),
+            ("files", jx::arr_s(self.files.iter().map(|s| s.as_str()))),
+            ("by", jx::arr_s(self.by.iter().map(|s| s.as_str()))),
+            ("match_rate", Json::Num(format!("{:.4}", self.rate()))),
+            ("matched", jx::n(self.matched)),
+            ("samples", jx::arr_s(self.samples.iter().map(|s| s.as_str()))),
+            ("command", jx::s(&self.command())),
+            ("applied", jx::b(false)),
+        ])
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Report {
     pub suggestions: Vec<Suggestion>,
+    /// Same-key sets the data suggests (shown after the relationships).
+    pub same_key: Vec<SkSuggestion>,
     pub notes: Vec<String>,
 }
 
 impl Report {
     pub fn to_json(&self) -> Json {
+        let mut all: Vec<Json> = self.suggestions.iter().map(|s| s.to_json()).collect();
+        all.extend(self.same_key.iter().map(|s| s.to_json()));
         jx::obj(vec![
-            ("suggestions", Json::Arr(self.suggestions.iter().map(|s| s.to_json()).collect())),
+            ("suggestions", Json::Arr(all)),
             ("notes", jx::arr_s(self.notes.iter().map(|s| s.as_str()))),
             ("applied", jx::b(false)),
         ])
     }
 
     pub fn text(&self) -> String {
+        if self.suggestions.is_empty() && !self.same_key.is_empty() {
+            let mut o = String::new();
+            for s in &self.same_key {
+                o.push_str(&format!("{} and {} may be a same-key set: {:.1}% of their keys ({} and {}) match, e.g. {}\n    to accept: {}\n", s.files[0], s.files[1], s.rate() * 100.0, s.by[0], s.by[1], s.samples.join(", "), s.command()));
+            }
+            for n in &self.notes {
+                o.push_str(&format!("note: {}\n", n));
+            }
+            o.push_str("nothing was applied\n");
+            return o;
+        }
         if self.suggestions.is_empty() {
             let mut o = format!(
                 "no relationship found: a suggestion needs a field of text or integer values with at least {} distinct values, {}% or more of which are the ids (or the values of a unique field) of another file; the file must hold records\n",
@@ -122,6 +178,9 @@ impl Report {
                 o.push_str(&format!("    not found, e.g. {}\n", s.sample_missing.join(", ")));
             }
             o.push_str(&format!("    to accept: {}\n", s.command()));
+        }
+        for s in &self.same_key {
+            o.push_str(&format!("{} and {} may be a same-key set: {:.1}% of their keys ({} and {}) match, e.g. {}\n    to accept: {}\n", s.files[0], s.files[1], s.rate() * 100.0, s.by[0], s.by[1], s.samples.join(", "), s.command()));
         }
         for n in &self.notes {
             o.push_str(&format!("note: {}\n", n));
@@ -313,6 +372,36 @@ pub fn suggest(st: &State, r: &dyn store::Rd, file: Option<&str>) -> Result<Repo
                     reverse: Catalog::propose_reverse(name, &src.field),
                 });
             }
+        }
+    }
+    // Same-key sets: two files whose ids (or unique field values) match each other's (K7).
+    let keys: Vec<(&(String, Option<String>), &HashSet<String>)> = targets.iter().collect();
+    for (i, (ka, sa)) in keys.iter().enumerate() {
+        for (kb, sb) in keys.iter().skip(i + 1) {
+            if ka.0 == kb.0 {
+                continue;
+            }
+            if let Some(f) = file {
+                if !ka.0.eq_ignore_ascii_case(f) && !kb.0.eq_ignore_ascii_case(f) {
+                    continue;
+                }
+            }
+            if st.same_key.values().any(|s| s.member(&ka.0).is_some() && s.member(&kb.0).is_some()) {
+                continue;
+            }
+            let (small, big) = if sa.len() <= sb.len() { (sa, sb) } else { (sb, sa) };
+            let mut hit: Vec<&String> = small.iter().filter(|v| big.contains(*v)).collect();
+            if hit.len() < MIN_DISTINCT || (hit.len() as f64) < MIN_RATE * big.len() as f64 {
+                continue;
+            }
+            hit.sort();
+            rep.same_key.push(SkSuggestion {
+                files: [ka.0.clone(), kb.0.clone()],
+                by: [ka.1.clone().unwrap_or_else(|| "id".into()), kb.1.clone().unwrap_or_else(|| "id".into())],
+                matched: hit.len() as u64,
+                sizes: [sa.len() as u64, sb.len() as u64],
+                samples: hit.iter().take(3).map(|s| s.to_string()).collect(),
+            });
         }
     }
     // Several targets can match one field (small id sets inside bigger ones): the tighter

@@ -477,6 +477,8 @@ pub(crate) struct View {
     /// The original text of each stored value that does not fit its type (the shown value is null).
     pub(crate) invalid: Vec<(String, Json)>,
     pub(crate) etag: String,
+    /// Computed fields of the form left out of this person's answer: their formula reads a file the person may not read.
+    pub(crate) left_out: Vec<String>,
 }
 
 pub(crate) fn view_of(a: &AppCtx, ff: &FF, info: &FileInfo, id: &[u8], stored: &[u8]) -> ApiResult<View> {
@@ -488,12 +490,29 @@ pub(crate) fn view_of(a: &AppCtx, ff: &FF, info: &FileInfo, id: &[u8], stored: &
     let mut vals: Vec<(String, Json)> = Vec::new();
     let mut masked = Vec::new();
     let mut invalid: Vec<(String, Json)> = Vec::new();
+    let mut left_out: Vec<String> = Vec::new();
     for f in &ff.fields {
         if f.path.is_empty() {
             let Some(fd) = st.files.get(&ff.file).and_then(|m| m.def.as_ref()).and_then(|d| d.field_by_id(f.id)) else { continue };
+            // a computed field whose formula reads a file this person may not read is not theirs to see: it is left out of THEIR answer
+            // (the rest of the record is theirs), and the answer says so
+            if fd.computed.is_some() && catalog::computed::first_unreadable(st, &ff.file, fd, &|n| p.rights_for(n).has(Right::Read)).is_some() {
+                left_out.push(f.key.clone());
+                continue;
+            }
             let bytes: &[u8] = if fd.pos == 0 { &[] } else { cols.get(fd.pos as usize - 1).map_or(&[][..], |v| v.as_slice()) };
             let is_masked = masked_pos.contains(&fd.pos);
-            let j = if fd.pos == 0 {
+            let computed_text;
+            let j = if fd.is_virtual() {
+                // a virtual formula is worked out when the record is read, with the rights checked above
+                match catalog::computed::compute_answer(st, &ff.file, fd, id, &data, std::time::Duration::from_secs(5), 0) {
+                    Ok(a) if !a.invalid => {
+                        computed_text = a.text;
+                        shape_typed(&f.shape, computed_text.as_bytes(), &fd.ty).0
+                    }
+                    _ => Json::Null,
+                }
+            } else if fd.pos == 0 {
                 Json::Null
             } else if is_masked {
                 // the mask is shown as it is, never read as a value of the type
@@ -529,7 +548,7 @@ pub(crate) fn view_of(a: &AppCtx, ff: &FF, info: &FileInfo, id: &[u8], stored: &
     // what the form shows, with the originals of the values that do not fit: a change of either changes the ETag
     let shown = format!("{}\0{}", Json::Obj(vals.clone()).to_text(), Json::Obj(invalid.clone()).to_text());
     let etag = keyed_etag(&app_key(dbh)?, &dbh.name, &ff.name, id, &shown);
-    Ok(View { fields: vals, masked, invalid, etag })
+    Ok(View { fields: vals, masked, invalid, etag, left_out })
 }
 
 /// The value of a field reached through refs; None when the caller may not read a target.
@@ -568,13 +587,18 @@ pub(crate) fn path_value(a: &AppCtx, ff: &FF, f: &FFld, cols: &[Vec<u8>]) -> Opt
 
 /// The record of CONTRACT section 4: `{"id", "etag", "fields", "masked", "invalid"}` (the last two always present).
 pub(crate) fn record_view_json(id: &[u8], v: &View) -> Json {
-    jx::obj(vec![
+    let mut items = vec![
         ("id", Json::Str(s(id))),
         ("etag", jx::s(&v.etag)),
         ("fields", Json::Obj(v.fields.clone())),
         ("masked", Json::Arr(v.masked.iter().map(|k| jx::s(k)).collect())),
         ("invalid", Json::Obj(v.invalid.clone())),
-    ])
+    ];
+    // (only when there is something to say: the shape is the one shape otherwise)
+    if !v.left_out.is_empty() {
+        items.push(("left_out", Json::Arr(v.left_out.iter().map(|k| jx::s(k)).collect())));
+    }
+    jx::obj(items)
 }
 
 // ---- audit --------------------------------------------------------------------------------------
@@ -766,6 +790,15 @@ fn path_readable(a: &AppCtx, f: &FFld) -> bool {
         let target = a.st.files.get(file).and_then(|m| m.def.as_ref()).and_then(|d| d.field_by_id(*hid)).and_then(|fd| fd.refspec.as_ref()).map(|rs| rs.file.clone());
         target.is_some_and(|t| a.p.rights_for(&t).has(Right::Read))
     })
+}
+
+/// A frozen form as an app's answer describes it (`resolved`) to this caller, for a form that need not be deployed: what the form
+/// designer's preview draws from a check (`resolve: true`).  The caller's own rights decide what is left out, as in an app.
+pub(crate) fn describe_frozen(dbh: &Arc<DbHandle>, p: &Principal, st: &Arc<State>, frozen: &Json) -> Option<Json> {
+    let ff = ff_of_json(frozen)?;
+    let loaded = dbh.programs.current(&dbh.db, st.version).ok()?;
+    let a = AppCtx { dbh: dbh.clone(), p: p.clone(), st: st.clone(), loaded, app: String::new(), app_json: Json::Null };
+    Some(form_description(&a, &ff))
 }
 
 fn form_description(a: &AppCtx, ff: &FF) -> Json {
@@ -1764,7 +1797,7 @@ mod tests {
 
     #[test]
     fn the_record_has_the_one_shape() {
-        let v = View { fields: vec![("A".into(), Json::Str("x".into()))], masked: vec!["T".into()], invalid: vec![("D".into(), Json::Str("11/12/26".into()))], etag: "\"e\"".into() };
+        let v = View { fields: vec![("A".into(), Json::Str("x".into()))], masked: vec!["T".into()], invalid: vec![("D".into(), Json::Str("11/12/26".into()))], etag: "\"e\"".into(), left_out: vec![] };
         let j = record_view_json(b"O1", &v);
         assert_eq!(j.to_text(), r#"{"id":"O1","etag":"\"e\"","fields":{"A":"x"},"masked":["T"],"invalid":{"D":"11/12/26"}}"#);
     }

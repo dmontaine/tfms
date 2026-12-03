@@ -60,7 +60,10 @@ const CATALOG_USAGE: &str = "Usage:
                                                                anything that is not safe, is refused naming it; --group makes a row
                                                                formula (one answer per row of the group), --heavy marks one that needs
                                                                more than 32 MiB of values (it then takes a heavy slot), --approve clears `needs review` of an imported one)
-  wmv catalog suggest [FILE] --db DB [--format json|text]    (relationships the data suggests, with match rates; applies nothing)
+  wmv catalog suggest [FILE] --db DB [--format json|text]    (relationships and same-key sets the data suggests, with match rates; applies nothing)
+  wmv catalog same-key SET FILE[.FIELD] [--as NAME] FILE[.FIELD] [--as NAME] ... --db DB   (files whose records correspond one to one; each
+                                                               joins by its id or by a unique FIELD; reached from each other with the dot)
+  wmv catalog same-key SET --drop [MEMBER] --db DB            (drops the set, or one member of it)
   wmv catalog retype FILE FIELD TYPE --db DB [--apply]       (reports the values that would become invalid first)
   wmv catalog drop FILE FIELD --db DB                        (drops a field from the description; the stored values stay in the record, its position is never
                                                                given again, a computed field, column list or ref that reads it must go first; audited)
@@ -567,9 +570,32 @@ pub fn run_catalog(raw: &[Vec<u8>]) -> i32 {
         "show" => {
             let st = cat.state();
             let wanted = p.get(2).cloned();
-            let doc = catalog::schema::describe(&st, &|f| wanted.as_deref().is_none_or(|w| w == f));
+            let mut doc = catalog::schema::describe(&st, &|f| wanted.as_deref().is_none_or(|w| w == f));
+            // the one-file answer tells the sets the file belongs to (all their members are named, though the other files are not described)
+            let sets = catalog::schema::same_key_sets(&st, &|_| true, wanted.as_deref());
+            if wanted.is_some() {
+                if let Json::Obj(items) = &mut doc {
+                    items.retain(|(k, _)| k != "same_key_sets");
+                    items.push(("same_key_sets".to_string(), Json::Arr(sets.clone())));
+                }
+            }
             oslayer::outln!("{}", doc.to_text());
-            let _ = json;
+            if !json && wanted.is_some() {
+                use catalog::jx::Get;
+                for s in &sets {
+                    let members: Vec<String> = match s.get("members") {
+                        Some(Json::Arr(a)) => a
+                            .iter()
+                            .map(|m| {
+                                let (file, name, by) = (m.str("file").unwrap_or(""), m.str("as").unwrap_or(""), m.str("by").unwrap_or("id"));
+                                format!("{}{} (by {})", file, if name != file { format!(" as {}", name) } else { String::new() }, by)
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    oslayer::outln!("same-key set {}: {}", s.str("name").unwrap_or(""), members.join(", "));
+                }
+            }
             return 0;
         }
         "suggest" if p.len() == 3 || p.len() == 2 => {

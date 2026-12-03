@@ -680,6 +680,51 @@ impl Vm {
                     Ok(r) => self.push(Value::bool(r.is_some())),
                 }
             }
+            FileOp::Partner => {
+                let member = self.pop_s()?;
+                let rv = self.pop()?;
+                let Value::Record(meta, t) = rv else {
+                    return Err(Raise::new("value.wrong_kind", "partner takes a record value (from read(...), read_or_new(...) or new(...)) and the name of a same-key member"));
+                };
+                let d = self.db.as_ref().ok_or_else(no_db)?;
+                let pr = match d.catalog.partner_ref(&meta.info.name, &member, meta.id.as_deref().unwrap_or(""), &t) {
+                    Some(Ok(p)) => p,
+                    Some(Err(m)) => return Err(Raise::new("field.unknown", m)),
+                    None => return Err(Raise::new("field.unknown", format!("{} has no same-key member {}", meta.info.name, member))),
+                };
+                let info = Arc::new(pr.file.clone());
+                let fv = FileVar { name: info.name.clone(), ks: info.keyspace, info: Some((*info).clone()) };
+                self.need(&fv, crate::Need::Read)?;
+                let d = self.db.as_mut().ok_or_else(no_db)?;
+                let pid: Option<String> = match (&pr.index, pr.key.is_empty()) {
+                    (_, true) => None,
+                    (Some((iks, entry)), _) => match d.session.index_lookup(*iks, entry) {
+                        Err(e) => return self.failed(e, Clauses::default()),
+                        Ok(ids) => ids.into_iter().next().map(|i| String::from_utf8_lossy(&i).into_owned()),
+                    },
+                    (None, _) => Some(pr.key.clone()),
+                };
+                let found = match &pid {
+                    Some(i) => match d.session.read(info.keyspace, i.as_bytes()) {
+                        Err(e) => return self.failed(e, Clauses::default()),
+                        Ok(r) => r,
+                    },
+                    None => None,
+                };
+                let rv = match (found, pid) {
+                    (Some(b), pid) => {
+                        let text = Vm::bytes_to_text(b)?;
+                        Value::Record(Arc::new(RecMeta { info, id: pid, etag: Some(crate::records::etag_of(&text)) }), text)
+                    }
+                    // no partner: an empty record (it exists only once written; a member joined by id has its id ready)
+                    (None, _) => Value::Record(Arc::new(RecMeta { info, id: if pr.by_id && !pr.key.is_empty() { Some(pr.key.clone()) } else { None }, etag: None }), String::new()),
+                };
+                let sz = rv.size();
+                self.account(0, sz)?;
+                self.account(sz, 0)?;
+                self.status = 0;
+                self.push(rv);
+            }
             FileOp::NewRec => {
                 let fname = self.pop_s()?;
                 let (info, _) = self.file_named(&fname)?;

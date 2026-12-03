@@ -292,6 +292,157 @@ pub(crate) fn type_word(t: &FieldType) -> &'static str {
     }
 }
 
+// ---- the diff of a candidate (W2b, B3) -------------------------------------------------------------------
+
+/// One control of a form or fragment file, as the diff sees it: where it sits and what it says without its children.
+struct DiffCtl {
+    id: String,
+    parent: Option<String>,
+    /// The control's own members (not `controls`), with every object's members in key order.
+    says: String,
+}
+
+/// The same value written with every object's members in key order, so two files that differ only in the order of members agree.
+fn canon(j: &Json) -> String {
+    match j {
+        Json::Obj(ms) => {
+            let mut v: Vec<&(String, Json)> = ms.iter().collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            let mut o = String::from("{");
+            for (i, (k, x)) in v.iter().enumerate() {
+                if i > 0 {
+                    o.push(',');
+                }
+                json::write_string(&mut o, k);
+                o.push(':');
+                o.push_str(&canon(x));
+            }
+            o.push('}');
+            o
+        }
+        Json::Arr(a) => format!("[{}]", a.iter().map(canon).collect::<Vec<_>>().join(",")),
+        other => other.to_text(),
+    }
+}
+
+fn collect_controls(list: &[Json], parent: Option<&str>, out: &mut Vec<DiffCtl>) {
+    for c in list {
+        let id = c.str("id").unwrap_or("").to_string();
+        let own = match c {
+            Json::Obj(ms) => Json::Obj(ms.iter().filter(|(k, _)| k != "controls").cloned().collect()),
+            other => other.clone(),
+        };
+        out.push(DiffCtl { id: id.clone(), parent: parent.map(str::to_string), says: canon(&own) });
+        if let Some(kids) = c.arr("controls") {
+            collect_controls(kids, Some(&id), out);
+        }
+    }
+}
+
+/// The controls of a form or fragment file in order, depth first.  A form still written with `sections` has one control for each field,
+/// named by the field.  A file that holds no controls (a query, an app, ...) has none.
+fn controls_of(j: &Json) -> Vec<DiffCtl> {
+    let mut out = Vec::new();
+    if let Some(cs) = j.arr("controls") {
+        collect_controls(cs, None, &mut out);
+    } else if let Some(ss) = j.arr("sections") {
+        for s in ss {
+            for f in s.arr("fields").map(|v| v.as_slice()).unwrap_or(&[]) {
+                let name = match f {
+                    Json::Str(n) => n.clone(),
+                    o => ["name", "field", "path"].iter().find_map(|k| o.str(k)).unwrap_or("").to_string(),
+                };
+                out.push(DiffCtl { id: name.to_ascii_lowercase(), parent: None, says: canon(f) });
+            }
+        }
+    }
+    out
+}
+
+/// The ids of `a` that are not in the longest common subsequence of `a` and `b` (the ones that were moved when the order differs).
+fn out_of_order(a: &[&str], b: &[&str]) -> Vec<String> {
+    let (n, m) = (a.len(), b.len());
+    let mut t = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for k in (0..m).rev() {
+            t[i][k] = if a[i] == b[k] { t[i + 1][k + 1] + 1 } else { t[i + 1][k].max(t[i][k + 1]) };
+        }
+    }
+    let (mut i, mut k) = (0, 0);
+    let mut kept = std::collections::BTreeSet::new();
+    while i < n && k < m {
+        if a[i] == b[k] {
+            kept.insert(a[i]);
+            i += 1;
+            k += 1;
+        } else if t[i + 1][k] >= t[i][k + 1] {
+            i += 1;
+        } else {
+            k += 1;
+        }
+    }
+    a.iter().filter(|x| !kept.contains(*x)).map(|x| x.to_string()).collect()
+}
+
+/// `{added, removed, changed}` of the controls of `new` against `old` (None: the file is new), by control id.  A control that has
+/// another parent, or another place among the controls both versions have under the same parent, is `changed`.
+fn diff_controls(old: Option<&Json>, new: &Json) -> Json {
+    let mine = controls_of(new);
+    let theirs = old.map(controls_of).unwrap_or_default();
+    let by_id = |v: &[DiffCtl]| -> BTreeMap<String, usize> { v.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect() };
+    let (om, nm) = (by_id(&theirs), by_id(&mine));
+    let mut added: Vec<String> = mine.iter().filter(|c| !om.contains_key(&c.id)).map(|c| c.id.clone()).collect();
+    let mut removed: Vec<String> = theirs.iter().filter(|c| !nm.contains_key(&c.id)).map(|c| c.id.clone()).collect();
+    let mut changed: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for c in &mine {
+        if let Some(&oi) = om.get(&c.id) {
+            let o = &theirs[oi];
+            if o.parent != c.parent || o.says != c.says {
+                changed.insert(c.id.clone());
+            }
+        }
+    }
+    // the order among the controls that both versions keep under one parent
+    let mut parents: Vec<Option<String>> = mine.iter().map(|c| c.parent.clone()).collect();
+    parents.sort();
+    parents.dedup();
+    for p in parents {
+        let keep = |v: &[DiffCtl], other: &BTreeMap<String, usize>, o: &[DiffCtl]| -> Vec<String> { v.iter().filter(|c| c.parent == p && other.get(&c.id).is_some_and(|&i| o[i].parent == p)).map(|c| c.id.clone()).collect() };
+        let (a, b) = (keep(&theirs, &nm, &mine), keep(&mine, &om, &theirs));
+        let (ar, br): (Vec<&str>, Vec<&str>) = (a.iter().map(String::as_str).collect(), b.iter().map(String::as_str).collect());
+        changed.extend(out_of_order(&ar, &br));
+    }
+    added.dedup();
+    removed.dedup();
+    let list = |v: Vec<String>| Json::Arr(v.into_iter().map(Json::Str).collect());
+    jx::obj(vec![("added", list(added)), ("removed", list(removed)), ("changed", list(changed.into_iter().collect()))])
+}
+
+/// `POST /dbs/{db}/project/diff` `{"files": {PATH: TEXT}}`: per file, the controls added, removed and changed against the live
+/// version, by control id.  Reads only; nothing is stored.
+pub fn post_project_diff(ctx: &mut Ctx) -> ApiResult<Response> {
+    let dbh = ctx.dbh()?.clone();
+    let b = ctx.json_body()?;
+    let Some(Json::Obj(files)) = b.get("files") else {
+        return Err(ApiError::bad("The files member must be an object of paths and texts. Send {\"files\": {\"forms/orders.form.json\": \"text\"}}.").with("field", jx::s("files")));
+    };
+    if files.len() > limits::PROJECT_FILES_PER_DEPLOYMENT {
+        return Err(ApiError::bad(format!("A diff takes at most {} project files. Send fewer files.", limits::PROJECT_FILES_PER_DEPLOYMENT)).with("field", jx::s("files")));
+    }
+    let (l, _) = live(&dbh)?;
+    let mut out: Vec<(String, Json)> = Vec::new();
+    for (path, v) in files {
+        let Json::Str(text) = v else {
+            return Err(ApiError::bad("The text of a project file must be a string. Send each file as text.").with("file", jx::s(path)));
+        };
+        let (kind, name) = programs::deploy::classify_project_path(path).map_err(|(_, msg)| ApiError::bad(msg).with("file", jx::s(path)))?;
+        let new = json::parse(text).map_err(|e| ApiError::bad(format!("The file {} is not valid JSON: {}. Correct it and send it again.", path, e)).with("file", jx::s(path)))?;
+        let old = l.files.iter().find(|f| f.kind == kind && f.name == name).and_then(|f| json::parse(&f.text).ok());
+        out.push((path.clone(), diff_controls(old.as_ref(), &new)));
+    }
+    Ok(Response::new(200).json(Json::Obj(vec![("files".to_string(), Json::Obj(out))]).to_text()))
+}
+
 // ---- where a field is used --------------------------------------------------------------------------------
 
 /// The words of a text, upper case: letters, digits, `_`, `$` and `%` make a word; anything else ends it (the dot too, so

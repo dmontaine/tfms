@@ -295,6 +295,56 @@ suggested, because two customers in a dozen orders would match any list of two i
 and names the field, the file it matches and the `catalog ref` that makes it a ref if it is one. A field that is already a ref, a
 computed field, an encrypted field, and a field of another type (date, number ...) is not looked at.
 
+## Files that share a key: same-key sets
+
+Some files hold **one record for one record** of another: a customer, its credit terms and its preferences, each in a file of its own
+(different people maintain them, different people may read them) and each record found by the same key. That is not a ref (a ref is
+many records pointing at one); it is a **same-key set**, and the catalog says so once:
+
+```
+wmv catalog same-key CUST CUSTOMERS CUSTOMER_CREDIT --as CREDIT CUSTOMER_PREFS.CUST --as PREFS --db main
+```
+
+```
+same-key set CUST: CUSTOMERS (by id), CUSTOMER_CREDIT as CREDIT (by id), CUSTOMER_PREFS as PREFS (by CUST)
+```
+
+- **A set joins two or more files** (at most `same_key_members` of them, a system setting, delivered 16: [limits.md](limits.md)). It is
+  not limited to two, and any member may be one of several sets.
+- **Each member joins by its id, or by a field of its own**: `FILE.FIELD` is a `unique` field (indexed, enforced on every write) that
+  holds the key the other members' records have - foreign to primary. A field that is not unique is refused,
+  `422 catalog.same_key_not_unique` (the command exits 1): one record of the other file could match many of this one, which is a
+  one-to-many, an ordinary ref (`wmv catalog ref`); declare the field `unique` first if each value really is used once. Renaming a
+  joining field changes nothing (the set follows the field's stable id); dropping it, or turning its `unique` off, is refused while the
+  set uses it.
+- **Names.** From any member every other member is reached by its **name** with the dot: `CREDIT.CEILING` from `CUSTOMERS`,
+  `CUSTOMERS.NAME` from `CUSTOMER_CREDIT`. The name is the file's own, or what `--as NAME` gives it (`--as` follows the member it names).
+  A name that is already a field, a group, the id's name, a relationship (reverse name) or another member's name in one of the files is
+  refused, `422 catalog.name_clash`, and so is a field or relationship defined later that would hide a member. A name is also not a word
+  of the query language (`LIMIT`, `BY` ...).
+- **No partner is not an error.** A record with no partner in a member reads that member's fields as empty; `CREDIT IS EMPTY` /
+  `CREDIT IS NOT EMPTY` in a query tells whether a partner exists ([queries.md](queries.md)).
+- **`wmv catalog show`** and `GET /api/v1/dbs/DB/catalog` list the sets, `same_key_sets: [{"name", "members": [{"file", "as", "by"}]}]`,
+  `by` being `"id"` or the joining field's name; `wmv catalog show FILE` names the sets that file belongs to (all their members) and prints a
+  line for each in words; a person who may not read every member is told of no set. The command line refuses a drop that would break
+  the live deployment as the API does. The catalog designer draws a
+  set as cards joined at the key.
+- **Changing and dropping.** `wmv catalog same-key SET --drop` drops the set, `--drop MEMBER` one member (a set keeps two at least). Either
+  is refused while a formula follows the member, and, in a database with a live deployment, while one of its saved queries still uses
+  the set: `409 catalog.breaks_live` lists what would break and nothing is changed (a form control bound to a set is checked when forms
+  learn to bind it, round W2d). The API's catalog changes are `{"op": "define_same_key", "set": "CUST",
+  "members": [{"file": "CUSTOMERS"}, {"file": "CUSTOMER_CREDIT", "as": "CREDIT"}, {"file": "CUSTOMER_PREFS", "field": "CUST", "as": "PREFS"}]}`,
+  `{"op": "drop_same_key", "set"}` and `{"op": "drop_same_key_member", "set", "member"}` (a developer's, as other catalog changes; each
+  member's file needs the update right).
+- **Suggestions.** `wmv catalog suggest` also proposes a set when **90% or more** of two files' ids (or a unique field's values) are
+  in the other's - both ways - and there are at least 3 distinct values: `{"kind": "same_key", "files": [A, B], "by": ["id",
+  "CUST"], "match_rate", "samples", "command"}`, with the `wmv catalog same-key` command that would accept it. Nothing is applied.
+- **Writing a set.** A record and its partners are changed together in one transaction: [api.md](api.md) (`PATCH ... same_key`).
+- **In formulas and BASIC.** `credit.ceiling * 2` in a formula follows the member as it would a ref (it counts as one of the
+  `formula_ref_hops`), and `partner(order, 'CREDIT')` in a program gives the partner record ([basic.md](basic.md)).
+
+The sets are kept in the database (one record each, in the catalog's own keyspace), so they travel with a backup and a restore.
+
 ## Indexes
 
 A ref field and a `unique` field are indexed automatically (`"index":"ready"` in the catalog). Any other field is indexed with one

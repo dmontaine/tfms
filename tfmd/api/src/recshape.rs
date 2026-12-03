@@ -276,6 +276,15 @@ impl<'a> Lens<'a> {
 
     fn show_inner(&self, id: &[u8], stored: &[u8], raw: bool, committed: bool) -> ApiResult<Shown> {
         self.check_view(raw)?;
+        // a computed field whose formula reads, through a ref or a same-key member, a file the caller may not read is not theirs to see:
+        // the whole answer is refused, with the reason a direct ref to that file gives
+        if let Some(def) = self.def() {
+            for f in def.fields.iter().filter(|f| f.computed.is_some()) {
+                if let Some((target, step)) = catalog::computed::first_unreadable(&self.st, &self.file.name, f, &|n| self.p.rights_for(n).has(auth::Right::Read)) {
+                    return Err(ApiError::denied("grant", format!("The computed field {} reads the file {} through {}, which you may not read. Ask an administrator for the read right on it.", f.name, target, step)).with("field", jx::s(&f.name)).with("file", jx::s(&target)));
+                }
+            }
+        }
         let (data, masked_pos, clear) = self.dbh.present(self.p, self.file, id, stored);
         let id_text = String::from_utf8_lossy(id).into_owned();
         let (etag, json) = match self.def().filter(|d| !d.fields.is_empty()) {

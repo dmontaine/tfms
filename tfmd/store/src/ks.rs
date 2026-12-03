@@ -89,7 +89,8 @@ pub const MOVE_RECORD: Keyspace = 30;
 /// `DB_SETTINGS`: the ONE settings record of a database, kept IN that database (so the switches
 /// travel with it in a backup and vanish with it); the key is `settings`.
 pub const DB_SETTINGS: Keyspace = 31;
-/// `CATALOG_STATE`: the catalog's own counters (the count of changes, the text index format); the key is `state`.
+/// `CATALOG_STATE`: the catalog's own counters (the count of changes, the text index format); the key is `state`.  Also the same-key
+/// sets (round C-SK), one record each, key `same-key/SET`.
 pub const CATALOG_STATE: Keyspace = 32;
 /// `JOURNAL_STATE`: the position in the transaction archive the data file has applied (8 bytes); the key is `state`.
 pub const JOURNAL_STATE: Keyspace = 33;
@@ -163,7 +164,8 @@ fn db_settings(k: &[u8], v: &[u8]) -> bool {
 }
 
 fn catalog_state(k: &[u8], v: &[u8]) -> bool {
-    k == settings::state::CATALOG_KEY && v.starts_with(settings::state::catalog_prefix().as_bytes())
+    // the counters' record, or a same-key set (`catalog::samekey`: key `same-key/SET`)
+    (k == settings::state::CATALOG_KEY && v.starts_with(settings::state::catalog_prefix().as_bytes())) || (k.starts_with(b"same-key/") && v.starts_with(b"{\"kind\":\"same-key/1\""))
 }
 
 fn journal_state(k: &[u8], v: &[u8]) -> bool {

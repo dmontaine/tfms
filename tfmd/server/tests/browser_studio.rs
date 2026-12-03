@@ -941,9 +941,10 @@ fn a_form_of_controls_follows_its_anchors_tabs_and_buttons_and_the_project_page_
     b.press("Enter", "Enter", 13, "\r");
     b.wait_for("location.hash === '#/db/main/f/CUSTOMERS'", "the file's page");
     // a link may name a node: the page opens to it and selects it
-    b.goto("#/db/main/project?node=form/ctl");
-    b.wait_for("document.querySelector('#project-tree [aria-selected=true]')?.dataset.name === 'ctl'", "the named node");
-    assert!(b.text("#project-detail").contains("form ctl"), "{}", b.text("#project-detail"));
+    // (a form named this way opens in the designer since W2b - browser_designer holds that - so the node here is a query)
+    b.goto("#/db/main/project?node=query/bystatus");
+    b.wait_for("document.querySelector('#project-tree [aria-selected=true]')?.dataset.name === 'bystatus'", "the named node");
+    assert!(b.text("#project-detail").contains("query bystatus"), "{}", b.text("#project-detail"));
     // the page fits a phone, and no page reported a script error or a CSP violation
     b.call("Emulation.setDeviceMetricsOverride", "{\"width\":375,\"height\":700,\"deviceScaleFactor\":2,\"mobile\":true}", true);
     assert_eq!(b.eval_str("String(document.documentElement.scrollWidth > window.innerWidth + 1)"), "false");
@@ -1346,6 +1347,7 @@ fn an_admin_locks_a_person_resets_their_authenticator_and_changes_a_setting_afte
         ("group_serious_share", "Share of the record limit that is serious (percent)", true),
         ("health_sample", "Records the data health reads of a file", false),
         ("health_window_days", "Days of the growth look", false),
+        ("same_key_members", "Files one same-key set may join", true),
     ] {
         let row = format!(".setting[data-key={}]", key);
         assert_eq!(b.text(&format!("{} label", row)), label, "{}", key);
@@ -1354,7 +1356,7 @@ fn an_admin_locks_a_person_resets_their_authenticator_and_changes_a_setting_afte
         assert!(help.contains("As delivered"), "{}: {}", key, help);
         assert_eq!(help.contains("A lower number"), lower, "{}: the tighter direction in its words: {}", key, help);
     }
-    assert_eq!(b.count(".setting .help-toggle"), 30 + 8 * 2, "the thirty numeric settings of the system (the fifteen of before, the six of signing in for apps, the two of backup retention and the seven of the data health), eight switches for each of the two databases (the page is made from the registry; the eighth is the jobs pause a restore sets)");
+    assert_eq!(b.count(".setting .help-toggle"), 31 + 8 * 2, "the thirty-one numeric settings of the system (the fifteen of before, the six of signing in for apps, the two of backup retention, the seven of the data health and the members of a same-key set), eight switches for each of the two databases (the page is made from the registry; the eighth is the jobs pause a restore sets)");
     let raw = "section[data-db=main] .setting[data-key=users_read_raw]";
     assert_eq!(b.eval_str(&format!("document.querySelector('{} .help').hidden", raw)), "true", "the help is closed until asked for");
     b.click(&format!("{} .help-toggle", raw));

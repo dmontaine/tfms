@@ -67,6 +67,34 @@ impl CatalogView for catalog::Catalog {
         Some(FileInfo { name: m.row.name.clone(), keyspace: m.row.ks, fields, shapes, computed, folds })
     }
 
+    fn partner_ref(&self, file: &str, name: &str, id: &str, record: &str) -> Option<Result<PartnerRef, String>> {
+        let st = self.state();
+        let m = st.file(file).ok().flatten()?;
+        let Some(r) = st.same_key_reach(&m.row.name, name) else {
+            let names: Vec<String> = st.same_key_reaches(&m.row.name).into_iter().map(|r| r.name).collect();
+            let hint = if names.is_empty() { format!("{} belongs to no same-key set", m.row.name) } else { format!("its members are {}", names.join(", ")) };
+            return Some(Err(format!("{} has no same-key member {} ({})", m.row.name, name, hint)));
+        };
+        let Some(target) = self.file(&r.file) else { return Some(Err(format!("there is no file {}", r.file))) };
+        // the key the two share: this record's id, or the value of its joining field
+        let key = match r.from_by {
+            None => id.to_string(),
+            Some(fid) => match m.def.as_ref().and_then(|d| d.field_by_id(fid)) {
+                Some(f) => String::from_utf8_lossy(catalog::rec::field_slice(record.as_bytes(), f.pos)).into_owned(),
+                None => return Some(Err(format!("the joining field of {} is gone", m.row.name))),
+            },
+        };
+        let index = match r.by {
+            None => None,
+            Some(fid) => {
+                let f = st.field_of(&r.file, fid)?;
+                let Some(spec) = st.ready_index(&r.file, fid) else { return Some(Err(format!("the index of {}.{} is not ready", r.file, f.name))) };
+                f.key(&key).map(|k| (spec.ks, catalog::value::valid_entry(&k)))
+            }
+        };
+        Some(Ok(PartnerRef { file: target, key, by_id: r.by.is_none(), index }))
+    }
+
     fn computed_member(&self, file: &str, id: &str, record: &str, name: &str) -> Option<Result<(String, bool), String>> {
         let st = self.state();
         let m = st.file(file).ok().flatten()?;

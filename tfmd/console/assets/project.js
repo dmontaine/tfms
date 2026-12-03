@@ -12,6 +12,7 @@ import { atLeast, call, loadRoles, session } from './api.js';
 import { announce, enc, errorBox, h, mount, problemText } from './dom.js';
 import { t } from './i18n.js';
 import { buildRows, fieldSpec, keyStep, pageOf, wayTo } from './projectlib.js';
+import { designerAddress, goodName } from './formdesignlib.js';
 
 /** The words a row shows for its kind: a group has a title of its own, any other node its kind's name. */
 function kindWord(row) {
@@ -90,8 +91,32 @@ export async function projectPage(main, db, params) {
       h('h2', {}, t('prj.detail.of', { kind: kindWord(row), name: row.level === 1 ? '' : row.node.name })),
       row.node.children && row.node.children.length === 0 ? h('p', {}, t('prj.empty')) : null,
       h('p', {}, page ? h('a', { href: page, id: 'project-open', class: 'button' }, t('prj.open')) : null,
+        row.level > 1 && row.node.kind === 'form' ? h('a', { href: designerAddress(db, row.node.name), id: 'project-design', class: 'button' }, t('fd.open')) : null,
         spec ? h('button', { type: 'button', id: 'project-where-used', onclick: () => whereUsed(spec) }, t('prj.where_used')) : null),
+      row.level === 1 && row.node.kind === 'forms' ? newFormBox(row) : null,
       used);
+  }
+
+  /** "New form": a name and a file; the designer opens on a form of controls with one control for each field of the file. */
+  function newFormBox(row) {
+    const files = (nodes.find((n) => n.kind === 'files') || { children: [] }).children.map((f) => f.name);
+    if (!files.length) return h('p', { id: 'project-new-none' }, t('fd.new.no_files'));
+    const taken = new Set(row.node.children.map((f) => f.name));
+    const name = h('input', { type: 'text', id: 'project-new-name', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'project-new-error' });
+    const file = h('select', { id: 'project-new-file' }, files.map((f) => h('option', { value: f }, f)));
+    const err = h('p', { class: 'error', id: 'project-new-error', role: 'alert' });
+    const go = () => {
+      const n = name.value.trim();
+      if (!goodName(n)) return mount(err, t('fd.new.bad_name'));
+      if (taken.has(n)) return mount(err, t('fd.new.exists'));
+      location.hash = designerAddress(db, n, file.value);
+      return undefined;
+    };
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    return h('div', { class: 'card', id: 'project-new-form' }, h('h3', {}, t('fd.new.title')),
+      h('div', { class: 'field' }, h('label', { for: 'project-new-name' }, t('fd.new.name')), name),
+      h('div', { class: 'field' }, h('label', { for: 'project-new-file' }, t('fd.new.file')), file), err,
+      h('button', { type: 'button', id: 'project-new-go', class: 'primary', onclick: go }, t('fd.new.create')));
   }
 
   async function whereUsed(spec) {

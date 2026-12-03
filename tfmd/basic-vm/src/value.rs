@@ -205,6 +205,22 @@ pub trait CatalogView: Send + Sync {
     fn computed_member(&self, _file: &str, _id: &str, _record: &str, _name: &str) -> Option<Result<(String, bool), String>> {
         None
     }
+    /// The same-key member `name` of a set the file `file` belongs to, for its record `id` (stored text `record`): where its partner is
+    /// (round C-SK).  None when this catalog has no same-key sets; an error is a sentence.
+    fn partner_ref(&self, _file: &str, _name: &str, _id: &str, _record: &str) -> Option<Result<PartnerRef, String>> {
+        None
+    }
+}
+
+/// Where the partner of a record is: the member's file, and the key the two share (empty: this record has no key to share).
+#[derive(Clone, Debug)]
+pub struct PartnerRef {
+    pub file: FileInfo,
+    pub key: String,
+    /// The member joins by its id: the partner's id is the key.
+    pub by_id: bool,
+    /// The member joins by a unique field: the index to ask (its keyspace) and the entry the key makes there.
+    pub index: Option<(u32, Vec<u8>)>,
 }
 
 /// A catalog held in memory: used by `wmv test` and the unit tests.

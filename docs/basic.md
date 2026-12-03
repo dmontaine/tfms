@@ -164,6 +164,13 @@ write order
   'O9'`** creates it (`record.duplicate` when it exists) and afterwards `order` is that new record. **`delete orders, id`** removes
   one. **`add order.lines, { product: 'pen', qty: 2 }`** appends a row (the keys are the group's field names), **`remove
   order.lines[2]`** takes one out, `order.lines[2].qty = 9` changes a cell; `row = order.lines[2]` is a copy.
+- **`partner(order, 'CREDIT')`** is the record of the member `CREDIT` of a same-key set the record's file belongs to
+  ([catalog.md](catalog.md)): the record of the other file that shares this record's key, read like any record (`p.ceiling`, by name or
+  position). It is checked like another read: a program that may not read that file gets `permission.denied`. When there is **no
+  partner** it is an empty record, equal to `''` (`if p = '' then ...`), whose fields read empty; fill it and `write p` and it is made
+  under the shared key (a member that joins by its id has the id ready). A name that is not a member of one of the record's sets is
+  `field.unknown`, naming the members; the name is matched ignoring case. A member needs no function in a formula: `credit.ceiling`
+  follows it like a ref ([catalog.md](catalog.md)).
 - **A file with no described fields stays positional**: `r = read(scratch, id)` then `r<1>`.
 - `order.odate + 30` is refused where the compiler sees a date (`add_days(order.odate, 30)`; `days_between(a, b)` is the distance),
   a date is compared with a date, not with `20000`, a column (`order.lines.qty > 5`) or a list field (`order.tags = 'red'`) is many

@@ -236,6 +236,8 @@ pub struct State {
     pub scope: u64,
     /// A digest of the `file/1` records this was loaded from (`filerec::digest`).
     pub files_digest: [u8; 32],
+    /// The same-key sets (`samekey`), by name.
+    pub same_key: BTreeMap<String, crate::samekey::SkSet>,
 }
 
 /// The index of a field: where it lives, what it indexes and how.
@@ -279,6 +281,7 @@ impl State {
             st.files.insert(row.name.clone(), FileMeta { row, def });
         }
         st.files_digest = crate::filerec::digest(r)?;
+        st.same_key = crate::samekey::list(r)?;
         st.tz = read_time_zone(r)?;
         st.version = read_version(r)?;
         st.rebuild_reverse();
@@ -289,7 +292,7 @@ impl State {
     /// Prepares every computed field's expression (names resolved, the BASIC function written).
     pub fn rebuild_built(&mut self) {
         self.built.clear();
-        let cat = crate::computed::schema(&self.files, None);
+        let cat = crate::computed::schema(self, None);
         for (fname, m) in &self.files {
             let Some(d) = &m.def else { continue };
             for f in d.fields.iter().filter(|f| f.computed.is_some()) {

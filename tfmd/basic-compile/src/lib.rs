@@ -81,6 +81,8 @@ pub enum FileOp {
     HasRec,
     /// `[file]` -> an empty record value with no id.
     NewRec,
+    /// `[record, member name]` -> the record of the same-key member that shares the record's key (an empty record when there is none).
+    Partner,
     /// `[record]` (`write order`) or `[record, id]` (`write order to id`) -> the record as written.
     PutRec { to: bool },
     /// `[file, id]`: `delete orders, id`; `record.missing` when absent.

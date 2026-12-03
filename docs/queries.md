@@ -172,6 +172,28 @@ query.fan_out: CUSTOMER.ORDERS_PLACED.AMOUNT is one-to-many: grouping ORDERS rec
   suggestion: or, if counting a record once per value is what you want: SUM ORDERS AMOUNT PER CUSTOMER.ORDERS_PLACED.AMOUNT EXPLODE
 ```
 
+### Files that share a key: the dot through a same-key member
+
+Files whose records correspond one to one are a **same-key set** ([catalog.md](catalog.md)); each member is reached from the others by
+its name with the dot, in columns, conditions, `BY`, `PER` and totals, and it chains with refs:
+
+```
+wmv query run 'LIST CUSTOMERS NAME CREDIT.CEILING PREFS.LANGUAGE WHERE CREDIT.RATING = "A" BY CREDIT.CEILING DESC' --db main
+wmv query run 'LIST ORDERS CUSTOMER.CREDIT.CEILING' --db main
+wmv query run 'COUNT CUSTOMERS PER PREFS.LANGUAGE' --db main
+```
+
+- **One answer per record, never a fan-out**: a same-key member has at most one partner, so a path through it is single-valued and may
+  group and sort.
+- **No partner reads empty, never an error.** A customer with no credit record shows an empty `CREDIT.CEILING`; `CREDIT IS EMPTY` (the
+  member's name alone) is true when there is no partner, and `CREDIT IS NOT EMPTY` when there is one; `CREDIT.CEILING > 300` is false
+  for a record with no partner. Used last, a member's name is the partner's id.
+- **Found by key, never by a scan.** A member that joins by its id is read by that key; one that joins by a unique field is found
+  through that field's index.
+- **Rights, with nothing partial.** A person who may not read a member's file may not use the member in any way - a column, a path, a
+  condition, `IS EMPTY`, `BY`, `PER`, a total, a formula that follows it: the query is refused whole, `403 permission.denied` (reason
+  `grant`), and no row comes back, so nothing about the unreadable file leaks.
+
 ## Conditions: `WHERE`
 
 ```
@@ -671,6 +693,11 @@ wmv query run 'LIST ORDERS AMOUNT WHERE ORDER_DATE > "2026-04-05"' --explain --d
 `ORDER_DATE` is indexed here, but 2 of 3 records is not narrower than a scan of 3, so the index was not chosen. With an index that
 does narrow, the strategy is `"index"` (see [catalog.md](catalog.md)). `--no-index` runs a query without indexes: a query gives the
 same answer with or without an index, so this is how to check one.
+
+A query that goes through a same-key member ([above](#files-that-share-a-key-the-dot-through-a-same-key-member)) adds a `steps` list, one
+step for each member it reaches (and none when it reaches none): `{"kind": "same_key", "member": "CREDIT", "file":
+"CUSTOMER_CREDIT", "read": "key"}`. `read` is `"key"` when the member joins by its id and `"index"` when it joins by a unique field -
+never a scan.
 
 ## Output formats
 

@@ -167,6 +167,9 @@ fn catalog(args: &[Vec<u8>]) -> i32 {
     if args.first().map(|a| a.as_slice()) == Some(b"check".as_slice()) && args.iter().any(|a| a.as_slice() == b"--health") {
         return server::progcli::run_catalog_health(args);
     }
+    if args.first().map(|a| a.as_slice()) == Some(b"same-key".as_slice()) {
+        return server::progcli::run_catalog_same_key(args);
+    }
     querycli::run_catalog(args)
 }
 

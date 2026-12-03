@@ -204,7 +204,7 @@ pub fn scope_info(scope: u64) -> ScopeInfo {
 pub fn with_evals(st: &crate::state::State, file: &str, evals: &[(String, String)]) -> Result<crate::state::State, String> {
     let mut st2 = st.clone();
     let key = st2.files.keys().find(|k| k.eq_ignore_ascii_case(file)).cloned().ok_or_else(|| format!("there is no file {}", file))?;
-    let cat0 = schema(&st2.files, None);
+    let cat0 = schema(&st2, None);
     let mut added: Vec<(u32, String)> = Vec::new();
     {
         let meta = st2.files.get_mut(&key).expect("file");
@@ -220,7 +220,7 @@ pub fn with_evals(st: &crate::state::State, file: &str, evals: &[(String, String
             def.fields.push(f);
         }
     }
-    let cat = schema(&st2.files, None);
+    let cat = schema(&st2, None);
     let info = scope_info(st.scope);
     let meta = st2.files.get(&key).expect("file");
     let def = meta.def.as_ref().expect("def");
@@ -249,6 +249,12 @@ pub fn path_readers(st: &crate::state::State, file: &str, field: &str) -> Vec<St
             let mut hit = false;
             for (i, name) in path.iter().enumerate() {
                 let Some(d) = st.files.get(&cur).and_then(|m| m.def.as_ref()) else { break };
+                if d.field(name).is_none() && i + 1 < path.len() {
+                    if let Some(r) = st.same_key_reach(&cur, name) {
+                        cur = r.file;
+                        continue;
+                    }
+                }
                 let Some(f) = d.field(name) else { break };
                 if i + 1 == path.len() {
                     hit = cur.eq_ignore_ascii_case(file) && f.name.eq_ignore_ascii_case(field);
@@ -269,6 +275,35 @@ pub fn path_readers(st: &crate::state::State, file: &str, field: &str) -> Vec<St
         }
     }
     out
+}
+
+/// The first file, other than its own, that the formula of computed field `f` of `file` reads through a ref or a same-key member and
+/// that `readable` refuses: `(the file, the name followed to it)`.  A formula reads with the rights of whoever reads its answer, never
+/// of whoever wrote it: a value computed through a file the caller may not read is not theirs to see.
+pub fn first_unreadable(st: &crate::state::State, file: &str, f: &FieldDef, readable: &dyn Fn(&str) -> bool) -> Option<(String, String)> {
+    let Some(Ok(b)) = st.built(file, f.id) else { return None };
+    for p in &b.params {
+        let ParamKind::Path(path) = p else { continue };
+        let mut cur = file.to_string();
+        for step in path {
+            let Some(d) = st.files.get(&cur).and_then(|m| m.def.as_ref()) else { break };
+            let next = match d.field(step) {
+                Some(g) => match &g.refspec {
+                    Some(r) => r.file.clone(),
+                    None => break,
+                },
+                None => match st.same_key_reach(&cur, step) {
+                    Some(r) => r.file,
+                    None => break,
+                },
+            };
+            if !readable(&next) {
+                return Some((next, step.clone()));
+            }
+            cur = next;
+        }
+    }
+    None
 }
 
 /// The modules that hold the safe functions a built formula calls.
@@ -646,7 +681,8 @@ fn file_detail(d: &FileDef) -> basic_check::FileDetail {
 }
 
 /// What the formulas of the files are read against: the catalog's files, with `replace` (a definition not saved yet) in place of its own.
-pub fn schema(files: &std::collections::BTreeMap<String, crate::state::FileMeta>, replace: Option<&FileDef>) -> basic_check::Catalog {
+pub fn schema(st: &crate::state::State, replace: Option<&FileDef>) -> basic_check::Catalog {
+    let files = &st.files;
     let mut cat = basic_check::Catalog::default();
     for (name, m) in files {
         let def = match replace {
@@ -656,6 +692,13 @@ pub fn schema(files: &std::collections::BTreeMap<String, crate::state::FileMeta>
         if let Some(d) = def {
             cat.files.insert(name.to_ascii_lowercase(), d.fields.iter().map(|f| f.name.to_ascii_lowercase()).collect());
             let mut fd = file_detail(d);
+            // a same-key member is reached as a ref is (one hop): it reads as a ref field named for the member (round C-SK, K12)
+            for r in st.same_key_reaches(name) {
+                if let Some(names) = cat.files.get_mut(&name.to_ascii_lowercase()) {
+                    names.insert(r.name.to_ascii_lowercase());
+                }
+                fd.fields.entry(r.name.to_ascii_lowercase()).or_insert_with(|| basic_check::FieldDetail { name: r.name.clone(), ty: "ref".to_string(), refto: Some(r.file.clone()), ..Default::default() });
+            }
             // what a formula may not read (decision 10): the file marked sensitive, a field marked sensitive or encrypted
             fd.sensitive = m.row.sensitive;
             for f in d.fields.iter().filter(|f| f.pos > 0 && m.is_encrypted(f.pos)) {
@@ -983,13 +1026,31 @@ fn protected(f: &FieldDef, meta: &crate::state::FileMeta) -> Option<&'static str
 
 /// The value a path of refs ends at: `path` is the ref fields and then the last field (catalog spelling), `data` the record it starts
 /// from.  A file or field that is sensitive or encrypted is not followed (a formula reads what its definer could not hide).
-fn follow(st: &crate::state::State, file: &str, def: &FileDef, data: &[u8], path: &[String], virt: &mut dyn FnMut(&FieldDef) -> Result<String, String>, limit: Duration, depth: u32) -> Result<Arg, String> {
+#[allow(clippy::too_many_arguments)]
+fn follow(st: &crate::state::State, file: &str, def: &FileDef, id: &[u8], data: &[u8], path: &[String], virt: &mut dyn FnMut(&FieldDef) -> Result<String, String>, limit: Duration, depth: u32) -> Result<Arg, String> {
     let none = Arg { text: String::new(), tag: Tag::None };
     let mut cur_file = file.to_string();
     let mut cur_def = def.clone();
     let mut cur_data = data.to_vec();
+    let mut cur_id = id.to_vec();
     let mut first = true;
     for (i, name) in path.iter().enumerate() {
+        // a same-key member: one hop, to the record that shares this one's key (no partner: nothing)
+        if cur_def.field(name).is_none() {
+            if let Some(r) = st.same_key_reach(&cur_file, name) {
+                if i + 1 == path.len() {
+                    return Ok(none);
+                }
+                let Some((pid, prec)) = partner_record(st, &cur_file, &cur_def, &cur_id, &cur_data, &r) else { return Ok(none) };
+                let tdef = st.files.get(&r.file).and_then(|m| m.def.clone()).ok_or_else(|| format!("there is no file {}", r.file))?;
+                cur_file = r.file.clone();
+                cur_def = tdef;
+                cur_data = prec;
+                cur_id = pid;
+                first = false;
+                continue;
+            }
+        }
         let f = cur_def.field(name).ok_or_else(|| format!("{} is not a field of {}", name, cur_file))?;
         let meta = st.files.get(&cur_file).ok_or_else(|| format!("there is no file {}", cur_file))?;
         // (decision 10: the value is Invalid and says why - never empty; defining the formula was refused when the path was known then)
@@ -1019,9 +1080,41 @@ fn follow(st: &crate::state::State, file: &str, def: &FileDef, data: &[u8], path
         cur_file = r.file.clone();
         cur_def = tdef.clone();
         cur_data = rec;
+        cur_id = text.as_bytes().to_vec();
         first = false;
     }
     Ok(none)
+}
+
+/// The partner of record `id` (`data`) of `file` in the same-key member `r`: the partner's id and its record, as they are now.  The key the
+/// two share is this record's id (or its joining field's value); the partner is read by its id, or through the unique index of its joining
+/// field.  None when there is no partner.
+pub fn partner_record(st: &crate::state::State, file: &str, def: &FileDef, id: &[u8], data: &[u8], r: &crate::samekey::Reach) -> Option<(Vec<u8>, Vec<u8>)> {
+    let key: Vec<u8> = match r.from_by {
+        None => id.to_vec(),
+        Some(fid) => field_text(def.field_by_id(fid)?, data).into_bytes(),
+    };
+    let _ = file;
+    if key.is_empty() {
+        return None;
+    }
+    let target = st.files.get(&r.file)?;
+    match r.by {
+        None => read_record(st.scope, target.row.ks, &key).map(|rec| (key, rec)),
+        Some(fid) => {
+            let f = target.def.as_ref()?.field_by_id(fid)?;
+            let spec = st.ready_index(&r.file, fid)?;
+            let entry = crate::value::valid_entry(&f.key(&String::from_utf8_lossy(&key))?);
+            let ids = {
+                use crate::rules::Lookup;
+                let db = STORES.read().unwrap_or_else(|e| e.into_inner()).iter().find(|(s, _)| *s == st.scope).and_then(|(_, w)| w.upgrade())?;
+                let mut l = crate::rules::ReaderLookup(db.store().as_ref());
+                l.index_ids(spec.ks, &entry, 2)
+            };
+            let pid = ids.into_iter().next()?;
+            read_record(st.scope, target.row.ks, &pid).map(|rec| (pid, rec))
+        }
+    }
 }
 
 /// The arguments for one record, or for one row of a group (`row`: the group and the 0-based row), from the state `st` of the file `file`.
@@ -1058,7 +1151,7 @@ fn args_row(
             }
             ParamKind::Group(g) => Arg { text: group_rows(def, g, data, virt)?, tag: Tag::Json },
             ParamKind::Path(path) => match st {
-                Some((st, file, limit, depth)) => follow(st, file, def, data, path, virt, limit, depth)?,
+                Some((st, file, limit, depth)) => follow(st, file, def, id, data, path, virt, limit, depth)?,
                 None => Arg { text: String::new(), tag: Tag::None },
             },
         });

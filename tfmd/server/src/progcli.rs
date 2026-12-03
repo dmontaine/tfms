@@ -330,6 +330,140 @@ pub fn run_promote(raw: &[Vec<u8>]) -> i32 {
     }
 }
 
+const SAME_KEY_USAGE: &str = "Usage:
+  wmv catalog same-key SET FILE[.FIELD] [--as NAME] FILE[.FIELD] [--as NAME] ... --db DB [--format json|text] [--data-dir DIR] [--key-file FILE]
+  wmv catalog same-key SET --drop [MEMBER] --db DB
+A same-key set joins two or more files whose records correspond one to one: each member joins by its id, or by FIELD, a unique field of
+its own that holds the key of the other members (a non-unique field is a one-to-many: an ordinary ref).  From any member every other is
+reached by its name with the dot (CREDIT.CEILING from CUSTOMERS): the name is the file's, or `--as NAME` (which follows the member it
+names), and may not be a field or a relationship of any member.  At most `same_key_members` members (a system setting).
+`--drop` drops the whole set, or one member of it (a set keeps at least two); refused while a formula, form, query or report uses it.";
+
+/// `wmv catalog same-key SET FILE[.FIELD] [--as NAME] ... --db DB`, and `wmv catalog same-key SET --drop [MEMBER] --db DB`.
+pub fn run_catalog_same_key(raw: &[Vec<u8>]) -> i32 {
+    use text::json::Json;
+    let mut pos: Vec<String> = Vec::new();
+    let mut names: Vec<Option<String>> = Vec::new();
+    let mut pass: Vec<Vec<u8>> = Vec::new();
+    let mut drop = false;
+    let mut it = raw.iter().skip(1).map(|b| String::from_utf8_lossy(b).into_owned());
+    while let Some(w) = it.next() {
+        match w.as_str() {
+            "--as" => {
+                let Some(v) = it.next() else { return usage("catalog", &format!("--as needs a name\n{}", SAME_KEY_USAGE)) };
+                if pos.len() < 2 {
+                    return usage("catalog", &format!("--as follows the member it names: FILE --as NAME\n{}", SAME_KEY_USAGE));
+                }
+                names[pos.len() - 2] = Some(v);
+            }
+            "--drop" => drop = true,
+            "--db" | "--data-dir" | "--key-file" | "--format" => {
+                let Some(v) = it.next() else { return usage("catalog", &format!("{} needs a value\n{}", w, SAME_KEY_USAGE)) };
+                pass.push(w.into_bytes());
+                pass.push(v.into_bytes());
+            }
+            o if o.starts_with("--") => return usage("catalog", &format!("unknown option {}\n{}", o, SAME_KEY_USAGE)),
+            _ => {
+                if pos.len() >= 1 {
+                    names.push(None);
+                }
+                pos.push(w);
+            }
+        }
+    }
+    let a = match Args::parse(&pass, &["data-dir", "key-file", "db", "format"], &[]) {
+        Ok(a) => a,
+        Err(m) => return usage("catalog", &format!("{}\n{}", m, SAME_KEY_USAGE)),
+    };
+    let json = match a.opt("format") {
+        None | Some("text") => false,
+        Some("json") => true,
+        Some(o) => return usage("catalog", &format!("--format is text or json, not {}", o)),
+    };
+    let Some(set) = pos.first().cloned() else { return usage("catalog", SAME_KEY_USAGE) };
+    if a.opt("db").is_none() {
+        return usage("catalog", &format!("name the database with --db DB\n{}", SAME_KEY_USAGE));
+    }
+    let s = |x: &str| Json::Str(x.to_string());
+    let op = if drop {
+        if names.iter().any(|n| n.is_some()) {
+            return usage("catalog", &format!("--as names a member of a set that is made, not one that is dropped\n{}", SAME_KEY_USAGE));
+        }
+        match pos.len() {
+            1 => Json::Obj(vec![("op".into(), s("drop_same_key")), ("set".into(), s(&set))]),
+            2 => Json::Obj(vec![("op".into(), s("drop_same_key_member")), ("set".into(), s(&set)), ("member".into(), s(&pos[1]))]),
+            _ => return usage("catalog", &format!("--drop takes the set, and at most one member\n{}", SAME_KEY_USAGE)),
+        }
+    } else {
+        if pos.len() < 3 {
+            return usage("catalog", &format!("a same-key set joins two or more files\n{}", SAME_KEY_USAGE));
+        }
+        let members: Vec<Json> = pos[1..]
+            .iter()
+            .zip(names.iter())
+            .map(|(m, name)| {
+                let (file, field) = match m.split_once('.') {
+                    Some((f, x)) => (f, Some(x)),
+                    None => (m.as_str(), None),
+                };
+                let mut v = vec![("file".to_string(), s(file))];
+                if let Some(x) = field {
+                    v.push(("field".to_string(), s(x)));
+                }
+                if let Some(n) = name {
+                    v.push(("as".to_string(), s(n)));
+                }
+                Json::Obj(v)
+            })
+            .collect();
+        Json::Obj(vec![("op".into(), s("define_same_key")), ("set".into(), s(&set)), ("members".into(), Json::Arr(members))])
+    };
+    let (d, sys) = match open_shared(&a, "catalog") {
+        Ok(x) => x,
+        Err(m) => return fail("catalog", &m),
+    };
+    d.catalog().set_same_key_max(sys.same_key_members());
+    // as the API's catalog change does: what would break the LIVE deployment (a saved query, a form) is refused, with the list
+    let reg = Registry::new(d.catalog().scope);
+    let guard = |before: &catalog::State, after: &catalog::State| -> Result<(), String> {
+        let live = reg.current(&d, before.version).map_err(|e| format!("[{{\"by\":\"deployment\",\"what\":{:?}}}]", e))?;
+        if live.version == 0 || (live.files.is_empty() && live.frozen.is_none()) {
+            return Ok(());
+        }
+        let broken = studio::check::breaks_live(&live.files, live.frozen.as_deref(), before, after);
+        if broken.is_empty() {
+            Ok(())
+        } else {
+            Err(text::json::Json::Arr(broken.iter().map(|x| x.to_json()).collect()).to_text())
+        }
+    };
+    let report = match d.catalog().apply_guarded(&crate::admin::actor(), "local", &op, Some(&guard)) {
+        Ok(r) => r,
+        Err(catalog::Error::Refused(m)) => return fail("catalog", &format!("catalog.breaks_live: the change would break the live deployment and nothing was changed: {}", m)),
+        Err(e) => return fail("catalog", &e.to_string()),
+    };
+    if json {
+        oslayer::outln!("{}", report.to_text());
+        return 0;
+    }
+    use auth::jx::Get;
+    if let Some(Json::Arr(ms)) = report.get("members") {
+        let shown: Vec<String> = ms
+            .iter()
+            .map(|m| {
+                let (file, name, by) = (m.str("file").unwrap_or(""), m.str("as").unwrap_or(""), m.str("by").unwrap_or("id"));
+                format!("{}{} (by {})", file, if name != file { format!(" as {}", name) } else { String::new() }, by)
+            })
+            .collect();
+        oslayer::outln!("same-key set {}: {}", set, shown.join(", "));
+    } else if let Some(m) = report.str("dropped_member") {
+        oslayer::outln!("same-key set {}: member {} dropped", set, m);
+    } else {
+        oslayer::outln!("same-key set {} dropped", set);
+    }
+    0
+}
+
 const HEALTH_USAGE: &str = "Usage:
   wmv catalog check --health [FILE] --db DB [--format json|text] [--data-dir DIR] [--key-file FILE]
 The data health: counts, never values.  Per group (a table inside a record) the rows and bytes a record holds, the growth in the audit

@@ -12,11 +12,12 @@ import { STALE, announce, button, errorBox, h, mount, rich } from './dom.js';
 import { t } from './i18n.js';
 import { ensureLanguage } from './i18nui.js';
 import { databasesPage, filesPage, recordPage, recordsPage, signinPage } from './pages.js';
-import { leavePage } from './actionui.js';
+import { confirmBox, hasUnsaved, leavePage } from './actionui.js';
 import { appPage, appQueryPage, appsPage, formEditPage, formListPage } from './forms.js';
 import { reportPage } from './report.js';
 import { dataModelPage } from './datamodel.js';
 import { projectPage } from './project.js';
+import { designerPage } from './formdesign.js';
 import { reportListPage, reportViewPage } from './reportview.js';
 import { dashboardListPage, dashboardPage } from './dashboard.js';
 import { approvalCount, approvalsPage, canHaveApprovals, onApprovalChange, startApprovalWatch, stopApprovalWatch } from './approvals.js';
@@ -184,7 +185,12 @@ async function route() {
       if (parts.length === 2) return await filesPage(main, db);
       if (parts[2] === 'audit') return await auditPage(main, db);
       if (parts[2] === 'model') { title(t('page.datamodel', { db })); return await dataModelPage(main, db); }
-      if (parts[2] === 'project') { title(t('page.project', { db })); return await projectPage(main, db, params); }
+      if (parts[2] === 'project') {
+        // a form named by the address opens in the designer (W2b); anything else is the Project page
+        if (String(params.get('node') || '').startsWith('form/') && params.get('node').length > 5) { title(t('fd.title', { name: params.get('node').slice(5) })); return await designerPage(main, db, params); }
+        title(t('page.project', { db }));
+        return await projectPage(main, db, params);
+      }
       if (parts[2] === 'report') return await reportPage(main, db, parts[3] || '');
       if (parts[2] === 'reports') return await (parts[3] ? reportViewPage(main, db, parts[3], '') : reportListPage(main, db));
       if (parts[2] === 'dashboards') return await (parts[3] ? dashboardPage(main, db, parts[3], '') : dashboardListPage(main, db));
@@ -226,7 +232,23 @@ async function boot() {
     applySession(r.data);
     if (r.data.state === 'active') await loadRoles();
   }
-  window.addEventListener('hashchange', route);
+  // Leaving a page that holds unsaved work asks first: the page is put back to where it was when the person says no.
+  let lastHash = location.hash;
+  let reverting = false;
+  window.addEventListener('hashchange', async () => {
+    if (reverting) { reverting = false; return; }
+    if (hasUnsaved() && !(await confirmBox({ title: t('fd.leave.title'), lines: [t('fd.leave.line')], confirmLabel: t('fd.leave.yes') }))) {
+      reverting = true;
+      location.hash = lastHash;
+      return;
+    }
+    lastHash = location.hash;
+    route();
+  });
+  // closing or reloading the tab: the browser's own question
+  window.addEventListener('beforeunload', (e) => {
+    if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
+  });
   // The skip link only moves the focus; it must not change the page address.
   document.getElementById('skip').addEventListener('click', (e) => { e.preventDefault(); main.focus(); });
   setInterval(tick, 1000);

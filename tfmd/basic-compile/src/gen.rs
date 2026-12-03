@@ -42,7 +42,7 @@ pub const BUILTINS: &[(&str, u8, u8)] = &[
     // batch 2c: elements and occurrences, the empty and null tests
     ("occurrences", 2, 2), ("is.empty", 1, 1), ("is.null", 1, 1), ("$true", 0, 0), ("$false", 0, 0),
     // batch 2a: one name for each thing, and the tests behind BETWEEN and IN
-    ("add_days", 2, 2), ("days_between", 2, 2), ("read_or_new", 2, 2), ("new", 1, 1), ("read", 2, 2),
+    ("add_days", 2, 2), ("days_between", 2, 2), ("read_or_new", 2, 2), ("new", 1, 1), ("read", 2, 2), ("partner", 2, 2),
     // names stage 5: the fields of a file, and what `catalog{name}` and `form{name}` lower to
     ("fields", 1, 1), ("$catalog.file", 1, 1), ("$catalog.name", 1, 1), ("$form.control", 1, 1), ("$sentence.name", 2, 2),
     ("left", 2, 2), ("mid", 2, 3), ("find", 2, 3), ("insert.sorted", 2, 3), ("insert.at", 3, 4), ("sort", 1, 2), ("replace.at", 5, 5), ("env", 1, 1), ("$between", 3, 3), ("$in", 2, 255),
@@ -2965,6 +2965,13 @@ impl Gen {
             return;
         }
         if self.record_call(n, args) {
+            return;
+        }
+        // `partner(order, 'CREDIT')`: the record of the same-key member that shares this record's key (round C-SK)
+        if n == "partner" && args.len() == 2 {
+            self.expr(&args[0]);
+            self.expr(&args[1]);
+            self.emit(Instr::File(FileOp::Partner, Clauses::default()));
             return;
         }
         if matches!(n, "sum" | "any" | "every" | "no" | "count" | "select") && matches!(args.first(), Some(Expr::Over { .. })) && args.len() == 1 {

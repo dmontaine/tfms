@@ -72,6 +72,8 @@ pub static ASSETS: &[Asset] = &[
     asset!("datamodellib.js", JS, "../assets/datamodellib.js"),
     asset!("datamodel.js", JS, "../assets/datamodel.js"),
     asset!("formtree.js", JS, "../assets/formtree.js"),
+    asset!("formdesignlib.js", JS, "../assets/formdesignlib.js"),
+    asset!("formdesign.js", JS, "../assets/formdesign.js"),
     asset!("projectlib.js", JS, "../assets/projectlib.js"),
     asset!("project.js", JS, "../assets/project.js"),
     asset!("sheetlib.js", JS, "../assets/sheetlib.js"),

@@ -27,6 +27,9 @@ pub enum Hop {
     /// Follow a relationship backwards: the records of `file` whose ref field `field` holds
     /// this record.
     Rev { from: String, file: String, ks: u32, field: FieldDef, spec: RefSpec, target_meta: Rc<FileMeta>, src_meta: Rc<FileMeta> },
+    /// Follow a same-key member (round C-SK): the record of `file` that shares this record's key.  `from_by` is this file's joining field
+    /// (None: its id), `by` the member's (None: its id); the partner is read by key, or through the unique index of `by`.
+    SameKey { from: String, set: String, name: String, file: String, ks: u32, from_by: Option<FieldDef>, by: Option<FieldDef>, target_meta: Rc<FileMeta> },
 }
 
 impl Hop {
@@ -34,6 +37,7 @@ impl Hop {
         match self {
             Hop::Fwd { field, .. } => field.shape != Shape::Single,
             Hop::Rev { .. } => true,
+            Hop::SameKey { .. } => false,
         }
     }
     /// The file the hop arrives at.
@@ -41,6 +45,7 @@ impl Hop {
         match self {
             Hop::Fwd { target, target_ks, .. } => (target, *target_ks),
             Hop::Rev { file, ks, .. } => (file, *ks),
+            Hop::SameKey { file, ks, .. } => (file, *ks),
         }
     }
 }
@@ -391,6 +396,11 @@ impl<'a> Resolver<'a> {
                                 continue;
                             }
                         }
+                        // a computed field that reads a file the caller may not read is not among the columns nobody asked for (naming it is refused)
+                        if let Some((target, _)) = catalog::computed::first_unreadable(self.st, &meta.row.name, f, &|n| self.host.may_read(n)) {
+                            self.warnings.borrow_mut().push(format!("computed field {} reads file {}, which you may not read, and was left out of the columns", f.name, target));
+                            continue;
+                        }
                         let p = self.path_for_field(&meta, f)?;
                         if p.masked() && false {
                             continue;
@@ -594,6 +604,7 @@ impl<'a> Resolver<'a> {
             }
         }
         v.extend(self.st.reverse_of(&meta.row.name).iter().map(|r| r.name.clone()));
+        v.extend(self.st.same_key_reaches(&meta.row.name).into_iter().map(|r| r.name));
         v
     }
 
@@ -604,6 +615,11 @@ impl<'a> Resolver<'a> {
         if let Some(c) = &f.computed {
             if let Some(e) = &c.error {
                 return Err(QueryError::new("query.computed", format!("computed field {} does not compile yet ({}): fix it with the catalog's computed change", f.name, e)));
+            }
+            // A formula that follows a same-key member reads that member's file for the caller: one who may not read it may not use
+            // the field (nothing partial)
+            if let Some((target, step)) = catalog::computed::first_unreadable(self.st, &meta.row.name, f, &|n| self.host.may_read(n)) {
+                return Err(QueryError::new("query.permission", format!("{} reads file {} through {}, which you may not read", f.name, target, step)));
             }
             // A value computed from sensitive fields is as sensitive as they are.
             if let Some(d) = &meta.def {
@@ -705,6 +721,22 @@ impl<'a> Resolver<'a> {
                 cur = src_meta;
                 if last {
                     // A relationship named last gives the related records' ids.
+                    return self.finish(&cur, hops, Last::Id, p, cur.def.as_ref().map_or(FieldType::Text, |d| d.id_type.clone()), false, name.to_string());
+                }
+                continue;
+            }
+            // A member of a same-key set this file belongs to: the one record that shares this record's key (round C-SK).  A person who may
+            // not read the member's file may not use it in any way: nothing partial.
+            if let Some(r) = self.st.same_key_reach(&cur_name, name) {
+                if !self.host.may_read(&r.file) {
+                    return Err(err("query.permission", format!("{} leads to file {}, which you may not read", name, r.file), at, len));
+                }
+                let target = self.meta_of(&r.file);
+                let by_of = |m: &FileMeta, fid: Option<u32>| fid.and_then(|id| m.def.as_ref().and_then(|d| d.field_by_id(id)).cloned());
+                hops.push(Hop::SameKey { from: cur_name.clone(), set: r.set.clone(), name: r.name.clone(), file: r.file.clone(), ks: target.row.ks, from_by: by_of(&cur, r.from_by), by: by_of(&target, r.by), target_meta: target.clone() });
+                cur = target;
+                if last {
+                    // a member named last is the partner's id (empty when there is none): `IS EMPTY` tells whether a partner exists
                     return self.finish(&cur, hops, Last::Id, p, cur.def.as_ref().map_or(FieldType::Text, |d| d.id_type.clone()), false, name.to_string());
                 }
                 continue;

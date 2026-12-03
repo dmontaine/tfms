@@ -477,6 +477,9 @@ pub(crate) fn catalog_error(e: catalog::Error) -> ApiError {
     match e {
         // phase 2 of a rekey is running (`catalog::Catalog::set_encryption_frozen`): the same code as the write hold of phase 1
         catalog::Error::Invalid(m) if m.starts_with("backup.busy: ") => ApiError::new(409, "backup.busy", sentence_of(m.trim_start_matches("backup.busy: "))).header("Retry-After", "30"),
+        // the refusals a same-key set has codes of its own for (round C-SK)
+        catalog::Error::Invalid(m) if m.starts_with("catalog.same_key_not_unique: ") => ApiError::new(422, "catalog.same_key_not_unique", sentence_of(m.trim_start_matches("catalog.same_key_not_unique: "))),
+        catalog::Error::Invalid(m) if m.starts_with("catalog.name_clash: ") => ApiError::new(422, "catalog.name_clash", sentence_of(m.trim_start_matches("catalog.name_clash: "))),
         catalog::Error::Invalid(m) => ApiError::new(422, "catalog.invalid", sentence_of(&m)),
         catalog::Error::NotFound(m) => ApiError::new(404, "catalog.not_found", sentence_of(&m)),
         catalog::Error::Exists(m) => ApiError::new(409, "catalog.exists", sentence_of(&m)),
@@ -513,7 +516,18 @@ pub fn catalog_change(ctx: &mut Ctx) -> ApiResult<Response> {
             return Err(ApiError::denied("grant", "You may not change this file's description. Ask an administrator for the update right on it.").with("file", jx::s(f)));
         }
     }
+    // a same-key set joins files: the caller may change the description of each (the update right on every member)
+    if let Some(Json::Arr(members)) = b.get("members").filter(|_| b.str("op") == Some("define_same_key")) {
+        for m in members {
+            if let Some(f) = m.str("file") {
+                if !p.rights_for(f).has(Right::Update) {
+                    return Err(ApiError::denied("grant", "You may not change this file's description. Ask an administrator for the update right on it.").with("file", jx::s(f)));
+                }
+            }
+        }
+    }
     let _g = dbh.catalog_lock.lock().unwrap_or_else(|e| e.into_inner());
+    dbh.catalog.set_same_key_max(ctx.api.sys.same_key_members());
     // Pick up files made through the file endpoints before the change looks for them.
     dbh.catalog_state()?;
     // A change that would break the LIVE deployment (a field a live form or query uses removed or
@@ -584,8 +598,10 @@ pub fn catalog_suggest(ctx: &mut Ctx) -> ApiResult<Response> {
     let mut report = dbh.catalog.suggest(file.as_deref()).map_err(catalog_error)?;
     // Only what the caller may read is suggested (a source and its target are both theirs).
     report.suggestions.retain(|s| p.rights_for(&s.file).has(Right::Read) && p.rights_for(&s.target).has(Right::Read));
+    report.same_key.retain(|s| s.files.iter().all(|f| p.rights_for(f).has(Right::Read)));
     let req = paging::page_req(ctx)?;
-    let all: Vec<Json> = report.suggestions.iter().map(|s| s.to_json()).collect();
+    let mut all: Vec<Json> = report.suggestions.iter().map(|s| s.to_json()).collect();
+    all.extend(report.same_key.iter().map(|s| s.to_json()));
     let (items, next) = paging::slice(&req, all)?;
     let notes = jx::arr_s(report.notes.iter().map(|s| s.as_str()));
     Ok(paging::respond_with(ctx, items, next, vec![("notes", notes), ("applied", jx::b(false))]))

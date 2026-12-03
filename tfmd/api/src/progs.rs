@@ -430,6 +430,9 @@ pub fn check(ctx: &mut Ctx) -> ApiResult<Response> {
 fn check_project(ctx: &mut Ctx, b: &Json) -> ApiResult<Response> {
     let dbh = ctx.dbh()?.clone();
     let st = dbh.catalog_state()?;
+    // `resolve: true` (the form designer's preview): the forms of the bundle as an app would describe them (`resolved`), with the diagnostics
+    let mut resolved: Option<Vec<Json>> = None;
+    let want_resolved = b.boolean("resolve") == Some(true);
     let diags = if let Some(Json::Str(path)) = b.get("file") {
         let text = str_member(b, "text")?;
         match path.strip_suffix(".bas") {
@@ -446,19 +449,26 @@ fn check_project(ctx: &mut Ctx, b: &Json) -> ApiResult<Response> {
         }
     } else {
         let (bundle, files, misplaced) = bundle_of(b)?;
-        studio::check_project(&bundle, &files, &misplaced, Some(&st)).map(|r| r.diags).map_err(deploy_error)?
+        let r = studio::check_project(&bundle, &files, &misplaced, Some(&st)).map_err(deploy_error)?;
+        if want_resolved {
+            // each form as an app would describe it to this caller (what the form designer's preview draws)
+            let p = ctx.principal()?;
+            resolved = Some(r.checked.frozen.iter().filter_map(|f| crate::apps::describe_frozen(&dbh, p, &st, f)).collect());
+        }
+        r.diags
     };
     let errors = diags.iter().filter(|d| d.is_error()).count();
-    Ok(Response::new(200).json(
-        jx::obj(vec![
-            ("kind", jx::s("project")),
-            ("ok", Json::Bool(errors == 0)),
-            ("errors", jx::n(errors as u64)),
-            ("warnings", jx::n((diags.len() - errors) as u64)),
-            ("diagnostics", studio::diag::diags_json(&diags)),
-        ])
-        .to_text(),
-    ))
+    let mut m = vec![
+        ("kind", jx::s("project")),
+        ("ok", Json::Bool(errors == 0)),
+        ("errors", jx::n(errors as u64)),
+        ("warnings", jx::n((diags.len() - errors) as u64)),
+        ("diagnostics", studio::diag::diags_json(&diags)),
+    ];
+    if let Some(forms) = resolved {
+        m.push(("forms", Json::Arr(forms)));
+    }
+    Ok(Response::new(200).json(jx::obj(m).to_text()))
 }
 
 /// The largest program text `kind: basic` takes.

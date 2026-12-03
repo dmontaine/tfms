@@ -100,7 +100,7 @@ pub fn check(file: &str, src: &str, opts: &CompileOptions) -> Result<Compiled, V
             Instr::File(op, _) => {
                 let w = match op {
                     FileOp::Open | FileOp::Close => "open / close of a file",
-                    FileOp::Read { .. } | FileOp::ReadNext { .. } | FileOp::ReadList { .. } | FileOp::GetRec { .. } | FileOp::HasRec | FileOp::NewRec => "reading a file or a record",
+                    FileOp::Read { .. } | FileOp::ReadNext { .. } | FileOp::ReadList { .. } | FileOp::GetRec { .. } | FileOp::HasRec | FileOp::NewRec | FileOp::Partner => "reading a file or a record",
                     FileOp::Write { .. } | FileOp::PutRec { .. } | FileOp::Delete { .. } | FileOp::DelRec | FileOp::ClearFile => "writing or deleting",
                     _ => "a file, a select list or a lock",
                 };

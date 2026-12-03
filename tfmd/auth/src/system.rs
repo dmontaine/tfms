@@ -1425,6 +1425,11 @@ impl System {
         self.system_num("table_min_count")
     }
 
+    /// The most files one same-key set may join (delivered 16, 2 to 64): a catalog change that declares a set reads it.
+    pub fn same_key_members(&self) -> u64 {
+        self.system_num("same_key_members")
+    }
+
     pub fn set_table_min_count(&self, n: u64, actor: &str, client: &str) -> Result<(), String> {
         self.set_system_setting_value("table_min_count", Value::Num(n), actor, client).map(|_| ())
     }

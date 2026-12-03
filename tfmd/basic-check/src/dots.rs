@@ -228,6 +228,8 @@ impl<'a> Pass<'a> {
                     Some(f) => K::Record(f),
                     None => K::Unknown,
                 },
+                // (a same-key partner is a record of a file the run knows)
+                ("partner", 2) => K::Unknown,
                 // (kinds come from the catalog's fields and from literals; what a function gives is left to the run, which stops with the same words)
                 ("add_days" | "add_months" | "add.months", _) => self.kind(&args[0]),
                 ("year" | "month" | "day" | "weekday" | "len" | "count" | "index" | "days_between" | "abs" | "round" | "sum" | "min" | "max", _) => K::Number,

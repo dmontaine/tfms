@@ -211,7 +211,7 @@ fn check_declaration(p: &Parsed, inp: &Input, diags: &mut Vec<Diag>) {
 /// file as it will be once the version is promoted: its fields, groups and computed fields).
 pub fn declared_schema(files: &[ProjectFile], catalog: Option<&State>) -> basic_check::Catalog {
     let mut cat = match catalog {
-        Some(st) => catalog::computed::schema(&st.files, None),
+        Some(st) => catalog::computed::schema(st, None),
         None => basic_check::Catalog::default(),
     };
     let declared: Vec<(String, Json)> = files.iter().filter(|f| f.kind == "file").filter_map(|f| text::json::parse(&f.text).ok().map(|j| (f.name.clone(), j))).collect();
@@ -620,6 +620,8 @@ fn path_deps(by: &str, p: &RPath, out: &mut Vec<Dep>) {
         match h {
             Hop::Fwd { from, field, .. } => out.push(dep_of(by, from, field)),
             Hop::Rev { file, field, .. } => out.push(dep_of(by, file, field)),
+            // (a same-key member is no field: a saved query that names it is resolved again when the set changes, and so reported broken)
+            Hop::SameKey { .. } => {}
         }
     }
     if let Last::Field { field_id: Some(id), .. } = &p.last {
@@ -653,6 +655,7 @@ fn cond_deps(by: &str, c: &RCond, out: &mut Vec<Dep>) {
                 match h {
                     Hop::Fwd { from, field, .. } => out.push(dep_of(by, from, field)),
                     Hop::Rev { file, field, .. } => out.push(dep_of(by, file, field)),
+                    Hop::SameKey { .. } => {}
                 }
             }
             let _ = file;
@@ -817,6 +820,26 @@ fn add_field<'a>(st: &'a State, meta: &FileMeta, file: &str, w: &Where, s: &Spec
         diags.push(Diag::at(w.path, w.text, s.readonly.map_or(s.at, |(_, at)| at), "form.path_writable", format!("{} is reached through a ref and is read only", text)));
         return None;
     }
+    // a computed field shown here reads, through its formula, files the people of the app's audience must be able to read to see it (it is
+    // left out of the answer of one who cannot): warn when it reaches a file beyond those the form's own file refers to directly
+    if !is_path && fd.computed.is_some() {
+        let own = meta.def.as_ref();
+        let direct = |n: &str| {
+            n == meta.row.name
+                || own.is_some_and(|d| d.fields.iter().any(|g| g.refspec.as_ref().is_some_and(|r| r.file == n)))
+                || st.same_key_reaches(&meta.row.name).iter().any(|r| r.file == n)
+        };
+        let seen = std::cell::RefCell::new(Vec::<String>::new());
+        let _ = catalog::computed::first_unreadable(st, &meta.row.name, fd, &|n| {
+            seen.borrow_mut().push(n.to_string());
+            true
+        });
+        for n in seen.borrow().iter().filter(|n| !direct(n)) {
+            diags.push(
+                Diag::at(w.path, w.text, s.at, "form.computed_reads_file", format!("the computed field {} reads the file {}, which {} does not refer to directly: whoever may not read {} sees the form without it", fd.name, n, meta.row.name, n)).warning(),
+            );
+        }
+    }
     let enc = !is_path && fd.pos > 0 && meta.is_encrypted(fd.pos);
     let enc = enc || (is_path && st.files.get(&cur_file).is_some_and(|m| fd.pos > 0 && m.is_encrypted(fd.pos)));
     fields.push(Fld {
@@ -895,28 +918,33 @@ impl CtlOut<'_> {
 
 /// The controls of `list` and below, depth first, a fragment control replaced by the controls of its fragment.
 #[allow(clippy::too_many_arguments)]
-fn flatten<'n>(list: &'n [Node], parent: Option<usize>, depth: usize, w: Where<'n>, fragment: Option<&str>, frags: &'n BTreeMap<(String, String), Parsed>, out: &mut Vec<CtlOut<'n>>, diags: &mut Vec<Diag>) {
+fn flatten<'n>(list: &'n [Node], parent: Option<usize>, depth: usize, w: Where<'n>, fragment: Option<&str>, prefix: Option<&str>, placed: &mut std::collections::BTreeSet<String>, frags: &'n BTreeMap<(String, String), Parsed>, out: &mut Vec<CtlOut<'n>>, diags: &mut Vec<Diag>) {
     for n in list {
-        let id = n.get("id").and_then(Node::as_str).unwrap_or("").to_string();
+        let own_id = n.get("id").and_then(Node::as_str).unwrap_or("").to_string();
+        // a fragment placed again (W2b, B8) takes the id of its placement and `__` before each of its control ids, so ids stay unique
+        let id = match prefix {
+            Some(pf) => format!("{}__{}", pf, own_id),
+            None => own_id.clone(),
+        };
         let kind = n.get("kind").and_then(Node::as_str).unwrap_or("").to_string();
         if kind == "fragment" {
             let Some(name) = n.get("use").and_then(Node::as_str) else {
-                diags.push(Diag::at(w.path, w.text, n.at, "form.fragment_use", format!("the fragment control {} says which fragment it places: \"use\": NAME", id)));
+                diags.push(Diag::at(w.path, w.text, n.at, "form.fragment_use", format!("the fragment control {} says which fragment it places: \"use\": NAME", id)).control(&id));
                 continue;
             };
             if let Kind::Obj(ms) = &n.kind {
                 for m in ms.iter().filter(|m| !matches!(m.key.as_str(), "id" | "kind" | "use")) {
-                    diags.push(Diag::at(w.path, w.text, m.key_at, "form.fragment_extra", format!("a fragment control only places the fragment {}: {:?} belongs to the controls inside it", name, m.key)));
+                    diags.push(Diag::at(w.path, w.text, m.key_at, "form.fragment_extra", format!("a fragment control only places the fragment {}: {:?} belongs to the controls inside it", name, m.key)).control(&id));
                 }
             }
             if fragment.is_some() {
-                diags.push(Diag::at(w.path, w.text, n.at, "fragment.nested", format!("a fragment holds no other fragment (it places {})", name)));
+                diags.push(Diag::at(w.path, w.text, n.at, "fragment.nested", format!("a fragment holds no other fragment (it places {})", name)).control(&id));
                 continue;
             }
             match frags.get(&("fragment".to_string(), name.to_string())) {
                 None => {
                     let names: Vec<String> = frags.keys().filter(|(k, _)| k == "fragment").map(|(_, n)| n.clone()).collect();
-                    let mut d = Diag::at(w.path, w.text, n.get("use").map_or(n.at, |u| u.at), "form.unknown_fragment", format!("the project has no fragment {:?} (fragments/{}.fragment.json)", name, name));
+                    let mut d = Diag::at(w.path, w.text, n.get("use").map_or(n.at, |u| u.at), "form.unknown_fragment", format!("the project has no fragment {:?} (fragments/{}.fragment.json)", name, name)).control(&id);
                     if let Some(s) = nearest(name, &names) {
                         d = d.fix(format!("did you mean {:?}?", s));
                     }
@@ -924,7 +952,10 @@ fn flatten<'n>(list: &'n [Node], parent: Option<usize>, depth: usize, w: Where<'
                 }
                 Some(fp) => {
                     if let Some(cs) = fp.node.get("controls").and_then(Node::as_arr) {
-                        flatten(cs, parent, depth, Where { path: &fp.path, text: &fp.file.text }, Some(name), frags, out, diags);
+                        // the first placement of a fragment keeps its ids; each later one is prefixed with its placement's id
+                        let again = !placed.insert(name.to_string());
+                        let pf = if again { Some(id.as_str()) } else { None };
+                        flatten(cs, parent, depth, Where { path: &fp.path, text: &fp.file.text }, Some(name), pf, placed, frags, out, diags);
                     }
                 }
             }
@@ -933,7 +964,7 @@ fn flatten<'n>(list: &'n [Node], parent: Option<usize>, depth: usize, w: Where<'
         let me = out.len();
         out.push(CtlOut { node: n, w, id, kind, parent, depth, fragment: fragment.map(str::to_string), fields: Vec::new(), bind: None, group: None });
         if let Some(cs) = n.get("controls").and_then(Node::as_arr) {
-            flatten(cs, Some(me), depth + 1, w, fragment, frags, out, diags);
+            flatten(cs, Some(me), depth + 1, w, fragment, prefix, placed, frags, out, diags);
         }
     }
 }
@@ -944,12 +975,19 @@ fn flatten<'n>(list: &'n [Node], parent: Option<usize>, depth: usize, w: Where<'
 fn check_controls<'a, 'n>(p: &'n Parsed, st: &'a State, meta: &FileMeta, def: &FileDef, file: &str, allow: &[String], frags: &'n BTreeMap<(String, String), Parsed>, fields: &mut Vec<Fld<'a>>, diags: &mut Vec<Diag>) -> Vec<CtlOut<'n>> {
     let mut flat: Vec<CtlOut<'n>> = Vec::new();
     let Some(root) = p.node.get("controls").and_then(Node::as_arr) else { return flat };
-    flatten(root, None, 0, Where { path: &p.path, text: &p.file.text }, None, frags, &mut flat, diags);
+    let mut placed = std::collections::BTreeSet::new();
+    flatten(root, None, 0, Where { path: &p.path, text: &p.file.text }, None, None, &mut placed, frags, &mut flat, diags);
     if flat.len() > MAX_CONTROLS {
         diags.push(Diag::at(&p.path, &p.file.text, p.node.get("controls").map_or(p.node.at, |n| n.at), "form.too_many_controls", format!("a form holds at most {} controls (this one has {}, fragments counted)", MAX_CONTROLS, flat.len())));
     }
     let mut ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    // what the checks of one control say names that control (W2b: the designer shows it there)
+    let mut mark = diags.len();
+    let mut prev = String::new();
     for i in 0..flat.len() {
+        tag_control(&mut diags[mark..], &prev);
+        mark = diags.len();
+        prev = flat[i].id.clone();
         let (node, w) = (flat[i].node, flat[i].w);
         let (kind, id) = (flat[i].kind.clone(), flat[i].id.clone());
         let parent_kind = flat[i].parent.map(|pi| flat[pi].kind.clone());
@@ -1063,7 +1101,18 @@ fn check_controls<'a, 'n>(p: &'n Parsed, st: &'a State, meta: &FileMeta, def: &F
             _ => {}
         }
     }
+    tag_control(&mut diags[mark..], &prev);
     flat
+}
+
+/// Names `id` as the control of the diagnostics that do not name one yet.
+fn tag_control(ds: &mut [Diag], id: &str) {
+    if id.is_empty() {
+        return;
+    }
+    for d in ds.iter_mut().filter(|d| d.control.is_none()) {
+        d.control = Some(id.to_string());
+    }
 }
 
 /// A fragment on its own: it holds no fragment, and its ids are unique among themselves.  Its binds are checked where a form places it

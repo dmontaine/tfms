@@ -143,6 +143,69 @@ a developer whose grant does not reach the file is told so and shown nothing. An
 A saved query of the application asks for its parameters (typed in the box), runs under your own rights, and shows a table. *Export
 CSV* saves the whole answer.
 
+## The form designer
+
+For developers. *Project > Forms > a form > Design the form* (or the address `#/db/DB/project?node=form/NAME`) opens the form on a canvas;
+*Project > Forms > New form* starts one over a file, with one control for each field of the file (a group once, as a table). The form
+is closed until you say otherwise: it only reads until you tick *Create*, *Change* or *Delete* under the form's properties. A form that
+is still written with `sections` opens written with controls, and the page says so.
+
+The page has the **palette** (the fields of the form's file first, each as the control that suits it: a field, or one *table* for a
+group, a ref and the fields of its target as read-only paths; then the containers - section, tabs, tab, columns - and the other kinds:
+table, button, words, computed value, and the fragments of the project; *lookup* and *list lookup* are greyed and say they come in round
+W2d, a control's events say W2c), the **canvas** (the form as an outline of nested controls), the **properties** of the selected control
+and, below them, **the changes** since the live version, **the problems** and **the preview**. Nothing is stored until you press *Save*.
+
+**Dragging.** Drag a field from the palette onto the canvas, or a control to another place: a line or a frame shows where it will land
+(before, after, or inside a container), and Escape gives it up. A drop the kinds do not allow (a field inside *tabs*, which holds tabs
+only) is not made. A click on a palette entry adds the control after (or, in a container, inside) the selected one. A new control's id is
+made from what it shows (`amount`, then `amount_2`) and can be changed in its properties; it is checked as you type (lower-case letters,
+digits and `_`, starting with a letter, at most 60 characters, not used by another control).
+
+**Every drag has its keyboard form.** Select a control with the arrow keys, then:
+
+| Key | What it does |
+|---|---|
+| Up, Down, Left, Right | Walk the outline: previous and next control, the container above, the first control inside |
+| Home, End | The first and the last control |
+| Shift + Up, Down | Select a run of controls next to each other |
+| Alt + Up, Alt + Down | Move the control up or down among its neighbours |
+| Alt + Right | Move it in: it becomes the last control of the container above it |
+| Alt + Left | Move it out: it comes after the container it is in |
+| Enter | Open its properties |
+| Delete | Remove it (with its contents) |
+| Ctrl + D | Copy it, with new ids |
+| Ctrl + Z | Undo |
+| Ctrl + Y (or Ctrl + Shift + Z) | Redo |
+
+Undo and redo take back and bring forward every change - a move, an added or removed control, a property, the form's own properties - and
+keep the last 100. The outline is also what a screen reader reads: each control is a tree item with its kind, id and words.
+
+**Properties** of a control: its id, label and help; what it shows (a choice of the file's fields, or of its groups for a table); how much
+room it takes at each width (phone: full width or hidden; tablet and desktop: 1 to 4 of the 4 columns; *takes the rest of the row*); for a
+button the action (only those the form allows: *Save* needs *Create* or *Change*, *New* needs *Create*, *Delete* needs *Delete*); the
+number of columns of a *columns* control. Each change can be undone.
+
+**Problems.** The page checks the form as a deploy would (`POST /check`) a moment after every change, and a problem is shown **at its
+control** - the control's frame turns red and says it - and in the list of problems. The preview shows the last version that had none.
+
+**The changes.** For each file you changed, the page shows what the server's diff says (`POST /project/diff`: the ids of the controls
+*added*, *removed* and *changed*; a control that was moved is changed, not removed and added) and, under *The file as JSON*, the lines
+that changed. Saving a form that says the same as the live one in another order of members changes nothing.
+
+**Make a fragment.** Select a section, or a run of controls next to each other, and press *Make a fragment*: the controls go into
+`fragments/NAME.fragment.json` and a placement takes their place. A fragment may be placed more than once; each later placement's
+control ids start with the placement's own id and `__`. A field is shown once in a form, so repeat a fragment of words, buttons and tables.
+
+**The preview** draws the form with the same renderer the application uses, on a sample record of the file, at the width of a phone,
+a tablet or a desktop, in light or dark. A masked, sensitive or encrypted value is shown as `***`, never as itself, and the preview
+never writes.
+
+**Save** sends the whole project with your changes as the **next candidate** (`POST /deployments`): it is not live, nobody else sees it,
+and it is promoted like any other candidate. If the checks refuse it, nothing is stored and the problems are shown at their controls.
+
+**On a phone** (narrower than 40 rem) the designer does not edit: the form opens read only, with its preview.
+
 ## The report builder (developers)
 
 *Databases > a database > a file > Report* opens the builder. Pick a **file**, then:

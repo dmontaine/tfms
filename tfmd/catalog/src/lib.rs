@@ -22,6 +22,7 @@ pub mod legacy;
 pub mod model;
 pub mod rec;
 pub mod rules;
+pub mod samekey;
 pub mod schema;
 pub mod state;
 pub mod suggest;
@@ -98,6 +99,12 @@ pub struct Catalog {
     /// What opening the database did that a person should know (the text indexes rebuilt for the
     /// current key format); each line was also written to standard error.
     pub notices: std::sync::Mutex<Vec<String>>,
+    /// The most members a same-key set may have (the system setting `same_key_members`; the server sets it before a change).
+    pub same_key_max: std::sync::atomic::AtomicU64,
+    /// What the same-key change in progress would break among the catalog's formulas, and a rule of its own it breaks: both told when
+    /// it commits, after the live deployment's guard has had its say.
+    pub(crate) sk_breaks: std::sync::Mutex<Vec<text::json::Json>>,
+    pub(crate) sk_rule: std::sync::Mutex<Option<String>>,
 }
 
 static NEXT_SCOPE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -121,6 +128,9 @@ impl Catalog {
             encryption_frozen: std::sync::atomic::AtomicBool::new(false),
             scope: NEXT_SCOPE.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
             notices: std::sync::Mutex::new(Vec::new()),
+            same_key_max: std::sync::atomic::AtomicU64::new(limits::SAME_KEY_MEMBERS),
+            sk_breaks: std::sync::Mutex::new(Vec::new()),
+            sk_rule: std::sync::Mutex::new(None),
         });
         computed::register_scope(c.scope, db);
         c.install(st);
@@ -132,6 +142,11 @@ impl Catalog {
             None => Ok(()),
         })));
         Ok(c)
+    }
+
+    /// Sets the most members a same-key set may have (the system setting `same_key_members`).
+    pub fn set_same_key_max(&self, n: u64) {
+        self.same_key_max.store(n, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// While a database's values are being sealed again after a rekey, a catalog change that adds or removes encryption or changes a

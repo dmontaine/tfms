@@ -35,18 +35,26 @@ pub struct Diag {
     pub fix: Option<String>,
     /// The source line of a program diagnostic, for the terminal form.
     pub snippet: Option<basic_check::diag::Snippet>,
+    /// The id of the form control the diagnostic is about (W2b: the designer shows it at that control), when it is about one.
+    pub control: Option<String>,
 }
 
 impl Diag {
     /// A diagnostic at a byte offset of `text`.
     pub fn at(file: &str, text: &str, at: usize, code: &'static str, message: impl Into<String>) -> Diag {
         let (line, column) = loc::line_col(text, at);
-        Diag { file: file.to_string(), line, column, code, severity: Sev::Error, message: message.into(), fix: None, snippet: None }
+        Diag { file: file.to_string(), line, column, code, severity: Sev::Error, message: message.into(), fix: None, snippet: None, control: None }
     }
 
     /// A diagnostic about a whole file (position 1:1).
     pub fn file(file: &str, code: &'static str, message: impl Into<String>) -> Diag {
-        Diag { file: file.to_string(), line: 1, column: 1, code, severity: Sev::Error, message: message.into(), fix: None, snippet: None }
+        Diag { file: file.to_string(), line: 1, column: 1, code, severity: Sev::Error, message: message.into(), fix: None, snippet: None, control: None }
+    }
+
+    /// Names the form control the diagnostic is about.
+    pub fn control(mut self, id: impl Into<String>) -> Diag {
+        self.control = Some(id.into());
+        self
     }
 
     pub fn fix(mut self, f: impl Into<String>) -> Diag {
@@ -87,7 +95,7 @@ impl Diag {
     }
 
     pub fn to_json(&self) -> Json {
-        jx::obj(vec![
+        let mut m = vec![
             ("file", jx::s(&self.file)),
             ("line", jx::n(self.line as u64)),
             ("column", jx::n(self.column as u64)),
@@ -95,7 +103,11 @@ impl Diag {
             ("severity", jx::s(self.severity.name())),
             ("message", jx::s(&self.message)),
             ("fix", self.fix.as_deref().map_or(Json::Null, jx::s)),
-        ])
+        ];
+        if let Some(c) = &self.control {
+            m.push(("control", jx::s(c)));
+        }
+        jx::obj(m)
     }
 
     /// A program diagnostic of the compiler, in this shape (file is given as the project path).
@@ -109,6 +121,7 @@ impl Diag {
             message: d.message.clone(),
             fix: d.fix.as_ref().map(|f| f.description.clone()),
             snippet: d.snippet.clone(),
+            control: None,
         }
     }
 }

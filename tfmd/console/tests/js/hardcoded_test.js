@@ -36,6 +36,8 @@ const NOT_TEXT = new Map([
   ['If-None-Match', 'an HTTP header'],
   ['X-CSRF-Token', 'an HTTP header'],
   ['Escape', 'a key name the keyboard sends'],
+  ['Delete', 'a key name the keyboard sends'],
+  ['Backspace', 'a key name the keyboard sends'],
   ['Enter', 'a key name the keyboard sends'],
   ['ArrowDown', 'a key name the keyboard sends'],
   ['ArrowUp', 'a key name the keyboard sends'],
