@@ -83,7 +83,7 @@ pub fn check_one(kind: &str, name: &str, text: &str, catalog: Option<&catalog::S
     // handlers and menu entries cannot be checked against files that are not here
     let no_sources = std::collections::BTreeMap::new();
     let mut ds = check::check_project(&check::Input { files: &files, infos: &no_infos, program_names: &[], catalog, misplaced: &[], sources: &no_sources }).diags;
-    ds.retain(|d| !matches!(d.code, "form.handler_missing" | "app.unknown_form" | "app.unknown_query" | "app.unknown_dashboard" | "dashboard.unknown_query"));
+    ds.retain(|d| !matches!(d.code, "form.handler_missing" | "form.unknown_fragment" | "app.unknown_form" | "app.unknown_query" | "app.unknown_dashboard" | "dashboard.unknown_query"));
     ds
 }
 
@@ -96,7 +96,7 @@ pub fn check_one_against(kind: &str, name: &str, text: &str, catalog: Option<&ca
     let no_infos = std::collections::BTreeMap::new();
     let no_sources = std::collections::BTreeMap::new();
     let mut ds = check::check_project(&check::Input { files: &files, infos: &no_infos, program_names: &[], catalog, misplaced: &[], sources: &no_sources }).diags;
-    ds.retain(|d| d.file == path && !matches!(d.code, "form.handler_missing" | "app.unknown_form" | "app.unknown_query" | "app.unknown_dashboard"));
+    ds.retain(|d| d.file == path && !matches!(d.code, "form.handler_missing" | "form.unknown_fragment" | "app.unknown_form" | "app.unknown_query" | "app.unknown_dashboard"));
     ds
 }
 

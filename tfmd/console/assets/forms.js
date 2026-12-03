@@ -20,6 +20,7 @@ import {
   layout, lookupOptions, missingRequired, ruleStates, savedIso, savedLine, setGroupLines, valuesOf,
 } from './formlib.js';
 import { createTablePage } from './tableapp.js';
+import { renderControls } from './formtree.js';
 
 /** The "last saved" line, its time in the viewer's zone and the ISO (UTC) form in the tooltip. */
 function showSaved(el, rec) {
@@ -315,10 +316,49 @@ export async function formEditPage(main, db, app, formName, id) {
     main.focus();
   }
 
+  /** Dismisses a conflict that is showing, else leaves for the list. */
+  function cancel() {
+    if (conflict.children.length) { mount(conflict); say(t('frm.conflict.dismissed')); } else location.hash = here;
+  }
+
+  /** Next and Previous: the record before or after this one in the list's order (the first few thousand records are searched). */
+  async function step(dir) {
+    const ids = [];
+    let cursor = null;
+    for (let page = 0; page < 3; page += 1) {
+      const r = await call('GET', `${rbase}?page_size=1000${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+      if (!r.ok) return say(problemText(r), true);
+      ids.push(...r.data.items.map((x) => x.id));
+      cursor = r.data.next;
+      if (!cursor) break;
+    }
+    const at = ids.indexOf(String(id));
+    if (at < 0) return say(t('frm.neighbour.lost'), true);
+    const to = ids[at + dir];
+    if (to === undefined) return say(t('frm.neighbour.none'));
+    location.hash = `${here}/r/${enc(to)}`;
+  }
+
+  /** What a button control of the form does: its built-in action, or null where it cannot be done (the button is then off). */
+  function actionOf(name) {
+    switch (name) {
+      case 'save': return canSave ? () => save() : null;
+      case 'cancel': return cancel;
+      case 'new': return form.capabilities.create ? () => { location.hash = `${here}/new`; } : null;
+      case 'delete': return !isNew && form.capabilities.delete ? remove : null;
+      case 'next': return isNew ? null : () => step(1);
+      case 'previous': return isNew ? null : () => step(-1);
+      default: return null;
+    }
+  }
+
   function page() {
-    const nb = layout(form).map((b) => h('section', { class: 'card' },
-      b.title ? h('h2', {}, b.title) : null,
-      b.items.map((it) => (it.kind === 'group' ? groupBlock(it) : fieldBlock(it.field)))));
+    // a form written with controls (form/1, W2a) is drawn from its tree; any other form from its sections, as ever
+    const nb = form.controls
+      ? h('div', { class: 'ctl-grid ctl-root' }, renderControls(form, { field: fieldBlock, group: groupBlock, action: actionOf }))
+      : layout(form).map((b) => h('section', { class: 'card' },
+        b.title ? h('h2', {}, b.title) : null,
+        b.items.map((it) => (it.kind === 'group' ? groupBlock(it) : fieldBlock(it.field)))));
     return [
       h('nav', { 'aria-label': t('crumbs.label'), class: 'crumbs' }, h('a', { href: '#/apps' }, t('page.apps')), ' / ', h('a', { href: link(db, app) }, loaded.app.title || app), ' / ', h('a', { href: here }, form.title || formName), ' / ', isNew ? t('pg.edit.crumb_new') : id),
       h('h1', {}, isNew ? t('frm.edit.new', { form: form.title || formName }) : `${form.title || formName}: ${id}`),
@@ -334,7 +374,7 @@ export async function formEditPage(main, db, app, formName, id) {
   }
   useTable(FORM_EDIT, {
     save: () => save(),
-    cancel: () => { if (conflict.children.length) { mount(conflict); say(t('frm.conflict.dismissed')); } else location.hash = here; },
+    cancel,
     delete: remove,
     reload: () => formEditPage(main, db, app, formName, id),
     'add.row': () => document.querySelector('.group-add')?.click(),

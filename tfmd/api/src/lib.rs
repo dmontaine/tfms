@@ -42,6 +42,7 @@ mod oauth_util;
 mod openapi;
 mod paging;
 mod progs;
+mod project;
 mod queries;
 mod recshape;
 mod records;

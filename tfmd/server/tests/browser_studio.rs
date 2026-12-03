@@ -813,6 +813,145 @@ fn every_studio_page_fits_a_phone_in_light_and_dark_and_has_named_controls() {
     assert!(bad.is_empty(), "the page reported problems: {:?}", bad);
 }
 
+// ---- a form of controls and the Project page (W2a) -------------------------------------------------------
+
+const CTL_FORM: &str = r#"{"webmv":1,"title":"Order","file":"ORDERS","allow":["read","create","update","delete"],
+ "controls":[
+  {"id":"main","kind":"section","label":"Order","controls":[
+    {"id":"status","kind":"field","bind":{"field":"status"},"anchor":{"tablet":2,"desktop":2}},
+    {"id":"qty","kind":"field","bind":{"field":"qty"},"anchor":{"tablet":2,"desktop":2}},
+    {"id":"intro","kind":"text","label":"Fill in the order","anchor":{"phone":"hide"}}]},
+  {"id":"tabs1","kind":"tabs","controls":[
+    {"id":"t_lines","kind":"tab","label":"Lines","controls":[{"id":"lines","kind":"table","bind":{"group":"LINES"}}]},
+    {"id":"t_more","kind":"tab","label":"More","controls":[{"id":"cols","kind":"columns","count":2,"controls":[
+      {"id":"note","kind":"field","bind":{"field":"note"}},{"id":"tags","kind":"field","bind":{"field":"tags"}}]}]}]},
+  {"id":"btn_save","kind":"button","action":"save"},
+  {"id":"btn_next","kind":"button","action":"next","label":"Go on"}
+ ]}"#;
+const CTL_APP: &str = r#"{"webmv":1,"title":"Sales","menu":[{"label":"Orders","form":"orders"},{"label":"Order card","form":"ctl"},{"label":"By status","query":"bystatus"}]}"#;
+
+/// The rectangle of the first element that matches, as "top,left-ish,width" (rounded), by a selector.
+fn rect(b: &mut Browser, sel: &str) -> (i64, i64, i64) {
+    let s = b.eval_str(&format!("(() => {{ const r = document.querySelector({}).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.x), Math.round(r.width)].join(','); }})()", Json::Str(sel.into()).to_text()));
+    let v: Vec<i64> = s.split(',').map(|x| x.parse().unwrap()).collect();
+    (v[0], v[1], v[2])
+}
+
+#[test]
+fn a_form_of_controls_follows_its_anchors_tabs_and_buttons_and_the_project_page_is_a_tree_the_keyboard_walks() {
+    let Some((_env, mut b, url, dev)) = setup() else { return };
+    // the project: the first deployment's files, a form of controls, and the app that lists it
+    let files = [("forms/orders.form.json", ORDERS_FORM), ("forms/ctl.form.json", CTL_FORM), ("queries/bystatus.query.json", OPEN_QUERY), ("apps/sales.app.json", CTL_APP)];
+    let f: Vec<String> = files.iter().map(|(n, s)| format!("{}:{}", esc(n), esc(s))).collect();
+    let r = dev.post(&format!("{}/deployments", DB), &format!("{{\"programs\":{{}},\"files\":{{{}}}}}", f.join(",")));
+    assert_eq!(r.status, 201, "{}", r.text());
+    assert_eq!(dev.promote_as_dev1("main", r.json().num("version").unwrap()).status, 200);
+    b.call("Emulation.setDeviceMetricsOverride", "{\"width\":1280,\"height\":900,\"deviceScaleFactor\":1,\"mobile\":false}", true);
+    csp_watch(&mut b);
+    b.navigate(&url);
+    sign_in_ui(&mut b, "dev1", PW);
+    b.wait_for("document.querySelector('main h1')?.textContent === 'Databases'", "databases");
+    b.eval(FORM_HELPERS);
+
+    // ---- the form: DOM order is the list's order, the anchors place the controls at each width
+    b.goto("#/db/main/apps/sales/f/ctl/r/O1");
+    b.wait_sel("[data-control=main]");
+    let order = b.eval_str("[...document.querySelectorAll('main [data-control]')].map((e) => e.dataset.control).join(' ')");
+    assert_eq!(order, "main status qty intro tabs1 t_lines lines t_more cols note tags btn_save btn_next", "the page's order is the list's order");
+    assert_eq!(b.eval_str("document.querySelector('[data-control=main] h2').textContent"), "Order");
+    // desktop: status and qty each take two of the four columns, side by side
+    let (s, q) = (rect(&mut b, "[data-control=status]"), rect(&mut b, "[data-control=qty]"));
+    assert_eq!(s.0, q.0, "on a desktop status and qty share a row: {:?} {:?}", s, q);
+    assert!(q.1 > s.1 && (s.2 - q.2).abs() <= 1 && s.2 > 250, "two halves of the row: {:?} {:?}", s, q);
+    assert!(rect(&mut b, "[data-control=intro]").2 > s.2 + q.2 - 10, "the text keeps the full width");
+    // the field still holds its value and the rules of the form still work through the same controls
+    assert_eq!(b.eval_str("F.get('status')"), "open");
+    // tabs: the first tab shows the group, the arrow keys move along the tab list, the other panel shows its columns
+    assert_eq!(b.eval_str("[...document.querySelectorAll('[role=tab]')].map((x) => x.textContent + ':' + x.getAttribute('aria-selected')).join(' ')"), "Lines:true More:false");
+    assert_eq!(b.eval_str("String(document.querySelector('[role=tabpanel][data-control=t_more]').hidden)"), "true");
+    b.eval("document.querySelector('[role=tab][aria-selected=true]').focus(); true");
+    b.press("ArrowRight", "ArrowRight", 39, "");
+    assert_eq!(b.eval_str("[...document.querySelectorAll('[role=tab]')].map((x) => x.getAttribute('aria-selected')).join(' ')"), "false true");
+    assert_eq!(b.eval_str("String(document.querySelector('[role=tabpanel][data-control=t_more]').hidden)"), "false");
+    assert_eq!(b.eval_str("String(document.activeElement.getAttribute('role'))"), "tab", "the focus follows");
+    let (n, t) = (rect(&mut b, "[data-control=note]"), rect(&mut b, "[data-control=tags]"));
+    assert_eq!(n.0, t.0, "two columns, side by side: {:?} {:?}", n, t);
+    b.press("ArrowLeft", "ArrowLeft", 37, "");
+    assert_eq!(b.eval_str("String(document.querySelector('[role=tabpanel][data-control=t_lines]').hidden)"), "false");
+    // a button saves: change the status through its field, press the form's own Save button
+    b.eval("F.set('status', 'shipped')");
+    b.click("[data-control=btn_save] button");
+    saved(&mut b);
+    assert_eq!(raw_status(&dev, "O1"), "\"shipped\"");
+    // next: the form's own button goes to the record after this one
+    b.click("[data-control=btn_next] button");
+    b.wait_for("location.hash.endsWith('/f/ctl/r/O2')", "the next record");
+    b.wait_for("document.querySelector('[data-control=status] input')?.value === 'open'", "the next record's status");
+    // the phone: everything stacks, the text marked hide is gone, nothing scrolls sideways
+    b.call("Emulation.setDeviceMetricsOverride", "{\"width\":375,\"height\":700,\"deviceScaleFactor\":2,\"mobile\":true}", true);
+    let (s, q) = (rect(&mut b, "[data-control=status]"), rect(&mut b, "[data-control=qty]"));
+    assert!(q.0 > s.0 && (s.2 - q.2).abs() <= 1 && s.2 > 250, "stacked at full width on a phone: {:?} {:?}", s, q);
+    assert_eq!(b.eval_str("String(document.querySelector('[data-control=intro]').getClientRects().length)"), "0", "hidden on a phone");
+    assert_eq!(b.eval_str("String(document.documentElement.scrollWidth > window.innerWidth + 1)"), "false");
+    b.call("Emulation.setDeviceMetricsOverride", "{\"width\":1280,\"height\":900,\"deviceScaleFactor\":1,\"mobile\":false}", true);
+
+    // ---- the Project page
+    b.goto("#/db/main");
+    b.wait_sel("#project-link");
+    b.click("#project-link");
+    b.wait_sel("#project-tree li[data-kind=forms]");
+    for g in ["files", "forms", "reports", "queries", "dashboards", "programs", "apps", "jobs", "diagrams", "fragments"] {
+        assert_eq!(b.count(&format!("#project-tree > li[data-kind={}]", g)), 1, "the group {}", g);
+    }
+    assert!(b.text("#project-tree").contains("Files") && b.text("#project-tree").contains("Forms"));
+    // a click selects the file and opens it; the arrow keys go in to its fields
+    b.click("li[data-kind=file][data-name=ORDERS] > .prj-row");
+    b.wait_sel("li[data-kind=field][data-name=STATUS]");
+    assert_eq!(b.count("li[data-kind=ref][data-name=CUSTOMER]"), 1);
+    assert_eq!(b.eval_str("document.querySelector('li[data-kind=file][data-name=ORDERS]').getAttribute('aria-expanded')"), "true");
+    assert_eq!(b.eval_str("document.activeElement.dataset.name"), "ORDERS", "the focus stays in the tree");
+    b.press("ArrowDown", "ArrowDown", 40, "");
+    assert_eq!(b.eval_str("document.querySelector('#project-tree [aria-selected=true]').dataset.name"), "STATUS");
+    b.press("ArrowDown", "ArrowDown", 40, "");
+    assert_eq!(b.eval_str("document.activeElement.dataset.name"), "QTY");
+    b.press("ArrowUp", "ArrowUp", 38, "");
+    assert_eq!(b.eval_str("document.activeElement.dataset.name"), "STATUS");
+    // where is a field used: U on STATUS lists the forms that show it, each a link
+    b.press("u", "KeyU", 85, "u");
+    b.wait_sel("#project-used-list");
+    let used = b.eval_str("[...document.querySelectorAll('#project-used-list li')].map((x) => x.dataset.kind + ':' + x.dataset.name).join(' ')");
+    for want in ["form:orders", "form:ctl", "query:bystatus"] {
+        assert!(used.contains(want), "{} is not in {}", want, used);
+    }
+    assert!(b.eval_str("document.querySelector('#project-used-list li[data-name=ctl] a').getAttribute('href')").ends_with("/apps/sales/f/ctl"));
+    // Left goes up from a leaf, then closes the branch, which takes its fields away
+    b.press("ArrowLeft", "ArrowLeft", 37, "");
+    assert_eq!(b.eval_str("document.activeElement.dataset.name"), "ORDERS");
+    b.press("ArrowLeft", "ArrowLeft", 37, "");
+    assert_eq!(b.count("li[data-kind=field][data-name=STATUS]"), 0);
+    // a form lists its controls, nested
+    b.click("li[data-kind=form][data-name=ctl] > .prj-row");
+    b.wait_sel("li[data-kind=control][data-name=tabs1]");
+    assert_eq!(b.count("li[data-kind=control][data-name=t_lines]"), 0, "a closed branch shows none of its children");
+    b.click("li[data-kind=control][data-name=tabs1] > .prj-row");
+    b.wait_sel("li[data-kind=control][data-name=t_lines]");
+    // Enter opens the editor of the file: its own page
+    b.click("li[data-kind=file][data-name=CUSTOMERS] > .prj-row");
+    b.wait_for("document.activeElement.dataset.name === 'CUSTOMERS'", "the customers row");
+    b.press("Enter", "Enter", 13, "\r");
+    b.wait_for("location.hash === '#/db/main/f/CUSTOMERS'", "the file's page");
+    // a link may name a node: the page opens to it and selects it
+    b.goto("#/db/main/project?node=form/ctl");
+    b.wait_for("document.querySelector('#project-tree [aria-selected=true]')?.dataset.name === 'ctl'", "the named node");
+    assert!(b.text("#project-detail").contains("form ctl"), "{}", b.text("#project-detail"));
+    // the page fits a phone, and no page reported a script error or a CSP violation
+    b.call("Emulation.setDeviceMetricsOverride", "{\"width\":375,\"height\":700,\"deviceScaleFactor\":2,\"mobile\":true}", true);
+    assert_eq!(b.eval_str("String(document.documentElement.scrollWidth > window.innerWidth + 1)"), "false");
+    let bad = b.problems();
+    assert!(bad.is_empty(), "the page reported problems: {:?}", bad);
+    assert_eq!(b.eval_str("String(window.__csp.length)"), "0", "a content security policy violation: {}", b.eval_str("window.__csp.join(';')"));
+}
+
 // ---- the approvals page (E6b, agents design principle 4) ------------------------------------------------
 
 /// The client's own name is whatever it says: here it holds markup, which must stay text.

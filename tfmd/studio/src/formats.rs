@@ -15,7 +15,20 @@ use crate::loc::{Kind, Node};
 use auth::jx;
 use text::json::Json;
 
-pub const KINDS: &[&str] = &["query", "form", "app", "report", "dashboard", "file", "diagram"];
+pub const KINDS: &[&str] = &["query", "form", "app", "report", "dashboard", "file", "diagram", "fragment"];
+
+/// The kinds of control a form's `controls` hold (W2a, F2).
+pub const CONTROL_KINDS: &[&str] = &["field", "section", "tabs", "tab", "columns", "table", "lookup", "list_lookup", "button", "text", "computed", "fragment"];
+/// The kinds that hold other controls in a nested `controls`.
+pub const CONTAINER_KINDS: &[&str] = &["section", "tabs", "tab", "columns"];
+/// The built-in actions of a button (W2a, A7).
+pub const BUTTON_ACTIONS: &[&str] = &["save", "cancel", "new", "delete", "next", "previous"];
+/// The events a control or a form may have (E1): accepted by the schema now, refused at deploy until round W2c.
+pub const EVENT_NAMES: &[&str] = &["before_display", "after_display", "before_save", "after_save", "on_close", "on_change", "on_enter", "on_exit", "on_click", "on_double_click"];
+/// How deep controls nest (a list of controls inside a container inside a container ...).
+pub const MAX_CONTROL_DEPTH: usize = 6;
+/// A control's id: stable, `[a-z][a-z0-9_]*`, at most 60 bytes (so `CONTROL__EVENT` stays far under the 128-byte name limit).
+pub const P_CONTROL_ID: &str = "^[a-z][a-z0-9_]*$";
 
 /// The chart types the web interface draws (a report draws the first five: `report::chart::TYPES`).
 pub const CHART_TYPES: &[&str] = &["bar", "line", "area", "pie", "scatter", "heatmap", "gauge", "funnel", "treemap"];
@@ -211,6 +224,69 @@ fn field_spec_ty() -> Ty {
     ])
 }
 
+/// How a control grows and stacks by width (F4): a 4-column grid; on a phone a control is full width (or hidden).
+fn anchor_ty() -> Ty {
+    obj(
+        vec![
+            p("phone", one_of(&["full", "hide"]), false, "On a phone: full (the default; controls stack) or hide."),
+            p("tablet", Ty::Int { min: 1, max: 4 }, false, "On a tablet: how many of the 4 columns the control takes (default 4)."),
+            p("desktop", Ty::Int { min: 1, max: 4 }, false, "On a desktop: how many of the 4 columns the control takes (default: what the tablet has)."),
+            p("grow", Ty::Bool, false, "True: the control takes the rest of its row."),
+        ],
+        vec![],
+    )
+}
+
+/// What a control may be bound to (F3).  `same_key`, `children` and `param` are valid to write and are refused at deploy until their round.
+fn bind_ty() -> Ty {
+    obj(
+        vec![
+            p("field", pat(P_FIELD, 64), false, "A field of the form's file, by name."),
+            p("ref", pat(P_PATH, 300), false, "A field reached through ref fields: customer.name. Read only."),
+            p("group", pat(P_FIELD, 64), false, "A group of the form's file: it is shown whole."),
+            p("same_key", string(1, 200), false, "A field of a same-key set (not built yet: catalog round C-SK)."),
+            p("children", pat(P_FIELD, 64), false, "The reverse ref of child records (not built yet: round W2d)."),
+            p("param", pat(P_PARAM, 64), false, "A query parameter of a search form (not built yet: round W2d)."),
+        ],
+        vec![vec!["field", "ref", "group", "same_key", "children", "param"]],
+    )
+}
+
+/// One control, with `levels` more levels of nested `controls` below it.
+fn control_ty(levels: usize) -> Ty {
+    let mut props = vec![
+        p("id", pat(P_CONTROL_ID, 60), true, "The control's stable id, unique in the form: lower-case letters, digits and _, starting with a letter."),
+        p("kind", one_of(CONTROL_KINDS), true, "What the control is: field, section, tabs, tab, columns, table, lookup, list_lookup, button, text, computed or fragment."),
+        p("bind", bind_ty(), false, "What the control shows: {\"field\": NAME}, {\"ref\": PATH}, {\"group\": NAME}."),
+        p("label", string(1, 200), false, "The words shown: a field's label, a section's or tab's heading, a button's caption, the words of a text."),
+        p("help", string(1, 1000), false, "A line of help."),
+        p("props", Ty::AnyObject, false, "Settings of the control: widget (a field's widget), readonly, hidden."),
+        p("anchor", anchor_ty(), false, "How the control takes room at each width."),
+        p("events", Ty::Union(vec![arr(one_of(EVENT_NAMES), 1, 10), Ty::AnyObject]), false, "The events the control runs (not built yet: round W2c)."),
+        p("rights", Ty::Union(vec![Ty::AnyObject, arr(string(1, 200), 1, 20), string(1, 200)]), false, "Who may see or change the control (not built yet: round W7)."),
+        p("action", one_of(BUTTON_ACTIONS), false, "A button's built-in action: save, cancel, new, delete, next or previous."),
+        p("count", Ty::Int { min: 2, max: 4 }, false, "The number of columns of a columns control (2 to 4; default 2)."),
+        p("use", pat(P_NAME, 64), false, "A fragment control: the name of the fragment (fragments/NAME.fragment.json) it places."),
+    ];
+    if levels > 0 {
+        props.push(p("controls", arr(control_ty(levels - 1), 0, 200), false, "The controls inside a section, tabs, tab or columns control."));
+    }
+    obj(props, vec![])
+}
+
+/// `fragments/NAME.fragment.json`: a reusable list of controls (F5), placed by a form with `{"id", "kind": "fragment", "use": NAME}` and
+/// resolved when the project is deployed.  A fragment holds no other fragment.
+fn fragment_ty() -> Ty {
+    obj(
+        vec![
+            webmv_prop("fragment"),
+            p("title", string(1, 200), false, "What the fragment is called for people."),
+            p("controls", arr(control_ty(MAX_CONTROL_DEPTH - 1), 1, 200), true, "The controls the fragment places."),
+        ],
+        vec![],
+    )
+}
+
 fn form_ty() -> Ty {
     obj(
         vec![
@@ -236,8 +312,10 @@ fn form_ty() -> Ty {
                 "sections",
                 arr(obj(vec![p("title", string(1, 200), false, "The section's heading."), p("fields", arr(field_spec_ty(), 1, 200), true, "The fields, by name or as objects.")], vec![]), 1, 50),
                 false,
-                "The fields of the form. With none, the form is generated: every field the catalog has when it is deployed.",
+                "The fields of the form. With none (and no controls), the form is generated: every field the catalog has when it is deployed.",
             ),
+            p("controls", arr(control_ty(MAX_CONTROL_DEPTH - 1), 1, 200), false, "The controls of the form, in order, instead of sections: sections, tabs and columns hold controls; a field, a ref or a group is bound; text, buttons and computed values are not."),
+            p("events", Ty::Union(vec![arr(one_of(EVENT_NAMES), 1, 10), Ty::AnyObject]), false, "The form's events (not built yet: round W2c)."),
             p("defaults", Ty::Map { key_pattern: P_FIELD, value: Box::new(Ty::Scalar), max: 200 }, false, "Values a new record starts with."),
             p(
                 "rules",
@@ -625,6 +703,7 @@ fn diagram_ty() -> Ty {
 pub fn ty_of(kind: &str) -> Option<Ty> {
     Some(match kind {
         "diagram" => diagram_ty(),
+        "fragment" => fragment_ty(),
         "query" => query_ty(),
         "form" => form_ty(),
         "app" => app_ty(),

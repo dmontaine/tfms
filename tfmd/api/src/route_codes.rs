@@ -64,6 +64,7 @@ pub fn specific(id: &str) -> &'static [&'static str] {
         "changeCatalog" => &["catalog.invalid", "catalog.not_found", "catalog.exists", "catalog.natural_not_text", "catalog.breaks_live", "file.not_found", "field.unknown"],
         "suggestRelationships" => &["file.not_found"],
         "getCatalogHealth" => &["file.not_found"],
+        "getProjectUses" => &["file.not_found", "field.unknown"],
         "deleteSavedList" => &["list.not_found"],
         // ---- programs, deployments, checks, jobs
         "createDeployment" => &["deploy.compile_errors", "deploy.project_errors", "deploy.invalid"],

@@ -6,6 +6,22 @@ What changed between releases, for the people and programs that use WebMV (calle
 **old** words are written down: every other page speaks only the current API. Each entry lists the changes as *old -> new*, so that a
 program or a note written for an earlier release can be brought up to date by reading down the list.
 
+## Forms of controls, fragments and the Project page (2 Dec 2026)
+
+New, nothing renamed, and every form written before still deploys and answers byte for byte as it did: `form/1` grows a member
+**`controls`** (instead of `sections`) - an ordered list of `field`, `section`, `tabs` / `tab`, `columns`, `table`, `lookup`,
+`list_lookup`, `button`, `text`, `computed` and `fragment` controls, each with an `id`, a `bind` (`field`, `ref` or `group`), a `label`,
+`help`, `props`, an `anchor` (`phone`, `tablet`, `desktop`, `grow`) and, for a button, a built-in `action`; the project kind **`fragment`**
+(`fragments/NAME.fragment.json`, `fragment-1.json`); the `controls` member of a form's `resolved` answer; the routes **`GET
+/dbs/{db}/project/tree`** (`getProjectTree`) and **`GET /dbs/{db}/project/uses?field=FILE.FIELD`** (`getProjectUses`); the MCP tools
+**`get_project_tree`** and **`get_project_uses`** (19 read tools now, 24 with every write scope); and the studio's **Project** page
+(`#/db/DB/project`). Written now and refused at deploy, naming the round that builds them: `events` (`form.event_not_built`, round W2c),
+`rights` (`form.rights_not_built`, round W7), the binds `same_key` (catalog round C-SK), `children` and `param` (round W2d)
+(`form.bind_not_built`). New codes: `form.sections_and_controls`, `form.duplicate_id`, `form.tab_outside`, `form.tabs_children`,
+`form.controls_not_here`, `form.bind_missing`, `form.bind_not_allowed`, `form.unknown_group`, `form.table_needs_group`,
+`form.text_needs_label`, `form.kind_not_built` (the `lookup` and `list_lookup` kinds, round W2d), `form.button_no_action`, `form.button_not_allowed`, `form.fragment_use`, `form.fragment_extra`,
+`form.unknown_fragment`, `form.too_many_controls`, `fragment.nested`, `fragment.duplicate_id`.
+
 ## The Data model page and the data health of the catalog (2 Dec 2026)
 
 New, nothing renamed: the studio's **Data model** page (`#/db/DB/model`), the route **`GET /dbs/{db}/catalog/health`** (operation

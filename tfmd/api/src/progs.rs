@@ -547,7 +547,7 @@ fn trust_in(a: &approve::Approval, l: &programs::deploy::Loaded) -> Json {
 }
 
 /// The sources of the version `v` (name -> text).
-fn sources_of(dbh: &DbHandle, v: u64) -> ApiResult<std::collections::BTreeMap<String, String>> {
+pub(crate) fn sources_of(dbh: &DbHandle, v: u64) -> ApiResult<std::collections::BTreeMap<String, String>> {
     let snap = dbh.db.store().snapshot()?;
     let meta = programs::deploy::read_meta(&snap.as_ref()).map_err(ApiError::internal)?;
     Ok(programs::deploy::read_version(&snap.as_ref(), &meta, v).map_err(ApiError::internal)?.map(|d| d.sources).unwrap_or_default())

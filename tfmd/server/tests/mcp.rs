@@ -555,6 +555,8 @@ fn tool_cases() -> Vec<(&'static str, String, Option<(&'static str, String, Opti
         ("get_catalog", r#"{"db":"main"}"#.into(), Some(("GET", q("/catalog"), None))),
         ("get_catalog_health", r#"{"db":"main"}"#.into(), Some(("GET", q("/catalog/health"), None))),
         ("get_catalog_health", r#"{"db":"main","file":"THINGS"}"#.into(), Some(("GET", q("/catalog/health?file=THINGS"), None))),
+        ("get_project_tree", r#"{"db":"main"}"#.into(), Some(("GET", q("/project/tree"), None))),
+        ("get_project_uses", r#"{"db":"main","field":"THINGS.NAME"}"#.into(), Some(("GET", q("/project/uses?field=THINGS.NAME"), None))),
         ("list_files", r#"{"db":"main"}"#.into(), Some(("GET", q("/files"), None))),
         ("get_record", r#"{"db":"main","file":"THINGS","id":"t1"}"#.into(), Some(("GET", q("/files/THINGS/records/t1"), None))),
         ("get_record", r#"{"db":"main","file":"LOCKED","id":"l1"}"#.into(), Some(("GET", q("/files/LOCKED/records/l1"), None))),
@@ -1004,10 +1006,11 @@ fn structured(r: &Resp) -> Json {
 #[test]
 fn the_tool_set_is_small_and_each_description_leads_with_its_use_and_ends_with_an_example() {
     let r = rig();
-    // 17 read tools; with every write scope 22; never more than 24 (W1 added list_dashboards and run_dashboard, W6a get_catalog_health).
+    // 19 read tools; with every write scope 24; never more than 24 (W1 added list_dashboards and run_dashboard, W6a get_catalog_health,
+    // W2a get_project_tree and get_project_uses).
     let all = ["create", "update", "delete", "run", "deploy"].map(String::from);
     let wide = r.env.token_client_scoped("dev1", "main", Level::Developer, &all);
-    for (c, want) in [(&r.agent, 17), (&wide, 22)] {
+    for (c, want) in [(&r.agent, 19), (&wide, 24)] {
         let l = ok_result(&rpc(c, 1, "tools/list", "", None), "ListToolsResult");
         let tools = l.arr("tools").unwrap();
         assert_eq!(tools.len(), want);

@@ -325,6 +325,10 @@ const SPECS: &[(&str, &str)] = &[
     ("FieldHealth", "{name:string, invalid:integer}"),
     ("FileHealth", "{name:string, records:integer, sampled?:integer, of?:integer, groups:[GroupHealth], fields:[FieldHealth]}"),
     ("CatalogHealth", "{files:[FileHealth]}"),
+    ("ProjectNode", "{kind:string, name:string, open:string, type?:string, target?:string, routine?:string, program?:string, query?:string|null, children?:[object]}"),
+    ("ProjectTree", "{db:string, version:integer, nodes:[ProjectNode]}"),
+    ("ProjectUse", "{kind:(form|query|report|dashboard|program|formula), name:string, open:string, via?:string}"),
+    ("ProjectUses", "{items:[ProjectUse], next:string|null, field:string, version:integer}"),
     ("CatalogChange", "{op:(create_file|describe_file|define_column_list|drop_column_list|define_field|alter_field|retype_field|drop_field|set_checked|set_natural|index|build_index|timezone|set_sensitive|encrypt_fields|rename_id|reindex_text), file?:string}"),
     ("CatalogReport", "{ok?:boolean, file?:string, name?:string, would_invalidate?:integer}"),
     ("BackupRequest", "{databases?:[string], all?:boolean}"),
@@ -729,7 +733,7 @@ fn shared_parameters() -> Json {
 }
 
 /// The operation ids of the routes an AI agent may call (the read tools of MCP are these routes: the tool's name is the id in snake case).
-pub const AGENT_CALLABLE: &[&str] = &["listDatabases", "getCatalog", "getCatalogHealth", "listFiles", "getRecord", "listRecords", "runQuery", "explainQuery", "getQueryResult", "listPrograms", "getProgram", "check"];
+pub const AGENT_CALLABLE: &[&str] = &["listDatabases", "getCatalog", "getCatalogHealth", "getProjectTree", "getProjectUses", "listFiles", "getRecord", "listRecords", "runQuery", "explainQuery", "getQueryResult", "listPrograms", "getProgram", "check"];
 
 /// An operation id in snake case (`getQueryResult` is `get_query_result`): the name of its MCP tool.
 pub fn snake_case(id: &str) -> String {

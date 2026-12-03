@@ -84,12 +84,17 @@ fn schema_writes_the_three_json_schemas_the_server_serves() {
         (r.status.code().unwrap_or(-1), String::from_utf8_lossy(&r.stdout).into_owned(), String::from_utf8_lossy(&r.stderr).into_owned())
     };
     assert_eq!(c, 0, "{}{}", o, e);
-    for kind in ["query", "form", "app", "report", "file"] {
+    for kind in studio::formats::KINDS {
         let text = std::fs::read_to_string(out.join(format!("{}-1.json", kind))).unwrap();
         assert!(text.contains("https://json-schema.org/draft/2020-12/schema") && text.contains("\"webmv\""), "{}", kind);
         assert_eq!(text.trim_end(), studio::formats::schema(kind).unwrap().to_text(), "{} is the schema the server serves", kind);
     }
-    assert!(o.contains("form-1.json"));
+    assert!(o.contains("form-1.json") && o.contains("fragment-1.json"));
+    // the form schema names every member of a form of controls, and the id rule
+    let form = std::fs::read_to_string(out.join("form-1.json")).unwrap();
+    for w in ["controls", "anchor", "events", "rights", "same_key", "children", "param", "phone", "tablet", "desktop", "grow", "columns", "tabs", "computed", "button", "lookup", "list_lookup", "fragment", "^[a-z][a-z0-9_]*$", "\"maxLength\":60"] {
+        assert!(form.contains(w), "form-1.json lacks {}", w);
+    }
     // no argument: usage, exit 2
     assert_eq!(wmv().arg("schema").output().unwrap().status.code(), Some(2));
 }

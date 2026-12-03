@@ -106,6 +106,38 @@ theirs and drops your changes; *Keep mine and overwrite* saves your changed fiel
 Everything a form shows is **text**: a value or a label that looks like markup (`<b>`, `<script>`) is shown as the characters it is
 made of and never runs.
 
+#### A form laid out in controls
+
+A developer may write a form with **`controls`** ([api.md](api.md#the-file-formats)) instead of `sections`: sections with headings, **tabs**,
+**columns** (2 to 4), fields, groups, words, buttons and (empty, for now) computed values, each placed on a grid of four columns. What
+changes is the layout; the fields, rules, saving and conflicts are the ones above.
+
+- **Anchors.** A control says how much room it takes on a tablet and on a desktop (one to four of the four columns; two controls of two
+  columns sit side by side), whether it takes the rest of its row, and whether it is hidden on a phone. A phone always stacks the controls,
+  one under the other, full width. A control with no anchor is full width, as in any other form.
+- **The keyboard** goes through the controls in the order the form lists them, whatever the screen's width; a control hidden on a phone is
+  not in the phone's tab order. **Tabs** are one tab stop: the arrow keys (and Home and End) move between the tabs, and the panel of the
+  chosen tab shows.
+- **Buttons** do what they say - Save, Cancel, New record, Delete, Previous record, Next record - and only where the form lets you (a
+  Save button of a read-only form is greyed). Previous and Next go to the record before or after this one in the list's order.
+- A control whose field you may not read is not on the page; a hidden field shows nothing. A **fragment** (a shared list of controls kept
+  in `fragments/NAME.fragment.json`) is part of the form like the controls written in it.
+
+## The Project page (developers)
+
+*Databases > a database > Project* shows everything the live version of the database holds as **one tree**: *Files* (each with its fields,
+refs and indexes), *Forms* (each with its controls), *Reports* (bands and their elements), *Queries*, *Dashboards* (tiles), *Programs*,
+*Apps*, *Jobs*, *Diagrams* and *Fragments*. It is the way in to the project; the list of files and their records is one step away on the
+same page. The keyboard does what the pointer does: **Up** and **Down** move through the tree, **Right** opens a branch (and goes into it),
+**Left** closes it (and goes up), **Enter** opens the editor of the node (the page of a file, a report, a dashboard or an app; for what has
+no page of its own yet, the details beside the tree), **U** asks where a field is used.
+
+**Where is it used?** On a field or a ref, the button (or U) lists the forms (the control or section that shows it, its row scope and rules),
+saved queries, reports, dashboards, programs and formulas of the live version that name it, each a link - the question to ask before a field
+is renamed or dropped. It is the answer of `GET /dbs/{db}/project/uses` ([api.md](api.md#the-project-explorer-the-tree-and-where-a-field-is-used));
+a developer whose grant does not reach the file is told so and shown nothing. An AI agent asks the same with the tools `get_project_tree` and
+`get_project_uses`.
+
 ### A report of an application
 
 A saved query of the application asks for its parameters (typed in the box), runs under your own rights, and shows a table. *Export

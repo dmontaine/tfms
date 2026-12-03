@@ -71,6 +71,9 @@ pub static ASSETS: &[Asset] = &[
     asset!("approvals.js", JS, "../assets/approvals.js"),
     asset!("datamodellib.js", JS, "../assets/datamodellib.js"),
     asset!("datamodel.js", JS, "../assets/datamodel.js"),
+    asset!("formtree.js", JS, "../assets/formtree.js"),
+    asset!("projectlib.js", JS, "../assets/projectlib.js"),
+    asset!("project.js", JS, "../assets/project.js"),
     asset!("sheetlib.js", JS, "../assets/sheetlib.js"),
     asset!("sheet.js", JS, "../assets/sheet.js"),
     // The rule language: the same file the Deno corpus test runs.

@@ -16,7 +16,7 @@ use crate::loc::{Kind, Node};
 use crate::rules::{self, RType};
 use auth::jx::{self, Get};
 use catalog::model::Shape;
-use catalog::{FieldDef, FieldType, State};
+use catalog::{FieldDef, FieldType, FileDef, FileMeta, State};
 use programs::deploy::{ProgInfo, ProjectFile};
 use query::resolve::{Hop, Last, RCond, RExpr, RPath, Resolved, Resolver};
 use query::Params;
@@ -147,11 +147,12 @@ pub fn check_project(inp: &Input) -> Checked {
             }
             "form" => {
                 if let Some(st) = inp.catalog {
-                    if let Some(j) = check_form(p, st, inp, &mut diags) {
+                    if let Some(j) = check_form(p, st, inp, &parsed, &mut diags) {
                         frozen.push(j);
                     }
                 }
             }
+            "fragment" => check_fragment(p, &mut diags),
             "app" => check_app(p, &form_names, &query_names, &report_names, &dashboard_names, &mut diags),
             "dashboard" => check_dashboard(p, &parsed, &query_names, inp.catalog, &mut diags),
             "file" => check_declaration(p, inp, &mut diags),
@@ -723,14 +724,376 @@ fn scalar_text(n: &Node) -> Option<String> {
     }
 }
 
-fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Option<Json> {
-    let mut errors = 0usize;
-    let mut add = |diags: &mut Vec<Diag>, d: Diag| {
-        if d.is_error() {
-            errors += 1;
+/// Where a diagnostic about a part of a form points: the file (the form's own, or the fragment's that placed it) and its text.
+#[derive(Clone, Copy)]
+struct Where<'n> {
+    path: &'n str,
+    text: &'n str,
+}
+
+/// What one field of a form is asked for: a path (`status`, `customer.name`) and how it is shown.
+struct Spec<'n> {
+    text: &'n str,
+    /// Where the path is written (a diagnostic points here).
+    at: usize,
+    label: Option<String>,
+    help: Option<String>,
+    /// The widget asked for, and where it is written.
+    widget: Option<(String, usize)>,
+    /// `readonly` as written, and where.
+    readonly: Option<(bool, usize)>,
+    hidden: bool,
+}
+
+/// Resolves one field of a form: the steps of its path through the catalog, its widget against its type, masking.  Pushes the field and
+/// returns its position in `fields`, or says what is wrong and returns None.  The one place a field of a form is made (`sections` and
+/// `controls` both come here).
+#[allow(clippy::too_many_arguments)]
+fn add_field<'a>(st: &'a State, meta: &FileMeta, file: &str, w: &Where, s: &Spec, section: usize, fields: &mut Vec<Fld<'a>>, diags: &mut Vec<Diag>) -> Option<usize> {
+    let text = s.text;
+    let steps: Vec<&str> = text.split(".").collect();
+    // resolve the steps
+    let mut cur_file = file.to_string();
+    let mut hops: Vec<(String, &FieldDef)> = Vec::new();
+    let mut last: Option<&FieldDef> = None;
+    for (k, step) in steps.iter().enumerate() {
+        let found = lookup_field(st, &cur_file, step);
+        let Some((fname, fd)) = found else {
+            let names: Vec<String> = st.files.get(&cur_file).and_then(|m| m.def.as_ref()).map(|d| d.fields.iter().map(|f| f.name.clone()).collect()).unwrap_or_default();
+            let code = if k == 0 { "form.unknown_field" } else { "form.bad_path" };
+            let mut d = Diag::at(w.path, w.text, s.at, code, if k == 0 { format!("the file {} has no field {:?}", cur_file, step) } else { format!("the path {:?} goes through a ref to {}, which has no field {:?}", text, cur_file, step) });
+            if let Some(n) = nearest(step, &names) {
+                d = d.fix(format!("did you mean {:?}?", n));
+            }
+            diags.push(d);
+            return None;
+        };
+        if k + 1 < steps.len() {
+            // an intermediate step must be a ref to a file of the catalog
+            match (&fd.ty, &fd.refspec) {
+                (FieldType::Ref, Some(rs)) if st.files.contains_key(&rs.file) => {
+                    hops.push((fname.to_string(), fd));
+                    cur_file = rs.file.clone();
+                }
+                (FieldType::Ref, Some(rs)) => {
+                    diags.push(Diag::at(w.path, w.text, s.at, "form.bad_path", format!("the path {:?} goes through {}, a ref to {}, which is not in the catalog (a missing ref)", text, fd.name, rs.file)));
+                    return None;
+                }
+                _ => {
+                    diags.push(Diag::at(w.path, w.text, s.at, "form.bad_path", format!("the path {:?} goes through {}, which is not a ref field: only a ref leads to another file", text, fd.name)));
+                    return None;
+                }
+            }
+        } else {
+            last = Some(fd);
+            cur_file = fname.to_string();
         }
-        diags.push(d);
-    };
+    }
+    let fd = last?;
+    let is_path = !hops.is_empty();
+    let key = steps.iter().map(|x| x.to_ascii_lowercase()).collect::<Vec<_>>().join(".");
+    if fields.iter().any(|f| f.key == key) {
+        diags.push(Diag::at(w.path, w.text, s.at, "form.duplicate_field", format!("{} is listed twice in the form", text)));
+        return None;
+    }
+    if fd.ty == FieldType::Binary {
+        diags.push(Diag::at(w.path, w.text, s.at, "form.binary_field", format!("{} is a binary field, which a form cannot show", fd.name)));
+        return None;
+    }
+    let ty = base_type(&fd.ty);
+    if let Some((wd, wn)) = &s.widget {
+        if !widget_fits(wd, ty) {
+            let fits: Vec<&str> = formats::WIDGET_TYPES.iter().filter(|(_, ts)| ts.contains(&ty)).map(|(x, _)| *x).collect();
+            diags.push(Diag::at(w.path, w.text, *wn, "form.widget_type", format!("the widget {:?} does not fit {}, a {} field", wd, fd.name, ty)).fix(format!("use one of: {}", fits.join(", "))));
+            return None;
+        }
+        if wd == "select" && fd.allowed.is_empty() {
+            diags.push(Diag::at(w.path, w.text, *wn, "form.select_needs_allowed", format!("a select widget needs the catalog's allowed values, and {} has none", fd.name)));
+            return None;
+        }
+    }
+    let ro_given = s.readonly.map(|(b, _)| b);
+    if is_path && ro_given == Some(false) {
+        diags.push(Diag::at(w.path, w.text, s.readonly.map_or(s.at, |(_, at)| at), "form.path_writable", format!("{} is reached through a ref and is read only", text)));
+        return None;
+    }
+    let enc = !is_path && fd.pos > 0 && meta.is_encrypted(fd.pos);
+    let enc = enc || (is_path && st.files.get(&cur_file).is_some_and(|m| fd.pos > 0 && m.is_encrypted(fd.pos)));
+    fields.push(Fld {
+        key,
+        def: fd,
+        file: cur_file.clone(),
+        path: hops,
+        label: s.label.clone().unwrap_or_else(|| fd.heading.clone().unwrap_or_else(|| fd.name.clone())),
+        widget: s.widget.as_ref().map_or_else(|| default_widget(ty).to_string(), |(wd, _)| wd.clone()),
+        help: s.help.clone(),
+        hidden: s.hidden,
+        readonly: is_path || ro_given.unwrap_or(false) || fd.computed.is_some(),
+        section,
+        at: s.at,
+        encrypted: enc,
+    });
+    Some(fields.len() - 1)
+}
+
+// ---- controls (W2a) --------------------------------------------------------------------------------
+
+/// The most controls a form holds.
+const MAX_CONTROLS: usize = 1000;
+
+/// One control of a form after its fragments are placed, in depth-first order.
+struct CtlOut<'n> {
+    node: &'n Node,
+    /// The file the control is written in (the form, or the fragment that placed it).
+    w: Where<'n>,
+    id: String,
+    kind: String,
+    /// Its container's position in the list.
+    parent: Option<usize>,
+    depth: usize,
+    /// The fragment that placed it.
+    fragment: Option<String>,
+    /// The form's fields (their positions in the frozen `fields`) it shows.
+    fields: Vec<usize>,
+    /// How it is bound: `field`, `ref` or `group`; None for a control that shows no field.
+    bind: Option<&'static str>,
+    group: Option<String>,
+}
+
+impl CtlOut<'_> {
+    /// The control as it is frozen with the form: its place in the tree and what it says, the bound fields by position.
+    fn frozen(&self, all: &[CtlOut]) -> Json {
+        let mut m: Vec<(&str, Json)> = vec![
+            ("id", jx::s(&self.id)),
+            ("kind", jx::s(&self.kind)),
+            ("depth", jx::n(self.depth as u64)),
+            ("parent", self.parent.map_or(Json::Null, |i| jx::s(&all[i].id))),
+        ];
+        for key in ["label", "help", "props", "anchor", "action"] {
+            if let Some(v) = self.node.get(key) {
+                m.push((key, v.to_json()));
+            }
+        }
+        if self.kind == "columns" {
+            let count = match self.node.get("count").map(|c| &c.kind) {
+                Some(Kind::Num(v)) => v.parse::<u64>().unwrap_or(2),
+                _ => 2,
+            };
+            m.push(("count", jx::n(count)));
+        }
+        match self.bind {
+            Some("group") => m.push(("bind", jx::obj(vec![("group", jx::s(self.group.as_deref().unwrap_or(""))), ("fields", Json::Arr(self.fields.iter().map(|i| jx::n(*i as u64)).collect()))]))),
+            Some(k) => m.push(("bind", jx::obj(vec![(k, jx::n(self.fields.first().copied().unwrap_or(0) as u64))]))),
+            None => {}
+        }
+        if let Some(f) = &self.fragment {
+            m.push(("fragment", jx::s(f)));
+        }
+        jx::obj(m)
+    }
+}
+
+/// The controls of `list` and below, depth first, a fragment control replaced by the controls of its fragment.
+#[allow(clippy::too_many_arguments)]
+fn flatten<'n>(list: &'n [Node], parent: Option<usize>, depth: usize, w: Where<'n>, fragment: Option<&str>, frags: &'n BTreeMap<(String, String), Parsed>, out: &mut Vec<CtlOut<'n>>, diags: &mut Vec<Diag>) {
+    for n in list {
+        let id = n.get("id").and_then(Node::as_str).unwrap_or("").to_string();
+        let kind = n.get("kind").and_then(Node::as_str).unwrap_or("").to_string();
+        if kind == "fragment" {
+            let Some(name) = n.get("use").and_then(Node::as_str) else {
+                diags.push(Diag::at(w.path, w.text, n.at, "form.fragment_use", format!("the fragment control {} says which fragment it places: \"use\": NAME", id)));
+                continue;
+            };
+            if let Kind::Obj(ms) = &n.kind {
+                for m in ms.iter().filter(|m| !matches!(m.key.as_str(), "id" | "kind" | "use")) {
+                    diags.push(Diag::at(w.path, w.text, m.key_at, "form.fragment_extra", format!("a fragment control only places the fragment {}: {:?} belongs to the controls inside it", name, m.key)));
+                }
+            }
+            if fragment.is_some() {
+                diags.push(Diag::at(w.path, w.text, n.at, "fragment.nested", format!("a fragment holds no other fragment (it places {})", name)));
+                continue;
+            }
+            match frags.get(&("fragment".to_string(), name.to_string())) {
+                None => {
+                    let names: Vec<String> = frags.keys().filter(|(k, _)| k == "fragment").map(|(_, n)| n.clone()).collect();
+                    let mut d = Diag::at(w.path, w.text, n.get("use").map_or(n.at, |u| u.at), "form.unknown_fragment", format!("the project has no fragment {:?} (fragments/{}.fragment.json)", name, name));
+                    if let Some(s) = nearest(name, &names) {
+                        d = d.fix(format!("did you mean {:?}?", s));
+                    }
+                    diags.push(d);
+                }
+                Some(fp) => {
+                    if let Some(cs) = fp.node.get("controls").and_then(Node::as_arr) {
+                        flatten(cs, parent, depth, Where { path: &fp.path, text: &fp.file.text }, Some(name), frags, out, diags);
+                    }
+                }
+            }
+            continue;
+        }
+        let me = out.len();
+        out.push(CtlOut { node: n, w, id, kind, parent, depth, fragment: fragment.map(str::to_string), fields: Vec::new(), bind: None, group: None });
+        if let Some(cs) = n.get("controls").and_then(Node::as_arr) {
+            flatten(cs, Some(me), depth + 1, w, fragment, frags, out, diags);
+        }
+    }
+}
+
+/// The controls of a form (W2a): fragments placed, ids unique, containers holding what they should, every bind resolved against the
+/// catalog into the form's fields, buttons only for what the form allows, and what is not built yet refused with the round that builds it.
+#[allow(clippy::too_many_arguments)]
+fn check_controls<'a, 'n>(p: &'n Parsed, st: &'a State, meta: &FileMeta, def: &FileDef, file: &str, allow: &[String], frags: &'n BTreeMap<(String, String), Parsed>, fields: &mut Vec<Fld<'a>>, diags: &mut Vec<Diag>) -> Vec<CtlOut<'n>> {
+    let mut flat: Vec<CtlOut<'n>> = Vec::new();
+    let Some(root) = p.node.get("controls").and_then(Node::as_arr) else { return flat };
+    flatten(root, None, 0, Where { path: &p.path, text: &p.file.text }, None, frags, &mut flat, diags);
+    if flat.len() > MAX_CONTROLS {
+        diags.push(Diag::at(&p.path, &p.file.text, p.node.get("controls").map_or(p.node.at, |n| n.at), "form.too_many_controls", format!("a form holds at most {} controls (this one has {}, fragments counted)", MAX_CONTROLS, flat.len())));
+    }
+    let mut ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for i in 0..flat.len() {
+        let (node, w) = (flat[i].node, flat[i].w);
+        let (kind, id) = (flat[i].kind.clone(), flat[i].id.clone());
+        let parent_kind = flat[i].parent.map(|pi| flat[pi].kind.clone());
+        let via = flat[i].fragment.as_ref().map_or(String::new(), |f| format!(" (from the fragment {})", f));
+        let err = |diags: &mut Vec<Diag>, at: usize, code: &'static str, msg: String| diags.push(Diag::at(w.path, w.text, at, code, msg));
+        if !ids.insert(id.clone()) {
+            err(diags, node.get("id").map_or(node.at, |n| n.at), "form.duplicate_id", format!("the control id {:?} is used twice in the form{}: an id is stable and unique", id, via));
+        }
+        if kind == "tab" && parent_kind.as_deref() != Some("tabs") {
+            err(diags, node.at, "form.tab_outside", format!("the tab {} is not inside a tabs control: a tab belongs in a tabs control", id));
+        }
+        if parent_kind.as_deref() == Some("tabs") && kind != "tab" {
+            err(diags, node.at, "form.tabs_children", format!("the control {} is inside a tabs control, which holds tab controls only", id));
+        }
+        if node.get("controls").is_some() && !formats::CONTAINER_KINDS.contains(&kind.as_str()) {
+            err(diags, node.get("controls").map_or(node.at, |n| n.at), "form.controls_not_here", format!("a {} control holds no other controls (only section, tabs, tab and columns do)", kind));
+        }
+        if let Some(e) = node.get("events") {
+            err(diags, e.at, "form.event_not_built", format!("the control {} has events, which are not built yet: they come in round W2c (events E1-E6); leave them out for now", id));
+        }
+        if let Some(r) = node.get("rights") {
+            err(diags, r.at, "form.rights_not_built", format!("the control {} has rights, which are not built yet: they come with round W7; leave them out for now", id));
+        }
+        // what it shows
+        let bind = node.get("bind");
+        let bound: Option<(&str, &Node)> = bind.and_then(|b| if let Kind::Obj(ms) = &b.kind { ms.first().map(|m| (m.key.as_str(), &m.value)) } else { None });
+        if matches!(kind.as_str(), "lookup" | "list_lookup") {
+            err(diags, node.get("kind").map_or(node.at, |n| n.at), "form.kind_not_built", format!("the control {} is a {}, which is not built yet: lookups (their shown fields, search and new) come in round W2d; use a field control bound to the ref for now", id, kind));
+            continue;
+        }
+        let takes_bind = matches!(kind.as_str(), "field" | "table");
+        let props = node.get("props");
+        let prop = |k: &str| props.and_then(|o| o.get(k));
+        match (takes_bind, bound) {
+            (true, None) => err(diags, node.at, "form.bind_missing", format!("the {} control {} is bound to nothing: give it a bind such as {{\"field\": NAME}}", kind, id)),
+            (false, Some(_)) => err(diags, bind.map_or(node.at, |b| b.at), "form.bind_not_allowed", format!("a {} control shows no field of its own, so {} has no bind", kind, id)),
+            (true, Some((key, value))) => {
+                let at = bind.map_or(node.at, |b| b.at);
+                match key {
+                    "same_key" => err(diags, at, "form.bind_not_built", format!("the control {} is bound to a same-key set, which is not built yet: it waits for the catalog's same-key sets (round C-SK)", id)),
+                    "children" => err(diags, at, "form.bind_not_built", format!("the control {} is bound to child records, which are not built yet: they come in round W2d", id)),
+                    "param" => err(diags, at, "form.bind_not_built", format!("the control {} is bound to a query parameter, which is not built yet: it comes in round W2d", id)),
+                    "group" => {
+                        let gname = value.as_str().unwrap_or("");
+                        let members: Vec<&FieldDef> = def.fields.iter().filter(|f| f.group.as_deref().is_some_and(|g| g.eq_ignore_ascii_case(gname))).collect();
+                        if members.is_empty() {
+                            let mut names: Vec<String> = def.fields.iter().filter_map(|f| f.group.clone()).collect();
+                            names.dedup();
+                            let mut d = Diag::at(w.path, w.text, value.at, "form.unknown_group", format!("the file {} has no group {:?}", file, gname));
+                            if let Some(s) = nearest(gname, &names) {
+                                d = d.fix(format!("did you mean {:?}?", s));
+                            }
+                            diags.push(d);
+                        } else {
+                            flat[i].bind = Some("group");
+                            flat[i].group = Some(members[0].group.clone().unwrap_or_default());
+                            for m in members {
+                                let spec = Spec {
+                                    text: &m.name,
+                                    at: value.at,
+                                    label: None,
+                                    help: None,
+                                    widget: None,
+                                    readonly: prop("readonly").and_then(Node::as_bool).map(|b| (b, prop("readonly").map_or(value.at, |n| n.at))),
+                                    hidden: prop("hidden").and_then(Node::as_bool).unwrap_or(false),
+                                };
+                                if let Some(fi) = add_field(st, meta, file, &w, &spec, 0, fields, diags) {
+                                    flat[i].fields.push(fi);
+                                }
+                            }
+                        }
+                    }
+                    _ if kind == "table" => err(diags, at, "form.table_needs_group", format!("the table {} shows a group: bind it with {{\"group\": NAME}}", id)),
+                    _ => {
+                        let spec = Spec {
+                            text: value.as_str().unwrap_or(""),
+                            at: value.at,
+                            label: node.get("label").and_then(Node::as_str).map(str::to_string),
+                            help: node.get("help").and_then(Node::as_str).map(str::to_string),
+                            widget: prop("widget").and_then(Node::as_str).map(|x| (x.to_string(), prop("widget").map_or(value.at, |n| n.at))),
+                            readonly: prop("readonly").and_then(Node::as_bool).map(|b| (b, prop("readonly").map_or(value.at, |n| n.at))),
+                            hidden: prop("hidden").and_then(Node::as_bool).unwrap_or(false),
+                        };
+                        if let Some(fi) = add_field(st, meta, file, &w, &spec, 0, fields, diags) {
+                            flat[i].bind = Some(if key == "ref" { "ref" } else { "field" });
+                            flat[i].fields.push(fi);
+                        }
+                    }
+                }
+            }
+            (false, None) => {}
+        }
+        // what each kind needs
+        match kind.as_str() {
+            "text" if node.get("label").is_none() => err(diags, node.at, "form.text_needs_label", format!("the text control {} has no words: its label is the text it shows", id)),
+            "button" => match node.get("action").and_then(Node::as_str) {
+                None => err(diags, node.at, "form.button_no_action", format!("the button {} does nothing: give it an action (save, cancel, new, delete, next or previous); buttons that run events come in round W2c", id)),
+                Some(a) => {
+                    let can = |what: &str| allow.iter().any(|x| x == what);
+                    let permitted = match a {
+                        "save" => can("create") || can("update"),
+                        "new" => can("create"),
+                        "delete" => can("delete"),
+                        _ => true,
+                    };
+                    if !permitted {
+                        err(diags, node.get("action").map_or(node.at, |n| n.at), "form.button_not_allowed", format!("the button {} does {}, which the form's allow does not permit", id, a));
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
+    flat
+}
+
+/// A fragment on its own: it holds no fragment, and its ids are unique among themselves.  Its binds are checked where a form places it
+/// (a fragment names fields of the form's file, which only that form knows).
+fn check_fragment(p: &Parsed, diags: &mut Vec<Diag>) {
+    fn walk(list: &[Node], p: &Parsed, ids: &mut Vec<String>, diags: &mut Vec<Diag>) {
+        for n in list {
+            let id = n.get("id").and_then(Node::as_str).unwrap_or("").to_string();
+            if n.get("kind").and_then(Node::as_str) == Some("fragment") {
+                diags.push(Diag::at(&p.path, &p.file.text, n.at, "fragment.nested", "a fragment holds no other fragment: place the controls themselves"));
+            }
+            if ids.contains(&id) {
+                diags.push(Diag::at(&p.path, &p.file.text, n.get("id").map_or(n.at, |x| x.at), "fragment.duplicate_id", format!("the control id {:?} is used twice in the fragment", id)));
+            }
+            ids.push(id);
+            if let Some(cs) = n.get("controls").and_then(Node::as_arr) {
+                walk(cs, p, ids, diags);
+            }
+        }
+    }
+    let mut ids = Vec::new();
+    if let Some(cs) = p.node.get("controls").and_then(Node::as_arr) {
+        walk(cs, p, &mut ids, diags);
+    }
+}
+
+fn check_form<'n>(p: &'n Parsed, st: &State, inp: &Input, frags: &'n BTreeMap<(String, String), Parsed>, diags: &mut Vec<Diag>) -> Option<Json> {
+    // the diagnostics this form adds start here: it is frozen only when none of them is an error
+    let base = diags.len();
+    let add = |diags: &mut Vec<Diag>, d: Diag| diags.push(d);
     let file_node = p.node.get("file")?;
     let file_name = file_node.as_str()?;
     let meta = match st.file(file_name) {
@@ -766,11 +1129,25 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
         allow.insert(0, "read".into());
     }
     let can_write = allow.iter().any(|a| a == "create" || a == "update");
+    if let Some(e) = p.node.get("events") {
+        add(diags, Diag::at(&p.path, &p.file.text, e.at, "form.event_not_built", "the form has events, which are not built yet: they come in round W2c (events E1-E6); leave them out for now"));
+    }
 
     // ---- the fields
     let mut fields: Vec<Fld> = Vec::new();
     let mut sections_out: Vec<(Option<String>, Vec<usize>)> = Vec::new();
+    // `controls` (W2a): a form has them or sections, never both
+    let controls_given = p.node.get("controls").and_then(Node::as_arr).is_some();
+    let mut ctl_out: Vec<CtlOut> = Vec::new();
+    if let (true, Some(sn)) = (controls_given, p.node.get("sections")) {
+        add(diags, Diag::at(&p.path, &p.file.text, sn.at, "form.sections_and_controls", "a form has `controls` or `sections`, not both: move the sections' fields into controls").fix("use controls only"));
+    }
     match p.node.get("sections").and_then(Node::as_arr) {
+        _ if controls_given => {
+            ctl_out = check_controls(p, st, meta, def, &file, &allow, frags, &mut fields, diags);
+            let idx: Vec<usize> = ctl_out.iter().flat_map(|c| c.fields.iter().copied()).collect();
+            sections_out.push((None, idx));
+        }
         None => {
             // generated: every field the catalog has now, in definition order
             let mut idx = Vec::new();
@@ -812,99 +1189,18 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
                         _ => (None, None),
                     };
                     let Some(text) = path_text else { continue };
-                    let steps: Vec<&str> = text.split(".").collect();
-                    // resolve the steps
-                    let mut cur_file = file.clone();
-                    let mut hops: Vec<(String, &FieldDef)> = Vec::new();
-                    let mut last: Option<&FieldDef> = None;
-                    let mut ok = true;
-                    for (k, step) in steps.iter().enumerate() {
-                        let found = lookup_field(st, &cur_file, step);
-                        let Some((fname, fd)) = found else {
-                            let names: Vec<String> = st.files.get(&cur_file).and_then(|m| m.def.as_ref()).map(|d| d.fields.iter().map(|f| f.name.clone()).collect()).unwrap_or_default();
-                            let code = if k == 0 { "form.unknown_field" } else { "form.bad_path" };
-                            let mut d = Diag::at(&p.path, &p.file.text, item.at, code, if k == 0 { format!("the file {} has no field {:?}", cur_file, step) } else { format!("the path {:?} goes through a ref to {}, which has no field {:?}", text, cur_file, step) });
-                            if let Some(s) = nearest(step, &names) {
-                                d = d.fix(format!("did you mean {:?}?", s));
-                            }
-                            add(diags, d);
-                            ok = false;
-                            break;
-                        };
-                        if k + 1 < steps.len() {
-                            // an intermediate step must be a ref to a file of the catalog
-                            match (&fd.ty, &fd.refspec) {
-                                (FieldType::Ref, Some(rs)) if st.files.contains_key(&rs.file) => {
-                                    hops.push((fname.to_string(), fd));
-                                    cur_file = rs.file.clone();
-                                }
-                                (FieldType::Ref, Some(rs)) => {
-                                    add(diags, Diag::at(&p.path, &p.file.text, item.at, "form.bad_path", format!("the path {:?} goes through {}, a ref to {}, which is not in the catalog (a missing ref)", text, fd.name, rs.file)));
-                                    ok = false;
-                                    break;
-                                }
-                                _ => {
-                                    add(diags, Diag::at(&p.path, &p.file.text, item.at, "form.bad_path", format!("the path {:?} goes through {}, which is not a ref field: only a ref leads to another file", text, fd.name)));
-                                    ok = false;
-                                    break;
-                                }
-                            }
-                        } else {
-                            last = Some(fd);
-                            cur_file = fname.to_string();
-                        }
-                    }
-                    if !ok {
-                        continue;
-                    }
-                    let Some(fd) = last else { continue };
-                    let is_path = !hops.is_empty();
-                    let key = steps.iter().map(|s| s.to_ascii_lowercase()).collect::<Vec<_>>().join(".");
-                    if fields.iter().any(|f| f.key == key) {
-                        add(diags, Diag::at(&p.path, &p.file.text, item.at, "form.duplicate_field", format!("{} is listed twice in the form", text)));
-                        continue;
-                    }
-                    if fd.ty == FieldType::Binary {
-                        add(diags, Diag::at(&p.path, &p.file.text, item.at, "form.binary_field", format!("{} is a binary field, which a form cannot show", fd.name)));
-                        continue;
-                    }
-                    let widget = obj.and_then(|o| o.get("widget")).and_then(Node::as_str).map(str::to_string);
-                    let ty = base_type(&fd.ty);
-                    if let Some(w) = &widget {
-                        if !widget_fits(w, ty) {
-                            let fits: Vec<&str> = formats::WIDGET_TYPES.iter().filter(|(_, ts)| ts.contains(&ty)).map(|(w, _)| *w).collect();
-                            let wn = obj.and_then(|o| o.get("widget")).map_or(item.at, |n| n.at);
-                            add(diags, Diag::at(&p.path, &p.file.text, wn, "form.widget_type", format!("the widget {:?} does not fit {}, a {} field", w, fd.name, ty)).fix(format!("use one of: {}", fits.join(", "))));
-                            continue;
-                        }
-                        if w == "select" && fd.allowed.is_empty() {
-                            let wn = obj.and_then(|o| o.get("widget")).map_or(item.at, |n| n.at);
-                            add(diags, Diag::at(&p.path, &p.file.text, wn, "form.select_needs_allowed", format!("a select widget needs the catalog's allowed values, and {} has none", fd.name)));
-                            continue;
-                        }
-                    }
-                    let ro_given = obj.and_then(|o| o.get("readonly")).and_then(Node::as_bool);
-                    if is_path && ro_given == Some(false) {
-                        add(diags, Diag::at(&p.path, &p.file.text, obj.and_then(|o| o.get("readonly")).map_or(item.at, |n| n.at), "form.path_writable", format!("{} is reached through a ref and is read only", text)));
-                        continue;
-                    }
-                    let enc = !is_path && fd.pos > 0 && meta.is_encrypted(fd.pos);
-                    let enc = enc || (is_path && st.files.get(&cur_file).is_some_and(|m| fd.pos > 0 && m.is_encrypted(fd.pos)));
-                    idx.push(fields.len());
-                    fields.push(Fld {
-                        key,
-                        def: fd,
-                        file: cur_file.clone(),
-                        path: hops,
-                        label: obj.and_then(|o| o.get("label")).and_then(Node::as_str).map(str::to_string).unwrap_or_else(|| fd.heading.clone().unwrap_or_else(|| fd.name.clone())),
-                        widget: widget.unwrap_or_else(|| default_widget(ty).to_string()),
-                        help: obj.and_then(|o| o.get("help")).and_then(Node::as_str).map(str::to_string),
-                        hidden: obj.and_then(|o| o.get("hidden")).and_then(Node::as_bool).unwrap_or(false),
-                        readonly: is_path || ro_given.unwrap_or(false) || fd.computed.is_some(),
-                        section: si,
+                    let spec = Spec {
+                        text,
                         at: item.at,
-                        encrypted: enc,
-                    });
+                        label: obj.and_then(|o| o.get("label")).and_then(Node::as_str).map(str::to_string),
+                        help: obj.and_then(|o| o.get("help")).and_then(Node::as_str).map(str::to_string),
+                        widget: obj.and_then(|o| o.get("widget")).and_then(Node::as_str).map(|w| (w.to_string(), obj.and_then(|o| o.get("widget")).map_or(item.at, |n| n.at))),
+                        readonly: obj.and_then(|o| o.get("readonly")).and_then(Node::as_bool).map(|b| (b, obj.and_then(|o| o.get("readonly")).map_or(item.at, |n| n.at))),
+                        hidden: obj.and_then(|o| o.get("hidden")).and_then(Node::as_bool).unwrap_or(false),
+                    };
+                    if let Some(i) = add_field(st, meta, &file, &Where { path: &p.path, text: &p.file.text }, &spec, si, &mut fields, diags) {
+                        idx.push(i);
+                    }
                 }
                 sections_out.push((title, idx));
             }
@@ -1097,7 +1393,7 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
             heavy_handlers.push(hk);
         }
     }
-    if errors > 0 {
+    if diags[base..].iter().any(Diag::is_error) {
         return None;
     }
 
@@ -1144,7 +1440,7 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
         ("file_ks", jx::n(meta.row.ks as u64)),
         ("catalog_version", jx::n(st.version)),
         ("allow", jx::arr_s(allow.iter().map(String::as_str))),
-        ("generated", jx::b(p.node.get("sections").is_none())),
+        ("generated", jx::b(p.node.get("sections").is_none() && !controls_given)),
         ("fields", Json::Arr(fj)),
         ("sections", Json::Arr(sections_out.iter().map(|(t, idx)| jx::obj(vec![("title", t.as_deref().map_or(Json::Null, jx::s)), ("fields", Json::Arr(idx.iter().map(|i| jx::n(*i as u64)).collect()))])).collect())),
         ("groups", Json::Arr(groups_out)),
@@ -1163,6 +1459,9 @@ fn check_form(p: &Parsed, st: &State, inp: &Input, diags: &mut Vec<Diag>) -> Opt
     }
     if let Some(l) = p.node.get("list") {
         top.push(("list", l.to_json()));
+    }
+    if controls_given {
+        top.push(("controls", Json::Arr(ctl_out.iter().map(|c| c.frozen(&ctl_out)).collect())));
     }
     Some(jx::obj(top))
 }

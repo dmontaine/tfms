@@ -819,7 +819,7 @@ fn form_description(a: &AppCtx, ff: &FF) -> Json {
         })
         .collect();
     let caps = |what: &str, right: Right| ff.allows(what) && a.p.rights_for(&ff.file).has(right);
-    jx::obj(vec![
+    let mut out = vec![
         ("name", jx::s(&ff.name)),
         ("title", ff.raw.get("title").cloned().unwrap_or(Json::Null)),
         ("capabilities", jx::obj(vec![("read", jx::b(true)), ("create", jx::b(caps("create", Right::Create))), ("update", jx::b(caps("update", Right::Update))), ("delete", jx::b(caps("delete", Right::Delete)))])),
@@ -830,7 +830,53 @@ fn form_description(a: &AppCtx, ff: &FF) -> Json {
         ("rules", ff.raw.get("rules").cloned().unwrap_or(Json::Arr(vec![]))),
         ("list", ff.raw.get("list").cloned().unwrap_or(Json::Null)),
         ("handlers", jx::obj(vec![("load", jx::b(ff.load.is_some())), ("save", jx::b(ff.save.is_some()))])),
-    ])
+    ];
+    // a form written with `controls` (W2a) carries them too, in depth-first order; a form written before has no such member at all
+    if let Some(cs) = ff.raw.arr("controls") {
+        out.push(("controls", Json::Arr(controls_description(cs, &id_at))));
+    }
+    jx::obj(out)
+}
+
+/// The controls of a frozen form as the app's answer gives them: each bound field, ref or group by the stable field ids of the answer's
+/// `fields` (`{"field": "2"}`, `{"ref": "1.1"}`, `{"group": "LINES", "fields": ["6", "7"]}`).  A control whose fields the caller may not
+/// read is left out; containers, texts and buttons always stay.
+fn controls_description(raw: &[Json], id_at: &dyn Fn(usize) -> Option<String>) -> Vec<Json> {
+    let pos = |j: &Json| if let Json::Num(n) = j { n.parse::<usize>().ok() } else { None };
+    let mut out = Vec::new();
+    for c in raw {
+        let Json::Obj(members) = c else { continue };
+        let mut m: Vec<(String, Json)> = Vec::new();
+        let mut keep = true;
+        for (k, v) in members {
+            if k != "bind" {
+                m.push((k.clone(), v.clone()));
+                continue;
+            }
+            if let Some(Json::Num(_)) = v.get("field") {
+                match v.get("field").and_then(pos).and_then(id_at) {
+                    Some(id) => m.push((k.clone(), jx::obj(vec![("field", jx::s(&id))]))),
+                    None => keep = false,
+                }
+            } else if let Some(j) = v.get("ref") {
+                match pos(j).and_then(id_at) {
+                    Some(id) => m.push((k.clone(), jx::obj(vec![("ref", jx::s(&id))]))),
+                    None => keep = false,
+                }
+            } else if v.get("group").is_some() {
+                let ids: Vec<Json> = v.arr("fields").map(|a| a.iter().filter_map(|x| pos(x).and_then(id_at)).map(|id| jx::s(&id)).collect()).unwrap_or_default();
+                if ids.is_empty() {
+                    keep = false;
+                } else {
+                    m.push((k.clone(), jx::obj(vec![("group", v.get("group").cloned().unwrap_or(Json::Null)), ("fields", Json::Arr(ids))])));
+                }
+            }
+        }
+        if keep {
+            out.push(Json::Obj(m));
+        }
+    }
+    out
 }
 
 pub fn get_app(ctx: &mut Ctx) -> ApiResult<Response> {

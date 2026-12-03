@@ -878,7 +878,7 @@ fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), 
 }
 
 /// The kinds of JSON file and where each lives: (kind, file suffix, directory).
-pub const JSON_KINDS: &[(&str, &str, &str)] = &[("form", ".form.json", "forms"), ("app", ".app.json", "apps"), ("query", ".query.json", "queries"), ("report", ".report.json", "reports"), ("dashboard", ".dashboard.json", "dashboards"), ("file", ".file.json", "files"), ("diagram", ".diagram.json", "files")];
+pub const JSON_KINDS: &[(&str, &str, &str)] = &[("form", ".form.json", "forms"), ("app", ".app.json", "apps"), ("query", ".query.json", "queries"), ("report", ".report.json", "reports"), ("dashboard", ".dashboard.json", "dashboards"), ("file", ".file.json", "files"), ("diagram", ".diagram.json", "files"), ("fragment", ".fragment.json", "fragments")];
 
 /// A file name of a project file: lower-case `[a-z0-9_]`, 1 to 64.
 pub fn valid_file_name(n: &str) -> bool {
@@ -890,7 +890,7 @@ pub fn valid_file_name(n: &str) -> bool {
 pub fn classify_project_path(path: &str) -> Result<(&'static str, String), (&'static str, String)> {
     let (dir, file) = path.split_once('/').unwrap_or(("", path));
     let Some((kind, suffix, home)) = JSON_KINDS.iter().find(|(_, suf, _)| file.ends_with(suf)) else {
-        return Err(("project.misplaced", format!("{} is not a project file: forms/NAME.form.json, apps/NAME.app.json, queries/NAME.query.json, reports/NAME.report.json or dashboards/NAME.dashboard.json", path)));
+        return Err(("project.misplaced", format!("{} is not a project file: forms/NAME.form.json, apps/NAME.app.json, queries/NAME.query.json, reports/NAME.report.json, dashboards/NAME.dashboard.json or fragments/NAME.fragment.json", path)));
     };
     if dir != *home || file.contains('/') {
         return Err(("project.misplaced", format!("a {} file belongs in the {}/ directory of the project", kind, home)));

@@ -123,6 +123,8 @@ const NEEDS: &[(&str, Need)] = &[
     ("saveQueryResult", Dev),
     ("getCatalog", Dev),
     ("getCatalogHealth", Dev),
+    ("getProjectTree", Dev),
+    ("getProjectUses", Dev),
     ("changeCatalog", Dev),
     ("suggestRelationships", Dev),
     // the side doors (studio API section 0): developer role; a user reaches code and data only through an app

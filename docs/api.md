@@ -915,7 +915,7 @@ A database from before candidates existed keeps its deployment as **version 1, l
 
 ### The forms are frozen at deploy time
 
-A form with no `sections` is the **generated** form: every field the catalog has when it is deployed. At deploy each form is
+A form with neither `sections` nor `controls` is the **generated** form: every field the catalog has when it is deployed. At deploy each form is
 resolved - the field list by stable catalog field id, each field's type and masking, the capabilities (`allow`), the row scope and the
 rules - and **frozen** into the version, and into its digest. A field added to the catalog later is in no live form until a new version
 is deployed and promoted.
@@ -943,8 +943,8 @@ version that no longer uses the field, then make the change.
 
 ### The file formats
 
-Their JSON Schemas (draft 2020-12) need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`, `report-1.json`, `dashboard-1.json` and `file-1.json`, and
-`wmv schema DIR` writes the same three files for your editor. They are generated from the same description the validator uses, so
+Their JSON Schemas (draft 2020-12) need no sign-in: `GET /api/v1/schemas/query-1.json`, `form-1.json`, `app-1.json`, `report-1.json`, `dashboard-1.json`, `file-1.json` and `fragment-1.json`, and
+`wmv schema DIR` writes the same files for your editor. They are generated from the same description the validator uses, so
 they cannot differ from it.
 
 - **`query/1`**: `title`, a `sentence` or a `tree` (not both), `params` (`name`, `type`, `required`, `label`), `where_fixed`.
@@ -955,6 +955,41 @@ they cannot differ from it.
   `handlers` (`load`, `save`: API subroutines with the parameters `(record AS JSON, result AS JSON OUT)`, each by name, or as
   `{"program": NAME, "heavy": true}` when it needs more than the light memory limit of 32 MiB: it then takes one heavy slot and has the
   full memory of a run). **A group is shown whole or read only**: a writable group lists all its columns.
+  **`controls`** (instead of `sections`; a form has one or the other, `form.sections_and_controls`) is an ordered list of controls, each
+  `{"id", "kind", "bind"?, "label"?, "help"?, "props"?, "anchor"?, "action"?, "count"?, "use"?, "controls"?}`. Every form written with
+  `sections`, and the generated form, deploys and answers exactly as before: the members below are added only to a form of controls.
+  - `id`: stable, unique in the form, `[a-z][a-z0-9_]*`, at most 60 bytes (`form.duplicate_id`).
+  - `kind`: `field` (bound), `section`, `tabs` (holds `tab` controls only: `form.tabs_children`, `form.tab_outside`), `tab`, `columns`
+    (`"count"`: 2 to 4, 2 when left out; its children fill the columns in order), `table` (bound to a group), `lookup` and `list_lookup`
+    (valid to write, refused at deploy with `form.kind_not_built`: round W2d), `button`, `text` (static words: its `label`; `form.text_needs_label`), `computed` (an unbound
+    display, empty until events are built), and `fragment` (see below). A `section`, `tabs`, `tab` or `columns` holds its children in a
+    nested `controls`; any other kind holding `controls` is `form.controls_not_here`.
+  - `bind`: `{"field": NAME}` (a field of the form's file), `{"ref": "customer.name"}` (read only, through refs), `{"group": NAME}` (the
+    group, whole; each column is a field of the form). A `field`, `lookup`, `list_lookup` or `table` control needs a bind
+    (`form.bind_missing`); no other kind has one (`form.bind_not_allowed`); `widget`, `readonly` and `hidden` go in `props`. Valid to write,
+    refused at deploy with `form.bind_not_built` and the round that builds them: `{"same_key": ...}` (catalog round C-SK), `{"children":
+    REVERSE_NAME}` and `{"param": NAME}` (round W2d).
+  - `anchor`: `{"phone": "full" | "hide", "tablet": 1-4, "desktop": 1-4, "grow": true}`, on a grid of four columns. Without an anchor a
+    control is full width at every width (the stacking of any other form); a phone stacks every control (`hide` takes it off a phone
+    altogether, out of the keyboard order too); `tablet` and `desktop` say how many of the four columns it takes (`desktop` is the tablet's
+    when left out); `grow` takes the rest of its row. The page's keyboard order is the list's order.
+  - `button`: needs a built-in `"action"`: `save` (the form must allow `create` or `update`), `new` (`create`), `delete` (`delete`),
+    `cancel`, `next`, `previous`; one the form's `allow` does not permit is `form.button_not_allowed`, a button with none
+    `form.button_no_action`. A button that runs an event comes with the events.
+  - `events` (of a control or of the form) and `rights` are accepted by the schema and refused at deploy: `form.event_not_built` (round
+    W2c) and `form.rights_not_built` (round W7).
+  - **Fragments** (`fragments/NAME.fragment.json`, schema `fragment-1.json`: `{"webmv": 1, "title"?, "controls": [...]}`): a reusable list
+    of controls. A form places one with `{"id", "kind": "fragment", "use": NAME}`; the deploy replaces the placement by the fragment's
+    controls, in place, so the controls of the fragment are the form's own (ids and fields must stay unique:
+    `form.duplicate_id`, `form.duplicate_field`). A fragment holds no fragment (`fragment.nested`); `form.unknown_fragment` names the
+    fragments there are. A fragment names fields of the file of the form that places it, so its fields are checked there.
+
+  The `resolved` form (above) of a form of controls has, besides every member it always had (`fields` and `sections` hold the fields the
+  controls show, in the controls' order, in one untitled section), **`controls`**: the controls in depth-first order, each
+  `{"id", "kind", "depth", "parent": id or null, "label"?, "help"?, "props"?, "anchor"?, "action"?, "count"?, "bind"?, "fragment"?}`; a bind
+  is by the stable field ids of the answer's `fields`: `{"field": "2"}`, `{"ref": "1.1"}`, `{"group": "LINES", "fields": ["6", "7"]}`;
+  a placed fragment's controls carry `"fragment": NAME`. A control whose fields the caller may not read is left out.
+- **`fragment/1`**: see `controls` above.
 - **`app/1`**: `title`, `menu` (`label` and a `form`, a `query`, a `report` or a `dashboard` of the project). The audience is not in the file: an admin chooses it.
 - **`dashboard/1`** (`dashboards/NAME.dashboard.json`, schema `dashboard-1.json`): `title`; `params` (as a query's: `name`, `type`,
   `required`, `label`, and a `default`); `tiles` (1 to 24), each `{"title", "query": NAME, "params"?, one of "chart" | "figure" | "table",
@@ -982,6 +1017,31 @@ single-valued fields and constants: `=` `<>` `<` `>` `<=` `>=`, `IN ('a','b')`, 
 parentheses; text in quotes, numbers, `TRUE`, `FALSE`. Numbers compare as numbers (exactly), dates and datetimes as their ISO text, an empty
 value equals only an empty value. When rules conflict, **`require` beats `hide`** (a required field is shown) and **`readonly` beats
 `update`**. The server evaluates rules in Rust and the browser with the same table of operators; one corpus of cases is run through both.
+
+### The project explorer: the tree, and where a field is used
+
+Two read-only routes, for a developer of the database, answer about the **live version** (what the people of the database use now):
+
+- **`GET /dbs/{db}/project/tree`** (`getProjectTree`; the MCP tool `get_project_tree`): `{"db", "version", "nodes": [...]}`. The nodes are
+  ten groups, always in this order and always there - `files`, `forms`, `reports`, `queries`, `dashboards`, `programs`, `apps`, `jobs`,
+  `diagrams`, `fragments` - each with its members in `children`: a **file** (only the files the caller may read) has its `field`, `ref`
+  (with `target`) and `index` nodes; a **form** its `control` nodes (nested as the controls are; the fields of a form written with
+  sections, as controls of type `field`); a **report** its `band` nodes (`report_header`, `page_header`, `break N FIELD header`, `detail`,
+  `nested GROUP`, `page_footer`, `report_footer`) each with its `element` nodes; a **dashboard** its `tile` nodes; an **app** its `menu`
+  nodes; a **program** says its `routine` kind (subroutine or function) and has a `routine` child for each routine its source declares,
+whose `open` is the program at that routine (`...&routine=NAME`); a **job** its `program`. Every node is
+  `{"kind", "name", "open", ...}`, and `open` is the studio page that opens it (`#/db/main/f/ORDERS`, `#/db/main/reports/NAME`,
+  `#/db/main/apps/APP/f/FORM`), or, for what has no page of its own yet, the Project page with the node named
+  (`#/db/main/project?node=program/NAME`).
+- **`GET /dbs/{db}/project/uses?field=FILE.FIELD`** (`getProjectUses`; the MCP tool `get_project_uses`): the usual `{"items", "next"}`
+  (with `field` and `version`), each item `{"kind", "name", "open", "via"?}` with `kind` one of `form` (a control or section that shows the
+  field, also through a ref; the form's row scope and rules), `query`, `report`, `dashboard` (the columns its tiles name), `program` (a
+  program whose source names both the file and the field) and `formula` (a `formulas/FILE.bas` block, or a computed field of the
+  catalog, that reads it). `404 file.not_found`, `422 field.unknown`, `400` for a `field` not written `FILE.FIELD`; **a developer whose
+  grant does not reach the file** asks and is refused: `403 permission.denied`, `reason: "grant"`.
+
+The studio's **Project** page (`#/db/DB/project`, the first button of a database's page) draws the tree: Up and Down move through it,
+Right opens a branch and goes into it, Left closes it and goes up, Enter opens the editor of the node, U asks where a field is used.
 
 ### Checking
 
@@ -1567,6 +1627,8 @@ The table below is generated from the routing table that also serves the API and
 | `dropQueryResult` | `DELETE /api/v1/dbs/{db}/results/{id}` | read | a developer, or a user when the database's users_read_raw is on | Drop a held answer, or a kept result: {id} is its id or its name (a kept result is found after a restart too). |
 | `getCatalog` | `GET /api/v1/dbs/{db}/catalog` | read | role developer or higher in the database | The catalog as JSON Schema per file, with the relationships and their reverse names, groups, indexes and the database time zone. Only files the caller may read. |
 | `getCatalogHealth` | `GET /api/v1/dbs/{db}/catalog/health` | read | role developer or higher in the database | The data health of the files the caller may read, counts only: per group the rows and bytes a record holds, its growth, stale writes and level with reason and fix; per field the values that do not fit. A large file is sampled and says so. |
+| `getProjectTree` | `GET /api/v1/dbs/{db}/project/tree` | read | role developer or higher in the database | The live version of the database as one tree: files (fields, refs, indexes; only files the caller may read), forms (controls), reports (bands, elements), queries, dashboards, programs, apps, jobs, diagrams, fragments. Each node has a kind, a name and `open`, the studio page that opens it. |
+| `getProjectUses` | `GET /api/v1/dbs/{db}/project/uses` | read | role developer or higher in the database | Where a field is used in the live version: the forms (controls, row scope, rules), reports, saved queries, dashboards, programs and formulas that name it. Each entry has its kind, name and `open`. A developer whose grant does not reach the file is refused (reason grant). |
 | `changeCatalog` | `POST /api/v1/dbs/{db}/catalog/changes` | create | role developer or higher in the database | One catalog change as one audited transaction: create_file, describe_file, define_field, alter_field, retype_field (reports first, `apply` to change), set_natural, index, build_index; and for a developer who is also in admin mode set_checked, drop_field, rename_id, timezone. |
 | `suggestRelationships` | `GET /api/v1/dbs/{db}/catalog/suggest` | read | role developer or higher in the database | Relationships the data suggests: fields whose values are (almost) all ids or unique-field values of another file, with the match rate, samples of what matches and what does not, and the change that would accept each. Nothing is applied. |
 | `saveQueryResult` | `POST /api/v1/dbs/{db}/results/{id}/save` | create | role developer or higher in the database | Keep the list of ids a SELECT made, under {"name"}: no expiry, survives a restart, dropped by DELETE of the saved list. A write: a token needs the create scope. |
